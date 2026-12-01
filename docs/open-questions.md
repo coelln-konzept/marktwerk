@@ -157,12 +157,12 @@
 | 2026-11-26 (product owner, Fahrplan SAI7) | Deleting the last date of permits | Deleting a date **archives the permits only that date needed and nobody has touched** (made by the logbook fill, still not started, never edited, no file, own task never started) and cancels their open "… beantragen" task; restoring the permit in the logbook brings the task back. Permits someone worked on, made by hand or needed by another date stay. The delete dialog names how many. |
 | 2026-11-27 (product owner) | Repository visibility | `coelln-konzept/marktwerk` **stays public for now**; revisit before real data (confirms the 2026-11-13 row) |
 | 2026-11-27 (product owner) | Experimental track | Everything on `exp/stand-allocation` (shift allocator, Standplan, Postfach prototypes) is the **product owner's playground**, kept separate from `main`. The main docs do not plan or describe it as main work |
-| 2026-12-01 (product owner, user tests) | Typvorlagen | **Copy chain** Grundvorlage → optional Typvorlage per event type → Markt-Vorlage. A Typvorlage starts as a copy of the Grundvorlage; a new market copies its type's Typvorlage, else the Grundvorlage. Higher levels reach lower ones only through "An Märkte weitergeben…" (nothing pre-selected, three-way preview). Old per-type templates can be promoted ("Als Typvorlage verwenden"). [ADR 0025](architecture/adr/0025-template-chain-and-carry-forward.md); partly reverses the 2026-10-22 "Presets and templates" row |
+| 2026-12-01 (product owner, user tests) | Typvorlagen | **Copy chain** Grundvorlage → optional Typvorlage per event type → Markt-Vorlage. A Typvorlage starts as a copy of the Grundvorlage; a new market copies its type's Typvorlage, else the Grundvorlage. Higher levels reach lower ones only through "An Märkte weitergeben…" (nothing pre-selected, three-way preview). Old per-type templates can be promoted ("Als Typvorlage verwenden"). [ADR 0025](architecture/adr/0025-template-chain-and-carry-forward.md); partly reverses the 2026-10-22 "Presets and templates" row. *Built 2026-12-01 (#118, TV5–TV9, migration 0029); choices to confirm under "Assumed during the template-chain build"* |
 | 2026-12-01 (product owner, user tests) | Changes on a date reach later dates | **Same market, opt-in per change**: "Auch für künftige Termine von <Markt>" (off by default, `template:write`) writes the change into the market's template and its later open dates (`carryTaskChangeForward`). Never across markets. The 2026-10-21 "never automatic, nothing pre-selected" rule stands. *Built 2026-12-01 (`feat/tv-carry-forward`, TV10/TV11): drawer edit and "+ Aufgabe" checkbox, second action in the delete toast, undo toast; a manual task without a date becomes an item due on the event day; subtasks are carried with their parent only; data model "Carry-forward from a date"* |
 | 2026-12-01 (product owner, user tests) | Tasks of a new date | From the **market's template**, plus a **catch-up list** in "Markt planen" step 3 of the previous date's changes not yet in the template (nothing pre-ticked). The previous date's task list is not copied as such. *Built 2026-12-01 (`feat/tv-carry-forward`, TV12): rows Neu / Geändert / Entfernt; ticked ones are carried in the same transaction before the dates are created; the generation's undo does not take back the template change (each carry-forward has its own audit entry)* |
-| 2026-12-01 (product owner, user tests) | Einzeltermin from a market, task import | An Einzeltermin can **start with** a market's, a Typvorlage's or the Grundvorlage's tasks (default: the type's Typvorlage, else the Grundvorlage) but belongs to no market (standalone copy). Every date gets **"Aufgaben importieren…"** (source: a template or another date; pick items; preview) |
-| 2026-12-01 (product owner, user tests) | Permit statuses | The picker shows only **Fehlt · Beantragt · Erteilt**. `preparing` merges into Fehlt; "Abgelehnt" becomes an action (records `rejected_on`, back to Fehlt); "Nicht nötig" stays as an action (out of counts, counts for auto-confirm); `superseded` stays internal. Enum values stay in Postgres |
-| 2026-12-01 (product owner) | Template-chain spec | **Approved** as written ([spec](superpowers/specs/2026-12-01-templates-carry-forward-design.md), ADR 0025); build it (Fahrplan TV2–TV15) |
+| 2026-12-01 (product owner, user tests) | Einzeltermin from a market, task import | An Einzeltermin can **start with** a market's, a Typvorlage's or the Grundvorlage's tasks (default: the type's Typvorlage, else the Grundvorlage) but belongs to no market (standalone copy). Every date gets **"Aufgaben importieren…"** (source: a template or another date; pick items; preview). *Built 2026-12-01 (#122, TV13/TV14; TV15: a copied or imported "… beantragen" task applies for the date's permit, one apply task per permit, `task.permit_type`, migration 0032)* |
+| 2026-12-01 (product owner, user tests) | Permit statuses | The picker shows only **Fehlt · Beantragt · Erteilt**. `preparing` merges into Fehlt; "Abgelehnt" becomes an action (records `rejected_on`, back to Fehlt); "Nicht nötig" stays as an action (out of counts, counts for auto-confirm); `superseded` stays internal. Enum values stay in Postgres. *Built 2026-12-01 (#120, TV3/TV4, migration 0030)* |
+| 2026-12-01 (product owner) | Template-chain spec | **Approved** as written ([spec](superpowers/specs/2026-12-01-templates-carry-forward-design.md), ADR 0025); build it (Fahrplan TV2–TV15). *Built 2026-12-01 (#118–#122 + TV15 final pass); the spec lists its deviations* |
 | 2026-12-01 (product owner) | Nightly rollover notices (AU16) | The nightly carry-over **notifies with the deadline sweep's filters**: no notice for snoozed tasks, tasks waiting for others (`waiting_external`, also no longer counted by the core rule), tasks of past markets, or tasks overdue more than 30 days. The assignee is told **once** per task (first carry-over), managers once at the third; no nightly repeats. *Built 2026-12-01 (`fix/au16-rollover-notices`): filtered tasks are still counted, a notice missed that way is not sent later; a waiting task's manual column override still lapses; data model "Carry-over"* |
 | 2026-12-01 (product owner) | Permit "nicht nötig", unlink, archive (AU20) | Setting a permit **nicht nötig** re-runs auto-confirm of its dates like "erteilt" does. **Unlinking** a permit from a date clears the permit link of that date's tasks. **Archiving** a permit cancels its own open tasks (restore reopens them), as SAI7 does for deleted dates |
 | 2026-12-01 (product owner) | Unused tables and columns (AU43) | **Dropped** in one migration: `task_comment`, `task.approval_status`, `settings.reminder_policy`, `event.health_override` (+ reason), `target_revenue_cents`, `custom_fields`. Indexes added on `checklist.template_id`, `task.duty_role_id`, `event.season`, plus the checklist unique index from AU22. `notification_preference` stays (it is read) |
@@ -225,6 +225,64 @@
    - ~~**Saison created late** (UX-009)~~ and ~~**Saison status guard** (UX-050)~~: *obsolete*, nothing to confirm. They
      applied to the Saison record, which was removed ([ADR 0024](architecture/adr/0024-recurring-work-three-levels.md), migration `0025_remove_saison`); the rules
      as built are in git history (`git show 0b12619:docs/open-questions.md`).
+
+## Assumed during the template-chain build (confirm or change)
+Choices the building agents made on 2026-12-01 where the spec and the Decided rows left a gap (PR bodies of #114 and
+#116–#122, plus the TV15 final pass). Each is built and tested; say which to change.
+
+**Typvorlagen and "An Märkte weitergeben…" (#118)**
+1. A market or Typvorlage with an **open draft** cannot take a push; the sheet says "Hat einen offenen Entwurf: erst
+   veröffentlichen oder verwerfen".
+2. A target **without a known base** (older market copies, Archiv copies): items only in the source are added, items
+   that differ are kept as the market has them, nothing is offered for removal.
+3. A removal left **unticked** is not offered again by a later push (the base moves on with the push).
+4. A Typvorlage's Art **can't be changed**; restoring an archived Typvorlage is refused while its Art has another.
+
+**Carry-forward and catch-up (#119)**
+5. A manual task **without a due date** becomes an item due on the event day (+0); its phase comes from the date
+   (before the event day "Vorbereitung", up to the teardown day "Veranstaltungstag", after it "Nachbereitung").
+6. Only **top-level** tasks carry forward; subtasks go with their parent as child items (no checkbox on a subtask).
+7. Removing an item from later dates **cancels** their untouched tasks ("Auf Veranstaltungen anwenden…" marks such
+   tasks "nicht mehr in der Vorlage" instead).
+8. The carry-forward **undo** is refused once the template has a newer published version, or when it was undone
+   already.
+9. The undo of a "Markt planen" run does **not** take back the template changes ticked in its catch-up list (each
+   has its own undo).
+
+**Permits (#120, #121)**
+10. "Abgelehnt" leaves the permit's tasks as they are (the permit is Fehlt again and shows up on the badge by its
+    "Antrag bis"); it clears "beantragt am" and the expected decision.
+11. "Nicht nötig" on the **only** required permit of a date does not confirm the date (a date without any required
+    permit stays geplant); with other permits held it confirms.
+12. A moved Termin moves "Antrag bis" only for permits with a requirement and no hand-set date; a permit covering
+    several dates follows only when its **earliest** date moved (UX-D3).
+
+**Einzeltermin "Starten mit" and "Aufgaben importieren…" (#122, TV15)**
+13. "Starten mit: Markt" copies the market's own Markt-Vorlage, else its first linked template with a published
+    version (seeded markets).
+14. Import from another date offers only the date's own and template tasks (not the tasks its permits, payments or
+    obligations made), never deleted ones; undated tasks stay undated; imported tasks keep the source's stable key,
+    so a second import shows them as "schon vorhanden". Who may import: owner, manager and staff (`task:write` +
+    `template:read`).
+15. *(TV15, replaces #122's choice that the fill adds its own apply task next to a copied one)* A copied "… beantragen"
+    task applies for the Einzeltermin's permit, so the permit has one apply task. On import, a "… beantragen" row
+    for a permit whose apply task exists already shows **"schon vorhanden"** and can't be ticked (instead of being
+    imported as a plain second task); for a permit without an apply task the imported task becomes it. Apply tasks
+    doubled before this fix stay as they are.
+
+**Saison planen (#116)**
+16. One run is **one transaction for all markets** (all or nothing); a run is capped at 60 dates per market and 400
+    in total.
+17. "Already has a date in that week" counts every date of the market that is not archived, **cancelled ones too**;
+    cancelled source dates are not proposed.
+
+**Tick without a question (#117)**
+18. The crossed-out row with its inline "Rückgängig" stays for the toast's 8 seconds (longer while the pointer or
+    focus is on it); lists the task leaves then refresh once.
+
+**Nightly carry-over notices (#114)**
+19. Tasks left out of the notices (snoozed, past markets, more than 30 days overdue) are **still counted**, and a
+    notice missed that way is not sent later; a waiting task's hand-set board column still lapses when it is due.
 
 ## Open: client (next meeting / workshop)
 **Timeline workshop (top priority, feeds M2)** *(largely answered 2026-11-13 by the client's own checklists and wall
