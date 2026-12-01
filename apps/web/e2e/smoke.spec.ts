@@ -2439,7 +2439,8 @@ async function createSingleEvent(page: Page, name: string, start: { market: stri
     await page.getByRole("combobox", { name: "Ort", exact: true }).click();
     await page.getByRole("option").first().click();
   }
-  await page.getByLabel("Erster Tag").fill("2031-06-14");
+  // Not 2031: "Veranstaltung löschen" needs its date to be the only one of that year at its Ort.
+  await page.getByLabel("Erster Tag").fill("2030-06-15");
   await page.getByRole("button", { name: "Veranstaltung anlegen" }).click();
   await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
   return new URL(page.url()).pathname;
@@ -2469,7 +2470,7 @@ test("Einzeltermin „Starten mit: Markt …“: the market's details are filled
 
   const name = `E2E Einzeltermin ${Date.now()}`;
   await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByLabel("Erster Tag").fill("2031-06-14");
+  await page.getByLabel("Erster Tag").fill("2030-06-15");
   await page.getByRole("button", { name: "Veranstaltung anlegen" }).click();
   await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
   const eventPath = new URL(page.url()).pathname;
