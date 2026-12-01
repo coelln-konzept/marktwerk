@@ -152,10 +152,6 @@ export interface Settings {
   currency: "EUR";
   defaultVatRateBp: number;
   defaultDueTime: TimeString;
-  reminderPolicy: {
-    overdueEscalationDays: number;
-    rolloverEscalationAt: number;
-  };
 }
 
 export interface LegalParameter {

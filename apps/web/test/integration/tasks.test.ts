@@ -1,4 +1,4 @@
-import { auditLog, notification, task, taskComment } from "@marktwerk/db/schema";
+import { auditLog, notification, task } from "@marktwerk/db/schema";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
@@ -337,7 +337,6 @@ describe("setTaskStatus", () => {
       after: { status: "done" },
       note: "Schilder stehen, Foto im Chat",
     });
-    expect(await db.select().from(taskComment).where(eq(taskComment.taskId, t.id))).toHaveLength(0);
     expect(await notifications("mentioned")).toHaveLength(0);
   });
 

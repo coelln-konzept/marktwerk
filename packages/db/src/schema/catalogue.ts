@@ -78,7 +78,6 @@ export const venue = app.table("venue", {
   capacityCm: integer(),
   accessInfo: text(),
   landownerContactId: uuid().references(() => contact.id, { onDelete: "set null" }),
-  customFields: jsonb().$type<Record<string, unknown>>().notNull().default({}),
   ...timestamps,
   archivedAt: archivedAt(),
 });

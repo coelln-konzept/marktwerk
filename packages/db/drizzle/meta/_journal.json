@@ -197,6 +197,13 @@
       "when": 1795696923660,
       "tag": "0027_season_permits_by_dates",
       "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "7",
+      "when": 1796127751737,
+      "tag": "0028_drop_unused_schema",
+      "breakpoints": true
     }
   ]
 }
