@@ -622,7 +622,9 @@ tasks of cancelled/archived events are skipped.)*
 *Notices (decision 2026-12-01, Fahrplan AU16): no nightly repeats. The assignee is told **once**, on the first carry-over
 (`rolled_over` when the count becomes 1, dedupe `task:<id>:rolled-over:1`); the managers (login role `manager`) are told
 **once**, exactly when the count reaches 3 (`escalated`, dedupe `task:<id>:escalated:3`, plus an `escalation_log` row). Both use
-the deadline sweep's filters (core `isRolloverNoticeSuppressed`): no notice while the task is snoozed, for leftovers of a market
+the deadline sweep's filters (core `isRolloverNoticeSuppressed`): no notice for a permit's own task (`source = permit`, e.g.
+"… beantragen"; decision 2026-12-01, AU16 follow-up: the permit's reminders, the Genehmigungen badge and the digest cover it),
+while the task is snoozed, for leftovers of a market
 that is over (`isPastMarketLeftover`), or once the task is more than 30 days overdue (`BACKLOG_AFTER_DAYS`). Such a task is still
 counted; a notice it missed is not sent later. The daily overdue reminders come from the deadline sweep.*
 

@@ -144,7 +144,7 @@ flowchart TD
     O --> E1{"+1 day still open?"}
     E1 -->|yes| MG[Escalate → office manager]
     N[Nightly 00:05] --> RO[Overdue tasks roll into 'Heute' ↻n<br/>not waiting ones]
-    RO -->|"n = 1, once (not if snoozed, past market or > 30 days overdue)"| AS[Notice → assignee]
+    RO -->|"n = 1, once (not for permit tasks, if snoozed, past market or > 30 days overdue)"| AS[Notice → assignee]
     RO -->|"n = 3, once (same filters)"| MG
     R & O & MG --> DG[07:00 digest · Übersicht 'Heute & nächste Tage']
 ```
