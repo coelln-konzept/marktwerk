@@ -4,7 +4,8 @@ import { Menu } from "@base-ui/react/menu";
 import { CalendarSearch, CircleCheck, Ellipsis, ExternalLink, RotateCcw } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { JustDoneUndo, useJustDone } from "@/components/task/just-done";
 import { SnoozeDialog, useSnoozePresets } from "@/components/task/snooze";
 import { buttonVariants } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -48,6 +49,16 @@ export function CompanyRowActions({
   const [pickDate, setPickDate] = useState(false);
   const isTask = row.subjectType === "task";
   const closed = row.status === "done";
+  // Its task was just ticked done here (UX-D1): the row stays, and "Rückgängig" takes the button's place
+  // (and its focus) until the undo window has passed.
+  const justDone = useJustDone(row.subjectId) && isTask && !closed;
+  const toolbar = useRef<HTMLDivElement>(null);
+  const focusUndo = useRef(false);
+  useEffect(() => {
+    if (!justDone || !focusUndo.current) return;
+    focusUndo.current = false;
+    toolbar.current?.querySelector<HTMLElement>("[data-just-done]")?.focus();
+  }, [justDone]);
 
   function goOpen() {
     open.onOpen?.();
@@ -59,11 +70,14 @@ export function CompanyRowActions({
 
   return (
     <div
+      ref={toolbar}
       role="toolbar"
       aria-label={t("actionsFor", { title: row.title })}
       className="flex shrink-0 items-center gap-1.5"
     >
-      {closed ? (
+      {justDone ? (
+        <JustDoneUndo task={{ id: row.subjectId, title: row.title }} className="min-h-9" />
+      ) : closed ? (
         <button
           type="button"
           disabled={actions.pending}
@@ -88,7 +102,10 @@ export function CompanyRowActions({
           type="button"
           disabled={actions.pending}
           className={button}
-          onClick={() => actions.done(row)}
+          onClick={(event) => {
+            focusUndo.current = document.activeElement === event.currentTarget;
+            actions.done(row);
+          }}
         >
           <CircleCheck aria-hidden />
           {t("actions.done")}
@@ -105,7 +122,7 @@ export function CompanyRowActions({
         <Menu.Portal>
           <Menu.Positioner side="bottom" align="end" sideOffset={4} className="z-50">
             <Menu.Popup className={menuPopup}>
-              {row.status === "open" && (
+              {row.status === "open" && !justDone && (
                 <>
                   <Menu.Group>
                     <Menu.GroupLabel className="px-2 pt-2 font-semibold text-small">

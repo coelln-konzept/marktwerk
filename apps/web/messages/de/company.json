@@ -1,9 +1,9 @@
 {
   "company": {
-    "title": "Pflichten",
+    "title": "Fuhrpark & Pflichten",
     "subtitle": "Wiederkehrende Pflichten, Fahrzeuge und Mängel.",
     "tabs": {
-      "label": "Bereiche der Firma",
+      "label": "Bereiche von Fuhrpark & Pflichten",
       "obligations": "Pflichten",
       "vehicles": "Fahrzeuge",
       "issues": "Mängel",

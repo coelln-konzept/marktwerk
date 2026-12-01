@@ -30,11 +30,24 @@ export type ActionResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; detail?: string[]; count?: number };
 
-/** Runs a service call, turns its input errors into results and refreshes the page data afterwards. */
-async function run<T>(call: () => Promise<T>): Promise<ActionResult<T>> {
+/**
+ * How a list the task leaves once done (Übersicht, Was fehlt, Benachrichtigungen) calls a status change:
+ * `refresh: false` keeps the page as it is, so the ticked row stays visible, crossed out with an inline
+ * "Rückgängig" (UX-D1); the list refreshes itself once that window has passed (`JustDoneProvider`).
+ */
+export type PageRefresh = { refresh?: boolean };
+
+/**
+ * Runs a service call, turns its input errors into results and refreshes the page data afterwards (unless
+ * `refresh: false`, see {@link PageRefresh}).
+ */
+async function run<T>(
+  call: () => Promise<T>,
+  { refresh: refreshPage = true }: PageRefresh = {},
+): Promise<ActionResult<T>> {
   try {
     const data = await call();
-    refresh();
+    if (refreshPage) refresh();
     return { ok: true, data };
   } catch (error) {
     if (error instanceof TaskInputError) {
@@ -57,10 +70,11 @@ export async function moveCard(
   column: BoardColumn,
   position: MovePosition,
   scope: MoveScope,
+  options: PageRefresh = {},
 ) {
   await requirePermission("task", "write");
   const actor = await getActor();
-  return run(() => moveTask(actor, taskId, column, position, scope));
+  return run(() => moveTask(actor, taskId, column, position, scope), options);
 }
 
 /** Card menu "Zuweisen an…" (null = niemand). */
@@ -74,10 +88,11 @@ export async function setStatus(
   taskId: string,
   status: TaskStatusKey,
   input: { reason?: string | null; note?: string | null } = {},
+  options: PageRefresh = {},
 ) {
   await requirePermission("task", "write");
   const actor = await getActor();
-  return run(() => setTaskStatus(actor, taskId, status, input));
+  return run(() => setTaskStatus(actor, taskId, status, input), options);
 }
 
 /** "Löschen" in the task drawer and the card menu (UT2-13); the toast offers undo. */
@@ -95,10 +110,10 @@ export async function restoreCard(taskId: string) {
 }
 
 /** Undo toast of a move, assignment or status change. */
-export async function undoChange(auditId: string) {
+export async function undoChange(auditId: string, options: PageRefresh = {}) {
   await requirePermission("task", "write");
   const actor = await getActor();
-  return run(() => undoTaskChange(actor, auditId));
+  return run(() => undoTaskChange(actor, auditId), options);
 }
 
 export async function editTask(taskId: string, patch: TaskPatch) {

@@ -98,6 +98,7 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 | Aufgabe | Task | `task` | |
 | Checkliste / Ablauf | Checklist / timeline | `checklist` | Tasks from a template for one event. |
 | Vorlage (Ablaufvorlage) | Template | `checklist_template` | Versioned; published deliberately. |
+| Märkte & Vorlagen (Navigation) | Markets & templates | sidebar entry, route `/einstellungen/bibliothek` | The sidebar name of Einstellungen → Bibliothek: the markets with their Vorlagen, the Typvorlagen and the Grundvorlage (UX-D12, 2026-12-01). |
 | Vorbereitung / Durchführung / Nachbereitung | Before / During / After | `phase: pre \| live \| post` | |
 | T-30 | T-minus 30 days | `offset_days = -30` | Relative to an anchor date. |
 | Zeitaufwand (geschätzt) | Estimated effort | `estimate_minutes` | Per task/template item; drives the workload & hiring view. Hidden for now (`HIDDEN_MODULES.estimates`), the data stays. |
@@ -127,7 +128,7 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 ## Company & resources
 | German (UI-DE) | English (UI-EN) | Code | Meaning |
 |---|---|---|---|
-| Pflichten (Bereich und Seitentitel) | Duties (area) | company tab, route `/firma` | Recurring obligations, vehicles and defects: everything not tied to one event. Not to be confused with **Firma** in Einstellungen, which holds the company data. |
+| Fuhrpark & Pflichten (Bereich und Seitentitel) | Fleet & duties (area) | company area, route `/firma` | Recurring obligations (tab "Pflichten"), vehicles and defects: everything not tied to one event. Named "Pflichten" until 2026-12-01 (UX-D12). Not to be confused with **Firma** in Einstellungen, which holds the company data. |
 | Pflichttermin / wiederkehrende Pflicht | Recurring obligation | `obligation` | e.g. HU/TÜV, UVV inspection, insurance renewal, KSK report. |
 | Pflicht (Ganze Firma) | Obligation (whole company) | `obligation.scope = company` | Company work per year that belongs to no vehicle or Ort ([ADR 0024](../architecture/adr/0024-recurring-work-three-levels.md)): "Termine für die neue Saison planen", insurance for all markets, toilet booking, electricity contract, marketing. Shown as "Pflicht · Ganze Firma". |
 | Fahrzeug | Vehicle | `vehicle` | Vans; HU every 24 months (≤ 3.5 t), UVV yearly. |

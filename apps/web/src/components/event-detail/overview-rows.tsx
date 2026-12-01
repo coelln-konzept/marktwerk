@@ -13,6 +13,7 @@ import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { useOptimistic } from "react";
 import { type OptimisticPatch, useTaskActions } from "@/components/board/use-task-actions";
+import { JustDoneUndo, useJustDone } from "@/components/task/just-done";
 import { SnoozeMenu } from "@/components/task/snooze";
 import { TaskTick } from "@/components/task/task-tick";
 import { DueBadge } from "@/components/ui/due-badge";
@@ -63,9 +64,11 @@ export function MissingTaskRow({
 }) {
   const t = useTranslations("eventDetail.overview.missing");
   const { shown, apply } = useOptimisticStatus(task.status);
-  // Done rows leave "Was fehlt": ask first (decision D1).
-  const actions = useTaskActions({ staff: [], apply, confirmDone: true });
-  const done = shown === "done";
+  // Done rows leave "Was fehlt": the tick keeps the page as it is, so the row stays crossed out with an
+  // inline "Rückgängig" (in the snooze menu's place) until the undo window has passed (UX-D1).
+  const actions = useTaskActions({ staff: [], apply, doneLeavesList: true });
+  const justDone = useJustDone(task.id);
+  const done = shown === "done" || justDone;
   const date = useDateText(task.dueOn, today);
   const href = taskHref(eventId, task.id);
 
@@ -104,13 +107,12 @@ export function MissingTaskRow({
     >
       {canWrite && (
         <TaskTick
-          task={{ title: task.title, status: shown }}
-          disabled={actions.pending || done}
-          onToggle={() => {
-            // The row leaves "Was fehlt" once done: hand focus to its neighbour first.
-            focusNeighbourRow(document.activeElement as HTMLElement | null);
-            actions.setStatus(task, "done");
-          }}
+          task={{ id: task.id, title: task.title, status: done ? "done" : shown }}
+          disabled={actions.pending}
+          // The row stays (crossed out), so the focus stays on the tick; a second click reopens the task.
+          onToggle={(next) =>
+            actions.setStatus(next === "todo" ? { ...task, status: "done" } : task, next)
+          }
         />
       )}
       <Link
@@ -118,7 +120,7 @@ export function MissingTaskRow({
         scroll={false}
         className={cn(
           "min-w-0 flex-1 basis-[calc(100%-2.5rem)] font-medium hover:underline sm:basis-0 sm:truncate",
-          done && "line-through",
+          done && "text-muted-foreground line-through",
         )}
       >
         {task.title}
@@ -238,9 +240,13 @@ export function KeyTaskItem({
         {row.title}
       </Link>
       {done ? (
-        <span className="whitespace-nowrap font-medium text-small text-status-ok">
-          {t("state.done")}
-        </span>
+        <>
+          <span className="whitespace-nowrap font-medium text-small text-status-ok">
+            {t("state.done")}
+          </span>
+          {/* Just ticked here: the inline undo, like every other task row (UX-D1). */}
+          <JustDoneUndo task={row} />
+        </>
       ) : state === "snoozed" && row.snoozedUntil ? (
         <StatusBadge tone="neutral" icon={AlarmClockOff}>
           {t("state.snoozed")}{" "}

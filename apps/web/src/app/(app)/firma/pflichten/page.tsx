@@ -23,7 +23,8 @@ import { listObligations } from "@/server/queries/company";
 import { requirePermission } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations("company.obligations"))("title") };
+  const t = await getTranslations("company");
+  return { title: `${t("obligations.title")} · ${t("title")}` };
 }
 
 const PATH = "/firma/pflichten";

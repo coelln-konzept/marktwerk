@@ -235,6 +235,10 @@
       "aria": "„{title}“ als erledigt markieren",
       "hint": "Als erledigt markieren"
     },
+    "justDone": {
+      "undo": "Rückgängig",
+      "undoAria": "Erledigen von „{title}“ rückgängig machen"
+    },
     "statusToggle": {
       "waiting": "Wartet"
     },

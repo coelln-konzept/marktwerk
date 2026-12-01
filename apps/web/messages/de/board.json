@@ -141,12 +141,6 @@
       "unnested": "„{title}“ ist keine Unteraufgabe mehr",
       "permitFiled": "Genehmigung „{permit}“ als beantragt markiert"
     },
-    "confirmDone": {
-      "title": "Aufgabe erledigt?",
-      "description": "„{title}“ als erledigt markieren?",
-      "confirm": "Ja, erledigt",
-      "cancel": "Abbrechen"
-    },
     "errors": {
       "generic": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
       "not_found": "Die Aufgabe gibt es nicht mehr oder du siehst sie nicht.",

@@ -244,7 +244,7 @@ test("Übersicht: tasks of past markets are one calm line; Aufräumen skips a ma
 const MODULE_PAGES = [
   { path: "/board", heading: "Board" },
   { path: "/genehmigungen", heading: "Genehmigungen" },
-  { path: "/firma", heading: "Pflichten" },
+  { path: "/firma", heading: "Fuhrpark & Pflichten" },
 ] as const;
 
 for (const { path, heading } of MODULE_PAGES) {
@@ -989,14 +989,20 @@ test("Permit: an undo the server refuses shows a red error toast, never the succ
   await expect(toast).toHaveCount(0);
 });
 
-test("Sidebar: four daily entries (no Board), Stammdaten collapsed and remembered, Einstellungen in the profile menu", async ({
+test("Sidebar: daily entries incl. Märkte & Vorlagen (no Board), Stammdaten collapsed and remembered, Einstellungen at the foot", async ({
   page,
 }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Hauptnavigation" }).first();
-  for (const entry of ["Übersicht", "Veranstaltungen", "Kalender", "Genehmigungen"])
+  for (const entry of [
+    "Übersicht",
+    "Veranstaltungen",
+    "Kalender",
+    "Genehmigungen",
+    "Märkte & Vorlagen",
+  ])
     await expect(nav.getByRole("link", { name: new RegExp(`^${entry}`) })).toBeVisible();
-  // Gone: Board, Logbuch, the "Später" group, Benachrichtigungen, Einstellungen, Firma.
+  // Gone: Board, Logbuch, the "Später" group, Benachrichtigungen, Firma (now "Fuhrpark & Pflichten").
   for (const entry of [
     "Board",
     "Logbuch",
@@ -1004,8 +1010,8 @@ test("Sidebar: four daily entries (no Board), Stammdaten collapsed and remembere
     "Postfach",
     "Inventar",
     "Benachrichtigungen",
-    "Einstellungen",
     "Firma",
+    "Pflichten",
   ])
     await expect(nav.getByRole("link", { name: entry, exact: true })).toHaveCount(0);
 
@@ -1014,7 +1020,7 @@ test("Sidebar: four daily entries (no Board), Stammdaten collapsed and remembere
   await expect(nav.getByRole("link", { name: "Orte", exact: true })).toBeHidden();
   await group.click();
   await expect(group).toHaveAttribute("aria-expanded", "true");
-  for (const entry of ["Orte", "Kontakte", "Aussteller", "Archiv", "Pflichten"])
+  for (const entry of ["Orte", "Kontakte", "Aussteller", "Archiv", "Fuhrpark & Pflichten"])
     await expect(nav.getByRole("link", { name: entry, exact: true })).toBeVisible();
   // Wissen is still a placeholder: hidden from the sidebar (lib/modules.ts `knowledgeBase`).
   await expect(nav.getByRole("link", { name: "Wissen", exact: true })).toHaveCount(0);
@@ -1025,15 +1031,28 @@ test("Sidebar: four daily entries (no Board), Stammdaten collapsed and remembere
     "aria-expanded",
     "true",
   );
-  await nav.getByRole("link", { name: "Pflichten", exact: true }).click();
+  // The /firma area is "Fuhrpark & Pflichten" (UX-D12): nav label, page title and breadcrumb; the URL stays.
+  await nav.getByRole("link", { name: "Fuhrpark & Pflichten", exact: true }).click();
   await expect(page).toHaveURL(/\/firma\/pflichten$/);
-  await expect(page.getByRole("heading", { level: 1, name: "Pflichten" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Fuhrpark & Pflichten" })).toBeVisible();
+  await expect(page).toHaveTitle(/^Pflichten · Fuhrpark & Pflichten/);
 
-  // Einstellungen: profile menu (bottom left).
+  // Märkte & Vorlagen opens the Bibliothek and is the current entry there (not Einstellungen).
+  const markets = nav.getByRole("link", { name: "Märkte & Vorlagen", exact: true });
+  await markets.click();
+  await expect(page).toHaveURL(/\/einstellungen\/bibliothek$/);
+  await expect(markets).toHaveAttribute("aria-current", "page");
+  const settings = nav.getByRole("link", { name: "Einstellungen", exact: true });
+  await expect(settings).not.toHaveAttribute("aria-current", "page");
+
+  // Einstellungen: at the foot of the sidebar, and still in the profile menu (bottom left).
+  await settings.click();
+  await expect(page).toHaveURL(/\/einstellungen\/firma$/);
+  await expect(settings).toHaveAttribute("aria-current", "page");
+  await expect(markets).not.toHaveAttribute("aria-current", "page");
   await hideDevOverlay(page);
   await page.getByRole("button", { name: /Geschäftsführung/ }).click();
-  await page.getByRole("menuitem", { name: "Einstellungen" }).click();
-  await expect(page).toHaveURL(/\/einstellungen\/firma$/);
+  await expect(page.getByRole("menuitem", { name: "Einstellungen" })).toBeVisible();
 });
 
 test("Logbuch became Genehmigungen: /logbuch redirects with the drawer link intact", async ({
@@ -1133,26 +1152,44 @@ test("Benachrichtigungen: no bell, the page stays; filters, Erledigt and Zurück
     await expect(page).not.toHaveURL(/aufgabe=/);
   }
 
-  // Erledigt on any other task asks first (it leaves the list, decision D1): Abbrechen changes nothing.
-  // The seed may hold no such task notification; then this part has nothing to check.
+  // Erledigt on any other task asks nothing (UX-D1): the task is done at once (own undo toast), and the row
+  // stays, crossed out, with an inline "Rückgängig" in the button's place. Only other missing evidence
+  // (photo, attachment) can still refuse it: a red toast says so and nothing changes. The seed may hold no
+  // such task notification; then this part has nothing to check.
   const task = page.locator("li[data-row][data-task]:not([data-open-subtasks])").first();
   if ((await task.count()) > 0) {
-    await task.getByRole("button", { name: "Erledigt", exact: true }).click();
-    await confirm.getByRole("button", { name: "Abbrechen" }).last().click();
-    await expect(confirm).toBeHidden();
-    expect(await open()).toBe(before);
-    // Confirmed, it completes the task (own undo toast); the notification resolves with it. Only other
-    // missing evidence (photo, attachment) can still refuse it: a red toast says so and nothing changes.
-    await task.getByRole("button", { name: "Erledigt", exact: true }).click();
-    await confirm.getByRole("button", { name: "Ja, erledigt" }).click();
-    await expect(toastUndo(page).or(refused).first()).toBeVisible();
+    const title = (await task.getAttribute("aria-label")) ?? "";
+    const id = (await task.getAttribute("data-task")) ?? "";
+    const row = page.locator(`li[data-row][data-task="${id}"]`);
+    const inlineUndo = row.getByRole("button", {
+      name: `Erledigen von „${title}“ rückgängig machen`,
+    });
+    await row.getByRole("button", { name: "Erledigt", exact: true }).click();
+    await expect(confirm).toHaveCount(0);
+    await expect(inlineUndo.or(refused).first()).toBeVisible();
     if (await refused.first().isVisible()) {
       await expect(refused.first()).not.toContainText("Unteraufgabe");
       expect(await open()).toBe(before);
       await refused.first().getByRole("button", { name: "Hinweis schließen" }).click();
     } else {
-      await expect.poll(open).toBe(before - 1);
-      await toastUndo(page).click();
+      await expect(toastUndo(page)).toBeVisible();
+      await expect(row.getByRole("link", { name: title })).toHaveCSS(
+        "text-decoration-line",
+        "line-through",
+      );
+      // The inline Rückgängig takes it back: the row is open again, the count never moved.
+      await inlineUndo.click();
+      await expect(row.getByRole("button", { name: "Erledigt", exact: true })).toBeVisible();
+      await expect(inlineUndo).toHaveCount(0);
+      expect(await open()).toBe(before);
+      // Ticked again and left alone, the row goes once the undo window has passed; Strg+Z still undoes it.
+      await row.getByRole("button", { name: "Erledigt", exact: true }).click();
+      await expect(inlineUndo).toBeVisible();
+      await page.mouse.move(0, 0);
+      await page.locator("main h1").first().click();
+      await expect.poll(open, { timeout: 30_000 }).toBe(before - 1);
+      await expect(row).toHaveCount(0);
+      await page.keyboard.press("Control+z");
       await expect.poll(open).toBe(before);
     }
   }
@@ -1489,26 +1526,66 @@ test("Back arrow: returns to the page you came from with its filters, else to th
   await expect(direct).toHaveURL(/\/veranstaltungen$/);
 });
 
-test("Übersicht: Erledigt asks first, since the task leaves the list; Abbrechen keeps it", async ({
+test("Übersicht: a tick applies at once; the row stays crossed out with an inline Rückgängig that reopens it", async ({
   page,
 }) => {
   await page.goto("/");
   await page.waitForLoadState("networkidle");
-  // A task without open subtasks: one with open subtasks opens its drawer instead of asking (R29).
-  const tick = page
+  const refused = page.getByRole("alert").filter({ hasText: "kann noch nicht erledigt werden" });
+  // Tasks without open subtasks (those open their drawer instead, R29). One that needs a photo or an
+  // attachment is refused (red toast, nothing changes): then the next one.
+  const candidates = page
     .locator("li[data-row]:not([data-open-subtasks])")
-    .getByRole("button", { name: /als erledigt markieren$/ })
-    .first();
-  const label = await tick.getAttribute("aria-label");
-  await tick.click();
-  const confirm = page.getByRole("dialog", { name: "Aufgabe erledigt?" });
-  await expect(confirm).toBeVisible();
-  await expect(confirm).toContainText("als erledigt markieren?");
-  await confirm.getByRole("button", { name: "Abbrechen" }).last().click();
-  await expect(confirm).toBeHidden();
-  // Any tick with that label will do (the same title can show up under more than one market).
-  await expect(page.getByRole("button", { name: label ?? "" }).first()).toBeVisible();
-  await expect(toastUndo(page)).toHaveCount(0);
+    .filter({ has: page.getByRole("button", { name: /als erledigt markieren$/ }) });
+  let row = candidates.first();
+  let title = "";
+  for (let attempt = 0; ; attempt++) {
+    expect(attempt).toBeLessThan(5);
+    const href = await candidates.nth(attempt).getAttribute("data-href");
+    row = page.locator(`li[data-row][data-href="${href}"]`).first();
+    const label = (await row.locator("button[aria-pressed]").getAttribute("aria-label")) ?? "";
+    title = label.replace(/^„(.*)“ als erledigt markieren$/, "$1");
+    await row.locator("button[aria-pressed]").click();
+    // No question first (UX-D1).
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(toastUndo(page).or(refused).first()).toBeVisible();
+    if (!(await refused.first().isVisible())) break;
+    await refused.first().getByRole("button", { name: "Hinweis schließen" }).click();
+  }
+
+  // Done at once: the row stays, its tick filled, its title crossed out, "Rückgängig" in the row and the toast.
+  const tick = row.locator("button[aria-pressed]");
+  await expect(tick).toHaveAttribute("aria-pressed", "true");
+  await expect(tick).toHaveAttribute("aria-label", `„${title}“ wieder öffnen`);
+  await expect(row.getByRole("link", { name: title }).first()).toHaveCSS(
+    "text-decoration-line",
+    "line-through",
+  );
+  const inlineUndo = row.getByRole("button", {
+    name: `Erledigen von „${title}“ rückgängig machen`,
+  });
+  await expect(inlineUndo).toBeVisible();
+  await expect(toastUndo(page)).toBeVisible();
+
+  // Keyboard: the inline Rückgängig is a plain button; Enter takes the tick back, the focus lands on the tick.
+  await inlineUndo.focus();
+  await page.keyboard.press("Enter");
+  await expect(inlineUndo).toHaveCount(0);
+  await expect(tick).toHaveAttribute("aria-pressed", "false");
+  await expect(tick).toHaveAttribute("aria-label", `„${title}“ als erledigt markieren`);
+  await expect(tick).toBeFocused();
+  await expect(row.getByRole("link", { name: title }).first()).not.toHaveCSS(
+    "text-decoration-line",
+    "line-through",
+  );
+  // Open again for real: after a reload it is still there and still open.
+  await page.reload();
+  await expect(
+    page
+      .locator(`li[data-row]`)
+      .getByRole("button", { name: `„${title}“ als erledigt markieren` })
+      .first(),
+  ).toBeVisible();
 });
 
 test("Event Checkliste: every task by phase, one line each; ticked rows stay crossed out and untick", async ({

@@ -235,6 +235,10 @@
       "aria": "Mark “{title}” as done",
       "hint": "Mark as done"
     },
+    "justDone": {
+      "undo": "Undo",
+      "undoAria": "Undo completing “{title}”"
+    },
     "statusToggle": {
       "waiting": "Waiting"
     },

@@ -10,7 +10,8 @@
     "permits": "Genehmigungen",
     "permitsBadge": "Genehmigungen jetzt zu beantragen (Antrag überfällig oder bald fällig)",
     "masterData": "Stammdaten",
-    "duties": "Pflichten",
+    "duties": "Fuhrpark & Pflichten",
+    "marketsTemplates": "Märkte & Vorlagen",
     "team": "Team",
     "finance": "Finanzen",
     "vendors": "Aussteller",
@@ -181,9 +182,9 @@
         "contactsKeywords": "Ansprechpartner Telefon",
         "archive": "Archiv öffnen",
         "archiveKeywords": "Vergangene Archiviert",
-        "duties": "Pflichten öffnen",
-        "dutiesKeywords": "Firma Fahrzeuge Mängel",
-        "library": "Vorlagen öffnen",
+        "duties": "Fuhrpark & Pflichten öffnen",
+        "dutiesKeywords": "Firma Fahrzeuge Mängel Pflichten",
+        "library": "Märkte & Vorlagen öffnen",
         "libraryKeywords": "Bibliothek Märkte"
       }
     }

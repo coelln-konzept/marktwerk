@@ -3,6 +3,7 @@ import { ArrowRight, Ban, CircleCheck, FileWarning, Hourglass } from "lucide-rea
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { TaskQuickActions } from "@/components/event-detail/overview-task-actions";
+import { justDoneTitle } from "@/components/task/just-done-style";
 import { DueBadge } from "@/components/ui/due-badge";
 import { KeyTaskMark } from "@/components/ui/key-task-mark";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -66,14 +67,14 @@ export async function MarketPanel({
             return (
               <li
                 key={task.id}
-                className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1 hover:bg-hover"
+                className="group/row flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-2 py-1 hover:bg-hover"
               >
                 <span className="flex min-w-0 flex-1 basis-60 items-center gap-1.5">
                   {task.isKey && <KeyTaskMark />}
                   <Link
                     href={taskHref(task.id) as never}
                     scroll={false}
-                    className="min-w-0 font-medium hover:underline"
+                    className={cn("min-w-0 font-medium hover:underline", justDoneTitle)}
                   >
                     {task.title}
                   </Link>
