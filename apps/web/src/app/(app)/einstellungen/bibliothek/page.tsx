@@ -1,5 +1,15 @@
 import { can } from "@marktwerk/core";
-import { Eye, FilePen, GitBranch, ListChecks, Pencil, Plus, SearchX, Store } from "lucide-react";
+import {
+  CalendarRange,
+  Eye,
+  FilePen,
+  GitBranch,
+  ListChecks,
+  Pencil,
+  Plus,
+  SearchX,
+  Store,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -53,14 +63,17 @@ export default async function LibraryPage({
   const user = await requirePermission("template", "read");
   const canWrite = can(user.role, "template", "write");
   // The new-market form lives in Markt planen, which needs event:write on top.
-  const canCreateMarket = canWrite && can(user.role, "event", "write");
+  // "Saison planen" needs what "Markt planen" needs (event:write); a new market needs template:write too.
+  const canPlan = can(user.role, "event", "write");
+  const canCreateMarket = canWrite && canPlan;
   const sp = await searchParams;
   const q = param(sp.q)?.trim().slice(0, 100) || undefined;
-  const [t, tSettings, tNav, tTpl, locale] = await Promise.all([
+  const [t, tSettings, tNav, tTpl, tSeason, locale] = await Promise.all([
     getTranslations("library"),
     getTranslations("settings"),
     getTranslations("nav"),
     getTranslations("templates"),
+    getTranslations("seasonPlan"),
     getLocale(),
   ]);
   const [master, markets, templates, options] = await Promise.all([
@@ -187,14 +200,25 @@ export default async function LibraryPage({
           )
         }
         actions={
-          canCreateMarket ? (
-            <Link
-              href={"/veranstaltungen?erzeugen=1&neu=1" as never}
-              className={buttonVariants({ variant: "default" })}
-            >
-              <Plus aria-hidden />
-              {t("markets.new")}
-            </Link>
+          canPlan ? (
+            <>
+              <Link
+                href={"/veranstaltungen/saison-planen" as never}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <CalendarRange aria-hidden />
+                {tSeason("entry")}
+              </Link>
+              {canCreateMarket && (
+                <Link
+                  href={"/veranstaltungen?erzeugen=1&neu=1" as never}
+                  className={buttonVariants({ variant: "default" })}
+                >
+                  <Plus aria-hidden />
+                  {t("markets.new")}
+                </Link>
+              )}
+            </>
           ) : undefined
         }
       >

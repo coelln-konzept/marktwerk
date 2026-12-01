@@ -226,6 +226,7 @@
       "unknownActor": "System",
       "created": "Created from preset",
       "createdManual": "Created",
+      "createdSeason": "Created with “Plan season”",
       "statusChanged": "Status changed: {from} → {to}",
       "statusUndone": "Status reverted: {from} → {to}",
       "reason": "Reason: {reason}",

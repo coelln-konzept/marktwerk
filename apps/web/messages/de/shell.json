@@ -160,6 +160,7 @@
     },
     "actions": {
       "generate": "Markt planen (Termine für einen Markt anlegen)",
+      "planSeason": "Saison planen (Termine aller Märkte für eine neue Saison)",
       "calendar": "Kalender öffnen",
       "events": "Alle Veranstaltungen",
       "vendors": "Aussteller öffnen",

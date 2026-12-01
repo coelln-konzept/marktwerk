@@ -501,6 +501,10 @@ Files are **`document`** rows (see *Payables, receipts, event P&L*), **audit_log
 createEvent(preset | agreement, date [, durationDays]):
   ("Markt planen" may merge consecutive dates first: core groupConsecutiveDates → one event per run,
    length = max(run, preset length), at most 14 days; the run's length overrides the preset's)
+  ("Saison planen", UX-D16: planSeason calls this per market inside ONE transaction for all markets; the dates come
+   from core proposeSeasonDates: source season → same weekday and KW of the target season, each keeping its own
+   length; a date whose ISO week already holds a date of the market is skipped, also at creation; audit source
+   "season")
   tx: insert event (copy price/Zeitplan/type), anchors (event_day, booking_cutoff = previous Monday, …)
       duties ← preset.default_duties
       for template in preset.templates (current published version): checklist + tasks

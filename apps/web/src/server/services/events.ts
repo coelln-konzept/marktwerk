@@ -36,6 +36,9 @@ import { instantiateTemplatesForEvents } from "./task-instantiation";
 /** At most this many events per run (a full season of one preset is ~10). */
 export const MAX_DATES_PER_RUN = 60;
 
+/** "Saison planen" creates every market's dates in one run (at most 60 per market, see `planSeason`). */
+export const MAX_SEASON_DATES = 400;
+
 /** Events last 1 to 14 days (same limit as presets, db check event_preset_duration). */
 export const MAX_EVENT_DAYS = 14;
 
@@ -83,7 +86,8 @@ export function validateDates(dates: string[]): string[] {
   return unique;
 }
 
-export type EventSource = "preset" | "manual" | "agreement";
+/** Where a new event came from (audit `source`): "season" = a market's date made by "Saison planen". */
+export type EventSource = "preset" | "manual" | "agreement" | "season";
 
 /** What every new event is copied from: a preset, or the data typed for a single event. */
 export type EventTemplate = {
@@ -108,7 +112,7 @@ export type EventDay = string | { startsOn: string; durationDays: number };
 /**
  * THE one service path that creates events (CLAUDE.md, data model "Generating events"): copies type,
  * venue, Zeitplan and prices from the template, sets the named anchors and the default duties, all inside
- * the caller's transaction with an audit entry per event. Presets, single events and location
+ * the caller's transaction with an audit entry per event. Presets ("Markt planen", "Saison planen"), single events and location
  * agreements only differ in where the template comes from (and the audit `source`); nothing else may
  * insert into `event`. Warnings (holidays, weekend cap, venue already booked) never block; the office
  * decides in the preview.
@@ -334,7 +338,8 @@ function isCreationEntry(entry: { action: string; diff: unknown }): boolean {
  */
 export async function undoGeneratedEvents(actor: Actor, ids: string[]) {
   if (!can(actor.role, "event", "write")) forbidden();
-  if (ids.length === 0 || ids.length > MAX_DATES_PER_RUN)
+  // A "Saison planen" run is undone as a whole, so up to its limit.
+  if (ids.length === 0 || ids.length > MAX_SEASON_DATES)
     throw new EventInputError("invalid_selection");
   const wanted = [...new Set(ids.filter((id) => UUID.test(id)))];
   return db.transaction(async (tx) => {
