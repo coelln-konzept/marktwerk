@@ -85,15 +85,6 @@ export async function AppSidebar({
       visible: can(r, "permit", "read"),
     },
     {
-      // Einstellungen → Bibliothek: the markets with their Vorlagen, the Typvorlagen and the Grundvorlage. A
-      // Vorlage's own pages count as this entry too.
-      href: "/einstellungen/bibliothek",
-      label: t("marketsTemplates"),
-      icon: <LayoutTemplate />,
-      also: ["/vorlagen"],
-      visible: can(r, "template", "read"),
-    },
-    {
       href: "/team",
       label: t("team"),
       icon: <Users />,
@@ -107,6 +98,15 @@ export async function AppSidebar({
     },
   ];
   const masterData: Item[] = [
+    {
+      // Stammdaten (product owner 2026-12-01). Einstellungen → Bibliothek: the markets with their Vorlagen, the Typvorlagen and the Grundvorlage. A
+      // Vorlage's own pages count as this entry too.
+      href: "/einstellungen/bibliothek",
+      label: t("marketsTemplates"),
+      icon: <LayoutTemplate />,
+      also: ["/vorlagen"],
+      visible: can(r, "template", "read"),
+    },
     { href: "/orte", label: t("venues"), icon: <MapPin />, visible: can(r, "venue", "read") },
     {
       href: "/kontakte",

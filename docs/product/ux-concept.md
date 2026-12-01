@@ -43,8 +43,8 @@ marktwerk
 │   └── Veranstaltung         ← tabs: Zusammenfassung · Checkliste · Genehmigungen · Dokumente · Notizen · Verlauf (Team, Geld hidden)
 ├── Kalender                  ← company-wide calendar, layers behind the "Ebenen" button
 ├── Genehmigungen             ← permit matrix (locations × permit types) · list; was "Logbuch" (`/genehmigungen`)
-├── Märkte & Vorlagen         ← Einstellungen → Bibliothek (`/einstellungen/bibliothek`; also current on `/vorlagen/…`), UX-D12
 ├── Stammdaten (collapsible, collapsed by default)
+│   ├── Märkte & Vorlagen     ← Einstellungen → Bibliothek (`/einstellungen/bibliothek`; also current on `/vorlagen/…`), UX-D12; in Stammdaten since 2026-12-01
 │   ├── Orte                  ← venues with zones/rows and location agreements
 │   ├── Kontakte              ← authorities, landowners, suppliers, services
 │   ├── Aussteller            ← vendor list (read-only import)
@@ -76,8 +76,9 @@ Einstellungen → Bibliothek (the tab inside Einstellungen keeps "Bibliothek"). 
 │ Profil ▾        │                                                                  └─────────────────────┘│
 └─────────────────┴─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
-- **Sidebar** (232 px): logo "marktwerk", then **five daily entries**: Übersicht · Veranstaltungen · Kalender ·
-  Genehmigungen · **Märkte & Vorlagen** (UX pass, product owner 2026-10-22; Märkte & Vorlagen added 2026-12-01, UX-D12:
+- **Sidebar** (232 px): logo "marktwerk", then **four daily entries**: Übersicht · Veranstaltungen · Kalender ·
+  Genehmigungen (UX pass, product owner 2026-10-22). **Märkte & Vorlagen** (added 2026-12-01, UX-D12, moved into the
+  Stammdaten group the same day by the product owner:
   it opens Einstellungen → Bibliothek and is the current entry there and on a market's pages under `/vorlagen`, for
   roles with `template:read`; the **Board** entry is hidden since 2026-11-03 behind
   `HIDDEN_MODULES.globalBoard`: every task belongs to an event (a season permit's own "… beantragen" task has none and
