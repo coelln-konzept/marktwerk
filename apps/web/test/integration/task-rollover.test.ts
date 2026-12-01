@@ -212,6 +212,56 @@ describe("taskRollover", () => {
   });
 
   describe("uses the deadline sweep's filters: counted, but no notice", () => {
+    it("for a permit's own task (decision 2026-12-01): no rolled_over, no escalation", async () => {
+      const apply = await insertTask({
+        title: "Sondernutzung beantragen",
+        eventId,
+        source: "permit",
+        dueAt: dueOn("2026-10-20"),
+        assigneeId: cat.staff.anna.id,
+        boardColumn: "this_week",
+      });
+      const applyAtThree = await insertTask({
+        title: "Standrohr beantragen",
+        eventId,
+        source: "permit",
+        dueAt: dueOn("2026-10-18"),
+        assigneeId: cat.staff.ben.id,
+        rolloverCount: 2,
+      });
+      const normal = await insertTask({
+        title: "Schilder abholen",
+        eventId,
+        dueAt: dueOn("2026-10-20"),
+        assigneeId: cat.staff.ben.id,
+      });
+      const normalAtThree = await insertTask({
+        title: "Hängt fest",
+        eventId,
+        dueAt: dueOn("2026-10-18"),
+        assigneeId: cat.staff.anna.id,
+        rolloverCount: 2,
+      });
+
+      expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({
+        rolled: 4,
+        notified: 1,
+        escalated: 1,
+      });
+      // still counted like any other task, and the board override lapses
+      const row = await getTask(apply.id);
+      expect(row.rolloverCount).toBe(1);
+      expect(row.lastRolledAt?.toISOString()).toBe(nightOf("2026-10-21").toISOString());
+      expect(row.boardColumn).toBeNull();
+      expect((await getTask(applyAtThree.id)).rolloverCount).toBe(3);
+      // only the normal tasks notify
+      expect((await mails("rolled_over")).map((n) => n.subjectId)).toEqual([normal.id]);
+      expect((await mails("escalated")).map((n) => n.subjectId)).toEqual([normalAtThree.id]);
+      expect((await db.select().from(escalationLog)).map((l) => l.subjectId)).toEqual([
+        normalAtThree.id,
+      ]);
+    });
+
     it("for a snoozed task, and not later once the snooze ends", async () => {
       const t = await insertTask({
         title: "Zurückgestellt",

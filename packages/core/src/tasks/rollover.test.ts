@@ -73,6 +73,7 @@ describe("notices", () => {
 
   // due 2026-10-20 09:00 Berlin; a current event (ends after today)
   const subject = {
+    source: "template",
     dueAt: new Date("2026-10-20T07:00:00Z"),
     snoozedUntil: null,
     eventEndsOn: "2026-11-14",
@@ -81,6 +82,13 @@ describe("notices", () => {
   it("lets a plain overdue task notify, with or without an event", () => {
     expect(isRolloverNoticeSuppressed(subject, TODAY)).toBe(false);
     expect(isRolloverNoticeSuppressed({ ...subject, eventEndsOn: null }, TODAY)).toBe(false);
+  });
+
+  it("stays quiet for a permit's own task, like the deadline sweep (decision 2026-12-01)", () => {
+    expect(isRolloverNoticeSuppressed({ ...subject, source: "permit" }, TODAY)).toBe(true);
+    // Only the permit's own task: tasks from a permit's conditions or other sources still notify.
+    for (const source of ["manual", "template", "permit_condition", "obligation"])
+      expect(isRolloverNoticeSuppressed({ ...subject, source }, TODAY)).toBe(false);
   });
 
   it("stays quiet while the task is snoozed, and is back on the snooze date", () => {
