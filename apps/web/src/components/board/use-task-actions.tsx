@@ -16,7 +16,7 @@ import {
   undoChange,
   unsnoozeCard,
 } from "@/app/(app)/board/actions";
-import { useShell } from "@/components/shell/shell-context";
+import { type Toast, useShell } from "@/components/shell/shell-context";
 import { useJustDoneStore } from "@/components/task/just-done";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateWeekdayDay } from "@/lib/format";
@@ -149,16 +149,18 @@ export function useTaskActions({
       auditId: string | null,
       task: { id: string; title: string },
       keepPage = false,
+      secondary?: Toast["secondary"],
     ): number | null => {
       const key = `task:${task.id}`;
       const { title } = task;
       if (!auditId) {
-        showToast({ message, key });
+        showToast({ message, key, secondary });
         return null;
       }
       return showToastWithId({
         message,
         key,
+        secondary,
         actionLabel: t("toast.undo"),
         onAction: async () => {
           const result = await callAction(() => undoChange(auditId, { refresh: !keepPage }));
@@ -304,6 +306,7 @@ export function useTaskActions({
       call: (options: PageRefresh) => Promise<Result>,
       success: string,
       status: "done" | "other" | null = null,
+      secondary?: Toast["secondary"],
     ) => {
       const keepPage = quiet && status !== null;
       startTransition(async () => {
@@ -319,6 +322,7 @@ export function useTaskActions({
               result.data.auditId,
               task,
               keepPage,
+              secondary,
             );
             if (status !== null) settle(task, status === "done", undoId, keepPage);
           }
@@ -500,14 +504,19 @@ export function useTaskActions({
     [run, t],
   );
 
-  /** "Löschen" (UT2-13): no question first; the toast offers undo. */
+  /**
+   * "Löschen" (UT2-13): no question first; the toast offers undo, and `secondary` a second action (the drawer's
+   * "Auch aus künftigen Terminen entfernen", ADR 0025).
+   */
   const remove = useCallback(
-    (task: TaskRef) =>
+    (task: TaskRef, secondary?: Toast["secondary"]) =>
       run(
         { kind: "remove", id: task.id },
         task,
         () => deleteCard(task.id),
         t("toast.deleted", { title: task.title }),
+        null,
+        secondary,
       ),
     [run, t],
   );

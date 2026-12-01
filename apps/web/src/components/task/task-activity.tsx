@@ -85,6 +85,17 @@ export function TaskActivity({ entries }: { entries: Entry[] }) {
         return t("effort", { name });
       case "task.undo":
         return t("undo", { name });
+      case "template.carry_forward":
+        return t(
+          (e.diff as { kind?: string } | null)?.kind === "remove"
+            ? "carryForwardRemove"
+            : "carryForward",
+          {
+            name,
+          },
+        );
+      case "template.carry_forward_undo":
+        return t("carryForwardUndo", { name });
       default:
         return t("other", { name, action: e.action });
     }

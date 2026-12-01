@@ -21,6 +21,7 @@ import { getKeyTaskMatrix, getReadinessList } from "@/server/queries/board-overv
 import { getEventOverview } from "@/server/queries/event-overview";
 import {
   type BoardTask,
+  carryForwardMarketOf,
   getNotifySelf,
   getPeopleRail,
   getTaskDetail,
@@ -140,6 +141,7 @@ export async function BoardScreen({
     <div className="hidden sm:block">
       <NewTaskButton
         eventId={eventId}
+        carryMarket={eventId ? await carryForwardMarketOf(actor, eventId) : null}
         events={events}
         staff={staff}
         notifySelf={await getNotifySelf(actor)}

@@ -97,7 +97,8 @@
       "invalid_date": "Ein Datum ist ungültig.",
       "preset_not_found": "Den Markt gibt es nicht mehr oder er ist inaktiv.",
       "invalid_selection": "Auswahl ungültig.",
-      "invalid_duration": "Eine Veranstaltung dauert 1 bis 14 Tage."
+      "invalid_duration": "Eine Veranstaltung dauert 1 bis 14 Tage.",
+      "carry_failed": "Eine angehakte Änderung ließ sich nicht übernehmen: lade die Liste neu."
     },
     "single": {
       "title": "Neue Veranstaltung ohne Vorlage",
@@ -198,7 +199,37 @@
       "permitsUnknown": "Genehmigungen: noch nicht geklärt",
       "noRequirements": "Für {venue} sind noch keine Genehmigungen hinterlegt. Ob welche nötig sind, ist noch nicht geklärt. <link>Anforderungen am Ort anlegen</link>"
     },
-    "createNone": "Nichts anzulegen"
+    "createNone": "Nichts anzulegen",
+    "catchUp": {
+      "title": "{count, plural, one {# Änderung vom {date} ist noch nicht in der Vorlage} other {# Änderungen vom {date} sind noch nicht in der Vorlage}}",
+      "intro": "Angehakte Änderungen kommen mit „Erzeugen“ in die Vorlage von {market} und damit in die neuen Termine. Nicht angehakte bleiben nur beim {date}.",
+      "kinds": {
+        "added": "Neu",
+        "edited": "Geändert",
+        "removed": "Entfernt"
+      },
+      "fields": {
+        "title": "Titel",
+        "description": "Beschreibung",
+        "phase": "Phase",
+        "category": "Kategorie",
+        "priority": "Priorität",
+        "estimate": "Aufwand",
+        "evidence": "Nachweis",
+        "key": "Kernaufgabe",
+        "duty": "Rolle",
+        "due": "Fälligkeit",
+        "subtasks": "Unteraufgaben"
+      },
+      "with": "mit {list}",
+      "changed": "geändert: {list}",
+      "removedHint": "beim {date} gelöscht",
+      "tick": "{kind}: „{title}“ in die Vorlage übernehmen",
+      "loading": "Änderungen vom letzten Termin werden geladen …",
+      "failed": "Die Änderungen vom letzten Termin konnten nicht geladen werden.",
+      "retry": "Noch einmal",
+      "picked": "{count, plural, one {# Änderung wird übernommen} other {# Änderungen werden übernommen}}"
+    }
   },
   "holidayNotes": {
     "quiet": "Stiller Feiertag – Märkte meist nicht erlaubt ({kind, select, allDay {ganztägig} from {ab {from} Uhr} other {{from}–{until} Uhr}})",
