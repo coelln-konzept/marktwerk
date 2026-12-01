@@ -248,6 +248,31 @@ describe("carryTaskChangeForward: a manual task", () => {
     expect(await codeOf(undoCarryForward(owner, result.auditId ?? ""))).toBe("not_undoable");
   });
 
+  it("undo puts the open draft's rows back as they were", async () => {
+    const draft = await createDraft(owner, templateId);
+    const { id } = await createTask(owner, { title: "Kaffee bestellen", eventId: e1 });
+    const on1 = await taskOf(e1, "aufbau");
+    await updateTask(owner, on1?.id ?? "", { title: "Aufbau früh" });
+    const added = await carryTaskChangeForward(owner, id, "upsert");
+    const edited = await carryTaskChangeForward(owner, on1?.id ?? "", "upsert");
+    const draftRows = () =>
+      db
+        .select()
+        .from(templateItem)
+        .where(eq(templateItem.versionId, draft.versionId))
+        .orderBy(asc(templateItem.sort));
+    expect((await draftRows()).map((r) => r.title)).toEqual(
+      expect.arrayContaining(["Kaffee bestellen", "Aufbau früh"]),
+    );
+    // Only the newest one can be undone: the older one's version is no longer the published one.
+    expect(await codeOf(undoCarryForward(owner, added.auditId ?? ""))).toBe("not_undoable");
+    await undoCarryForward(owner, edited.auditId ?? "");
+    const rows = await draftRows();
+    expect(rows.find((r) => r.stableKey === "aufbau")?.title).toBe("Aufbau");
+    expect(rows.map((r) => r.title)).toContain("Kaffee bestellen");
+    expect((await versionsOf()).at(-1)).toMatchObject({ id: draft.versionId, status: "draft" });
+  });
+
   it("undo puts updated tasks of later dates back", async () => {
     const on1 = await taskOf(e1, "aufbau");
     await updateTask(owner, on1?.id ?? "", { title: "Aufbau früh" });

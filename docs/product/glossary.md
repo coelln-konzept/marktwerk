@@ -105,6 +105,7 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 | Typvorlage | Type template | `checklist_template.type_template_for_id` | Optional, one per event type, starts as a copy of the Grundvorlage; a new market of the type copies it instead of the Grundvorlage. |
 | Markt-Vorlage ("<Markt> – Aufgaben") | Market template | `checklist_template.owner_preset_id` | A market's own copy; new dates of the market get their tasks from it. |
 | An Märkte weitergeben | Hand down to markets | `pushTemplate` | Deliberate push of a Grundvorlage or Typvorlage version one level down, with a three-way preview; never automatic. |
+| Auch für künftige Termine (übernehmen) | Carry forward | `carryTaskChangeForward`, audit `template.carry_forward` | A change made on one date of a market, written by an explicit tick into the market's template (new version) and its later open dates ([ADR 0025](../architecture/adr/0025-template-chain-and-carry-forward.md)). The catch-up list in "Markt planen" offers the previous date's changes the same way. |
 | Vorbereitung / Durchführung / Nachbereitung | Before / During / After | `phase: pre \| live \| post` | |
 | T-30 | T-minus 30 days | `offset_days = -30` | Relative to an anchor date. |
 | Zeitaufwand (geschätzt) | Estimated effort | `estimate_minutes` | Per task/template item; drives the workload & hiring view. Hidden for now (`HIDDEN_MODULES.estimates`), the data stays. |
