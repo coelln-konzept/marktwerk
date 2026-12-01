@@ -1090,18 +1090,12 @@ test("Permit: an undo the server refuses shows a red error toast, never the succ
   await expect(toast).toHaveCount(0);
 });
 
-test("Sidebar: daily entries incl. Märkte & Vorlagen (no Board), Stammdaten collapsed and remembered, Einstellungen at the foot", async ({
+test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen collapsed and remembered, Einstellungen at the foot", async ({
   page,
 }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Hauptnavigation" }).first();
-  for (const entry of [
-    "Übersicht",
-    "Veranstaltungen",
-    "Kalender",
-    "Genehmigungen",
-    "Märkte & Vorlagen",
-  ])
+  for (const entry of ["Übersicht", "Veranstaltungen", "Kalender", "Genehmigungen"])
     await expect(nav.getByRole("link", { name: new RegExp(`^${entry}`) })).toBeVisible();
   // Gone: Board, Logbuch, the "Später" group, Benachrichtigungen, Firma (now "Fuhrpark & Pflichten").
   for (const entry of [
@@ -1119,9 +1113,17 @@ test("Sidebar: daily entries incl. Märkte & Vorlagen (no Board), Stammdaten col
   const group = nav.getByRole("button", { name: "Stammdaten" });
   await expect(group).toHaveAttribute("aria-expanded", "false");
   await expect(nav.getByRole("link", { name: "Orte", exact: true })).toBeHidden();
+  await expect(nav.getByRole("link", { name: "Märkte & Vorlagen", exact: true })).toBeHidden();
   await group.click();
   await expect(group).toHaveAttribute("aria-expanded", "true");
-  for (const entry of ["Orte", "Kontakte", "Aussteller", "Archiv", "Fuhrpark & Pflichten"])
+  for (const entry of [
+    "Märkte & Vorlagen",
+    "Orte",
+    "Kontakte",
+    "Aussteller",
+    "Archiv",
+    "Fuhrpark & Pflichten",
+  ])
     await expect(nav.getByRole("link", { name: entry, exact: true })).toBeVisible();
   // Wissen is still a placeholder: hidden from the sidebar (lib/modules.ts `knowledgeBase`).
   await expect(nav.getByRole("link", { name: "Wissen", exact: true })).toHaveCount(0);
