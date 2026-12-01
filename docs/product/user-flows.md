@@ -89,7 +89,7 @@ flowchart LR
     PUB --> NEW[New events use n+1]
     PUB -.->|optional, separate action| AP["Apply to events…"<br/>nothing pre-selected]
     AP --> PV[Preview per event]
-    PV --> GO[Apply: done tasks, comments, evidence untouched]
+    PV --> GO[Apply: done tasks, evidence untouched]
     EV[Event with learned extra tasks] -.->|"update template from this event · not built"| DR
 ```
 

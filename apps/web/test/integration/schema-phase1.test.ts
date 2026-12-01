@@ -25,7 +25,6 @@ import {
   shiftRevision,
   staffMember,
   task,
-  taskComment,
   templateItem,
   templateVersion,
   vehicle,
@@ -113,7 +112,7 @@ describe("templates and tasks (M2)", () => {
     return { template, version, item };
   }
 
-  it("instantiates template → version → item → checklist → task with a subtask and a comment", async () => {
+  it("instantiates template → version → item → checklist → task with a subtask", async () => {
     const { template, version, item } = await templateGraph();
     const ev = await insertEvent();
     const [list] = await db
@@ -159,17 +158,10 @@ describe("templates and tasks (M2)", () => {
       })
       .returning();
     expect(sub?.parentTaskId).toBe(a.id);
-    await db.insert(taskComment).values({
-      taskId: a.id,
-      authorStaffMemberId: cat.staff.ben.id,
-      body: "Bitte bis Freitag",
-      mentionedStaffMemberIds: [cat.staff.anna.id],
-    });
 
-    // Deleting the checklist removes its tasks (subtasks included) and, through them, comments.
+    // Deleting the checklist removes its tasks (subtasks included).
     await db.delete(checklist).where(eq(checklist.id, list.id));
     expect(await db.select().from(task)).toHaveLength(0);
-    expect(await db.select().from(taskComment)).toHaveLength(0);
   });
 
   it("keeps one task per template item in a checklist, but allows manual tasks freely", async () => {
@@ -191,6 +183,26 @@ describe("templates and tasks (M2)", () => {
 
     const manual = { eventId: ev.id, checklistId: list.id, title: "Eigene Aufgabe" };
     await db.insert(task).values([manual, manual]);
+  });
+
+  it("keeps one live checklist per event and template (AU22), archived and hand-made ones aside", async () => {
+    const { template, version } = await templateGraph();
+    const ev = await insertEvent();
+    const values = {
+      eventId: ev.id,
+      templateId: template.id,
+      templateVersionId: version.id,
+      name: "x",
+    };
+    const [first] = await db.insert(checklist).values(values).returning();
+    if (!first) throw new Error("checklist insert failed");
+    expect(await violation(db.insert(checklist).values(values))).toBe("checklist_event_template");
+
+    // An archived checklist doesn't count; checklists without a template are free.
+    await db.update(checklist).set({ archivedAt: new Date() }).where(eq(checklist.id, first.id));
+    await db.insert(checklist).values(values);
+    const handMade = { eventId: ev.id, name: "Eigene Liste" };
+    await db.insert(checklist).values([handMade, handMade]);
   });
 
   it("refuses a done task without completion time, a second subtask level and a second draft version", async () => {

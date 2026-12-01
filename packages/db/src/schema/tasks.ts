@@ -53,6 +53,12 @@ export const checklist = app.table(
     index().on(t.eventId),
     index().on(t.permitId),
     index().on(t.templateVersionId),
+    index().on(t.templateId),
+    // One live checklist per (event, template): `ensureChecklist` inserts with `on conflict do nothing` and
+    // reselects, so two parallel instantiation/propagation runs can't make a second one (audit AU22, 0028).
+    uniqueIndex("checklist_event_template")
+      .on(t.eventId, t.templateId)
+      .where(sql`${t.archivedAt} is null`),
     check("checklist_one_owner", sql`not (${t.eventId} is not null and ${t.permitId} is not null)`),
   ],
 );
@@ -87,7 +93,6 @@ export const taskNotifyTiming = app.enum("task_notify_timing", [
   "before_7d",
   "custom",
 ]);
-export const approvalStatus = app.enum("approval_status", ["pending", "approved", "rejected"]);
 
 /** Kanban columns: Vorbereitung · Diese Woche · Heute · Erledigt. Derived unless overridden by a manual move. */
 export const boardColumn = app.enum("board_column", ["preparation", "this_week", "today", "done"]);
@@ -179,7 +184,6 @@ export const task = app.table(
     completedAt: timestamp({ withTimezone: true }),
     completedByStaffMemberId: uuid().references(() => staffMember.id, { onDelete: "set null" }),
     approverStaffMemberId: uuid().references(() => staffMember.id, { onDelete: "set null" }),
-    approvalStatus: approvalStatus(),
 
     // kanban
     /** Manual move override; cleared when the due date passes (see data model, kanban columns). */
@@ -210,6 +214,7 @@ export const task = app.table(
     index().on(t.parentTaskId),
     index().on(t.templateItemId),
     index().on(t.contactId),
+    index().on(t.dutyRoleId),
     // Instantiation is idempotent: a checklist holds one task per template item.
     uniqueIndex("task_checklist_stable_key")
       .on(t.checklistId, t.templateStableKey)
@@ -232,27 +237,4 @@ export const task = app.table(
     check("task_done_completed", sql`${t.status} <> 'done' or ${t.completedAt} is not null`),
     check("task_not_own_parent", sql`${t.parentTaskId} is null or ${t.parentTaskId} <> ${t.id}`),
   ],
-);
-
-/**
- * Comment thread of a task. Read-only: commenting was dropped (client decision 2026-10-22); the table keeps
- * older comments, which the task activity still lists.
- */
-export const taskComment = app.table(
-  "task_comment",
-  {
-    id: id(),
-    taskId: uuid()
-      .notNull()
-      .references(() => task.id, { onDelete: "cascade" }),
-    /** Staff member who wrote it; the login is kept too because an office user may have no staff record. */
-    authorStaffMemberId: uuid().references(() => staffMember.id, { onDelete: "set null" }),
-    authorUserId: text().references(() => user.id, { onDelete: "set null" }),
-    body: text().notNull(),
-    mentionedStaffMemberIds: uuid().array().notNull().default([]),
-    editedAt: timestamp({ withTimezone: true }),
-    ...timestamps,
-    archivedAt: archivedAt(),
-  },
-  (t) => [index().on(t.taskId, t.createdAt)],
 );

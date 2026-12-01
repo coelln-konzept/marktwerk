@@ -35,7 +35,7 @@ import {
   templateVersion,
   venue,
 } from "@marktwerk/db";
-import { and, asc, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { audit, type ServiceActor, type Tx } from "./audit";
 
 /** Rows are written in chunks so a season of events does not build one gigantic statement. */
@@ -486,25 +486,32 @@ export async function insertTemplateTasks(
   return created;
 }
 
-/** The checklist of an event for a template (created when missing; idempotent). */
+/**
+ * The checklist of an event for a template (created when missing; idempotent). The unique index
+ * `checklist_event_template` (one live checklist per event and template, migration 0028) makes it safe against a
+ * parallel run: the insert does nothing on a conflict and the row the other run made is selected again.
+ */
 export async function ensureChecklist(
   tx: Tx,
   ev: EventContext,
   version: TemplateVersionContent,
   sort: number,
 ): Promise<{ id: string; created: boolean }> {
-  const [existing] = await tx
-    .select({ id: checklist.id })
-    .from(checklist)
-    .where(
-      and(
-        eq(checklist.eventId, ev.id),
-        eq(checklist.templateId, version.templateId),
-        isNull(checklist.archivedAt),
-      ),
-    )
-    .orderBy(asc(checklist.createdAt))
-    .limit(1);
+  const find = async () => {
+    const [row] = await tx
+      .select({ id: checklist.id })
+      .from(checklist)
+      .where(
+        and(
+          eq(checklist.eventId, ev.id),
+          eq(checklist.templateId, version.templateId),
+          isNull(checklist.archivedAt),
+        ),
+      )
+      .limit(1);
+    return row;
+  };
+  const existing = await find();
   if (existing) return { id: existing.id, created: false };
   const [row] = await tx
     .insert(checklist)
@@ -515,9 +522,15 @@ export async function ensureChecklist(
       name: version.templateName,
       sort,
     })
+    .onConflictDoNothing({
+      target: [checklist.eventId, checklist.templateId],
+      where: sql`${checklist.archivedAt} is null`,
+    })
     .returning({ id: checklist.id });
-  if (!row) throw new Error("insert failed");
-  return { id: row.id, created: true };
+  if (row) return { id: row.id, created: true };
+  const other = await find();
+  if (!other) throw new Error("checklist insert conflicted but no checklist found");
+  return { id: other.id, created: false };
 }
 
 export type InstantiationSummary = { checklists: number; tasks: number };

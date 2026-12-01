@@ -126,10 +126,6 @@ export const event = app.table(
     carSpacesFull: boolean().notNull().default(false),
     pricePerMCents: integer().notNull(),
     bookingFeeCents: integer().notNull(),
-    targetRevenueCents: integer(),
-    healthOverride: text(),
-    healthOverrideReason: text(),
-    customFields: jsonb().$type<Record<string, unknown>>().notNull().default({}),
     notes: text(),
     cancelledReason: text(),
     ...timestamps,
@@ -140,6 +136,7 @@ export const event = app.table(
     index().on(t.venueId, t.startsOn),
     index().on(t.presetId),
     index().on(t.status),
+    index().on(t.season),
     check("event_dates", sql`${t.endsOn} >= ${t.startsOn}`),
   ],
 );

@@ -1,8 +1,11 @@
 # Data model
 
-Status: **v0.6, current through migration `0027_season_permits_by_dates`** (2026-11-26, Fahrplan SAI8: planning the
-dates creates the season permits). Migration `0013_drop_unused_watcher_sidebar` (the 2026-11-10 cleanup) dropped the
-table `task_watcher` and the column `user_preference.sidebar_collapsed` (both unused). `task_comment` stays, read-only, for old data: no UI or service writes comments any more. Change in v0.5: the Phase 1 schema for M2–M6 exists (migration
+Status: **v0.6, current through migration `0028_drop_unused_schema`** (2026-12-01, Fahrplan AU43: unused schema
+dropped, missing indexes added, one live checklist per event and template). Migration `0013_drop_unused_watcher_sidebar` (the 2026-11-10 cleanup) dropped the
+table `task_watcher` and the column `user_preference.sidebar_collapsed` (both unused). Migration
+`0028_drop_unused_schema` (AU43) dropped what nothing read or wrote: the table `task_comment` (read-only since
+2026-11-10), `task.approval_status` with its enum, `settings.reminder_policy`, `event.health_override` +
+`health_override_reason`, `event.target_revenue_cents` and `custom_fields` on `event` and `venue`. Change in v0.5: the Phase 1 schema for M2–M6 exists (migration
 `0002_phase1_modules`); where it deliberately differs from this text the line is marked "(implemented 0002: …)".
 Table list by file in `packages/db/src/schema/`: `auth.ts`, `people.ts`, `catalogue.ts`, `events.ts`,
 `templates.ts`, `tasks.ts`, `permits.ts`, `permit-type.ts`, `appointments.ts`, `notes.ts`, `notifications.ts`,
@@ -86,7 +89,7 @@ erDiagram
 
 ### Access & people
 - **user / session / account / verification**: Better Auth *(exists)*. `user.role` = permission role.
-- **settings** *(exists)*: company data, IBAN, time zone, Bundesland (`NW`), default due time, reminder policy, `email_enabled` (master switch for outgoing email, default `false`: while off the jobs queue no email and `send-emails` delivers none, in-app notifications are unaffected) and `daily_digest_enabled` (the 07:00 digest additionally needs this on) and `permit_horizon_days` (integer 7–180, default 30, check constraint: how many days before the apply-by date, or the expected decision once filed, permits appear in the Übersicht; beyond 7 days they form the group "Demnächst" of the section "Genehmigungen"; tasks and other due items keep 7 days).
+- **settings** *(exists)*: company data, IBAN, time zone, Bundesland (`NW`), default due time, `email_enabled` (master switch for outgoing email, default `false`: while off the jobs queue no email and `send-emails` delivers none, in-app notifications are unaffected) and `daily_digest_enabled` (the 07:00 digest additionally needs this on) and `permit_horizon_days` (integer 7–180, default 30, check constraint: how many days before the apply-by date, or the expected decision once filed, permits appear in the Übersicht; beyond 7 days they form the group "Demnächst" of the section "Genehmigungen"; tasks and other due items keep 7 days).
 - **staff_member**: `display_name`, `first_name`, `last_name`, `phone_e164`, `email?`, `user_id?` (unique),
   `preferred_duty_role_ids`, `active`, notes. (The synthetic dataset marks future login users with
   `permissionRole`; the seed creates their Better Auth users.) Phase 2 (M7) adds `whatsapp_opt_in_at`, `whatsapp_opt_in_method`,
@@ -100,7 +103,7 @@ erDiagram
   (1500), `default_booking_fee_cents` (250).
 - **venue** (location): name (optional in the form; empty → "Stadt – Straße"), address, lat/lng, city,
   `kind` (`municipal` | `private`, "Städtisch" / "Privat", UT2-03), `bundesland`, capacity, access info,
-  `landowner_contact_id?`, `custom_fields`, archived_at.
+  `landowner_contact_id?`, archived_at. *(`custom_fields` dropped in 0028, AU43: never used.)*
 - **zone / row**: zones with rows (`length_cm`, `depth_cm`, `car_allowed`, `car_slots`, `power`, `water`).
   Phase 1 needs zones + capacity; rows matter from M8.
 - **event_preset** ("Vorlage", the old website's preset): `event_type_id`, `venue_id`, `name`,
@@ -145,8 +148,8 @@ erDiagram
   `reopenedTaskIds`). Migration 0012 backfilled existing cancelled events (entry `backfill: true`, no actor).
   **Deleting an event** (`deleteEvent`, owner/manager, name typed): `payable`, `expense`, `shift` and `document` reference it
   with `on delete restrict` (documents also through `document.task_id` on the event's tasks), so any of them, archived
-  ones included, blocks the deletion (`blocked` with counts). Everything else cascades: tasks (with their subtasks and
-  old comments), checklists, duties, anchors, budget lines, income and permit links; the permit stays, unless it is
+  ones included, blocks the deletion (`blocked` with counts). Everything else cascades: tasks (with their
+  subtasks), checklists, duties, anchors, budget lines, income and permit links; the permit stays, unless it is
   **untouched and only this date needs it** (SAI7, `untouchedPermitsOnlyFor`: made by the logbook fill, still
   `not_started`, nothing in its audit history but `permit.create` / `permit.link`, no document, its own task never
   started): then it is archived (audit `permit.archive`, source `event_delete`, with the tasks it cancelled) and its
@@ -156,8 +159,9 @@ erDiagram
   No required permit → stays planned (manual confirmation). Never moves back,
   the permit health keeps showing a withdrawn permit,
   **booking flags**: `booking_open` (bool), `fully_booked` (bool), `car_spaces_full` (bool);
-  `price_per_m_cents` (copied from preset, overridable), `booking_fee_cents`, `target_revenue_cents?`,
-  `health_override?` + reason, `custom_fields`, notes, `cancelled_reason?`.
+  `price_per_m_cents` (copied from preset, overridable), `booking_fee_cents`, notes, `cancelled_reason?`. Indexed on
+  `season` (0028). *(0028, AU43, dropped the unused `target_revenue_cents`, `health_override` + reason and
+  `custom_fields`: the event health is always derived.)*
 - **event_anchor**: `(event_id, key)` → `date`. Keys: `event_day` (= starts_on), `setup_day`, `teardown_day`,
   `booking_cutoff` (default: **Monday before** the event), `permit_decision`, custom. Missing anchor → task has no due date yet.
 - *(Removed, [ADR 0024](adr/0024-recurring-work-three-levels.md), migration `0025_remove_saison`: the Saison record
@@ -247,13 +251,19 @@ erDiagram
 - **checklist**: `event_id?`, `permit_id?`, `template_version_id?`, name. *(implemented 0002: + `template_id?`, `sort`,
   `archived_at`; a check forbids both `event_id` and `permit_id` (`checklist_one_owner`; 0022 made it "exactly one of
   event, permit or season", 0025 restored the original rule).)*
+  *(0028, audit AU22/AU43: partial unique index **`checklist_event_template`** on `(event_id, template_id)` where
+  `archived_at` is null: one live checklist per event and template (archived and hand-made ones, `template_id` null,
+  aside). `ensureChecklist` inserts with `on conflict do nothing` and selects again, so parallel instantiation and
+  propagation runs share one checklist. The migration first merged existing duplicates: the oldest stays, the others'
+  tasks move to it (a twin task keeps everything but its `template_stable_key`), the emptied duplicates are deleted.
+  Also indexed on `template_id`.)*
 - **task**: origin (`event_id?`, `checklist_id?`, `template_item_id?`, `template_stable_key?`, `permit_id?`,
   `payable_id?`, `parent_task_id?`, `source` (`template | manual | permit | permit_condition | obligation |
   rental | email | system`)), title, description, `phase?`, `category`, `priority`, labels;
   assignment (`duty_role_id?`, `assignee_id → staff_member`, `assignee_overridden`); timing (`anchor_key?`,
   `offset_days?`, `day_mode`, `due_at?`, `due_overridden`); `is_key` (Kernaufgabe: editable on the task, ranks first in the Übersicht due list; hidden for now (`HIDDEN_MODULES.keyTasks`), so the ranking is neutral and the data stays); **effort** (`estimate_minutes`, `effort_feedback`
   `as_planned | longer | shorter`); state (`status` `todo | in_progress | waiting_external | blocked | done |
-  skipped | cancelled`, `waiting_reason?`, `completed_at?`, `completed_by?`, `approval_status?`);
+  skipped | cancelled`, `waiting_reason?`, `completed_at?`, `completed_by?`);
   **kanban** (`board_column?` override, `board_sort`); **carry-over** (`rollover_count`, `last_rolled_at`);
   template tracking (`customized`, `removed_from_template`).
   *(0019, [ADR 0021](adr/0021-subtasks.md): **subtasks** use `parent_task_id` (`on delete set null`). One level: the
@@ -311,13 +321,14 @@ erDiagram
   is the enum `preparation | this_week | today | done`; `board_sort` is a double (fractional ordering);
   `labels` is `text[]`. Constraints: `status = done` needs `completed_at`; a partial unique index
   `(checklist_id, template_stable_key)` makes instantiation idempotent. `event_id` is nullable (company/permit tasks).)*
-- **task_comment** (read-only, old data). *(`task_check_item` and `task_dependency` were replaced by subtasks and
-  dropped in 0020, ADR 0021.)*
+  *(0028: indexed on `duty_role_id`; `approval_status` and its enum dropped, never used.)*
+- *(**task_comment** was dropped in 0028, AU43. `task_check_item` and `task_dependency` were replaced by
+  subtasks and dropped in 0020, ADR 0021.)*
   *(`task_watcher` was dropped in the 2026-11-10 cleanup: it was never used.)*
   *(implemented 0002: a comment has `author_staff_member_id?` and `author_user_id?` (an office login may have no staff
   record), `mentioned_staff_member_ids`, `edited_at`, `archived_at`. **No UI offers comments any more** (client decision
-  2026-10-22, single user): the table and its data stay, nothing in the drawer shows or creates comments, the task-comment
-  service was removed on 2026-11-10, and
+  2026-10-22, single user): nothing in the drawer showed or created comments, the task-comment
+  service was removed on 2026-11-10 and the table with its old rows dropped in 0028 (product owner, 2026-12-01), and
   comment/mention notifications are no longer produced from the UI. `requires_note` no longer blocks completion; when
   marking a task done an optional note is kept in the `task.status` / `task.move` audit entry (`diff.note`) and shown
   in the drawer ("Notiz") and the activity.)*
@@ -559,7 +570,7 @@ remaining_hours = max(0, limit − earned_month) / rate
 ### Template propagation (deliberate)
 Publishing creates version n+1 and changes nothing else. "Apply to events…" opens a picker with **no events
 pre-selected**, a per-event preview and the merge rules (add / update non-customized open tasks / cancel
-untouched removed tasks; done tasks, comments, evidence never touched).
+untouched removed tasks; done tasks and evidence never touched).
 
 ## Phase 2 sketch: bookings (M8–M10)
 - **vendor**: kind (private/commercial), name, contact, categories (antique, design, handmade, food…), default
