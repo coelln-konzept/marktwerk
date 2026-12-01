@@ -23,8 +23,8 @@ import type { VenueOption } from "@/server/queries/venues";
 
 /**
  * "Neuen Markt anlegen": the compact form inside "Markt planen" (name, type, venue, Zeitplan,
- * prices, rhythm optional). Creates the market through `createMarket` (own task template copied from the
- * master) and hands it to the sheet, which continues with choosing dates.
+ * prices, rhythm optional). Creates the market through `createMarket` (own task template copied from the type's
+ * Typvorlage, else the master; the form says which) and hands it to the sheet, which continues with choosing dates.
  */
 export function NewMarketForm({
   types,
@@ -67,6 +67,7 @@ export function NewMarketForm({
   const [color, setColor] = useState<string | null>(suggestedColor);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [pending, startTransition] = useTransition();
+  const chosenType = types.find((x) => x.id === value.eventTypeId);
 
   const message = (code: string) =>
     t.has(`errors.${code}` as never)
@@ -160,6 +161,16 @@ export function NewMarketForm({
         errorId={errorId}
         idPrefix="nm"
       />
+      {!fromEventId && chosenType && (
+        // Where the new market's tasks come from (ADR 0025): the type's Typvorlage, else the Grundvorlage.
+        <p className="m-0 text-muted-foreground text-small">
+          {chosenType.hasTypeTemplate
+            ? t("tasksFromType", {
+                type: locale === "en" ? chosenType.nameEn : chosenType.nameDe,
+              })
+            : t("tasksFromMaster")}
+        </p>
+      )}
       <details className="rounded-lg border px-3 py-2">
         <summary className="cursor-pointer font-medium">
           {t("rhythm")} <OptionalMark />

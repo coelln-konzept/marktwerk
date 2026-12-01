@@ -101,6 +101,10 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 | Checkliste / Ablauf | Checklist / timeline | `checklist` | Tasks from a template for one event. |
 | Vorlage (Ablaufvorlage) | Template | `checklist_template` | Versioned; published deliberately. |
 | Märkte & Vorlagen (Navigation) | Markets & templates | sidebar entry, route `/einstellungen/bibliothek` | The sidebar name of Einstellungen → Bibliothek: the markets with their Vorlagen, the Typvorlagen and the Grundvorlage (UX-D12, 2026-12-01). |
+| Grundvorlage | Master template | `checklist_template.is_master` | The basic tasks; top of the copy chain Grundvorlage → Typvorlage → Markt-Vorlage (ADR 0025). |
+| Typvorlage | Type template | `checklist_template.type_template_for_id` | Optional, one per event type, starts as a copy of the Grundvorlage; a new market of the type copies it instead of the Grundvorlage. |
+| Markt-Vorlage ("<Markt> – Aufgaben") | Market template | `checklist_template.owner_preset_id` | A market's own copy; new dates of the market get their tasks from it. |
+| An Märkte weitergeben | Hand down to markets | `pushTemplate` | Deliberate push of a Grundvorlage or Typvorlage version one level down, with a three-way preview; never automatic. |
 | Vorbereitung / Durchführung / Nachbereitung | Before / During / After | `phase: pre \| live \| post` | |
 | T-30 | T-minus 30 days | `offset_days = -30` | Relative to an anchor date. |
 | Zeitaufwand (geschätzt) | Estimated effort | `estimate_minutes` | Per task/template item; drives the workload & hiring view. Hidden for now (`HIDDEN_MODULES.estimates`), the data stays. |

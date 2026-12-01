@@ -33,7 +33,7 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
-import { copyMasterForMarket } from "./templates";
+import { copyTemplateForMarket, type MarketTaskSource } from "./templates";
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -437,10 +437,10 @@ export type MarketInput = Pick<
 
 /**
  * "Neuen Markt anlegen" (client decision 2026-10-22: presets are the company's real markets). One
- * transaction: the preset (same validation as `createPreset`), its own task template copied from the
- * master ("<Markt> – Aufgaben", published, linked, see `copyMasterForMarket`) and its colour (the given one, `null` for none, otherwise the least
- * used one of the existing markets). Without a master the market is created without tasks
- * (`template: null`). Permission template:write. With `fromEventId` (Archiv: "Als Vorlage speichern") the
+ * transaction: the preset (same validation as `createPreset`), its own task template copied from the type's
+ * Typvorlage, else the master (ADR 0025; "<Markt> – Aufgaben", published, linked, see `copyTemplateForMarket`) and
+ * its colour (the given one, `null` for none, otherwise the least used one of the existing markets). Without either
+ * the market is created without tasks (`template: null`). Permission template:write. With `fromEventId` (Archiv: "Als Vorlage speichern") the
  * tasks are copied from the event's market (its first linked task template) instead of the master, and the
  * audit entry names the event; the old market and its template stay untouched.
  */
@@ -452,7 +452,7 @@ export async function createMarket(
   id: string;
   key: string;
   color: string | null;
-  template: { templateId: string; items: number } | null;
+  template: { templateId: string; items: number; source: MarketTaskSource } | null;
 }> {
   if (!can(actor.role, "template", "write")) forbidden();
   const full: PresetInput = {
@@ -502,7 +502,7 @@ export async function createMarket(
       color,
       options.fromEventId ? { fromEventId: options.fromEventId } : {},
     );
-    const copy = await copyMasterForMarket(
+    const copy = await copyTemplateForMarket(
       tx,
       actor,
       { id, name: input.name, eventTypeId: input.eventTypeId },
@@ -512,7 +512,9 @@ export async function createMarket(
       id,
       key,
       color,
-      template: copy ? { templateId: copy.templateId, items: copy.items } : null,
+      template: copy
+        ? { templateId: copy.templateId, items: copy.items, source: copy.source }
+        : null,
     };
   });
 }

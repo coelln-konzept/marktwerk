@@ -146,19 +146,21 @@
       "new": "Add a new market",
       "newHint": "For a market that is not in the list yet. You pick its dates right after.",
       "title": "New market",
-      "hint": "Set name, venue and the usual times once. The market starts with the tasks of the master template and is in this list from then on.",
+      "hint": "Set name, venue and the usual times once. The market starts with the tasks of its type's type template (else the master template) and is in this list from then on.",
       "rhythm": "Rhythm",
       "cancel": "Cancel",
       "create": "Add market",
       "creating": "Adding …",
-      "created": "{name} added, with {count, plural, one {# task} other {# tasks}} from the master template",
+      "created": "{name} added, with {count, plural, one {# task} other {# tasks}}",
       "createdNoTasks": "{name} added without tasks (there is no master template yet)",
       "noMasterNote": "This market has no tasks yet because there is no published master template. Create it under Settings → Library.",
       "errors": {
         "invalid_fee": "Please enter the booking fee in euros, e.g. 5.00.",
         "invalid_rrule": "Please pick at least one weekday for the rhythm or tick “No rhythm”.",
         "event_not_found": "This event no longer exists."
-      }
+      },
+      "tasksFromType": "Tasks from: type template {type}",
+      "tasksFromMaster": "Tasks from: master template"
     },
     "plannedIn": "{year}: {count, plural, =0 {nothing planned yet} one {# date planned} other {# dates planned}}",
     "calendarLabel": "Calendar: choose days",

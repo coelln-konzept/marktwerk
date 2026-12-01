@@ -1,5 +1,5 @@
 import { addDays, can, weekday } from "@marktwerk/core";
-import { Info, Layers } from "lucide-react";
+import { Info, Layers, Shapes } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,6 +10,7 @@ import { ItemDrawer } from "@/components/templates/item-drawer";
 import { ItemGrid } from "@/components/templates/item-grid";
 import { dateOfInstant, PHASES } from "@/components/templates/labels";
 import { PresetLinks } from "@/components/templates/preset-links";
+import { PushSheet } from "@/components/templates/push-sheet";
 import { TemplateSettingsButton } from "@/components/templates/template-dialogs";
 import { TimelineRuler } from "@/components/templates/timeline-ruler";
 import type { ItemView } from "@/components/templates/types";
@@ -33,6 +34,7 @@ import {
   previewTemplateApplication,
   TemplateApplyError,
 } from "@/server/services/template-propagation";
+import { previewTemplatePush, TemplatePushError } from "@/server/services/template-push";
 import { itemFields } from "@/server/services/templates";
 import { requirePermission } from "@/server/session";
 
@@ -112,6 +114,19 @@ export default async function TemplateEditorPage({
     }
   }
 
+  // The Grundvorlage and a Typvorlage hand their published version down one level (ADR 0025).
+  const isTypeTemplate = template.typeTemplateForId !== null;
+  const canPush = template.isMaster || isTypeTemplate;
+  let push = null;
+  if (canWrite && canPush && param(sp.weitergeben) === "1" && selected.status === "published") {
+    const actor = await getActor();
+    try {
+      push = await previewTemplatePush(actor, template.id);
+    } catch (error) {
+      if (!(error instanceof TemplatePushError)) throw error;
+    }
+  }
+
   const total = items.reduce((sum, i) => sum + i.estimateMinutes, 0);
   const typeName = locale === "en" ? template.typeNameEn : template.typeNameDe;
 
@@ -136,6 +151,11 @@ export default async function TemplateEditorPage({
             {template.isMaster && (
               <StatusBadge tone="info" icon={Layers}>
                 {t("editor.master")}
+              </StatusBadge>
+            )}
+            {isTypeTemplate && (
+              <StatusBadge tone="info" icon={Shapes}>
+                {t("editor.typeTemplate")}
               </StatusBadge>
             )}
             {template.typeKey ? (
@@ -189,6 +209,14 @@ export default async function TemplateEditorPage({
             </Link>
           </span>
         </p>
+      ) : isTypeTemplate ? (
+        <p
+          role="note"
+          className="m-0 flex flex-wrap items-start gap-2 rounded-lg bg-status-info-bg px-3 py-2 text-small text-status-info"
+        >
+          <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>{t("editor.typeBanner", { type: typeName ?? "" })}</span>
+        </p>
       ) : (
         template.presets.length > 0 && (
           <p
@@ -223,6 +251,7 @@ export default async function TemplateEditorPage({
           itemCount: selected.itemCount,
         }}
         canWrite={canWrite}
+        canPush={canPush}
       />
 
       {items.length > 0 && (
@@ -266,13 +295,17 @@ export default async function TemplateEditorPage({
       </Panel>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        {template.isMaster || template.ownerPresetId ? (
+        {template.isMaster ||
+        template.ownerPresetId ||
+        (isTypeTemplate && template.presets.length === 0) ? (
           <Panel title={t("links.title")}>
             <PanelBody>
               <p className="m-0 text-small text-foreground-2">
                 {template.isMaster
                   ? t("links.master")
-                  : t("links.owned", { name: template.ownerPresetName ?? "" })}
+                  : template.ownerPresetId
+                    ? t("links.owned", { name: template.ownerPresetName ?? "" })
+                    : t("links.typeTemplate", { type: typeName ?? "" })}
               </p>
             </PanelBody>
           </Panel>
@@ -329,6 +362,8 @@ export default async function TemplateEditorPage({
           closeHref={baseHref}
         />
       )}
+
+      {push && <PushSheet preview={push} closeHref={baseHref} />}
     </Page>
   );
 }

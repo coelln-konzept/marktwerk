@@ -56,6 +56,7 @@ export * from "./staff/worktime";
 export * from "./tasks/due";
 export * from "./tasks/index";
 export * from "./tasks/propagation";
+export * from "./tasks/template-diff";
 export * from "./tasks/template-items";
 export * from "./text/duplicates";
 export * from "./text/email";

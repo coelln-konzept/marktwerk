@@ -204,6 +204,13 @@
       "when": 1796127751737,
       "tag": "0028_drop_unused_schema",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1796129461782,
+      "tag": "0029_typvorlagen",
+      "breakpoints": true
     }
   ]
 }

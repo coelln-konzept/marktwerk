@@ -248,6 +248,20 @@ erDiagram
   (`parentsFirst`). Migration: each `check_items` entry became a child item `<parent key>__teil_<n>` with the parent's
   phase, category, priority and schedule, placed right below the parent.)*
   *(0022 added `scope` (`event | season`) for Saison items; removed again by 0025, ADR 0024.)*
+  *(0029, [ADR 0025](adr/0025-template-chain-and-carry-forward.md): **copy chain** Grundvorlage → Typvorlage →
+  Markt-Vorlage. **`checklist_template.type_template_for_id?`** → `event_type` (`on delete restrict`) marks a
+  type's **Typvorlage**; partial unique index `checklist_template_one_type_template` allows one non-archived
+  Typvorlage per type; check `checklist_template_one_level`: a template is at most one of master (`is_master`),
+  Typvorlage, market-owned (`owner_preset_id`). **`checklist_template.synced_from_version_id?`** →
+  `template_version` (`on delete set null`, indexed): the source version a Typvorlage or Markt-Vorlage was copied
+  from or last synced to, the base of the three-way push (null = unknown origin). `createTypeTemplate` copies the
+  Grundvorlage's published version into "<Typ> – Aufgaben" (v1 published, base = that master version);
+  `promoteTypeTemplate` ("Als Typvorlage verwenden") sets `type_template_for_id` on an older per-type template (base
+  stays null). `createMarket` → `copyTemplateForMarket` copies the type's published Typvorlage, else the
+  Grundvorlage, and records the copied version as base. The migration backfilled the base of existing market copies
+  with the master version published (`published_at`) at or before the copy's `created_at`, unless its
+  `template.create` audit entry names another source (Archiv copies); the seed sets it for the synthetic copies of
+  the Grundvorlage. Library lists of "other" templates also exclude Typvorlagen.)*
 - **checklist**: `event_id?`, `permit_id?`, `template_version_id?`, name. *(implemented 0002: + `template_id?`, `sort`,
   `archived_at`; a check forbids both `event_id` and `permit_id` (`checklist_one_owner`; 0022 made it "exactly one of
   event, permit or season", 0025 restored the original rule).)*
@@ -581,6 +595,21 @@ remaining_hours = max(0, limit − earned_month) / rate
 Publishing creates version n+1 and changes nothing else. "Apply to events…" opens a picker with **no events
 pre-selected**, a per-event preview and the merge rules (add / update non-customized open tasks / cancel
 untouched removed tasks; done tasks and evidence never touched).
+
+**One level down: "An Märkte weitergeben…"** ([ADR 0025](adr/0025-template-chain-and-carry-forward.md)): the
+Grundvorlage or a Typvorlage hands its published version to the templates copied from it (those whose
+`synced_from_version_id` is one of its versions: from the Grundvorlage the Typvorlagen and the markets copied
+directly, from a Typvorlage its markets). Nothing pre-selected. Per target a three-way merge by `stable_key`
+(core `diffTemplateItems`: base = `synced_from_version_id`, source = the new published version, target = the
+target's published version): new in the source → add; changed in the source only → update; changed in both, or
+removed in the target → kept ("Im Markt geändert, bleibt"); removed from the source and untouched in the target →
+offered for removal (unticked); a null base counts every differing item as changed by the target. Applying
+(`pushTemplate`, one transaction) publishes a new version of each picked target (change note "Aus Typvorlage
+Flohmarkt v4 übernommen", `applyItemDiff`), moves its `synced_from_version_id` to the source version and audits
+`template.push` + `template.publish`. A target with an open draft is refused (publish or discard it first). With
+"auch auf kommende Termine anwenden" (off) each picked market's upcoming dates take over its new version through
+the same date propagation (`applyTemplateToUpcomingEvents` → `applyTemplateVersionTx`). No cascade: a Typvorlage's
+markets need a second push.
 
 ## Phase 2 sketch: bookings (M8–M10)
 - **vendor**: kind (private/commercial), name, contact, categories (antique, design, handmade, food…), default

@@ -155,7 +155,7 @@
     }
   },
   "library": {
-    "subtitle": "The master template every new market starts with, the timeline templates the existing markets work from, and the markets themselves.",
+    "subtitle": "The master template every new market starts with, the type templates per type, the timeline templates the existing markets work from, and the markets themselves.",
     "master": {
       "title": "Master template",
       "description": "The tasks every market needs. A new market starts with its own copy of it and adjusts it for itself.",
@@ -165,7 +165,7 @@
       "items": "{count, plural, =0 {No tasks} one {# task} other {# tasks}}",
       "edit": "Edit master template",
       "view": "View master template",
-      "rule": "Changes only apply to markets you add afterwards. Existing markets and events do not change: they use the timeline templates below.",
+      "rule": "Changes apply to markets you add afterwards. Existing markets and type templates only get them through “Hand down to markets …” in the editor.",
       "none": "There is no master template yet.",
       "noneHint": "Without one, new markets start without tasks.",
       "create": "Create master template"
@@ -201,6 +201,30 @@
     "inUse": {
       "title": "Timeline templates in use",
       "hint": "The existing markets work from these templates. Add a new task for all flea markets here, then “Apply to events…”."
+    },
+    "types": {
+      "title": "Type templates",
+      "hint": "Tasks for all markets of one kind, between the master template and the market. A new market starts with its kind's type template, or the master template if there is none. A type template starts as a copy of the master template.",
+      "caption": "Type templates per event type",
+      "count": "{count} of {total} types with a type template",
+      "none": "No type template",
+      "cols": {
+        "type": "Type",
+        "template": "Type template",
+        "version": "Version",
+        "items": "Tasks",
+        "markets": "Markets from it",
+        "actions": "Actions"
+      },
+      "markets": "{count, plural, =0 {none yet} one {# market} other {# markets}}",
+      "create": "Create type template",
+      "createLabel": "Create type template for {type}",
+      "edit": "Edit",
+      "view": "View",
+      "openLabel": "Open type template {type}",
+      "promote": "Use as type template",
+      "promoteLabel": "Use “{name}” as type template",
+      "promoted": "“{name}” is now the type template of its type"
     }
   }
 }

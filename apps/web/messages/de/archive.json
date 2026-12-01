@@ -189,7 +189,9 @@
         "notification_done": "Hinweis erledigt",
         "notification_reopen": "Hinweis wieder offen",
         "notification_read_all": "Alle Hinweise gelesen",
-        "notification_unread_all": "Alle Hinweise als ungelesen markiert"
+        "notification_unread_all": "Alle Hinweise als ungelesen markiert",
+        "template_promote": "Vorlage als Typvorlage verwendet",
+        "template_push": "Vorlage an Märkte weitergegeben"
       },
       "other": "Geändert",
       "noTarget": "–",

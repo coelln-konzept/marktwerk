@@ -22,6 +22,7 @@ import { CreateMasterButton } from "@/components/templates/create-master-button"
 import { dateOfInstant } from "@/components/templates/labels";
 import { NewTemplateButton } from "@/components/templates/template-dialogs";
 import { TimelineTable } from "@/components/templates/timeline-table";
+import { TypeTemplatesPanel } from "@/components/templates/type-templates";
 import { buttonVariants } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
@@ -40,6 +41,7 @@ import {
   getTemplateOptions,
   getTemplateSummaries,
   listEventTemplates,
+  listTypeTemplates,
 } from "@/server/queries/templates";
 import { requirePermission } from "@/server/session";
 
@@ -51,8 +53,9 @@ export async function generateMetadata(): Promise<Metadata> {
 const PATH = "/einstellungen/bibliothek";
 
 /**
- * Einstellungen → Bibliothek: the Grundvorlage (master task template every new market starts from), the
- * markets (presets, each with its own task template) and the older per-type templates. Needs
+ * Einstellungen → Bibliothek: the Grundvorlage (master task template), the Typvorlagen (one per event type, ADR
+ * 0025: a new market copies its type's Typvorlage, else the Grundvorlage), the markets (presets, each with its own
+ * task template) and the older per-type templates ("Als Typvorlage verwenden"). Needs
  * template:read; editing needs template:write. `?vorschau=<market id>` opens the market's Vorschau,
  * `?q=` filters the markets (name, Kürzel, Ort, Art). "Neuer Markt" opens Markt planen with the
  * new-market form, the one path that creates a market (`/vorlagen/neu`).
@@ -76,11 +79,12 @@ export default async function LibraryPage({
     getTranslations("seasonPlan"),
     getLocale(),
   ]);
-  const [master, markets, templates, options] = await Promise.all([
+  const [master, markets, templates, options, typeTemplates] = await Promise.all([
     getMasterTemplate(),
     listPresets(),
     listEventTemplates(),
     getTemplateOptions(),
+    listTypeTemplates(),
   ]);
   const summaries = await getTemplateSummaries(
     markets.flatMap((m) => [
@@ -162,6 +166,14 @@ export default async function LibraryPage({
         </PanelBody>
       </Panel>
 
+      {typeTemplates.length > 0 && (
+        <TypeTemplatesPanel
+          rows={typeTemplates}
+          canWrite={canWrite}
+          hasMaster={Boolean(master?.published)}
+        />
+      )}
+
       {inUse.length > 0 && (
         <section aria-labelledby="library-inuse-title" className="flex flex-col gap-2">
           <div>
@@ -170,7 +182,7 @@ export default async function LibraryPage({
             </PanelHeading>
             <p className="m-0 max-w-3xl px-1 text-muted-foreground text-small">{t("inUse.hint")}</p>
           </div>
-          <TimelineTable templates={inUse} />
+          <TimelineTable templates={inUse} canWrite={canWrite} />
         </section>
       )}
 
@@ -408,7 +420,7 @@ export default async function LibraryPage({
               <NewTemplateButton types={options.types} />
             </div>
           )}
-          <TimelineTable templates={unused} />
+          <TimelineTable templates={unused} canWrite={canWrite} />
         </div>
       </details>
 
