@@ -5,7 +5,7 @@
     "preparing": "In Vorbereitung",
     "applied": "Beantragt",
     "answer_overdue": "Antwort überfällig",
-    "granted": "Genehmigt",
+    "granted": "Erteilt",
     "expiring": "Läuft ab",
     "expired": "Abgelaufen",
     "rejected": "Abgelehnt",
@@ -161,7 +161,8 @@
       "action": "Anforderungen anlegen",
       "actionNamed": "Anforderungen für {venue} anlegen",
       "next": "nächste Veranstaltung {date}"
-    }
+    },
+    "rejectedOn": "abgelehnt am {date}"
   },
   "permitDrawer": {
     "label": "Genehmigung",
@@ -176,12 +177,12 @@
     "back": "Zurück auf „{status}“",
     "actions": {
       "not_started": "Zurück auf „Fehlt“",
-      "preparing": "In Vorbereitung setzen",
       "applied": "Als beantragt markieren",
-      "granted": "Als genehmigt markieren",
-      "rejected": "Als abgelehnt markieren",
-      "not_required": "Als „nicht nötig“ markieren",
-      "superseded": "Als ersetzt markieren"
+      "granted": "Als erteilt markieren",
+      "not_required": "Nicht nötig",
+      "superseded": "Als ersetzt markieren",
+      "required": "Doch nötig",
+      "reject": "Abgelehnt"
     },
     "statusSet": "Status: {status}",
     "statusUnchanged": "Status ist schon {status}.",
@@ -191,6 +192,9 @@
     "supersededToggle": "Als ersetzt markiert",
     "supersededToggleHint": "Noch einmal klicken: wieder gültig machen",
     "reinstated": "Wieder gültig: {status}",
+    "rejectedOn": "abgelehnt am {date}",
+    "rejectedToast": "Abgelehnt am {date}: zurück auf „Fehlt“.",
+    "rejectedHint": "Die Behörde hat den Antrag abgelehnt. Neu beantragen, sobald es geht.",
     "facts": "Angaben",
     "venue": "Ort",
     "authority": "Behörde",
@@ -303,7 +307,7 @@
       "decision": "Entscheidung erwartet bis",
       "decisionSuggested": "Vorschlag aus der Anforderung (Entscheidung meist um den {date}).",
       "decisionEmpty": "Leer lassen: Antwort wird nicht überwacht.",
-      "grantedTitle": "Genehmigt",
+      "grantedTitle": "Erteilt",
       "grantedHint": "Alles optional, du kannst es auch später eintragen.",
       "reference": "Aktenzeichen",
       "grantedAt": "Erteilt am",

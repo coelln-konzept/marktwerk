@@ -116,6 +116,11 @@ export const permit = app.table(
     grantedAt: date(),
     validFrom: date(),
     validUntil: date(),
+    /**
+     * The day the authority turned the application down ("Abgelehnt", 2026-12-01): the permit is back to Fehlt
+     * (`not_started`) and shows "abgelehnt am …" until it is applied for again, which clears it.
+     */
+    rejectedOn: date(),
     /** Auflagen (conditions); each may become a task with source `permit_condition`. */
     conditions: text().array().notNull().default([]),
     /** What was handed out, e.g. `{ stickers: 100 }`. */

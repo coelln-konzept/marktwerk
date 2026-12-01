@@ -112,6 +112,7 @@
         "permit_status": "Permit: status → {status}",
         "permit_create": "Permit created",
         "permit_update": "Permit edited",
+        "permit_reject": "Permit rejected (back to “Missing”)",
         "permit_archive": "Permit removed",
         "permit_restore": "Permit restored",
         "permit_link": "Permit linked to an event",

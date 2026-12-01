@@ -140,7 +140,7 @@ describe("listCalendarDeadlines", () => {
         permitType: "toilets",
         title: "Toiletten",
         season: 2026,
-        status: "preparing",
+        status: "not_started",
         applyBy: "2026-10-29",
       },
     ]);
@@ -156,7 +156,7 @@ describe("listCalendarDeadlines", () => {
       "Antrag: Wasser": "missing",
       // Filed, the expected decision date has passed: "Antwort überfällig".
       "Entscheidung erwartet: Schilder": "answer_overdue",
-      "Antrag: Toiletten": "preparing",
+      "Antrag: Toiletten": "missing",
     });
     expect(items).toHaveLength(3);
   });

@@ -3,11 +3,13 @@ import { createHash } from "node:crypto";
 import {
   addDays,
   can,
+  canRejectPermit,
   canTransitionPermit,
   expectedDecisionAfter,
   fillApplyBy,
   isIsoDate,
   isUnfiled,
+  livePermitStatus,
   PERMIT_STATUSES,
   type PermitDateField,
   type PermitDateIssueCode,
@@ -15,6 +17,7 @@ import {
   type PermitStatus,
   permitApplyDueAt,
   permitApplyTaskTitle,
+  permitCoverRank,
   permitCovers,
   permitCoversApplication,
   permitCoversSeveralEvents,
@@ -125,16 +128,6 @@ export type FillResult = {
   /** Tasks created for missing permits. */
   tasks: number;
 };
-
-/** "granted" first: when several permits cover an event, the one that is already held wins. */
-const COVER_PREFERENCE: PermitStatus[] = [
-  "granted",
-  "applied",
-  "preparing",
-  "not_started",
-  "rejected",
-  "not_required",
-];
 
 /** The permit types template tasks name, by their event. */
 function itemTypesBy(rows: (readonly [string | null, string | null])[]): Map<string, Set<string>> {
@@ -297,12 +290,12 @@ export async function fillLogbookForEvents(
       // The permit that is already held comes first.
       const covering = own
         .filter((p) => permitCovers(req.cadence, p, ev))
-        .sort((a, b) => COVER_PREFERENCE.indexOf(a.status) - COVER_PREFERENCE.indexOf(b.status))[0];
+        .sort((a, b) => permitCoverRank(a.status) - permitCoverRank(b.status))[0];
       if (covering) {
         await link(covering, ev.id);
         // An earlier event joined a permit that is not filed yet: the deadline moves forward.
         if (
-          (covering.status === "not_started" || covering.status === "preparing") &&
+          isUnfiled(covering.status) &&
           (covering.applyBy === null || applyBy < covering.applyBy)
         ) {
           covering.applyBy = applyBy;
@@ -490,7 +483,7 @@ export async function linkPermitTasks(
       ),
     );
   const rank = (c: (typeof candidates)[number]) =>
-    (c.required && c.status !== "not_required" ? 0 : 100) + COVER_PREFERENCE.indexOf(c.status);
+    (c.required && c.status !== "not_required" ? 0 : 100) + permitCoverRank(c.status);
 
   // Permits that already have a task applying for them (own "… beantragen" task or a linked template task).
   const candidateIds = [...new Set(candidates.map((c) => c.permitId))];
@@ -984,6 +977,8 @@ export type PermitStatusState = {
   referenceNo?: string | null;
   validFrom?: string | null;
   validUntil?: string | null;
+  /** Set when the step cleared or wrote it ("Abgelehnt", applying again); undo restores it. */
+  rejectedOn?: string | null;
 };
 
 /**
@@ -1010,7 +1005,10 @@ const STEP_FIELDS: Partial<Record<PermitStatus, readonly (keyof PermitStepDetail
 export const isPermitStatus = (value: unknown): value is PermitStatus =>
   typeof value === "string" && (PERMIT_STATUSES as readonly string[]).includes(value);
 
-/** Re-evaluates the events a permit belongs to after it was granted (see `autoConfirmEvents`). */
+/**
+ * Re-evaluates the events a permit belongs to after it was granted or set "nicht nötig" (AU20, 2026-12-01: both
+ * count as held; see `autoConfirmEvents`).
+ */
 async function autoConfirmEventsOfPermit(
   tx: Tx,
   actor: Pick<Actor, "id" | "staffMemberId">,
@@ -1030,10 +1028,11 @@ async function autoConfirmEventsOfPermit(
 }
 
 /**
- * Moves a permit along its flow (not_started → preparing → applied → granted / rejected; not_required;
- * superseded). Marking it applied / granted stamps today into `applied_at` / `granted_at` if empty and
- * completes the open "beantragen" task; not_required / superseded cancel it. Returns what the undo toast
- * needs (previous state, the tasks that were closed). Audited as "permit.status".
+ * Moves a permit along its flow (Fehlt → Beantragt → Erteilt; nicht nötig; superseded). Marking it applied /
+ * granted stamps today into `applied_at` / `granted_at` if empty and completes the open "beantragen" task;
+ * not_required / superseded cancel it. Applying again after a rejection clears `rejected_on`. Granted and "nicht
+ * nötig" re-run the auto-confirm of its dates (AU20). Returns what the undo toast needs (previous state, the tasks
+ * that were closed). Audited as "permit.status". The retired values (`preparing`, `rejected`) are never written.
  */
 export async function setPermitStatus(
   actor: Actor,
@@ -1077,9 +1076,14 @@ export async function setPermitStatus(
       to === "applied" &&
       !("appliedAt" in step) &&
       !current.appliedAt &&
-      (isUnfiled(current.status) || current.status === "rejected")
+      isUnfiled(current.status)
     )
       set.appliedAt = today;
+    // Applied for again: the "abgelehnt am" hint is over.
+    if (to === "applied" && current.rejectedOn !== null) {
+      set.rejectedOn = null;
+      previous.rejectedOn = current.rejectedOn;
+    }
     if (to === "granted" && !("grantedAt" in step) && !current.grantedAt) set.grantedAt = today;
     // Back from "Genehmigt": the permit was not granted after all, "Erteilt am" would be stale (a
     // replaced permit keeps it: it was granted). Undo writes `previous.grantedAt` back.
@@ -1144,7 +1148,8 @@ export async function setPermitStatus(
         },
       },
     ]);
-    if (to === "granted") await autoConfirmEventsOfPermit(tx, actor, id, "permit_status");
+    if (to === "granted" || to === "not_required")
+      await autoConfirmEventsOfPermit(tx, actor, id, "permit_status");
     return { changed: true, previous, closedTaskIds };
   });
 }
@@ -1165,8 +1170,10 @@ export async function restorePermitStatus(
   return db.transaction(async (tx) => {
     const current = await lockPermit(tx, id);
     if (current.status !== expected) throw new PermitInputError("conflict");
+    // An old toast or log entry may name a retired value: it is written as what it means now (Fehlt).
+    const status = livePermitStatus(previous.status);
     const restore: Partial<typeof permit.$inferInsert> = {
-      status: previous.status,
+      status,
       appliedAt: checkedDate(previous.appliedAt),
       grantedAt: checkedDate(previous.grantedAt),
     };
@@ -1177,6 +1184,7 @@ export async function restorePermitStatus(
     if ("validUntil" in previous) restore.validUntil = checkedDate(previous.validUntil);
     if ("referenceNo" in previous)
       restore.referenceNo = checkedText(previous.referenceNo, MAX_REFERENCE);
+    if ("rejectedOn" in previous) restore.rejectedOn = checkedDate(previous.rejectedOn);
     await tx.update(permit).set(restore).where(eq(permit.id, id));
     const ids = closedTaskIds.filter(isUuid);
     let reopened: string[] = [];
@@ -1207,10 +1215,10 @@ export async function restorePermitStatus(
         action: "permit.status",
         entityType: "permit",
         entityId: id,
-        diff: { from: current.status, to: previous.status, undo: true, reopenedTaskIds: reopened },
+        diff: { from: current.status, to: status, undo: true, reopenedTaskIds: reopened },
       },
     ]);
-    if (previous.status === "granted")
+    if (status === "granted" || status === "not_required")
       await autoConfirmEventsOfPermit(tx, actor, id, "permit_status");
     return { changed: true };
   });
@@ -1218,7 +1226,7 @@ export async function restorePermitStatus(
 
 /**
  * Makes a superseded permit valid again ("Ersetzt" clicked by mistake, handwritten notes 2026-11): back to
- * the status it had before (granted or rejected, read from the audit log) with the tasks that were
+ * the status it had before (granted, or Fehlt for a formerly rejected one; read from the audit log) with the tasks that were
  * cancelled with it reopened. The same write as the undo toast, so it works after the toast has gone.
  */
 export async function reinstatePermit(
@@ -1261,14 +1269,63 @@ export async function reinstatePermit(
   return { ...result, status, closedTaskIds };
 }
 
+/**
+ * "Abgelehnt" (the "…" menu, product owner 2026-12-01): the authority turned a filed permit down. It goes back to
+ * Fehlt (`not_started`) with `rejected_on` = today, so it counts as missing again and shows "abgelehnt am …" until it
+ * is applied for again (`setPermitStatus` to applied clears it). The application date and the expected decision
+ * belonged to the rejected application and are cleared; the undo toast writes them back through
+ * `restorePermitStatus` (expected status `not_started`). Tasks stay as they are. Audited as "permit.reject".
+ */
+export async function rejectPermit(
+  actor: Actor,
+  id: string,
+): Promise<{ changed: true; previous: PermitStatusState; closedTaskIds: string[] }> {
+  if (!can(actor.role, "permit", "write")) forbidden();
+  return db.transaction(async (tx) => {
+    const current = await lockPermit(tx, id);
+    if (!canRejectPermit(current.status)) throw new PermitInputError("invalid_transition");
+    const rejectedOn = todayIn();
+    const previous: PermitStatusState = {
+      status: current.status,
+      appliedAt: current.appliedAt,
+      grantedAt: current.grantedAt,
+      expectedDecisionOn: current.expectedDecisionOn,
+      rejectedOn: current.rejectedOn,
+    };
+    await tx
+      .update(permit)
+      .set({ status: "not_started", rejectedOn, appliedAt: null, expectedDecisionOn: null })
+      .where(eq(permit.id, id));
+    await audit(tx, actor.id, [
+      {
+        action: "permit.reject",
+        entityType: "permit",
+        entityId: id,
+        diff: {
+          from: current.status,
+          to: "not_started",
+          rejectedOn,
+          appliedAt: current.appliedAt,
+          expectedDecisionOn: current.expectedDecisionOn,
+        },
+      },
+    ]);
+    return { changed: true, previous, closedTaskIds: [] };
+  });
+}
+
 // ---------------------------------------------------------------------------------------------
 // Which events a permit covers
 
-/** Adds events to a permit (e.g. one more event of the season). Archived and cancelled events are refused. */
+/**
+ * Adds events to a permit (e.g. one more event of the season). Archived and cancelled events are refused.
+ * `relinkTaskIds` is the undo of `unlinkEventFromPermit`: those tasks of the added dates get the permit back.
+ */
 export async function linkEventsToPermit(
   actor: Actor,
   permitId: string,
   eventIds: string[],
+  relinkTaskIds: string[] = [],
 ): Promise<{ added: number }> {
   if (!can(actor.role, "permit", "write")) forbidden();
   if (
@@ -1278,6 +1335,7 @@ export async function linkEventsToPermit(
     !eventIds.every(isUuid)
   )
     throw new PermitInputError("invalid_event");
+  const relink = Array.isArray(relinkTaskIds) ? relinkTaskIds.filter(isUuid).slice(0, 200) : [];
   return db.transaction(async (tx) => {
     const p = await lockPermit(tx, permitId);
     const found = await tx
@@ -1295,12 +1353,33 @@ export async function linkEventsToPermit(
       .onConflictDoNothing()
       .returning({ eventId: eventPermit.eventId });
     if (added.length > 0) {
+      const relinked =
+        relink.length === 0
+          ? []
+          : await tx
+              .update(task)
+              .set({ permitId })
+              .where(
+                and(
+                  inArray(task.id, relink),
+                  isNull(task.permitId),
+                  inArray(
+                    task.eventId,
+                    added.map((a) => a.eventId),
+                  ),
+                ),
+              )
+              .returning({ id: task.id });
       await audit(tx, actor.id, [
         {
           action: "permit.link",
           entityType: "permit",
           entityId: permitId,
-          diff: { eventIds: added.map((a) => a.eventId), source: "manual" },
+          diff: {
+            eventIds: added.map((a) => a.eventId),
+            source: "manual",
+            ...(relinked.length > 0 ? { relinkedTaskIds: relinked.map((t) => t.id) } : {}),
+          },
         },
       ]);
       await linkPermitTasks(
@@ -1319,12 +1398,16 @@ export async function linkEventsToPermit(
   });
 }
 
-/** Removes an event from a permit. */
+/**
+ * Removes an event from a permit. The tasks of that date that were linked to the permit (a template task applying
+ * for it, a per-date permit's own "… beantragen" task) lose the link (AU20, 2026-12-01): they no longer close with
+ * the permit, and the date's lists stop showing the permit on them. Audited as "permit.unlink" with the tasks.
+ */
 export async function unlinkEventFromPermit(
   actor: Actor,
   permitId: string,
   eventId: string,
-): Promise<{ removed: boolean }> {
+): Promise<{ removed: boolean; unlinkedTaskIds: string[] }> {
   if (!can(actor.role, "permit", "write")) forbidden();
   if (!isUuid(eventId)) throw new PermitInputError("invalid_event");
   return db.transaction(async (tx) => {
@@ -1334,16 +1417,25 @@ export async function unlinkEventFromPermit(
       .where(and(eq(eventPermit.permitId, permitId), eq(eventPermit.eventId, eventId)))
       .returning({ eventId: eventPermit.eventId });
     if (removed.length > 0) {
+      const unlinked = await tx
+        .update(task)
+        .set({ permitId: null })
+        .where(and(eq(task.permitId, permitId), eq(task.eventId, eventId)))
+        .returning({ id: task.id });
       await audit(tx, actor.id, [
         {
           action: "permit.unlink",
           entityType: "permit",
           entityId: permitId,
-          diff: { eventId },
+          diff: {
+            eventId,
+            ...(unlinked.length > 0 ? { unlinkedTaskIds: unlinked.map((t) => t.id) } : {}),
+          },
         },
       ]);
+      return { removed: true, unlinkedTaskIds: unlinked.map((t) => t.id) };
     }
-    return { removed: removed.length > 0 };
+    return { removed: false, unlinkedTaskIds: [] };
   });
 }
 
@@ -1386,21 +1478,56 @@ export async function setEventPermitRequired(
 // ---------------------------------------------------------------------------------------------
 // Archive
 
-/** Removes a permit from the logbook (soft delete). Audited as "permit.archive". */
-export async function archivePermit(actor: Actor, id: string): Promise<{ title: string }> {
+/**
+ * Removes a permit from the logbook (soft delete). Its own open tasks (the "… beantragen" task, the Auflagen) are
+ * cancelled with it (AU20, as SAI7 does for a deleted date); restoring the permit reopens them in the status they
+ * had (`reopenTasksOfArchive`). Tasks of a date that apply for it keep their link. Audited as "permit.archive" with
+ * `cancelledTasks`.
+ */
+export async function archivePermit(
+  actor: Actor,
+  id: string,
+): Promise<{ title: string; cancelledTaskIds: string[] }> {
   if (!can(actor.role, "permit", "delete")) forbidden();
   return db.transaction(async (tx) => {
     const current = await lockPermit(tx, id);
     await tx.update(permit).set({ archivedAt: new Date() }).where(eq(permit.id, id));
+    const open = await tx
+      .select({ id: task.id, status: task.status })
+      .from(task)
+      .where(
+        and(
+          eq(task.permitId, id),
+          inArray(task.source, ["permit", "permit_condition"]),
+          inArray(task.status, [...OPEN_TASK]),
+        ),
+      )
+      .for("update");
+    if (open.length > 0)
+      await tx
+        .update(task)
+        .set({ status: "cancelled" })
+        .where(
+          inArray(
+            task.id,
+            open.map((t) => t.id),
+          ),
+        );
     await audit(tx, actor.id, [
       {
         action: "permit.archive",
         entityType: "permit",
         entityId: id,
-        diff: { title: current.title },
+        diff: {
+          title: current.title,
+          // `restorePermit` reopens these (the shape of SAI7 and migration 0027).
+          ...(open.length > 0
+            ? { cancelledTasks: open.map((t) => ({ id: t.id, from: t.status })) }
+            : {}),
+        },
       },
     ]);
-    return { title: current.title };
+    return { title: current.title, cancelledTaskIds: open.map((t) => t.id) };
   });
 }
 

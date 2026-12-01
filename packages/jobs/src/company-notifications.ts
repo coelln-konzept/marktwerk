@@ -3,6 +3,7 @@ import {
   type CompanySeverity,
   companyDedupeKey,
   flaggedDueAt,
+  isUnfiled,
   PERMIT_HORIZON_DEFAULT_DAYS,
   permitApplyKind,
   permitDecisionKind,
@@ -11,6 +12,7 @@ import {
   taskKind,
   taskLink,
   taskSeverity,
+  WATCHED_PERMIT_STATUSES,
 } from "@marktwerk/core";
 import {
   type Database,
@@ -171,7 +173,7 @@ async function wantPermits(db: Database, today: string, horizon: number, out: Wa
     .where(
       and(
         isNull(permit.archivedAt),
-        inArray(permit.status, ["not_started", "preparing", "applied", "granted"]),
+        inArray(permit.status, [...WATCHED_PERMIT_STATUSES]),
         sql`(${linked} = 0 or ${upcoming} > 0)`,
       ),
     );
@@ -193,7 +195,7 @@ async function wantPermits(db: Database, today: string, horizon: number, out: Wa
     snoozed: false,
   });
   for (const p of rows) {
-    if ((p.status === "not_started" || p.status === "preparing") && p.applyBy) {
+    if (isUnfiled(p.status) && p.applyBy) {
       const hit = permitApplyKind(p.applyBy, today, horizon);
       if (hit) out.push(make(p, "permit_apply_by", p.applyBy, hit.severity, "permit_apply_by"));
     }

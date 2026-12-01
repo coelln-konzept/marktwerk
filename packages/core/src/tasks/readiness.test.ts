@@ -136,7 +136,7 @@ describe("countMissingPermits", () => {
     expect(countMissingPermits([filed], "2026-11-05", TODAY)).toBe(1); // 14 days: critical
   });
   it("an unfiled permit counts by its apply-by date: overdue or within the horizon, not later", () => {
-    const at = (applyBy: string) => permit({ status: "preparing", applyBy });
+    const at = (applyBy: string) => permit({ status: "not_started", applyBy });
     // Market far away (not close), horizon 30 days from 2026-10-22 = 2026-11-21.
     expect(countMissingPermits([at("2026-10-01")], "2027-03-06", TODAY)).toBe(1);
     expect(countMissingPermits([at("2026-11-21")], "2027-03-06", TODAY)).toBe(1);

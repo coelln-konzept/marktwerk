@@ -360,7 +360,7 @@ describe("deadline sweep: permits", () => {
 
   it("reminds the responsible person about apply-by and escalates the overdue permit to the manager", async () => {
     const p = await addPermit({
-      status: "preparing",
+      status: "not_started",
       applyBy: "2026-10-18",
       responsibleStaffMemberId: annaId,
     });

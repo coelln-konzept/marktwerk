@@ -4,6 +4,7 @@
  */
 
 import {
+  permitCoverRank,
   permitCoversApplication,
   permitCoversSeveralEvents,
   resolveRelativeDue,
@@ -13,8 +14,6 @@ import { and, asc, eq, inArray, isNotNull, isNull, ne, notExists, or } from "dri
 import { alias } from "drizzle-orm/pg-core";
 import { derivedId, insertAll, type SeedContext, type Tx } from "./shared";
 
-/** The permit that is further along wins when several of one type cover an event (as in the service). */
-const STATUS_ORDER = ["granted", "applied", "preparing", "not_started", "rejected", "not_required"];
 const OPEN = ["todo", "in_progress", "waiting_external", "blocked"] as const;
 
 /**
@@ -60,7 +59,7 @@ async function linkPermitTasks(tx: Tx) {
   const byEvent = new Map<string, typeof candidates>();
   for (const c of candidates) byEvent.set(c.eventId, [...(byEvent.get(c.eventId) ?? []), c]);
   const rank = (c: (typeof candidates)[number]) =>
-    (c.required && c.status !== "not_required" ? 0 : 100) + STATUS_ORDER.indexOf(c.status);
+    (c.required && c.status !== "not_required" ? 0 : 100) + permitCoverRank(c.status);
 
   const taken = new Set(
     (

@@ -338,9 +338,8 @@ describe("permit status flow", () => {
     return p;
   }
 
-  it("walks not_started → preparing → applied → granted and stamps dates", async () => {
+  it("walks not_started → applied → granted and stamps dates", async () => {
     const p = await newPermit();
-    expect((await setPermitStatus(owner, p.id, "preparing")).changed).toBe(true);
     const applied = await setPermitStatus(owner, p.id, "applied");
     // Applying completes the "beantragen" task.
     expect(applied.closedTaskIds).toHaveLength(1);
@@ -353,7 +352,7 @@ describe("permit status flow", () => {
     expect(row?.appliedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     expect(row?.grantedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
     const entries = await db.select().from(auditLog).where(eq(auditLog.action, "permit.status"));
-    expect(entries).toHaveLength(3);
+    expect(entries).toHaveLength(2);
     // Back from "Genehmigt": "Erteilt am" is cleared, "Beantragt am" stays.
     const back = await setPermitStatus(owner, p.id, "applied");
     expect(back.previous.grantedAt).toBe(row?.grantedAt);
@@ -472,9 +471,11 @@ describe("permit status flow", () => {
 
   it("refuses transitions the flow does not allow and unknown statuses", async () => {
     const p = await newPermit();
-    await expect(setPermitStatus(owner, p.id, "rejected")).rejects.toMatchObject({
-      code: "invalid_transition",
-    });
+    // The retired values are never written again (2026-12-01).
+    for (const retired of ["rejected", "preparing"])
+      await expect(setPermitStatus(owner, p.id, retired)).rejects.toMatchObject({
+        code: "invalid_transition",
+      });
     await expect(setPermitStatus(owner, p.id, "bogus")).rejects.toMatchObject({
       code: "invalid_status",
     });
@@ -531,12 +532,15 @@ describe("permit status flow", () => {
     // Only a superseded permit can be reinstated.
     await expect(reinstatePermit(owner, p.id)).rejects.toMatchObject({ code: "conflict" });
 
-    // From "abgelehnt" it goes back to "abgelehnt", and the cancelled task opens again.
+    // A permit replaced while it still had a retired status (before migration 0030) comes back as Fehlt, never as
+    // "abgelehnt", and the cancelled task opens again.
     const q = await newPermit();
-    await setPermitStatus(owner, q.id, "applied");
-    await setPermitStatus(owner, q.id, "rejected");
+    await db.update(permit).set({ status: "rejected" }).where(eq(permit.id, q.id));
     const closed = await setPermitStatus(owner, q.id, "superseded");
-    expect((await reinstatePermit(owner, q.id)).status).toBe("rejected");
+    await reinstatePermit(owner, q.id);
+    expect((await db.select().from(permit).where(eq(permit.id, q.id)))[0]?.status).toBe(
+      "not_started",
+    );
     for (const id of closed.closedTaskIds) {
       const [t] = await db.select().from(task).where(eq(task.id, id));
       expect(t?.status).toBe("todo");
@@ -581,7 +585,7 @@ describe("permit status flow", () => {
     const p = await newPermit();
     const staff = await createActor("staff");
     const field = await createActor("field");
-    await setPermitStatus(staff, p.id, "preparing");
+    await setPermitStatus(staff, p.id, "applied");
     await expect(archivePermit(staff, p.id)).rejects.toSatisfy(isForbidden);
     await expect(setPermitStatus(field, p.id, "applied")).rejects.toSatisfy(isForbidden);
     await expect(updatePermit(field, p.id, { notes: "x" })).rejects.toSatisfy(isForbidden);
@@ -601,7 +605,7 @@ describe("permit status flow", () => {
       code: "not_found",
     });
     await restorePermit(owner, p.id);
-    expect((await setPermitStatus(owner, p.id, "applied")).changed).toBe(true);
+    expect((await setPermitStatus(owner, p.id, "granted")).changed).toBe(true);
   });
 
   it("refuses to archive an archived permit (undo of a new permit someone already removed)", async () => {

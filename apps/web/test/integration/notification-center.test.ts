@@ -166,7 +166,7 @@ describe("sweep: company-wide generation", () => {
   it("lists permits by apply-by within the horizon, decisions due and permits ending before a market", async () => {
     const applyBy = await addPermit({
       title: "Antrag",
-      status: "preparing",
+      status: "not_started",
       applyBy: "2026-10-30",
     });
     await addPermit({ title: "Zu früh", status: "not_started", applyBy: "2026-12-30" });
@@ -264,7 +264,7 @@ describe("auto-resolve", () => {
   });
 
   it("a granted or no longer required permit resolves its notification", async () => {
-    const p = await addPermit({ status: "preparing", applyBy: "2026-10-25" });
+    const p = await addPermit({ status: "not_started", applyBy: "2026-10-25" });
     await deadlineSweep(db, NOW);
     expect((await listCompanyNotifications(owner, OPEN, NOW)).rows).toHaveLength(1);
     await db
@@ -274,7 +274,11 @@ describe("auto-resolve", () => {
     expect((await listCompanyNotifications(owner, OPEN, NOW)).rows).toHaveLength(0);
     expect((await deadlineSweep(db, NOW)).company.resolved).toBe(1);
 
-    const q = await addPermit({ title: "Nicht nötig", status: "preparing", applyBy: "2026-10-25" });
+    const q = await addPermit({
+      title: "Nicht nötig",
+      status: "not_started",
+      applyBy: "2026-10-25",
+    });
     await deadlineSweep(db, NOW);
     await db.update(permit).set({ status: "not_required" }).where(eq(permit.id, q.id));
     expect((await listCompanyNotifications(owner, OPEN, NOW)).rows).toHaveLength(0);
@@ -288,7 +292,7 @@ describe("center: actions, undo and audit", () => {
   };
 
   it("marks done and restores", async () => {
-    await addPermit({ status: "preparing", applyBy: "2026-10-25" });
+    await addPermit({ status: "not_started", applyBy: "2026-10-25" });
     await deadlineSweep(db, NOW);
     const id = await idOf();
     const done = await setCompanyNotificationState(owner, id, "done", NOW);
@@ -307,7 +311,7 @@ describe("center: actions, undo and audit", () => {
   });
 
   it("snoozes until a date, reopens, and rejects a date that is not after today", async () => {
-    await addPermit({ status: "preparing", applyBy: "2026-10-25" });
+    await addPermit({ status: "not_started", applyBy: "2026-10-25" });
     await deadlineSweep(db, NOW);
     const id = await idOf();
     await expect(snoozeCompanyNotification(owner, id, "2026-10-21", NOW)).rejects.toMatchObject({
@@ -331,7 +335,7 @@ describe("center: actions, undo and audit", () => {
   });
 
   it("marks everything read and undoes it; the bell counts unread open items", async () => {
-    await addPermit({ status: "preparing", applyBy: "2026-10-25" });
+    await addPermit({ status: "not_started", applyBy: "2026-10-25" });
     await addTask({ title: "A", dueAt: daysFromNow(-1) });
     await deadlineSweep(db, NOW);
     expect((await companyBell(manager, 5, NOW)).unread).toBe(2);
@@ -347,7 +351,7 @@ describe("center: actions, undo and audit", () => {
     const market = await insertEvent(cat, "Flohmarkt A", "2026-11-08");
     await addTask({ title: "Spät", dueAt: daysFromNow(-1), eventId: market.id });
     await addTask({ title: "Kern früh", dueAt: daysFromNow(-5), isKey: true });
-    await addPermit({ status: "preparing", applyBy: "2026-10-25" });
+    await addPermit({ status: "not_started", applyBy: "2026-10-25" });
     await deadlineSweep(db, NOW);
     const all = await listCompanyNotifications(owner, OPEN, NOW);
     expect(all.rows.map((r) => r.title)).toEqual(["Kern früh", "Spät", "Wasser 2027"]);

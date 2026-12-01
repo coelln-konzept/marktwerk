@@ -57,7 +57,7 @@ export function PermitEvents({
         message: t("eventRemoved"),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await linkEventsAction(permitId, [row.id]);
+          const undone = await linkEventsAction(permitId, [row.id], result.data.unlinkedTaskIds);
           if (!undone.ok) showError(errorText(undone.error));
         },
       });

@@ -112,6 +112,7 @@
         "permit_status": "Genehmigung: Status → {status}",
         "permit_create": "Genehmigung angelegt",
         "permit_update": "Genehmigung bearbeitet",
+        "permit_reject": "Genehmigung abgelehnt (zurück auf „Fehlt“)",
         "permit_archive": "Genehmigung entfernt",
         "permit_restore": "Genehmigung wiederhergestellt",
         "permit_link": "Genehmigung mit Veranstaltung verknüpft",

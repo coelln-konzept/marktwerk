@@ -43,11 +43,11 @@ describe("sortPermits", () => {
   it("sorts the worst state first and by next market", () => {
     const rows = [
       row("granted", { state: "granted" }),
-      row("rejected", { state: "rejected" }),
+      row("expired", { state: "expired" }),
       row("missing", { state: "missing" }),
     ];
     expect(sortPermits(rows, "status").map((r) => r.title)).toEqual([
-      "rejected",
+      "expired",
       "missing",
       "granted",
     ]);

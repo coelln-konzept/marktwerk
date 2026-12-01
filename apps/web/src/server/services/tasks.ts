@@ -15,6 +15,7 @@ import {
   isOpenStatus,
   isUnfiled,
   isValidSnoozeDate,
+  livePermitStatus,
   missingEvidence,
   type NestingProblem,
   NOTIFY_CHANNELS,
@@ -371,6 +372,8 @@ type PermitFiled = {
   /** The application date before (undo writes it back) and the one set now. */
   appliedAtBefore: string | null;
   appliedAt: string;
+  /** "abgelehnt am …" that filing again cleared; undo writes it back (absent in entries before 2026-12-01). */
+  rejectedOnBefore?: string | null;
 };
 
 /**
@@ -393,13 +396,18 @@ async function fileOwnPermit(
       title: permit.title,
       status: permit.status,
       appliedAt: permit.appliedAt,
+      rejectedOn: permit.rejectedOn,
     })
     .from(permit)
     .where(and(eq(permit.id, row.permitId), isNull(permit.archivedAt)))
     .for("update");
   if (!p || !isUnfiled(p.status)) return null;
   const appliedAt = p.appliedAt ?? today;
-  await tx.update(permit).set({ status: "applied", appliedAt }).where(eq(permit.id, p.id));
+  // Applied for again: the "abgelehnt am" hint is over.
+  await tx
+    .update(permit)
+    .set({ status: "applied", appliedAt, rejectedOn: null })
+    .where(eq(permit.id, p.id));
   await tx.insert(auditLog).values({
     actorId: actor.id,
     action: "permit.status",
@@ -413,6 +421,7 @@ async function fileOwnPermit(
     from: p.status,
     appliedAtBefore: p.appliedAt,
     appliedAt,
+    ...(p.rejectedOn ? { rejectedOnBefore: p.rejectedOn } : {}),
   };
 }
 
@@ -434,14 +443,24 @@ async function unfileOwnPermit(
   if (p?.status !== "applied" || p.appliedAt !== filed.appliedAt) return;
   await tx
     .update(permit)
-    .set({ status: filed.from as typeof p.status, appliedAt: filed.appliedAtBefore })
+    .set({
+      // An entry from before 2026-12-01 may name a retired value: it is written as Fehlt.
+      status: livePermitStatus(filed.from as typeof p.status),
+      appliedAt: filed.appliedAtBefore,
+      ...(filed.rejectedOnBefore ? { rejectedOn: filed.rejectedOnBefore } : {}),
+    })
     .where(eq(permit.id, filed.permitId));
   await tx.insert(auditLog).values({
     actorId: actor.id,
     action: "permit.status",
     entityType: "permit",
     entityId: filed.permitId,
-    diff: { from: "applied", to: filed.from, undo: true, viaTaskId: taskId },
+    diff: {
+      from: "applied",
+      to: livePermitStatus(filed.from as typeof p.status),
+      undo: true,
+      viaTaskId: taskId,
+    },
   });
 }
 

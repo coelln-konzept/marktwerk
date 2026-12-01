@@ -161,7 +161,8 @@
       "action": "Add requirements",
       "actionNamed": "Add requirements for {venue}",
       "next": "next event {date}"
-    }
+    },
+    "rejectedOn": "rejected on {date}"
   },
   "permitDrawer": {
     "label": "Permit",
@@ -176,12 +177,12 @@
     "back": "Back to “{status}”",
     "actions": {
       "not_started": "Back to “Missing”",
-      "preparing": "Set to in preparation",
       "applied": "Mark as applied",
       "granted": "Mark as granted",
-      "rejected": "Mark as rejected",
-      "not_required": "Mark as not required",
-      "superseded": "Mark as superseded"
+      "not_required": "Not required",
+      "superseded": "Mark as superseded",
+      "required": "Required after all",
+      "reject": "Rejected"
     },
     "statusSet": "Status: {status}",
     "statusUnchanged": "Status is already {status}.",
@@ -191,6 +192,9 @@
     "supersededToggle": "Marked as superseded",
     "supersededToggleHint": "Click again to make it valid again",
     "reinstated": "Valid again: {status}",
+    "rejectedOn": "rejected on {date}",
+    "rejectedToast": "Rejected on {date}: back to “Missing”.",
+    "rejectedHint": "The authority turned the application down. Apply again when you can.",
     "facts": "Details",
     "venue": "Venue",
     "authority": "Authority",

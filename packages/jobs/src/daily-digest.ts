@@ -2,6 +2,8 @@ import {
   type DigestItem,
   digestUrgency,
   flaggedDueAt,
+  isUnfiled,
+  OPEN_PERMIT_STATUSES,
   renderDigest,
   resolveRelativeDue,
 } from "@marktwerk/core";
@@ -165,12 +167,12 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
       and(
         eq(permit.responsibleStaffMemberId, staffMemberId),
         isNull(permit.archivedAt),
-        inArray(permit.status, ["not_started", "preparing", "applied"]),
+        inArray(permit.status, [...OPEN_PERMIT_STATUSES]),
         sql`(${linked} = 0 or ${upcoming} > 0)`,
       ),
     );
   for (const p of permits) {
-    const unfiled = p.status === "not_started" || p.status === "preparing";
+    const unfiled = isUnfiled(p.status);
     const dueOn = unfiled ? p.applyBy : p.expectedDecisionOn;
     if (!dueOn) continue;
     const urgency = digestUrgency(dueOn, today);
