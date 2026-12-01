@@ -97,7 +97,8 @@
       "invalid_date": "A date is invalid.",
       "preset_not_found": "This market no longer exists or is inactive.",
       "invalid_selection": "Invalid selection.",
-      "invalid_duration": "An event lasts 1 to 14 days."
+      "invalid_duration": "An event lasts 1 to 14 days.",
+      "carry_failed": "A ticked change could not be taken over: reload the list."
     },
     "single": {
       "title": "New event without a preset",
@@ -198,7 +199,37 @@
       "permitsUnknown": "Permits: not clarified yet",
       "noRequirements": "No permits are set up for {venue} yet, so it is not clear whether any are needed. <link>Add requirements to the venue</link>"
     },
-    "createNone": "Nothing to create"
+    "createNone": "Nothing to create",
+    "catchUp": {
+      "title": "{count, plural, one {# change from {date} is not in the template yet} other {# changes from {date} are not in the template yet}}",
+      "intro": "Ticked changes go into the template of {market} with “Create”, and so into the new dates. Unticked ones stay on {date} only.",
+      "kinds": {
+        "added": "New",
+        "edited": "Changed",
+        "removed": "Removed"
+      },
+      "fields": {
+        "title": "Title",
+        "description": "Description",
+        "phase": "Phase",
+        "category": "Category",
+        "priority": "Priority",
+        "estimate": "Effort",
+        "evidence": "Evidence",
+        "key": "Key task",
+        "duty": "Role",
+        "due": "Due date",
+        "subtasks": "Subtasks"
+      },
+      "with": "with {list}",
+      "changed": "changed: {list}",
+      "removedHint": "deleted on {date}",
+      "tick": "{kind}: take “{title}” into the template",
+      "loading": "Loading the changes from the last date …",
+      "failed": "The changes from the last date could not be loaded.",
+      "retry": "Try again",
+      "picked": "{count, plural, one {# change will be taken over} other {# changes will be taken over}}"
+    }
   },
   "holidayNotes": {
     "quiet": "Quiet holiday – markets usually not allowed ({kind, select, allDay {all day} from {from {from}:00} other {{from}:00–{until}:00}})",

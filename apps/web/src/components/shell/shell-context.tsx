@@ -28,6 +28,11 @@ export type Toast = {
    * an action that only goes somewhere ("Öffnen"); the default is true for every toast with an action.
    */
   undoable?: boolean;
+  /**
+   * A second button next to the action ("Auch aus künftigen Terminen entfernen" in the delete toast, ADR 0025). It
+   * goes forward, so Strg+Z never runs it; clicking it closes the toast.
+   */
+  secondary?: { label: string; onAction: () => void | Promise<void> };
 };
 
 /** A toast in the stack; `id` is stable while it is shown. */

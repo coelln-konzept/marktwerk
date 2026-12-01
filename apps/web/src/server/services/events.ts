@@ -32,6 +32,7 @@ import { db } from "../db";
 import { audit } from "./audit";
 import { fillLogbookForEvents } from "./permits";
 import { instantiateTemplatesForEvents } from "./task-instantiation";
+import { type CatchUpPick, carryInTx, cleanPicks } from "./template-carry-forward";
 
 /** At most this many events per run (a full season of one preset is ~10). */
 export const MAX_DATES_PER_RUN = 60;
@@ -286,21 +287,28 @@ export async function manualTemplate(input: ManualEventInput): Promise<EventTemp
 
 /**
  * Generation from a preset ("Aus Vorlage erzeugen"): one planned event per date, or with `merge` one event per
- * run of consecutive dates (Saturday + Sunday → one two-day event; never shorter than the preset).
+ * run of consecutive dates (Saturday + Sunday → one two-day event; never shorter than the preset). `carry`: the
+ * changes ticked in the catch-up list (spec A3), carried into the market's template first (`carryInTx`, same
+ * transaction), so the new dates are made from the updated template.
  */
 export async function createEventsFromPreset(
   actor: Actor,
   presetId: string,
   dates: string[],
-  options: { merge?: boolean } = {},
+  options: { merge?: boolean; carry?: CatchUpPick[] } = {},
 ) {
   if (!can(actor.role, "event", "write")) forbidden();
   const days = validateDates(dates);
+  const picks = cleanPicks(options.carry);
+  if (picks.length > 0 && !can(actor.role, "template", "write")) forbidden();
   const template = await presetTemplate(presetId);
   const plan: EventDay[] = options.merge
     ? groupConsecutiveDates(days, template.durationDays, MAX_EVENT_DAYS)
     : days;
-  return db.transaction((tx) => instantiateEvents(tx, actor, template, plan, "preset"));
+  return db.transaction(async (tx) => {
+    for (const pick of picks) await carryInTx(tx, actor, pick.taskId, pick.kind, presetId);
+    return instantiateEvents(tx, actor, template, plan, "preset");
+  });
 }
 
 /** "Neue Veranstaltung ohne Vorlage" (Einzeltermin): one planned event, no preset, empty team. */

@@ -843,6 +843,12 @@ export type TaskDetail = {
   eventCancelled: boolean;
   /** The market of its date ("Fürs nächste Mal notieren", Fahrplan R25); null for an Einzeltermin. */
   market: { presetId: string; name: string } | null;
+  /**
+   * "Auch für künftige Termine von <Markt>" (ADR 0025): set for a top-level task of a market's date (made by hand or
+   * from the template) when the person may change templates (`template:write`); `linked` = it has a template key, so
+   * a delete can also be carried forward. Null: the drawer shows nothing of it (field users never see it).
+   */
+  carryForward: { market: string; linked: boolean } | null;
   isKey: boolean;
   dueOn: string | null;
   dueOverridden: boolean;
@@ -916,6 +922,20 @@ export type SubtaskRow = {
   dueOverridden: boolean;
   customized: boolean;
 };
+
+/**
+ * The market of a date when "+ Aufgabe" may offer "Auch für künftige Termine von <Markt>" (ADR 0025): the date belongs
+ * to a market and the person may change templates. Null otherwise.
+ */
+export async function carryForwardMarketOf(actor: Actor, eventId: string): Promise<string | null> {
+  if (!UUID.test(eventId) || !can(actor.role, "template", "write")) return null;
+  const [row] = await db
+    .select({ name: eventPreset.name })
+    .from(event)
+    .innerJoin(eventPreset, eq(eventPreset.id, event.presetId))
+    .where(and(eq(event.id, eventId), visibleEvents(actor)));
+  return row?.name ?? null;
+}
 
 /** One task with its subtasks and activity (its audit entries), or null if the actor may not see it. */
 export async function getTaskDetail(
@@ -1031,6 +1051,13 @@ export async function getTaskDetail(
     market:
       row.eventPresetId && row.eventPresetName
         ? { presetId: row.eventPresetId, name: row.eventPresetName }
+        : null,
+    carryForward:
+      row.eventPresetName &&
+      can(actor.role, "template", "write") &&
+      t.parentTaskId === null &&
+      (t.source === "manual" || t.source === "template")
+        ? { market: row.eventPresetName, linked: t.templateStableKey !== null }
         : null,
     isKey: t.isKey,
     dueOn: t.dueAt ? berlinDay(t.dueAt) : null,

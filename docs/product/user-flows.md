@@ -114,8 +114,16 @@ flowchart LR
     PUB -.->|optional, separate action| AP["Apply to events…"<br/>nothing pre-selected]
     AP --> PV[Preview per event]
     PV --> GO[Apply: done tasks, evidence untouched]
-    EV[Event with learned extra tasks] -.->|"update template from this event · not built"| DR
+    EV[Change on a market's date] -.->|"'Auch für künftige Termine' ticked · ADR 0025"| CF[New published version n+1<br/>+ same change in an open draft]
+    CF --> LATER[Later open dates of that market:<br/>add / update untouched / cancel removed]
+    PREV[Previous date's changes<br/>not in the template] -.->|"'Markt planen' step 3: tick, nothing pre-ticked"| CF
+    CF --> NEW
 ```
+
+Changes made on one date of a market reach its template only when someone with `template:write` ticks
+**"Auch für künftige Termine von <Markt>"** (task drawer: editing title/description/evidence and "+ Aufgabe"; the
+delete toast offers "Auch aus künftigen Terminen entfernen"), or ticks them in the catch-up list of "Markt planen"
+step 3 before "Erzeugen". Each carry-forward has an undo toast; never across markets.
 
 ## 6. Deadlines, carry-over, escalation (P1)
 

@@ -192,7 +192,9 @@
         "notification_read_all": "Alle Hinweise gelesen",
         "notification_unread_all": "Alle Hinweise als ungelesen markiert",
         "template_promote": "Vorlage als Typvorlage verwendet",
-        "template_push": "Vorlage an Märkte weitergegeben"
+        "template_push": "Vorlage an Märkte weitergegeben",
+        "template_carry_forward": "Vorlage: Änderung vom Termin übernommen",
+        "template_carry_forward_undo": "Vorlage: Übernahme rückgängig gemacht"
       },
       "other": "Geändert",
       "noTarget": "–",

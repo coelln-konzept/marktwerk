@@ -632,6 +632,55 @@ Flohmarkt v4 übernommen", `applyItemDiff`), moves its `synced_from_version_id` 
 the same date propagation (`applyTemplateToUpcomingEvents` → `applyTemplateVersionTx`). No cascade: a Typvorlage's
 markets need a second push.
 
+### Carry-forward from a date (ADR 0025, Fahrplan TV10–TV12)
+"Auch für künftige Termine von <Markt>" writes one change made on a market's date upwards, through the one service
+path `carryTaskChangeForward(actor, taskId, "upsert" | "remove")` (`template-carry-forward.ts`, `template:write`), in
+one transaction. No schema change: it uses `template_version`, `template_item`, `task.template_item_id` /
+`template_stable_key` and the audit log.
+- **Template:** the market's template (the template of the task's checklist when it is linked to the market, else the
+  market's own copy `owner_preset_id`, else its first linked event template) gets a new **published version** made
+  from the published one with the item written in (`upsert`), or removed with its child items (`remove`, only for a
+  deleted task whose key is in the template). Change note "Vom Termin 14.03. übernommen: <Titel>" (a removal adds
+  "(entfernt)"). The new version takes the number after the newest non-draft version; an open **draft** moves one
+  number up, stays the newest, and gets the same item change. Nothing changes in the template when the item is
+  already like that.
+- **Task → item** (core `taskToTemplateItem`, `subtaskToChildItem`): title, description, category, phase (a manual
+  task's phase from its date: before the event day `pre`, up to the teardown day `live`, after it `post`), duty
+  role, priority, estimate, evidence flags, Kernaufgabe; permit type, contact role, approver, condition and time
+  from the item the task came from. **Due:** the task's own anchor + offset while they decide its date; a hand-set
+  date (`due_overridden`, or a manual task's date) becomes `event_day` + the offset in **calendar days** between the
+  two Berlin dates (DST-proof), unless it is exactly the date its own anchor rule gives (business days and holidays
+  included); no date at all keeps the item's schedule, else `event_day` + 0. Subtasks (not cancelled) become child
+  items (ADR 0021): own schedule only when it differs from the parent's (`own_due`), no own role when it is the
+  parent's; a child item whose subtask was deleted on the date is removed. Never carried: assignee, status,
+  comments, files, the specific contact, snooze.
+- **The task itself:** a manual task gets a new `stable_key` (from its title, unique against the template's
+  versions and the date's tasks); the task and its subtasks are linked (`template_item_id`, `template_stable_key`),
+  moved into the date's checklist of that template and marked not customised, so later edits and the catch-up list
+  match them.
+- **Later dates:** the market's dates that start after this one and are not completed, closed, cancelled or
+  archived get that one item (with its child items) through the propagation merge rules (`planPropagation`, the
+  update columns shared with `applyTemplateVersion` via `taskUpdateFor`): a missing task is added, an open
+  untouched task takes over the fields (hand-set due dates and assignees stay), a removed item **cancels** its open
+  untouched tasks and their open subtasks. Done, skipped, cancelled and customised tasks are never touched. Their
+  checklists keep their version (only this item was applied). Per-date permit items get linked afterwards
+  (`linkPermitTasks`).
+- **Audit** `template.carry_forward` (entity: the task) with kind, key, the changed fields, version from/to, the
+  draft's affected rows before, the source task's link fields before and per later date the ids of created,
+  updated (with their previous values) and cancelled tasks. **Undo** (`undoCarryForward`, the toast's
+  "Rückgängig", audit `template.carry_forward_undo`): only while that version is still the published one and not
+  undone yet; publishes a copy of the previous version as a new version (change note "Rückgängig: …"), puts the
+  draft's rows back, unlinks the source task, deletes created tasks still untouched (`todo`, not customised, not
+  assigned by hand), restores updated tasks that are still open and not customised, reopens cancelled ones.
+- **Catch-up** (core `dateDivergences`, service `previousDateChanges`): for "Markt planen" step 3 the
+  **previous date** is the market's latest date before the first planned one that is not cancelled (completed
+  dates count). Its changes not in the template, by `stable_key`: **added** = top-level manual tasks (open or done,
+  not deleted) whose key is no item, with their subtasks; **edited** = customised top-level tasks whose converted
+  fields differ from the item, or that got subtasks by hand; **removed** = items whose task on that date was
+  deleted (a `task.delete` entry, not cancelled with the event or a deleted parent). Ticked rows are carried
+  (`carryInTx`, one by one) in the same transaction as `createEventsFromPreset`, before the dates are created. No
+  stored state: an unticked change shows again while that date stays the previous one.
+
 ## Phase 2 sketch: bookings (M8–M10)
 - **vendor**: kind (private/commercial), name, contact, categories (antique, design, handmade, food…), default
   length, car + car length, documents, `is_regular`, notes incl. vendor talks, `legacy_id`, newsletter consent

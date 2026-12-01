@@ -209,7 +209,10 @@
       "unsnooze": "{name} hat die Zurückstellung aufgehoben.",
       "note": "Notiz: {note}",
       "contactSet": "{name} hat den Kontakt „{contact}“ eingetragen",
-      "contactRemoved": "{name} hat den Kontakt „{contact}“ entfernt"
+      "contactRemoved": "{name} hat den Kontakt „{contact}“ entfernt",
+      "carryForward": "{name} hat die Aufgabe für künftige Termine übernommen.",
+      "carryForwardRemove": "{name} hat die Aufgabe aus künftigen Terminen entfernt.",
+      "carryForwardUndo": "{name} hat die Übernahme in künftige Termine rückgängig gemacht."
     },
     "snooze": {
       "title": "Zurückstellen",
@@ -279,6 +282,28 @@
       "removed": "Kontakt bei „{title}“ entfernt"
     },
     "permitLink": "Genehmigung: {title} · {place}",
-    "permitLinkNoPlace": "Genehmigung: {title}"
+    "permitLinkNoPlace": "Genehmigung: {title}",
+    "carryForward": {
+      "label": "Auch für künftige Termine von {market}",
+      "hint": "Schreibt die Aufgabe in die Vorlage des Markts und in seine späteren offenen Termine.",
+      "done": "„{title}“ für künftige Termine übernommen: {dates, plural, =0 {nur in die Vorlage} one {Vorlage und # Termin} other {Vorlage und # Termine}}",
+      "removeAction": "Auch aus künftigen Terminen entfernen",
+      "removed": "„{title}“ aus der Vorlage und {dates, plural, =0 {keinem künftigen Termin} one {# künftigen Termin} other {# künftigen Terminen}} entfernt",
+      "unchanged": "Vorlage und künftige Termine haben „{title}“ schon so.",
+      "reverted": "Übernahme von „{title}“ rückgängig gemacht",
+      "undo": "Rückgängig",
+      "errors": {
+        "no_market": "Die Aufgabe gehört zu keinem Markt.",
+        "no_template": "Der Markt hat keine veröffentlichte Vorlage.",
+        "subtask": "Unteraufgaben kommen mit ihrer Hauptaufgabe in die Vorlage.",
+        "invalid_source": "Diese Aufgabe kommt nicht aus einer Vorlage und lässt sich nicht übernehmen.",
+        "invalid_state": "Die Aufgabe hat sich inzwischen geändert.",
+        "not_in_template": "Die Aufgabe steht nicht in der Vorlage.",
+        "invalid_item": "Die Aufgabe passt so nicht in die Vorlage.",
+        "too_many_items": "Die Vorlage hat schon die höchste Zahl an Aufgaben.",
+        "not_undoable": "Die Vorlage wurde seitdem geändert: das lässt sich nicht mehr rückgängig machen.",
+        "generic": "Übernehmen in künftige Termine hat nicht geklappt."
+      }
+    }
   }
 }

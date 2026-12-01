@@ -192,6 +192,25 @@ function ToastItem({ entry, undoKey }: { entry: ToastEntry; undoKey: boolean }) 
           )}
         </button>
       )}
+      {toast.secondary && (
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => {
+            const secondary = toast.secondary;
+            handBackFocus();
+            dismissToastById(entry.id);
+            void secondary?.onAction();
+          }}
+          className={cn(
+            "flex min-h-8 cursor-pointer items-center whitespace-nowrap rounded-md px-2 font-semibold",
+            error ? "underline" : "text-toast-action",
+            hover,
+          )}
+        >
+          {toast.secondary.label}
+        </button>
+      )}
       <button
         type="button"
         aria-label={t("close")}
