@@ -2015,6 +2015,82 @@ test("Veranstaltung löschen: the button stays disabled until the exact name is 
   ).toHaveCount(0);
 });
 
+test("Verschieben: a week later, the preview names the new „Antrag bis“; the permit and its task follow; Rückgängig restores both (UX-D3)", async ({
+  page,
+}) => {
+  // A throwaway date at an Ort with a per-date permit (Halteverbot, 21 days ahead, its own "… beantragen" task).
+  const name = `E2E-Antrag ${Date.now()}`;
+  await page.goto("/veranstaltungen/neu");
+  await page.waitForLoadState("networkidle");
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByRole("combobox", { name: "Ort", exact: true }).click();
+  await page
+    .getByRole("option", { name: /Chlodwigplatz/ })
+    .first()
+    .click();
+  await page.getByLabel("Erster Tag").fill("2030-05-18");
+  await page.getByRole("button", { name: "Veranstaltung anlegen" }).click();
+  await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}/);
+  const eventUrl = page.url();
+
+  /** The Halteverbot permit's drawer: "Antrag bis" and the due day of its own task. */
+  const expectApplyBy = async (day: string) => {
+    await page.goto(`${eventUrl}/genehmigungen`);
+    const row = page
+      .locator("[data-href*='genehmigung=']")
+      .filter({ hasText: "Halteverbot" })
+      .first();
+    await page.goto((await row.getAttribute("data-href")) as string);
+    const drawer = permitDrawer(page);
+    await expect(drawer.locator("dd").filter({ hasText: day }).first()).toBeVisible();
+    await expect(drawer.locator("li").filter({ hasText: "beantragen" }).first()).toContainText(day);
+  };
+
+  try {
+    await expectApplyBy("27.04.2030");
+    await page.goto(eventUrl);
+    await page.getByRole("button", { name: `Weitere Aktionen für ${name}` }).click();
+    await page.getByRole("menuitem", { name: "Verschieben" }).click();
+    const dialog = page.getByRole("dialog", { name: "Veranstaltung verschieben" });
+    await dialog.getByLabel("Neuer erster Tag").fill("2030-05-25");
+    const moving = dialog.locator("[data-permits-moving]");
+    await expect(moving).toContainText("„Antrag bis“ verschiebt sich mit:");
+    await expect(moving).toContainText(/Halteverbot.*27\.04\.2030 → .*04\.05\.2030/);
+    await dialog.getByRole("button", { name: "Verschieben", exact: true }).click();
+    await expect(page.getByText(/1 „Antrag bis“ verschoben/)).toBeVisible();
+    await toastUndo(page).click();
+    await expect(page.getByRole("region", { name: "Hinweise" })).toContainText(
+      "Rückgängig gemacht",
+    );
+    await expectApplyBy("27.04.2030");
+
+    // Moved again, without undo: the permit and its task now follow.
+    await page.goto(eventUrl);
+    await page.getByRole("button", { name: `Weitere Aktionen für ${name}` }).click();
+    await page.getByRole("menuitem", { name: "Verschieben" }).click();
+    await page
+      .getByRole("dialog", { name: "Veranstaltung verschieben" })
+      .getByLabel("Neuer erster Tag")
+      .fill("2030-05-25");
+    await expect(page.locator("[data-permits-moving]")).toBeVisible();
+    await page
+      .getByRole("dialog", { name: "Veranstaltung verschieben" })
+      .getByRole("button", { name: "Verschieben", exact: true })
+      .click();
+    await expect(page.getByText(/1 „Antrag bis“ verschoben/)).toBeVisible();
+    await expectApplyBy("04.05.2030");
+  } finally {
+    // Gone again, with the permits only it needed (SAI7).
+    await page.goto(eventUrl);
+    await page.getByRole("button", { name: `Weitere Aktionen für ${name}` }).click();
+    await page.getByRole("menuitem", { name: "Veranstaltung löschen" }).click();
+    const remove = page.getByRole("alertdialog");
+    await remove.getByLabel(/Zum Bestätigen den Namen/).fill(name);
+    await remove.getByRole("button", { name: "Endgültig löschen" }).click();
+    await expect(page).toHaveURL(/\/veranstaltungen$/);
+  }
+});
+
 test('Task drawer: subtasks are added with Enter, ticked off, and "Hauptaufgabe auch erledigen?" completes the parent', async ({
   page,
 }) => {

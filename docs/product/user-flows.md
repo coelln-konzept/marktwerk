@@ -98,6 +98,12 @@ sequenceDiagram
     App->>App: one grouped "dates shifted" message per person (no push)
 ```
 
+"Antrag bis" (UX-D3, built 2026-12-01): the permits of the date still to apply for follow the new first day by the
+logbook fill's rule (`movedApplyBy`; a permit covering several dates only when its earliest date moved), with their open
+"… beantragen" tasks. Dates a person set (`permit.apply_by_overridden`) and hand-made permits without a requirement stay
+and are named as such. The preview lists both; the undo puts back what the move changed (kept in the `event.move` audit
+entry).
+
 ## 5. Template change (P1): always deliberate
 
 ```mermaid

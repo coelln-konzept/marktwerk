@@ -208,6 +208,7 @@ describe("moving an event", () => {
       from: "2026-12-04",
       to: "2027-01-08",
       tasksShifted: 0,
+      permitsShifted: 0,
     });
     expect(await load(id)).toMatchObject({
       startsOn: "2027-01-08",
@@ -269,7 +270,7 @@ describe("moving an event", () => {
     ).resolves.toMatchObject({ changed: true, to: "2020-06-06" });
   });
 
-  it("names the permits still to apply for, whose Antrag bis does not move (UX-D3 open)", async () => {
+  it("names the hand-made permits still to apply for, whose Antrag bis has no rule and stays (UX-D3)", async () => {
     const id = await oneEvent();
     const permits = await db
       .insert(permit)
@@ -295,6 +296,7 @@ describe("moving an event", () => {
     await db.insert(eventPermit).values(permits.map((p) => ({ eventId: id, permitId: p.id })));
 
     const preview = await previewEventMove(owner, id, "2026-11-21");
+    expect(preview.permitsMoving).toEqual([]);
     expect(preview.permitsKept.map((p) => [p.title, p.applyBy])).toEqual([
       ["Marktgenehmigung", "2026-09-30"],
       ["Halteverbot", "2026-10-20"],

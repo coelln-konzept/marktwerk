@@ -371,6 +371,13 @@ erDiagram
   again (drawer or the permit's own task) clears `rejected_on`. Status lists in queries and jobs use the core helpers
   `UNFILED_PERMIT_STATUSES` (Fehlt), `OPEN_PERMIT_STATUSES` (+ Beantragt), `WATCHED_PERMIT_STATUSES` (+ Erteilt) and
   `permitCoverRank`.)*
+  *(UX-D3 + AU19, 2026-12-01, migration 0031: `apply_by_overridden` (bool) marks an apply-by a person set
+  (`updatePermit`; the undo writes the mark back; the migration marked permits whose audit log shows an `applyBy`
+  edit). Moving a Termin (`moveEvent`, the one anchor-shift path) recomputes the apply-by of its permits still to
+  apply for that have a requirement and no mark (core `movedApplyBy`, service `permit-apply-by.ts`) and moves their
+  open own "… beantragen" tasks; the `event.move` audit diff keeps `permits: [{id, from, to, tasks}]` for the undo.
+  A permit that gets an apply-by later gets its "… beantragen" task then; clearing the date clears the task's due
+  date; a condition that comes back reopens its cancelled task.)*
   *(AU20, 2026-12-01: "Nicht nötig" re-runs the auto-confirm of the permit's dates like "Erteilt". Unlinking a permit
   from a date clears `task.permit_id` of that date's tasks linked to it (audit `unlinkedTaskIds`; the undo links them
   again). Archiving a permit cancels its own open tasks (`source` permit / permit_condition) and records

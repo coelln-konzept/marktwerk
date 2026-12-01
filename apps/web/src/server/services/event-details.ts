@@ -17,27 +17,34 @@ import {
   parseSchedule,
   type Schedule,
   sameSchedule,
-  UNFILED_PERMIT_STATUSES,
   validateSchedule,
 } from "@marktwerk/core";
 import type { EventStatus } from "@marktwerk/core/events/lifecycle";
 import {
+  auditLog,
   event,
   eventAnchor,
-  eventPermit,
   eventType,
-  permit,
   staffMember,
   task,
   venue,
 } from "@marktwerk/db/schema";
-import { and, asc, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import { todayIn } from "../../lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { scheduledEventsBetween } from "./events";
+import {
+  type ApplyByKept,
+  type ApplyByShift,
+  type ApplyByShiftRecord,
+  applyApplyByShift,
+  applyByShiftRecords,
+  planApplyByShift,
+  restoreApplyByShift,
+} from "./permit-apply-by";
 import {
   notifyDatesShifted,
   planTaskShift,
@@ -242,10 +249,12 @@ export type EventSchedulePreview = {
   /** Names of the people told in-app about their moved tasks (never the person who moves). */
   notified: string[];
   /**
-   * Permits of this event still to apply for: their "Antrag bis" stays as it is (UX-D3 is open), so the
-   * preview names them instead of letting the deadline stay silently.
+   * Permits of this event still to apply for whose "Antrag bis" follows the new first day (UX-D3, 2026-12-01), old →
+   * new; their "… beantragen" tasks follow too. Empty when the first day stays.
    */
-  permitsKept: { id: string; title: string; applyBy: string }[];
+  permitsMoving: ApplyByShift[];
+  /** Permits still to apply for whose "Antrag bis" stays: set by hand, or made by hand without a rule. */
+  permitsKept: ApplyByKept[];
 };
 
 type EventRow = typeof event.$inferSelect;
@@ -298,24 +307,6 @@ async function keptTasks(eventId: string, shifted: ShiftedTask[], endsOn: string
     if (r.dueAt && berlinDay(r.dueAt) > endsOn) kept.afterEnd++;
   }
   return kept;
-}
-
-/** Permits of the event not applied for yet, with their "Antrag bis" (which a move leaves as it is). */
-async function permitsToApply(eventId: string) {
-  const rows = await db
-    .select({ id: permit.id, title: permit.title, applyBy: permit.applyBy })
-    .from(eventPermit)
-    .innerJoin(permit, eq(permit.id, eventPermit.permitId))
-    .where(
-      and(
-        eq(eventPermit.eventId, eventId),
-        isNull(permit.archivedAt),
-        isNotNull(permit.applyBy),
-        inArray(permit.status, [...UNFILED_PERMIT_STATUSES]),
-      ),
-    )
-    .orderBy(asc(permit.applyBy), asc(permit.title));
-  return rows.flatMap((r) => (r.applyBy ? [{ id: r.id, title: r.title, applyBy: r.applyBy }] : []));
 }
 
 async function staffNames(ids: string[]) {
@@ -392,13 +383,20 @@ export async function previewEventSchedule(
       .sort((a, b) => a.to.localeCompare(b.to) || a.title.localeCompare(b.title, "de"));
   const shifting = toRows(shifted);
   const datesChange = next.startsOn !== current.startsOn || next.endsOn !== current.endsOn;
-  const [kept, notified, permitsKept] = datesChange
+  const [kept, notified, permits] = datesChange
     ? await Promise.all([
         keptTasks(id, shifted, next.endsOn),
         staffNames(shiftedTaskRecipients(actor, shifted)),
-        next.startsOn !== current.startsOn ? permitsToApply(id) : [],
+        next.startsOn !== current.startsOn
+          ? planApplyByShift(
+              db,
+              id,
+              { startsOn: next.startsOn, season: seasonOf(next.startsOn) },
+              today,
+            )
+          : { moving: [], kept: [] },
       ])
-    : [{ manual: 0, noRule: 0, afterEnd: 0 }, [], []];
+    : [{ manual: 0, noRule: 0, afterEnd: 0 }, [], { moving: [], kept: [] }];
 
   return {
     status: current.status,
@@ -413,8 +411,39 @@ export async function previewEventSchedule(
     tasksOverdueAfter: shifting.filter((s) => s.overdue).length,
     kept,
     notified,
-    permitsKept,
+    permitsMoving: permits.moving,
+    permitsKept: permits.kept,
   };
+}
+
+const seasonOf = (day: string) => Number(day.slice(0, 4));
+
+/**
+ * The apply-by changes of the move this undo takes back: the latest `event.move` of the event from `back` to
+ * `movedTo` that is not an undo itself.
+ */
+async function movedApplyByRecords(
+  tx: Tx,
+  eventId: string,
+  movedTo: string,
+  back: string,
+): Promise<ApplyByShiftRecord[]> {
+  const [last] = await tx
+    .select({ diff: auditLog.diff })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.entityType, "event"),
+        eq(auditLog.entityId, eventId),
+        eq(auditLog.action, "event.move"),
+        sql`${auditLog.diff} -> 'to' ->> 'startsOn' = ${movedTo}`,
+        sql`${auditLog.diff} -> 'from' ->> 'startsOn' = ${back}`,
+        sql`coalesce(${auditLog.diff} ->> 'undo', 'false') <> 'true'`,
+      ),
+    )
+    .orderBy(desc(auditLog.at), desc(auditLog.id))
+    .limit(1);
+  return applyByShiftRecords((last?.diff as { permits?: unknown } | null)?.permits);
 }
 
 /** "Verschieben": the preview for a new first day. */
@@ -475,6 +504,10 @@ async function applySchedule(
  * against a concurrent move (and makes the undo toast safe). Warnings never block. The undo takes back the
  * move's notices that are still unread instead of sending a second one (UX-046); people who already read
  * theirs are told about the way back.
+ *
+ * UX-D3 (2026-12-01): the "Antrag bis" of the date's permits still to apply for follows the new first day
+ * (`planApplyByShift`), with their open "… beantragen" tasks; hand-set ones stay. The audit entry keeps the changes
+ * (`permits`), and the undo puts them back from there instead of computing them again.
  */
 export async function moveEvent(
   actor: Actor,
@@ -487,6 +520,8 @@ export async function moveEvent(
   from: string;
   to: string;
   tasksShifted: number;
+  /** Permits whose "Antrag bis" moved with the date (or went back with the undo). */
+  permitsShifted: number;
 }> {
   if (!can(actor.role, "event", "write")) forbidden();
   if (options.undo) {
@@ -503,10 +538,27 @@ export async function moveEvent(
         from: current.startsOn,
         to: startsOn,
         tasksShifted: 0,
+        permitsShifted: 0,
       };
 
     const next = target(current, { startsOn });
+    // Planned before the event row changes: the rule needs the old first day (was it the permit's earliest date?).
+    const plan = options.undo
+      ? null
+      : await planApplyByShift(
+          tx,
+          id,
+          { startsOn: next.startsOn, season: seasonOf(next.startsOn) },
+          todayIn(),
+        );
     const { anchors, shifted } = await applySchedule(tx, current, next);
+    const permits = plan ? await applyApplyByShift(tx, plan.moving) : [];
+    const restored = options.undo
+      ? await restoreApplyByShift(
+          tx,
+          await movedApplyByRecords(tx, id, current.startsOn, next.startsOn),
+        )
+      : [];
     const retracted = options.undo
       ? await retractDatesShifted(tx, { id, from: next.startsOn, to: current.startsOn })
       : new Set<string>();
@@ -521,6 +573,8 @@ export async function moveEvent(
           to: { startsOn: next.startsOn, endsOn: next.endsOn },
           anchors,
           ...(shifted.length > 0 ? { tasksShifted: shifted.length } : {}),
+          ...(permits.length > 0 ? { permits } : {}),
+          ...(restored.length > 0 ? { permitsRestored: restored } : {}),
           ...(options.undo ? { undo: true } : {}),
         },
       },
@@ -530,6 +584,7 @@ export async function moveEvent(
       from: current.startsOn,
       to: next.startsOn,
       tasksShifted: shifted.length,
+      permitsShifted: permits.length + restored.length,
     };
   });
 }
