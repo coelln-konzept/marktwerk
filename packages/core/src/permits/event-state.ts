@@ -7,7 +7,7 @@ import type { PermitDisplayState, PermitStatus } from "./status";
 
 /**
  * Does this status already cover the *application* task ("beantragen")? Once a permit is applied for or
- * granted, the work of applying is done; everything else (not started, preparing, rejected, ...) still
+ * granted, the work of applying is done; everything else (Fehlt, nicht nötig, ...) still
  * needs the application. Used to complete the linked template task automatically.
  */
 export function permitCoversApplication(status: PermitStatus): boolean {

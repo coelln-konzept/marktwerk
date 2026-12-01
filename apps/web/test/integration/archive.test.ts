@@ -137,7 +137,7 @@ describe("Archiv: Dokumente finden", () => {
 describe("Archiv: Aktivität", () => {
   it("shows every audit entry newest first for owner and manager, nothing for staff", async () => {
     const created = await newPermit("Sonderfall");
-    await setPermitStatus(owner, created.id, "preparing");
+    await setPermitStatus(owner, created.id, "applied");
     const all = await listActivity(owner, { page: 1, size: 50 });
     expect(all.rows[0]).toMatchObject({ action: "permit.status", permitTitle: "Sonderfall" });
     expect(all.total).toBeGreaterThanOrEqual(2);

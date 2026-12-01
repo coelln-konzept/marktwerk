@@ -1,4 +1,4 @@
-import { seasonPermitApplyBy } from "@marktwerk/core";
+import { PERMIT_COVER_PREFERENCE, seasonPermitApplyBy } from "@marktwerk/core";
 import {
   PERMIT_TYPE_BLUEPRINTS,
   type RequirementSpec,
@@ -136,9 +136,8 @@ const CITY_SEASON_TYPES: readonly PermitType[] = ["market_permit", "market_fixin
 /** Go in with the Ordnungsbehördliche Erlaubnis of the Ort and come back after it (`decideWithMarketPermit`). */
 const WITH_MARKET_PERMIT: readonly PermitType[] = ["market_fixing", "catering"];
 
-/** The office files a few days before the apply-by date (the sheets' deadline) and prepares a month before that. */
+/** The office files a few days before the apply-by date (the sheets' deadline). */
 const FILING_EARLY_DAYS: readonly [number, number] = [3, 14];
-const PREPARING_DAYS = 30;
 /** Deliberately late permits (apply-by passed, not filed): kept as examples of what "Fehlt" looks like. */
 const LATE_EXAMPLES = 2;
 /** Only permits whose apply-by passed this recently may become a late example. */
@@ -161,9 +160,10 @@ interface Decision {
   grantedAt: string | null;
 }
 
-function notFiled(preparing: boolean): Decision {
+/** Not filed yet: Fehlt (`not_started`). The app no longer knows "In Vorbereitung" (2026-12-01). */
+function notFiled(): Decision {
   return {
-    status: preparing ? "preparing" : "not_started",
+    status: "not_started",
     appliedAt: null,
     expectedDecisionOn: null,
     grantedAt: null,
@@ -196,9 +196,9 @@ function decide(
   const decisionMd = requirement.expectedDecisionMd;
   if (startMd !== null && decisionMd !== null) {
     const windowStart = `${season - 1}-${startMd}`;
-    if (today < windowStart) return notFiled(today >= addDays(windowStart, -PREPARING_DAYS));
+    if (today < windowStart) return notFiled();
     const appliedAt = addDays(windowStart, rng.int(2, 18));
-    if (appliedAt >= today) return notFiled(true);
+    if (appliedAt >= today) return notFiled();
     const decisionMonthDay = `${season - 1}-${decisionMd}`;
     // a December decision is the year before the season, a January one in the season itself
     const decisionOn = decisionMonthDay > appliedAt ? decisionMonthDay : `${season}-${decisionMd}`;
@@ -206,7 +206,7 @@ function decide(
   }
 
   const target = addDays(applyBy, -rng.int(FILING_EARLY_DAYS[0], FILING_EARLY_DAYS[1]));
-  if (today <= target) return notFiled(today >= addDays(target, -PREPARING_DAYS));
+  if (today <= target) return notFiled();
   const appliedAt = earlierOf(target, addDays(today, -rng.int(1, 4)));
   let decisionOn = CITY_SEASON_TYPES.includes(requirement.permitType)
     ? laterOf(addDays(appliedAt, 30), addDays(eventDate, -rng.int(35, 75)))
@@ -227,7 +227,7 @@ function decideWithMarketPermit(
   eventDate: string,
 ): Decision {
   if (marketPermit.appliedAt === null || marketPermit.expectedDecisionOn === null)
-    return notFiled(marketPermit.status === "preparing");
+    return notFiled();
   let decisionOn = addDays(marketPermit.expectedDecisionOn, rng.int(7, 21));
   const latest = addDays(eventDate, -2);
   if (decisionOn > latest) decisionOn = laterOf(latest, marketPermit.expectedDecisionOn);
@@ -365,8 +365,8 @@ export function buildPermits(rng: Rng, ctx: PermitContext): PermitsBundle {
 }
 
 /**
- * Turns up to `LATE_EXAMPLES` permits whose apply-by passed a few days ago back into "not filed": the first
- * stays `not_started` (shows as Fehlt), the second `preparing`. They are the deliberate exceptions in an
+ * Turns up to `LATE_EXAMPLES` permits whose apply-by passed a few days ago back into "not filed" (`not_started`,
+ * shows as Fehlt). They are the deliberate exceptions in an
  * otherwise well-run office; only permits of markets still ahead qualify.
  */
 function markLateExamples(rng: Rng, clock: Clock, candidates: [Permit, string][]): void {
@@ -378,8 +378,8 @@ function markLateExamples(rng: Rng, clock: Clock, candidates: [Permit, string][]
       eventDate > addDays(clock.today, 14),
   );
   const picked = rng.shuffle(eligible).slice(0, LATE_EXAMPLES);
-  picked.forEach(([permit], index) => {
-    permit.status = index === 0 ? "not_started" : "preparing";
+  picked.forEach(([permit]) => {
+    permit.status = "not_started";
     permit.appliedAt = null;
     permit.expectedDecisionOn = null;
     permit.grantedAt = null;
@@ -420,14 +420,7 @@ function germanDate(date: string): string {
 }
 
 /** Order of preference when several permits of one type cover an event (as `linkPermitTasks` in the app). */
-const LINK_STATUS_ORDER: readonly PermitStatus[] = [
-  "granted",
-  "applied",
-  "preparing",
-  "not_started",
-  "rejected",
-  "not_required",
-];
+const LINK_STATUS_ORDER: readonly PermitStatus[] = PERMIT_COVER_PREFERENCE;
 
 /**
  * The permit a template task of `permitType` is linked to on its event: the seed's and the app's

@@ -358,9 +358,23 @@ erDiagram
   `typical_fee_cents?`, `deliverables` (e.g. `{ stickers: true }`), `prep_template_id?`, notes.
 - **permit** (instance): requirement link, `category`, `permit_type`, title, authority, `reference_no`,
   `status` (`not_started | preparing | applied | granted | rejected | not_required | superseded`), `apply_by`,
-  `applied_at?`, `expected_decision_on?`, `granted_at?`, `valid_from?`, `valid_until?`, `conditions`,
+  `applied_at?`, `expected_decision_on?`, `granted_at?`, `valid_from?`, `valid_until?`, `rejected_on?`, `conditions`,
   `deliverables_received` (e.g. stickers: 100), `responsible_staff_member_id?`, `supersedes_id?`, notes.
   Fees → `payable` (with instalments). Derived flags: `expiring`, `expired`.
+  *(Three statuses, 2026-12-01, migration 0030: a person sets only Fehlt (`not_started`) · Beantragt (`applied`) ·
+  Erteilt (`granted`), plus `not_required` ("Nicht nötig" / "Doch nötig") and the internal `superseded`. The enum keeps
+  `preparing` and `rejected`, but nothing writes them (core `RETIRED_PERMIT_STATUSES`; transitions, undo and restore
+  never produce them; a leftover reads as Fehlt). The migration moved `preparing` → `not_started` and `rejected` →
+  `not_started` with `rejected_on` = the day of the latest audit entry that set it, else `updated_at`, in Berlin.
+  **"Abgelehnt"** (`rejectPermit`, audit `permit.reject`) takes a filed permit back to `not_started` with
+  `rejected_on` = today and clears `applied_at` / `expected_decision_on` (kept in the audit diff and the undo); applying
+  again (drawer or the permit's own task) clears `rejected_on`. Status lists in queries and jobs use the core helpers
+  `UNFILED_PERMIT_STATUSES` (Fehlt), `OPEN_PERMIT_STATUSES` (+ Beantragt), `WATCHED_PERMIT_STATUSES` (+ Erteilt) and
+  `permitCoverRank`.)*
+  *(AU20, 2026-12-01: "Nicht nötig" re-runs the auto-confirm of the permit's dates like "Erteilt". Unlinking a permit
+  from a date clears `task.permit_id` of that date's tasks linked to it (audit `unlinkedTaskIds`; the undo links them
+  again). Archiving a permit cancels its own open tasks (`source` permit / permit_condition) and records
+  `cancelledTasks` on `permit.archive`; restoring reopens them in the status they had, as for SAI7.)*
   *(implemented 0002: `permit` also has `venue_id?` and `season?` (denormalised from the requirement so the logbook
   groups by location without a join and ad-hoc permits work); all dates are `date`; `apply_by`, `status` default
   `not_started`; `conditions` is `text[]`; `permit_requirement.event_type_id?`, `archived_at`; month-days are text

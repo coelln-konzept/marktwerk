@@ -7,6 +7,7 @@ import {
   compareCenterOrder,
   isPastMarketLeftover,
   isSupersededNotification,
+  isUnfiled,
   latestPerSubject,
   parseCompanyDedupeKey,
   resolveRelativeDue,
@@ -302,8 +303,7 @@ async function loadCompanyRows(
         // (apply-by within the horizon, decision, expiry), not by how far away the market is (2026-10-29).
         const relevant = evs.length === 0 || upcoming.length > 0;
         let current: string | null = null;
-        if (key.kind === "permit_apply_by")
-          current = p.status === "not_started" || p.status === "preparing" ? p.applyBy : null;
+        if (key.kind === "permit_apply_by") current = isUnfiled(p.status) ? p.applyBy : null;
         else if (key.kind === "permit_decision")
           current = p.status === "applied" ? p.expectedDecisionOn : null;
         else current = p.status === "granted" ? p.validUntil : null;

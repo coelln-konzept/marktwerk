@@ -8,7 +8,7 @@ import {
   permitListGroup,
   sortPermits,
 } from "@marktwerk/core";
-import { EyeOff } from "lucide-react";
+import { EyeOff, X } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { DueBadge } from "@/components/ui/due-badge";
@@ -55,6 +55,17 @@ export async function LogbookList({
   const tCat = await getTranslations("permitCategories");
   const locale = await getLocale();
   const today = todayIn();
+  // "abgelehnt am …" under Fehlt until the permit is applied for again (2026-12-01).
+  const rejected = (r: LogbookRow) =>
+    r.rejectedOn && isUnfiled(r.status) ? (
+      <span
+        data-rejected-hint
+        className="mt-0.5 flex items-center gap-1 text-status-critical text-tiny"
+      >
+        <X aria-hidden className="size-3" />
+        {t("rejectedOn", { date: formatDateShortYear(r.rejectedOn, locale, today) })}
+      </span>
+    ) : null;
 
   const sorted = sortPermits(rows, sort);
   const groups: { key: PermitListGroup | "all"; rows: LogbookRow[] }[] =
@@ -176,6 +187,7 @@ export async function LogbookList({
                         </div>
                         <div className="mt-1 flex flex-wrap items-center gap-2 md:hidden">
                           <PermitStateBadge state={r.state} />
+                          {rejected(r)}
                           {unfiled && r.applyBy && (
                             <span className="inline-flex items-center gap-1 text-tiny">
                               <span className="text-muted-foreground">{t("cols.applyBy")}</span>
@@ -192,6 +204,7 @@ export async function LogbookList({
                       </TD>
                       <TD className="max-md:hidden">
                         <PermitStateBadge state={r.state} />
+                        {rejected(r)}
                       </TD>
                       <TD className="tabular whitespace-nowrap max-md:hidden">
                         {r.status === "applied" ? (

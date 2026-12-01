@@ -17,6 +17,7 @@ import {
   parseSchedule,
   type Schedule,
   sameSchedule,
+  UNFILED_PERMIT_STATUSES,
   validateSchedule,
 } from "@marktwerk/core";
 import type { EventStatus } from "@marktwerk/core/events/lifecycle";
@@ -310,7 +311,7 @@ async function permitsToApply(eventId: string) {
         eq(eventPermit.eventId, eventId),
         isNull(permit.archivedAt),
         isNotNull(permit.applyBy),
-        inArray(permit.status, ["not_started", "preparing"]),
+        inArray(permit.status, [...UNFILED_PERMIT_STATUSES]),
       ),
     )
     .orderBy(asc(permit.applyBy), asc(permit.title));

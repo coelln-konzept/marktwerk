@@ -1720,12 +1720,16 @@ describe.each(REFERENCE_DATES)("as of %s", (today) => {
     expect(notWaiting.length).toBeLessThanOrEqual(6);
   });
 
+  it("never makes a retired status (In Vorbereitung, Abgelehnt)", () => {
+    expect(d.permits.filter((p) => p.status === "preparing" || p.status === "rejected")).toEqual(
+      [],
+    );
+  });
+
   it("files permits on time: at most two are really late, and past events are covered", () => {
     const late = d.permits.filter((p) => p.status === "not_started" && p.applyBy < today);
     expect(late.length).toBeLessThanOrEqual(2);
-    const unfiledPastDue = d.permits.filter(
-      (p) => (p.status === "not_started" || p.status === "preparing") && p.applyBy < today,
-    );
+    const unfiledPastDue = d.permits.filter((p) => p.status === "not_started" && p.applyBy < today);
     expect(unfiledPastDue.length).toBeLessThanOrEqual(2);
 
     // permits of events that already happened are granted

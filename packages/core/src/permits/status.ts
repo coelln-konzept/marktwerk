@@ -3,9 +3,12 @@ import { PERMIT_HORIZON_DEFAULT_DAYS, permitUrgency } from "../deadlines/permit-
 import type { HealthLevel } from "../events/health";
 
 /**
- * Permit workflow and the derived states of the logbook (UX concept §7: Fehlt · In Vorbereitung ·
- * Beantragt · Genehmigt · Abgelehnt · Läuft ab · Abgelaufen · Nicht nötig). Pure; the database enum is
- * `permit_status`.
+ * Permit workflow and the derived states of the logbook (UX concept §7: Fehlt · Beantragt · Genehmigt · Läuft ab ·
+ * Abgelaufen · Nicht nötig). Pure; the database enum is `permit_status`.
+ *
+ * Product owner, 2026-12-01 ("Permit statuses"): a person picks **Fehlt · Beantragt · Erteilt** only. The enum keeps
+ * `preparing` and `rejected`, but nothing writes them any more (migration 0030 moved the rows to `not_started`; a
+ * rejection is an action that records `permit.rejected_on` and goes back to Fehlt). `superseded` stays internal.
  */
 export const PERMIT_STATUSES = [
   "not_started",
@@ -17,6 +20,48 @@ export const PERMIT_STATUSES = [
   "superseded",
 ] as const;
 export type PermitStatus = (typeof PERMIT_STATUSES)[number];
+
+/** Enum values the app no longer writes (2026-12-01). A transition, an undo or a restore never produces them. */
+export const RETIRED_PERMIT_STATUSES = ["preparing", "rejected"] as const;
+export type RetiredPermitStatus = (typeof RETIRED_PERMIT_STATUSES)[number];
+
+export function isRetiredPermitStatus(status: PermitStatus): status is RetiredPermitStatus {
+  return (RETIRED_PERMIT_STATUSES as readonly PermitStatus[]).includes(status);
+}
+
+/** The status a retired value stands for today: both mean "Fehlt". Every other status is itself. */
+export function livePermitStatus(status: PermitStatus): PermitStatus {
+  return isRetiredPermitStatus(status) ? "not_started" : status;
+}
+
+/** Not filed yet ("Fehlt"): the sweep reminds about `apply_by`; counted by the badge, the Übersicht and the digest. */
+export const UNFILED_PERMIT_STATUSES = ["not_started"] as const satisfies readonly PermitStatus[];
+
+/** Not final yet: the office still has to file it, or waits for the authority. */
+export const OPEN_PERMIT_STATUSES = [
+  "not_started",
+  "applied",
+] as const satisfies readonly PermitStatus[];
+
+/** Open, or held (the reminder jobs also watch a granted permit's validity). */
+export const WATCHED_PERMIT_STATUSES = [
+  ...OPEN_PERMIT_STATUSES,
+  "granted",
+] as const satisfies readonly PermitStatus[];
+
+/** When several permits cover an event, the one furthest along wins ("granted" first). */
+export const PERMIT_COVER_PREFERENCE: readonly PermitStatus[] = [
+  "granted",
+  "applied",
+  "not_started",
+  "not_required",
+];
+
+/** Rank in `PERMIT_COVER_PREFERENCE`; anything else (superseded) goes last. A retired value ranks as Fehlt. */
+export function permitCoverRank(status: PermitStatus): number {
+  const rank = PERMIT_COVER_PREFERENCE.indexOf(livePermitStatus(status));
+  return rank === -1 ? PERMIT_COVER_PREFERENCE.length : rank;
+}
 
 /** The kinds of permit (the database enum `permit_type`). */
 export const PERMIT_TYPES = [
@@ -47,34 +92,40 @@ export type PermitCadence = (typeof PERMIT_CADENCES)[number];
 
 /**
  * Where a permit may go next. `granted` can be reached without applying (a permit that is simply held),
- * `rejected` can be tried again, `not_required` can be undone. `superseded` is final: the renewal
- * replaces it.
+ * `applied` can go back to Fehlt (the rejection is its own action that records `rejected_on`), `not_required` can
+ * be undone ("Doch nötig"). `superseded` is final: the renewal replaces it. No transition leads to a retired value;
+ * a row that still had one (none after migration 0030) can only move on.
  */
 export const PERMIT_TRANSITIONS: Record<PermitStatus, readonly PermitStatus[]> = {
-  not_started: ["preparing", "applied", "granted", "not_required"],
-  preparing: ["not_started", "applied", "granted", "not_required"],
-  applied: ["preparing", "granted", "rejected", "not_required"],
+  not_started: ["applied", "granted", "not_required"],
+  applied: ["not_started", "granted", "not_required"],
   granted: ["superseded", "applied"],
-  rejected: ["preparing", "applied", "not_required", "superseded"],
-  not_required: ["not_started", "preparing"],
+  not_required: ["not_started"],
   superseded: [],
+  preparing: ["not_started", "applied", "granted", "not_required"],
+  rejected: ["not_started", "applied", "not_required", "superseded"],
 };
 
 export function canTransitionPermit(from: PermitStatus, to: PermitStatus): boolean {
   return PERMIT_TRANSITIONS[from].includes(to);
 }
 
-/** The main road of a permit (the drawer's stepper); rejected / not_required / superseded branch off. */
-export const PERMIT_FLOW_STEPS = ["not_started", "preparing", "applied", "granted"] as const;
+/** "Abgelehnt" (the "…" menu): only a filed permit can be rejected; it goes back to Fehlt with `rejected_on`. */
+export function canRejectPermit(status: PermitStatus): boolean {
+  return status === "applied";
+}
+
+/** The main road of a permit (the drawer's stepper, the picker): Fehlt · Beantragt · Erteilt. */
+export const PERMIT_FLOW_STEPS = ["not_started", "applied", "granted"] as const;
 const FLOW_ORDER: Partial<Record<PermitStatus, number>> = Object.fromEntries(
   PERMIT_FLOW_STEPS.map((s, i) => [s, i]),
 );
 
 /**
  * The allowed next steps sorted for the buttons of the drawer: the nearest step forward is the one primary
- * action; jumping further ahead and the authority's answers (abgelehnt, ersetzt) are quiet secondary
- * ones; going back a step and "nicht nötig" go into the "…" menu. The emphasis is never on a backward step.
- * A status off the main road (abgelehnt, nicht nötig) counts every step of the road as forward.
+ * action; jumping further ahead is a quiet secondary one; going back a step, "Nicht nötig" and "Ersetzt" go into
+ * the "…" menu, and so does the way back of a "nicht nötig" permit ("Doch nötig"). The emphasis is never on a
+ * backward step. A retired status counts every step of the road as forward.
  */
 export function splitPermitTransitions(status: PermitStatus): {
   primary: PermitStatus | null;
@@ -82,6 +133,7 @@ export function splitPermitTransitions(status: PermitStatus): {
   menu: PermitStatus[];
 } {
   const next = PERMIT_TRANSITIONS[status];
+  if (status === "not_required") return { primary: null, secondary: [], menu: [...next] };
   const current = FLOW_ORDER[status] ?? -1;
   const order = (s: PermitStatus) => FLOW_ORDER[s];
   const forward = next
@@ -100,12 +152,12 @@ export function splitPermitTransitions(status: PermitStatus): {
 
 /** Statuses in which the application is still to be filed (the sweep reminds about `apply_by`). */
 export function isUnfiled(status: PermitStatus): boolean {
-  return status === "not_started" || status === "preparing";
+  return (UNFILED_PERMIT_STATUSES as readonly PermitStatus[]).includes(livePermitStatus(status));
 }
 
 /** Not final yet: the office still has to do something or wait for the authority. */
 export function isOpenPermit(status: PermitStatus): boolean {
-  return status === "not_started" || status === "preparing" || status === "applied";
+  return (OPEN_PERMIT_STATUSES as readonly PermitStatus[]).includes(livePermitStatus(status));
 }
 
 export const PERMIT_EXPIRY_WARNING_DAYS = 60;
@@ -117,7 +169,6 @@ export type PermitDisplayState =
    * product owner 2026-11-10). Set by `logbookDisplayState`; "Fehlt" is kept for permits that are due.
    */
   | "not_due"
-  | "preparing"
   | "applied"
   /**
    * Logbook only: filed (Beantragt), but the date the authority was expected to decide has passed
@@ -128,7 +179,6 @@ export type PermitDisplayState =
   | "granted"
   | "expiring"
   | "expired"
-  | "rejected"
   | "not_required"
   /** Ran out, but only markets that are over were covered: history, not a warning (`isPermitHistory`). */
   | "past"
@@ -144,13 +194,12 @@ export function permitDisplayState(
 ): PermitDisplayState {
   switch (permit.status) {
     case "not_started":
-      return "missing";
     case "preparing":
-      return "preparing";
+    case "rejected":
+      // Retired values (none after migration 0030) read as what they are now: Fehlt.
+      return "missing";
     case "applied":
       return "applied";
-    case "rejected":
-      return "rejected";
     case "not_required":
       return "not_required";
     case "superseded":
@@ -194,19 +243,17 @@ export function isHeld(state: PermitDisplayState): boolean {
 
 /** Sort key for "the worst first": what needs attention most comes first in a matrix cell. */
 export const DISPLAY_STATE_SEVERITY: Record<PermitDisplayState, number> = {
-  rejected: 0,
-  expired: 1,
-  missing: 2,
+  expired: 0,
+  missing: 1,
   // Chasing the authority comes right after "Fehlt": it needs the office, but the application is in.
-  answer_overdue: 3,
-  preparing: 4,
-  not_due: 5,
-  applied: 6,
-  expiring: 7,
-  granted: 8,
-  not_required: 9,
-  past: 10,
-  superseded: 11,
+  answer_overdue: 2,
+  not_due: 3,
+  applied: 4,
+  expiring: 5,
+  granted: 6,
+  not_required: 7,
+  past: 8,
+  superseded: 9,
 };
 
 /**
@@ -303,7 +350,7 @@ export type EventPermitInput = {
 
 /**
  * Permit dimension of an event's health: ok when nothing needs the office, warn while something is
- * actionable, critical when something is rejected / expired, the application is overdue, or the market
+ * actionable, critical when something is expired, the application is overdue, or the market
  * is within `PERMIT_CRITICAL_DAYS` and a required permit is still not in hand. Null when the event needs
  * no permit at all (nothing to track).
  *
@@ -332,7 +379,7 @@ export function eventPermitHealth(
       level = "warn";
       continue;
     }
-    if (state === "rejected" || state === "expired") return "critical";
+    if (state === "expired") return "critical";
     if (state === "superseded") continue;
     const overdue = isUnfiled(p.status) && p.applyBy !== null && p.applyBy < today;
     if (overdue || close) return "critical";

@@ -1,31 +1,79 @@
 import { describe, expect, it } from "vitest";
 import {
+  canRejectPermit,
   canTransitionPermit,
   DISPLAY_STATE_SEVERITY,
   eventPermitHealth,
   isAnswerOverdue,
   isAnswerUnwatched,
   isOpenPermit,
+  isRetiredPermitStatus,
   isUnfiled,
+  livePermitStatus,
+  OPEN_PERMIT_STATUSES,
+  PERMIT_COVER_PREFERENCE,
+  PERMIT_FLOW_STEPS,
   PERMIT_STATUSES,
   PERMIT_TRANSITIONS,
+  permitCoverRank,
   permitDateIssues,
   permitDisplayState,
+  RETIRED_PERMIT_STATUSES,
   splitPermitTransitions,
+  UNFILED_PERMIT_STATUSES,
+  WATCHED_PERMIT_STATUSES,
 } from "./status";
 
 describe("permit transitions", () => {
-  it("follows not_started → preparing → applied → granted / rejected", () => {
-    expect(canTransitionPermit("not_started", "preparing")).toBe(true);
-    expect(canTransitionPermit("preparing", "applied")).toBe(true);
+  it("follows Fehlt → Beantragt → Erteilt", () => {
+    expect(PERMIT_FLOW_STEPS).toEqual(["not_started", "applied", "granted"]);
+    expect(canTransitionPermit("not_started", "applied")).toBe(true);
     expect(canTransitionPermit("applied", "granted")).toBe(true);
-    expect(canTransitionPermit("applied", "rejected")).toBe(true);
+    expect(canTransitionPermit("applied", "not_started")).toBe(true);
+    expect(canTransitionPermit("not_required", "not_started")).toBe(true);
   });
 
-  it("does not allow skipping the authority or leaving superseded", () => {
-    expect(canTransitionPermit("not_started", "rejected")).toBe(false);
-    expect(canTransitionPermit("granted", "rejected")).toBe(false);
+  it("does not allow leaving superseded", () => {
     expect(PERMIT_TRANSITIONS.superseded).toEqual([]);
+  });
+
+  // 2026-12-01: "In Vorbereitung" merged into Fehlt, "Abgelehnt" is an action (rejected_on). The enum keeps the
+  // values, but no transition may ever produce them again.
+  it("never produces preparing or rejected", () => {
+    for (const from of PERMIT_STATUSES) {
+      for (const retired of RETIRED_PERMIT_STATUSES) {
+        expect(PERMIT_TRANSITIONS[from]).not.toContain(retired);
+        expect(canTransitionPermit(from, retired)).toBe(false);
+      }
+      const { primary, secondary, menu } = splitPermitTransitions(from);
+      for (const to of [primary, ...secondary, ...menu])
+        expect(to === null || !isRetiredPermitStatus(to)).toBe(true);
+    }
+    for (const list of [
+      PERMIT_FLOW_STEPS,
+      UNFILED_PERMIT_STATUSES,
+      OPEN_PERMIT_STATUSES,
+      WATCHED_PERMIT_STATUSES,
+      PERMIT_COVER_PREFERENCE,
+    ])
+      for (const status of list) expect(isRetiredPermitStatus(status)).toBe(false);
+  });
+
+  it("reads a leftover retired value as Fehlt", () => {
+    expect(livePermitStatus("preparing")).toBe("not_started");
+    expect(livePermitStatus("rejected")).toBe("not_started");
+    expect(livePermitStatus("applied")).toBe("applied");
+    expect(isUnfiled("preparing")).toBe(true);
+    expect(isUnfiled("rejected")).toBe(true);
+    expect(permitCoverRank("rejected")).toBe(permitCoverRank("not_started"));
+    expect(permitCoverRank("granted")).toBeLessThan(permitCoverRank("applied"));
+    expect(permitCoverRank("superseded")).toBe(PERMIT_COVER_PREFERENCE.length);
+  });
+
+  it("rejects only a filed permit", () => {
+    expect(canRejectPermit("applied")).toBe(true);
+    for (const status of PERMIT_STATUSES.filter((s) => s !== "applied"))
+      expect(canRejectPermit(status)).toBe(false);
   });
 
   it("never lists a status as its own successor", () => {
@@ -39,6 +87,9 @@ describe("permit transitions", () => {
     expect(isUnfiled("applied")).toBe(false);
     expect(isOpenPermit("applied")).toBe(true);
     expect(isOpenPermit("granted")).toBe(false);
+    expect(isOpenPermit("not_required")).toBe(false);
+    expect(UNFILED_PERMIT_STATUSES).toEqual(["not_started"]);
+    expect(WATCHED_PERMIT_STATUSES).toEqual(["not_started", "applied", "granted"]);
   });
 });
 
@@ -46,9 +97,9 @@ describe("permitDisplayState", () => {
   const today = "2027-01-10";
   it("maps the plain statuses", () => {
     expect(permitDisplayState({ status: "not_started", validUntil: null }, today)).toBe("missing");
-    expect(permitDisplayState({ status: "preparing", validUntil: null }, today)).toBe("preparing");
+    expect(permitDisplayState({ status: "not_started", validUntil: null }, today)).toBe("missing");
     expect(permitDisplayState({ status: "applied", validUntil: null }, today)).toBe("applied");
-    expect(permitDisplayState({ status: "rejected", validUntil: null }, today)).toBe("rejected");
+    expect(permitDisplayState({ status: "rejected", validUntil: null }, today)).toBe("missing");
   });
 
   it("derives expiring and expired from the validity of a granted permit", () => {
@@ -71,19 +122,14 @@ describe("permitDisplayState", () => {
 describe("splitPermitTransitions", () => {
   it("makes the nearest forward step primary and never a backward step", () => {
     expect(splitPermitTransitions("not_started")).toEqual({
-      primary: "preparing",
-      secondary: ["applied", "granted"],
-      menu: ["not_required"],
-    });
-    expect(splitPermitTransitions("preparing")).toEqual({
       primary: "applied",
       secondary: ["granted"],
-      menu: ["not_started", "not_required"],
+      menu: ["not_required"],
     });
     expect(splitPermitTransitions("applied")).toEqual({
       primary: "granted",
-      secondary: ["rejected"],
-      menu: ["preparing", "not_required"],
+      secondary: [],
+      menu: ["not_started", "not_required"],
     });
   });
 
@@ -95,13 +141,12 @@ describe("splitPermitTransitions", () => {
     });
   });
 
-  it("treats the road as forward from a rejected or not-required permit", () => {
-    expect(splitPermitTransitions("rejected")).toEqual({
-      primary: "preparing",
-      secondary: ["applied"],
-      menu: ["not_required", "superseded"],
+  it("puts the way back of a not-required permit into the menu (Doch nötig)", () => {
+    expect(splitPermitTransitions("not_required")).toEqual({
+      primary: null,
+      secondary: [],
+      menu: ["not_started"],
     });
-    expect(splitPermitTransitions("not_required").primary).toBe("not_started");
     expect(splitPermitTransitions("superseded")).toEqual({
       primary: null,
       secondary: [],
@@ -142,7 +187,7 @@ describe("eventPermitHealth", () => {
   it("warns while a permit can be acted on and the event is far away", () => {
     // Not filed, apply-by within the 30-day horizon.
     const due = {
-      status: "preparing",
+      status: "not_started",
       applyBy: "2027-03-15",
       validUntil: null,
       required: true,
@@ -227,7 +272,7 @@ describe("eventPermitHealth", () => {
     );
   });
 
-  it("is critical when an application is overdue, rejected, expired or the event is close", () => {
+  it("is critical when an application is overdue, expired or the event is close", () => {
     const overdue = {
       status: "not_started",
       applyBy: "2027-02-01",
@@ -235,13 +280,6 @@ describe("eventPermitHealth", () => {
       required: true,
     } as const;
     expect(eventPermitHealth([overdue], "2027-05-02", today)).toBe("critical");
-    const rejected = {
-      status: "rejected",
-      applyBy: null,
-      validUntil: null,
-      required: true,
-    } as const;
-    expect(eventPermitHealth([rejected], "2027-05-02", today)).toBe("critical");
     const expired = {
       status: "granted",
       applyBy: null,
@@ -250,7 +288,7 @@ describe("eventPermitHealth", () => {
     } as const;
     expect(eventPermitHealth([expired], "2027-05-02", today)).toBe("critical");
     const pending = {
-      status: "preparing",
+      status: "not_started",
       applyBy: "2027-03-20",
       validUntil: null,
       required: true,
@@ -313,11 +351,9 @@ describe("DISPLAY_STATE_SEVERITY", () => {
       .sort(([, a], [, b]) => a - b)
       .map(([state]) => state);
     expect(worstFirst).toEqual([
-      "rejected",
       "expired",
       "missing",
       "answer_overdue",
-      "preparing",
       "not_due",
       "applied",
       "expiring",

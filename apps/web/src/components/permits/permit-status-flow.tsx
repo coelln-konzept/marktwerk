@@ -3,6 +3,7 @@
 import { Menu } from "@base-ui/react/menu";
 import {
   addDays,
+  canRejectPermit,
   expectedDecisionAfter,
   PERMIT_FLOW_STEPS,
   type PermitDateField,
@@ -10,13 +11,14 @@ import {
   permitDateIssues,
   splitPermitTransitions,
 } from "@marktwerk/core";
-import { Check, Circle, CircleDot, Ellipsis } from "lucide-react";
+import { Check, Circle, CircleDot, Ellipsis, X } from "lucide-react";
 import { unstable_rethrow } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
   changePermitStatus,
   reinstatePermitAction,
+  rejectPermitAction,
   savePermitAction,
   undoPermitStatus,
 } from "@/app/(app)/genehmigungen/actions";
@@ -25,8 +27,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
-import { formatDate } from "@/lib/format";
+import { formatDate, formatDateShortYear } from "@/lib/format";
 import { dayMonthInput } from "@/lib/month-day";
+import { permitStatusLabelKey } from "@/lib/permit-status";
 import { cn } from "@/lib/utils";
 
 const STEPS = PERMIT_FLOW_STEPS;
@@ -84,6 +87,10 @@ const ERROR_FIELD: Record<string, FieldName> = {
  * "Entscheidung erwartet bis" (prefilled from the requirement's usual decision day; left empty, the
  * answer is not watched), "Als genehmigt markieren" opens Aktenzeichen, "Erteilt am" and the validity.
  * A filed permit whose answer is overdue or not watched offers "Nachgefragt – neue Antwort bis …".
+ *
+ * The road is Fehlt · Beantragt · Erteilt (product owner 2026-12-01). The "…" menu holds the way back, "Abgelehnt"
+ * (a filed permit: back to Fehlt with `rejected_on`, shown as "abgelehnt am …" until it is applied for again) and
+ * "Nicht nötig" / "Doch nötig".
  */
 export function PermitStatusFlow({
   permitId,
@@ -93,6 +100,7 @@ export function PermitStatusFlow({
   dates,
   typicalDecisionMd,
   answerOverdue,
+  rejectedOn = null,
 }: {
   permitId: string;
   status: PermitStatus;
@@ -104,6 +112,8 @@ export function PermitStatusFlow({
   typicalDecisionMd: string | null;
   /** Filed and the expected decision has passed ("Antwort überfällig"). */
   answerOverdue: boolean;
+  /** The day the authority turned the last application down (`permit.rejected_on`). */
+  rejectedOn?: string | null;
 }) {
   const t = useTranslations("permitDrawer");
   const tState = useTranslations("permitStatus");
@@ -119,17 +129,23 @@ export function PermitStatusFlow({
   // The button that opened the step form: focus goes back there when it closes.
   const opener = useRef<"primary" | "followUp" | null>(null);
   const { primary, secondary, menu } = splitPermitTransitions(status);
-  const none = !primary && secondary.length === 0 && menu.length === 0;
+  const rejectable = canRejectPermit(status);
+  const none = !primary && secondary.length === 0 && menu.length === 0 && !rejectable;
   const index = (STEPS as readonly PermitStatus[]).indexOf(status);
   // One word per state (UX-034): the first step is "Fehlt", as in the lists and the matrix.
-  const label = (s: PermitStatus) => (s === "not_started" ? tState("missing") : tState(s));
+  const label = (s: PermitStatus) => tState(permitStatusLabelKey(s));
   const isBack = (to: PermitStatus) => {
     const target = (STEPS as readonly PermitStatus[]).indexOf(to);
     return index >= 0 && target >= 0 && target < index;
   };
-  // A step back in the flow reads "Zurück auf „Beantragt“", a step forward "Als … markieren".
+  // A step back in the flow reads "Zurück auf „Beantragt“", a step forward "Als … markieren"; the way back from
+  // "nicht nötig" is "Doch nötig".
   const actionLabel = (to: PermitStatus) =>
-    isBack(to) ? t("back", { status: label(to) }) : t(`actions.${to}` as never);
+    status === "not_required" && to === "not_started"
+      ? t("actions.required")
+      : isBack(to)
+        ? t("back", { status: label(to) })
+        : t(`actions.${to}` as never);
   // A failed request (no connection, server error) must not take the page down (UX-007). Plain status
   // changes and undos go through `callAction` (pending bar, a redirect to /login passes through) and
   // answer `network` / `server` like any other error code; a plain change has nothing to keep.
@@ -317,6 +333,25 @@ export function PermitStatusFlow({
     });
   }
 
+  // "Abgelehnt": back to Fehlt with today as `rejected_on`; the undo writes the filed state back.
+  function reject() {
+    startTransition(async () => {
+      const result = await callAction(() => rejectPermitAction(permitId));
+      if (!result.ok) return showError(errorText(result.error));
+      showToast({
+        message: t("rejectedToast", { date: formatDateShortYear(today, locale, today) }),
+        actionLabel: t("undo"),
+        onAction: async () => {
+          const undone = await callAction(() =>
+            undoPermitStatus(permitId, "not_started", result.data.previous, []),
+          );
+          if (undone.ok) showToast({ message: t("reverted") });
+          else showError(errorText(undone.error));
+        },
+      });
+    });
+  }
+
   // "Als ersetzt markieren" clicked again: valid again, with the same undo as every other change.
   function reinstate() {
     startTransition(async () => {
@@ -484,6 +519,21 @@ export function PermitStatusFlow({
           <span className="font-semibold">{label(status)}</span>
         </p>
       )}
+      {rejectedOn && status === "not_started" && (
+        <p
+          data-rejected-hint
+          className="flex items-start gap-1.5 text-small text-status-critical"
+          title={t("rejectedHint")}
+        >
+          <X aria-hidden className="mt-0.5 size-4 shrink-0" />
+          <span>
+            <span className="font-semibold">
+              {t("rejectedOn", { date: formatDateShortYear(rejectedOn, locale, today) })}
+            </span>{" "}
+            <span className="text-muted-foreground">{t("rejectedHint")}</span>
+          </span>
+        </p>
+      )}
       {canWrite && status === "superseded" ? (
         <div className="flex flex-wrap items-center gap-2">
           <Button
@@ -544,7 +594,7 @@ export function PermitStatusFlow({
                 {actionLabel(to)}
               </Button>
             ))}
-            {menu.length > 0 && (
+            {(menu.length > 0 || rejectable) && (
               <Menu.Root>
                 <Menu.Trigger
                   aria-label={t("moreSteps")}
@@ -556,6 +606,11 @@ export function PermitStatusFlow({
                 <Menu.Portal>
                   <Menu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
                     <Menu.Popup className={MENU_POPUP}>
+                      {rejectable && (
+                        <Menu.Item className={MENU_ITEM} onClick={reject}>
+                          {t("actions.reject")}
+                        </Menu.Item>
+                      )}
                       {menu.map((to) => (
                         <Menu.Item key={to} className={MENU_ITEM} onClick={() => move(to)}>
                           {actionLabel(to)}

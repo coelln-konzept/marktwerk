@@ -126,7 +126,7 @@ describe("Saison-Anträge: one line per Ort and season", () => {
     await seasonPermit({
       title: "Plakatierung",
       venueId: kerpen.id,
-      status: "preparing",
+      status: "not_started",
       applyBy: "2027-02-01",
       eventIds: [may.id],
     });
@@ -162,7 +162,7 @@ describe("Saison-Anträge: one line per Ort and season", () => {
     const [kerpenLine] = lines;
     expect(kerpenLine?.permits.map((p) => [p.state, p.overdue, p.responsibleName])).toEqual([
       ["missing", true, "Anna Test"],
-      ["preparing", false, "Anna Test"],
+      ["not_due", false, "Anna Test"],
     ]);
     // Without permit:read the panel is empty.
     expect(await seasonApplications(field, TODAY)).toEqual([]);
@@ -292,7 +292,7 @@ describe("the season permit's own task", () => {
 
     const prepared = await seasonPermit({
       title: "Festsetzung",
-      status: "preparing",
+      status: "not_started",
       applyBy: "2026-12-18",
       eventIds: [may.id],
     });
@@ -301,6 +301,6 @@ describe("the season permit's own task", () => {
     expect(fieldDone.permitFiled).toBeNull();
     expect(
       (await db.select().from(permit).where(eq(permit.id, prepared.permit.id)))[0]?.status,
-    ).toBe("preparing");
+    ).toBe("not_started");
   });
 });

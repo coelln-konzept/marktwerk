@@ -210,7 +210,7 @@ describe("logbook query", () => {
     const e1 = await makeEvent("2026-11-08", "Eins");
     await makeEvent("2026-11-15", "Zwei");
     await makeEvent("2025-05-01", "Vorbei");
-    const p = await makePermit({ status: "preparing", conditions: ["Schilder aufstellen"] });
+    const p = await makePermit({ status: "not_started", conditions: ["Schilder aufstellen"] });
     await db.insert(eventPermit).values({ eventId: e1.id, permitId: p.id, required: false });
     await db.insert(task).values({
       permitId: p.id,
@@ -223,7 +223,7 @@ describe("logbook query", () => {
     const detail = await getPermit(owner, p.id, TODAY);
     expect(detail).toMatchObject({
       id: p.id,
-      state: "preparing",
+      state: "missing",
       venueName: "Messeplatz Test",
       conditions: ["Schilder aufstellen"],
     });
@@ -396,7 +396,7 @@ describe("feeds for Übersicht and Kalender", () => {
       applyBy: "2026-10-18",
       responsibleStaffMemberId: cat.staff.anna.id,
     });
-    await makePermit({ title: "Heute", status: "preparing", applyBy: TODAY });
+    await makePermit({ title: "Heute", status: "not_started", applyBy: TODAY });
     await makePermit({ title: "Bald", status: "not_started", applyBy: "2026-10-27" });
     await makePermit({ title: "Später", status: "not_started", applyBy: "2026-11-30" });
     await makePermit({ title: "Entscheid", status: "applied", expectedDecisionOn: "2026-10-24" });

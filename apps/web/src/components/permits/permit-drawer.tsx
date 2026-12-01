@@ -101,6 +101,7 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
         }}
         typicalDecisionMd={permit.requirement?.expectedDecisionMd ?? null}
         answerOverdue={permit.state === "answer_overdue"}
+        rejectedOn={permit.rejectedOn}
       />
 
       <section aria-labelledby="permit-facts-title" className="flex flex-col gap-3">

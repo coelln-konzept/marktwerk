@@ -211,6 +211,13 @@
       "when": 1796129461782,
       "tag": "0029_typvorlagen",
       "breakpoints": true
+    },
+    {
+      "idx": 30,
+      "version": "7",
+      "when": 1796132013814,
+      "tag": "0030_permit_three_statuses",
+      "breakpoints": true
     }
   ]
 }

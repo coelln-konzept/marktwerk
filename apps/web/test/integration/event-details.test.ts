@@ -277,7 +277,7 @@ describe("moving an event", () => {
         (
           [
             ["Halteverbot", "not_started", "2026-10-20"],
-            ["Marktgenehmigung", "preparing", "2026-09-30"],
+            ["Marktgenehmigung", "not_started", "2026-09-30"],
             ["Wasser", "applied", "2026-10-01"],
             ["Plakate", "not_started", null],
           ] as const

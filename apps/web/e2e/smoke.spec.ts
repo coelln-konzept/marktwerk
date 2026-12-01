@@ -622,7 +622,7 @@ test('Permit: "Als ersetzt markieren" toggles back; the top bar\'s Rückgängig 
 }) => {
   // A granted permit (seeded data has many); open its drawer from the Genehmigungen list.
   await page.goto("/genehmigungen?ansicht=liste&zeitraum=alle");
-  const row = page.locator("[data-href*='genehmigung=']").filter({ hasText: "Genehmigt" }).first();
+  const row = page.locator("[data-href*='genehmigung=']").filter({ hasText: "Erteilt" }).first();
   await page.goto((await row.getAttribute("data-href")) as string);
   const drawer = permitDrawer(page);
   const undo = page.getByRole("button", { name: /^Rückgängig: |^Nichts zum Rückgängigmachen$/ });
@@ -633,16 +633,16 @@ test('Permit: "Als ersetzt markieren" toggles back; the top bar\'s Rückgängig 
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   // Clicking it again makes the permit valid again.
   await toggle.click();
-  await expect(page.getByText("Wieder gültig: Genehmigt")).toBeVisible();
+  await expect(page.getByText("Wieder gültig: Erteilt")).toBeVisible();
   await expectSupersedeOffered(page);
 
   // Let the toasts go, then undo from the top bar: the permit is superseded again …
   const closeToast = page.getByRole("button", { name: "Hinweis schließen" });
   while ((await closeToast.count()) > 0) await closeToast.first().click();
-  await expect(undo).toHaveAccessibleName("Rückgängig: Wieder gültig: Genehmigt (Strg+Z)");
+  await expect(undo).toHaveAccessibleName("Rückgängig: Wieder gültig: Erteilt (Strg+Z)");
   await undo.click();
   await expect(drawer.getByRole("button", { name: "Als ersetzt markiert" })).toBeVisible();
-  // … and once more (the first change), back to Genehmigt: the history holds both.
+  // … and once more (the first change), back to Erteilt: the history holds both.
   await undo.click();
   await expectSupersedeOffered(page);
 });
@@ -654,7 +654,7 @@ test("Permit: a failed status change shows a red error toast (role=alert) that s
   // A granted permit, open in two tabs. The second marks it as replaced, so the first one's step back
   // to "Beantragt" is no longer allowed and the server answers with an error.
   await page.goto("/genehmigungen?ansicht=liste&zeitraum=alle");
-  const row = page.locator("[data-href*='genehmigung=']").filter({ hasText: "Genehmigt" }).first();
+  const row = page.locator("[data-href*='genehmigung=']").filter({ hasText: "Erteilt" }).first();
   const href = (await row.getAttribute("data-href")) as string;
   await page.goto(href);
   const drawer = permitDrawer(page);
@@ -997,6 +997,52 @@ test("Event Genehmigungen tab: add a permit for this event (undo removes it) and
   await expect(page.locator("tbody").getByText(title)).toBeVisible();
   await toastUndo(page).click();
   await expect(page.locator("tbody").getByText(title)).toHaveCount(0);
+});
+
+test('Permit: the picker is Fehlt · Beantragt · Erteilt; "Abgelehnt" sends it back to Fehlt with "abgelehnt am", applying again clears it', async ({
+  page,
+}) => {
+  // A throwaway permit on an event's Genehmigungen tab; it opens in the drawer.
+  await page.goto("/veranstaltungen");
+  const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
+  await page.goto(`${href}/genehmigungen`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Genehmigung anlegen" }).click();
+  const dialog = page.getByRole("dialog");
+  const title = `E2E Abgelehnt ${Date.now()}`;
+  await dialog.getByLabel("Bezeichnung").fill(title);
+  await dialog.getByRole("button", { name: "Anlegen", exact: true }).click();
+  await expect(page).toHaveURL(/\/genehmigungen\?genehmigung=/);
+  const drawer = permitDrawer(page);
+  await page.waitForLoadState("networkidle");
+
+  const steps = drawer.getByRole("list").first();
+  await expect(steps.getByRole("listitem")).toHaveText(["Fehlt", "Beantragt", "Erteilt"]);
+  const hint = drawer.locator("[data-rejected-hint]");
+  const apply = async () => {
+    await drawer.getByRole("button", { name: "Als beantragt markieren" }).click();
+    await drawer
+      .getByRole("form", { name: "Beantragt" })
+      .getByRole("button", { name: "Als beantragt markieren" })
+      .click();
+    await expect(steps.locator("[aria-current=step]")).toHaveText("Beantragt");
+  };
+
+  try {
+    await apply();
+    await drawer.getByRole("button", { name: "Weitere Schritte" }).click();
+    await expect(page.getByRole("menuitem", { name: "In Vorbereitung setzen" })).toHaveCount(0);
+    await page.getByRole("menuitem", { name: "Abgelehnt", exact: true }).click();
+    await expect(steps.locator("[aria-current=step]")).toHaveText("Fehlt");
+    await expect(hint).toContainText("abgelehnt am");
+    await expect(drawer.getByText("Fehlt").first()).toBeVisible();
+
+    await apply();
+    await expect(hint).toHaveCount(0);
+  } finally {
+    await drawer.getByRole("button", { name: "Aus den Genehmigungen entfernen" }).click();
+    await expect(page.getByText(`„${title}“ entfernt.`)).toBeVisible();
+  }
 });
 
 test("Permit: an undo the server refuses shows a red error toast, never the success toast", async ({

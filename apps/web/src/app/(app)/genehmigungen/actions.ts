@@ -12,6 +12,7 @@ import {
   type PermitStatusState,
   type PermitStepDetails,
   reinstatePermit,
+  rejectPermit,
   restorePermit,
   restorePermitStatus,
   setEventPermitRequired,
@@ -74,6 +75,13 @@ export async function undoPermitStatus(
   return guarded(() => restorePermitStatus(actor, id, expected, previous, closedTaskIds));
 }
 
+/** "Abgelehnt" in the "…" menu: back to Fehlt with `rejected_on`; the undo toast uses `undoPermitStatus`. */
+export async function rejectPermitAction(id: string) {
+  await requirePermission("permit", "write");
+  const actor = await getActor();
+  return guarded(() => rejectPermit(actor, id));
+}
+
 /** "Ersetzt" clicked again: the permit is valid again (status before, tasks reopened). */
 export async function reinstatePermitAction(id: string) {
   await requirePermission("permit", "write");
@@ -81,10 +89,15 @@ export async function reinstatePermitAction(id: string) {
   return guarded(() => reinstatePermit(actor, id));
 }
 
-export async function linkEventsAction(permitId: string, eventIds: string[]) {
+/** Adds dates to a permit; `relinkTaskIds` is the undo of `unlinkEventAction` (the tasks it unlinked). */
+export async function linkEventsAction(
+  permitId: string,
+  eventIds: string[],
+  relinkTaskIds: string[] = [],
+) {
   await requirePermission("permit", "write");
   const actor = await getActor();
-  return guarded(() => linkEventsToPermit(actor, permitId, eventIds));
+  return guarded(() => linkEventsToPermit(actor, permitId, eventIds, relinkTaskIds));
 }
 
 export async function unlinkEventAction(permitId: string, eventId: string) {

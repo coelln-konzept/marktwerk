@@ -9,7 +9,7 @@ describe("permitActionTier", () => {
     expect(permitActionTier({ state: "missing", applyBy: "2026-10-28" }, TODAY, HORIZON)).toBe(
       "overdue",
     );
-    expect(permitActionTier({ state: "preparing", applyBy: "2026-01-01" }, TODAY, HORIZON)).toBe(
+    expect(permitActionTier({ state: "missing", applyBy: "2026-01-01" }, TODAY, HORIZON)).toBe(
       "overdue",
     );
   });
@@ -27,7 +27,7 @@ describe("permitActionTier", () => {
   });
 
   it("honours the company horizon", () => {
-    const p = { state: "preparing", applyBy: "2026-12-20" } as const;
+    const p = { state: "missing", applyBy: "2026-12-20" } as const;
     expect(permitActionTier(p, TODAY, 30)).toBe("not_due");
     expect(permitActionTier(p, TODAY, 60)).toBe("apply_now");
     expect(permitActionTier(p, TODAY, 180)).toBe("apply_now");
@@ -60,10 +60,7 @@ describe("permitActionTier", () => {
     expect(permitActionTier({ state: "missing", applyBy: null }, TODAY, HORIZON)).toBe("apply_now");
   });
 
-  it("always needs action for rejected and expired permits", () => {
-    expect(permitActionTier({ state: "rejected", applyBy: "2027-05-01" }, TODAY, HORIZON)).toBe(
-      "overdue",
-    );
+  it("always needs action for expired permits", () => {
     expect(permitActionTier({ state: "expired", applyBy: null }, TODAY, HORIZON)).toBe("overdue");
   });
 
@@ -98,7 +95,7 @@ describe("permitNeedsActionNow", () => {
 });
 
 describe("logbookDisplayState", () => {
-  const show = (state: "missing" | "preparing", applyBy: string | null) =>
+  const show = (state: "missing" | "applied", applyBy: string | null) =>
     logbookDisplayState(state, permitActionTier({ state, applyBy }, TODAY, HORIZON));
 
   it("shows a not-started permit beyond the horizon as 'Noch nicht fällig'", () => {
@@ -112,7 +109,7 @@ describe("logbookDisplayState", () => {
   });
 
   it("leaves other states alone, even when they are not due", () => {
-    expect(show("preparing", "2027-03-01")).toBe("preparing");
+    expect(show("applied", "2027-03-01")).toBe("applied");
     expect(logbookDisplayState("applied", null)).toBe("applied");
   });
 
@@ -150,7 +147,7 @@ describe("logbookDisplayState: Antwort überfällig", () => {
 
   it("never touches another state, even with a passed decision date", () => {
     const answer = { expectedDecisionOn: "2026-01-01", today: TODAY };
-    for (const state of ["granted", "preparing", "rejected", "past", "missing"] as const)
+    for (const state of ["granted", "expired", "not_due", "past", "missing"] as const)
       expect(logbookDisplayState(state, null, answer)).toBe(state);
   });
 

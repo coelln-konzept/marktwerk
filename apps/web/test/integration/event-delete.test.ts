@@ -324,7 +324,7 @@ describe("deleteEvent archives the permits only this date needed and nobody touc
           .where(and(eq(eventPermit.eventId, eventId), eq(permit.permitType, "no_parking")))
       )[0]?.id as string;
     const [pa, pb, pc] = [await halteverbot(a), await halteverbot(b), await halteverbot(c)];
-    await setPermitStatus(owner, pa, "preparing");
+    await setPermitStatus(owner, pa, "applied");
     await updatePermit(owner, pb, { notes: "Formular liegt bereit" });
     await setTaskStatus(owner, (await seasonTaskOfEvent(pc)) as string, "in_progress");
     for (const id of ids) expect((await getEventDeleteInfo(owner, id)).losses.permits).toBe(0);

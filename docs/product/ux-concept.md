@@ -86,7 +86,7 @@ Einstellungen → Bibliothek (the tab inside Einstellungen keeps "Bibliothek"). 
   the new-task dialog on the Übersicht (`/?neu=1`, event to pick; the task then opens on its event's page), and the
   permit drawer's task links go to the event. The route itself still answers by URL). Team and Finanzen join them when their modules return. The red
   badge on Genehmigungen is the number "Jetzt zu tun" (decision 2026-10-29): permits whose apply-by date has passed
-  without an application, or falls within `permit_horizon_days`, plus rejected and expired ones, plus "Antwort
+  without an application, or falls within `permit_horizon_days` (a rejected one is Fehlt again), plus expired ones, plus "Antwort
   überfällig" (applied, decision date passed; 2026-11-13); later ones are "noch nicht fällig" and don't count. It is the same number as the focus chip of that name on the Genehmigungen page (one
   rule, core `permitActionTier`). Below, the
   collapsible group **Stammdaten** (Orte · Kontakte · Aussteller · Wissen · Archiv · Fuhrpark & Pflichten), collapsed by default; the
@@ -459,7 +459,7 @@ bar** (left of the search, so a drawer never covers it) and Strg+Z take back the
 has gone; pressing again goes one further back. Greyed out when there is nothing; the tooltip names the change
 ("Rückgängig: Status: Ersetzt (Strg+Z)"). Code: `useShell().lastUndo` / `undoLast()`.
 **Permit "Ersetzt" toggles back:** after "Als ersetzt markieren" the drawer shows a pressed "Als ersetzt markiert"
-button; clicking it makes the permit valid again (the status before, granted or rejected, with cancelled tasks
+button; clicking it makes the permit valid again (the status before, usually granted, with cancelled tasks
 reopened; `reinstatePermit`). The rest of a superseded permit stays read-only.
 **Ticking a task done never asks** (UX-D1, decided 2026-12-01; replaces the "Aufgabe erledigt?" dialog of decision
 D1, user test 2026-11): every way a task gets done (tick, "Erledigt" button, menu, `E`, a move into the Erledigt column,
@@ -501,7 +501,7 @@ announcements in German via `aria-live`.
 |---|---|---|
 | Tasks | Offen · In Arbeit · Wartet (Amt/Extern) · Blockiert · Erledigt · Übersprungen | grey ○ · blue ◐ · violet ⏸ · amber ⛔ · green ✓ · grey ⤼ |
 | Due-ness (all, `DueBadge`) | Heute · Morgen · In 3 Tagen (later: the date) · 3 Tage überfällig / Gestern fällig (weeks after 14 days, months after 59) · Wartet seit 5 Tagen | amber clock · neutral · neutral calendar · red circle-! · neutral hourglass (decision 2026-10-29; "3 T" only in matrix cells) |
-| Permits | Fehlt · In Vorbereitung · Beantragt · Genehmigt · Abgelehnt · Läuft ab · Abgelaufen · Nicht nötig (logbook also: Noch nicht fällig · Antwort überfällig) | red ! · blue ◐ · violet ⏳ · green ✓ · red ✕ · amber ⚠ · red ⌛ · grey – (grey calendar-clock · amber clock-alert) |
+| Permits | Fehlt · Beantragt · Erteilt · Läuft ab · Abgelaufen · Nicht nötig (logbook also: Noch nicht fällig · Antwort überfällig). The picker offers **Fehlt · Beantragt · Erteilt** only (2026-12-01); the drawer's "…" menu holds the way back, **"Abgelehnt"** (a filed permit goes back to Fehlt and shows "abgelehnt am …" in red with ✕ until it is applied for again, `permit.rejected_on`) and **"Nicht nötig" / "Doch nötig"** | red ! · violet ⏳ · green ✓ · amber ⚠ · red ⌛ · grey – (grey calendar-clock · amber clock-alert) |
 | Money | Geplant · Fällig · Teilweise bezahlt · Bezahlt · Überfällig | grey · amber · amber ◐ · green ✓ · red ! |
 | Hours | OK · Grenze nah · Über Grenze (zulässig?) · Unzulässig | green · amber · amber ⚠ · red ⛔ |
 | Health | Im Plan · Achtung · Kritisch | green ● · amber ▲ · red ■ (shape differs, too) |

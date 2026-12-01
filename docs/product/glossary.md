@@ -67,6 +67,7 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 | German (UI-DE) | English (UI-EN) | Code | Meaning |
 |---|---|---|---|
 | Genehmigung | Permit | `permit` | Any authorisation an event needs. |
+| Fehlt · Beantragt · Erteilt | Missing · Applied · Granted | `permit.status` `not_started` · `applied` · `granted` | The three statuses a person sets on a permit (2026-12-01). "Abgelehnt" is an action, not a status: back to Fehlt with `rejected_on` ("abgelehnt am …"); "Nicht nötig" / "Doch nötig" sit in the "…" menu. |
 | Kategorie Stadt / Extern | City / external | `permit.category` | Client's own split: city permits vs. external OKs. |
 | Je Termin / je Ort und Saison / je Jahr | Per date / per Ort and season / per year | `permit_requirement.cadence`, `obligation` | The three levels of recurring work ([ADR 0024](../architecture/adr/0024-recurring-work-three-levels.md)): per date the event's template and its `per_event` permits; per Ort and season one permit with its own "… beantragen" task; per year a Pflicht. |
 | Ordnungsbehördliche Erlaubnis | Public order permit | `permit_type = market_permit` | The city's main permit for a market on public ground (formerly called "Marktgenehmigung (Sondernutzung)"). One per Ort and season, applied for about six months before the season starts in March. |

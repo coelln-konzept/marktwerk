@@ -9,8 +9,10 @@ import {
   dueState,
   ESCALATION_AFTER_DAYS,
   flaggedDueAt,
+  isUnfiled,
   reminderDedupeKey,
   resolveRelativeDue,
+  WATCHED_PERMIT_STATUSES,
 } from "@marktwerk/core";
 import {
   type Database,
@@ -223,7 +225,7 @@ async function relevantPermits(db: Database, today: string): Promise<OpenPermit[
     .where(
       and(
         isNull(permit.archivedAt),
-        inArray(permit.status, ["not_started", "preparing", "applied", "granted"]),
+        inArray(permit.status, [...WATCHED_PERMIT_STATUSES]),
         sql`(${linked} = 0 or ${upcoming} > 0)`,
       ),
     );
@@ -255,7 +257,7 @@ async function stagePermits(
       : managers.map((m) => m.id);
     const link = `/genehmigungen?genehmigung=${p.id}`;
 
-    if ((p.status === "not_started" || p.status === "preparing") && p.applyBy) {
+    if (isUnfiled(p.status) && p.applyBy) {
       const dueAt = endOfDay(p.applyBy);
       const state = dueState(dueAt, now, DEFAULT_PERMIT_APPLY_REMINDER_DAYS);
       if (state.kind !== "none" && !isBacklog(state, p.applyBy, today)) {
@@ -390,7 +392,7 @@ async function escalate(
       });
   }
   for (const p of await relevantPermits(db, today)) {
-    if ((p.status === "not_started" || p.status === "preparing") && p.applyBy)
+    if (isUnfiled(p.status) && p.applyBy)
       targets.push({
         type: "permit",
         id: p.id,

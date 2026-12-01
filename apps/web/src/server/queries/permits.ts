@@ -12,6 +12,7 @@ import {
   isPermitHistory,
   isUnfiled,
   logbookDisplayState,
+  OPEN_PERMIT_STATUSES,
   PERMIT_HORIZON_DEFAULT_DAYS,
   type PermitActionTier,
   type PermitDisplayState,
@@ -22,6 +23,7 @@ import {
   permitHorizonEnd,
   permitStateForEvent,
   permitUrgency,
+  UNFILED_PERMIT_STATUSES,
 } from "@marktwerk/core";
 import {
   contact,
@@ -106,6 +108,8 @@ export type LogbookRow = {
   expectedDecisionOn: string | null;
   validFrom: string | null;
   validUntil: string | null;
+  /** The day the last application was turned down; shown as "abgelehnt am …" while the permit is Fehlt. */
+  rejectedOn: string | null;
   responsibleId: string | null;
   responsibleName: string | null;
   authorityName: string | null;
@@ -269,6 +273,7 @@ export async function listLogbook(
       expectedDecisionOn: permit.expectedDecisionOn,
       validFrom: permit.validFrom,
       validUntil: permit.validUntil,
+      rejectedOn: permit.rejectedOn,
       responsibleId: permit.responsibleStaffMemberId,
       responsibleName: staffMember.displayName,
       authorityName: contact.name,
@@ -875,10 +880,10 @@ export async function dueItems(
     .where(
       and(
         isNull(permit.archivedAt),
-        inArray(permit.status, ["not_started", "preparing", "applied"]),
+        inArray(permit.status, [...OPEN_PERMIT_STATUSES]),
         or(
           and(
-            inArray(permit.status, ["not_started", "preparing"]),
+            inArray(permit.status, [...UNFILED_PERMIT_STATUSES]),
             isNotNull(permit.applyBy),
             lte(permit.applyBy, horizon),
           ),
@@ -976,7 +981,7 @@ export async function seasonApplications(
     .where(
       and(
         isNull(permit.archivedAt),
-        inArray(permit.status, ["not_started", "preparing"]),
+        inArray(permit.status, [...UNFILED_PERMIT_STATUSES]),
         ne(permitRequirement.cadence, "per_event"),
       ),
     );
@@ -1053,7 +1058,7 @@ export async function calendarItems(
         isNull(permit.archivedAt),
         or(
           and(
-            inArray(permit.status, ["not_started", "preparing"]),
+            inArray(permit.status, [...UNFILED_PERMIT_STATUSES]),
             gte(permit.applyBy, from),
             lte(permit.applyBy, to),
           ),
