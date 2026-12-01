@@ -107,6 +107,8 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 | Markt-Vorlage ("<Markt> – Aufgaben") | Market template | `checklist_template.owner_preset_id` | A market's own copy; new dates of the market get their tasks from it. |
 | An Märkte weitergeben | Hand down to markets | `pushTemplate` | Deliberate push of a Grundvorlage or Typvorlage version one level down, with a three-way preview; never automatic. |
 | Auch für künftige Termine (übernehmen) | Carry forward | `carryTaskChangeForward`, audit `template.carry_forward` | A change made on one date of a market, written by an explicit tick into the market's template (new version) and its later open dates ([ADR 0025](../architecture/adr/0025-template-chain-and-carry-forward.md)). The catch-up list in "Markt planen" offers the previous date's changes the same way. |
+| Starten mit (Einzeltermin) | Start with | `createManualEvent(…, startWith)`, audit `event.create.startedFrom` | Where a one-off date's tasks come from: a market's template, the Typvorlage, the Grundvorlage or nothing. A one-off, unlinked copy; the date does not join the market. |
+| Aufgaben importieren | Import tasks | `importTasks`, audit `task.import` | Copies chosen tasks from a template or another date onto a date; tasks that are already there ("schon vorhanden", same stable key) are refused. |
 | Vorbereitung / Durchführung / Nachbereitung | Before / During / After | `phase: pre \| live \| post` | |
 | T-30 | T-minus 30 days | `offset_days = -30` | Relative to an anchor date. |
 | Zeitaufwand (geschätzt) | Estimated effort | `estimate_minutes` | Per task/template item; drives the workload & hiring view. Hidden for now (`HIDDEN_MODULES.estimates`), the data stays. |

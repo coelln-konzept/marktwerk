@@ -32,6 +32,7 @@ import { db } from "../db";
 import { audit } from "./audit";
 import { fillLogbookForEvents } from "./permits";
 import { instantiateTemplatesForEvents } from "./task-instantiation";
+import { parseStartWith, resolveStartTemplate, type StartWith } from "./task-sources";
 import { type CatchUpPick, carryInTx, cleanPicks } from "./template-carry-forward";
 
 /** At most this many events per run (a full season of one preset is ~10). */
@@ -128,7 +129,14 @@ export async function instantiateEvents(
   template: EventTemplate,
   days: EventDay[],
   source: EventSource,
-  links: { locationAgreementId?: string } = {},
+  links: {
+    locationAgreementId?: string;
+    /**
+     * Einzeltermin "Starten mit …" (spec B1): the tasks are an unlinked one-off copy of this template's published
+     * version instead of the market's templates (the event has no market).
+     */
+    startFromTemplateId?: string | null;
+  } = {},
 ): Promise<CreatedEvent[]> {
   if (!can(actor.role, "event", "write")) forbidden();
   const hasDuties = Object.keys(template.defaultDuties).length > 0;
@@ -172,11 +180,13 @@ export async function instantiateEvents(
     if (duties.length > 0) await tx.insert(eventDuty).values(duties);
     created.push({ id: row.id, startsOn });
   }
-  // M2: one checklist per template linked to the preset, with its tasks (one service path, same transaction).
-  await instantiateTemplatesForEvents(
+  // M2: one checklist per template linked to the preset, with its tasks (one service path, same transaction);
+  // an Einzeltermin started from a template gets an unlinked copy of it (spec B1).
+  const instantiated = await instantiateTemplatesForEvents(
     tx,
     actor,
     created.map((c) => c.id),
+    { sourceTemplateId: links.startFromTemplateId ?? null },
   );
   // M3: logbook fill for the new events (covering permits, missing ones + their tasks).
   await fillLogbookForEvents(
@@ -194,6 +204,7 @@ export async function instantiateEvents(
       diff: {
         ...(template.presetId ? { presetId: template.presetId } : {}),
         ...(links.locationAgreementId ? { locationAgreementId: links.locationAgreementId } : {}),
+        ...(instantiated.startedFrom ? { startedFrom: instantiated.startedFrom } : {}),
         startsOn: c.startsOn,
         source,
       },
@@ -311,20 +322,32 @@ export async function createEventsFromPreset(
   });
 }
 
-/** "Neue Veranstaltung ohne Vorlage" (Einzeltermin): one planned event, no preset, empty team. */
+/**
+ * Einzeltermin ("Neuer Einzeltermin"): one planned event, no preset, empty team. `startWith`
+ * ("Starten mit", spec B1) picks where its tasks come from: a market's template, the event type's Typvorlage, the
+ * Grundvorlage or none ("Leer", the default). The event stays without a market (`preset_id` null: no Kürzel, not
+ * in the market's season, no carry-forward); its tasks are an unlinked copy made by the one instantiation path.
+ */
 export async function createManualEvent(
   actor: Actor,
-  input: ManualEventInput & { startsOn: string },
+  input: ManualEventInput & { startsOn: string; startWith?: StartWith },
 ): Promise<CreatedEvent> {
   if (!can(actor.role, "event", "write")) forbidden();
   const days = validateDates([input.startsOn]);
   // A typo like 9999 or 0001 would create an event nobody finds again (UX-041).
   if (!isInEventDateRange(input.startsOn, todayIn()))
     throw new EventInputError("date_out_of_range");
+  const startWith =
+    input.startWith === undefined ? { kind: "empty" as const } : parseStartWith(input.startWith);
+  if (!startWith) throw new EventInputError("invalid_start");
   const template = await manualTemplate(input);
-  const [created] = await db.transaction((tx) =>
-    instantiateEvents(tx, actor, template, days, "manual"),
-  );
+  const [created] = await db.transaction(async (tx) => {
+    const source = await resolveStartTemplate(tx, startWith, template.eventTypeId);
+    if (source === undefined) throw new EventInputError("invalid_start");
+    return instantiateEvents(tx, actor, template, days, "manual", {
+      startFromTemplateId: source?.templateId ?? null,
+    });
+  });
   if (!created) throw new Error("insert failed");
   return created;
 }

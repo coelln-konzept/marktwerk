@@ -1,7 +1,15 @@
 import "server-only";
-import { checklistTemplate, eventType, templateVersion } from "@marktwerk/db/schema";
+import type { Schedule } from "@marktwerk/core";
+import {
+  checklistTemplate,
+  eventPreset,
+  eventType,
+  templateVersion,
+  venue,
+} from "@marktwerk/db/schema";
 import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
 import { db } from "../db";
+import { marketTemplateOf, masterTemplateWithVersion } from "../services/task-sources";
 
 export type EventTypeOption = {
   id: string;
@@ -53,4 +61,54 @@ export async function listEventTypeOptions(): Promise<EventTypeOption[]> {
     defaultBookingFeeCents: rules.defaultBookingFeeCents,
     hasTypeTemplate: withTemplate.has(type.id),
   }));
+}
+
+/** A market the Einzeltermin can start with ("Starten mit: Markt …", spec B1), with what it prefills. */
+export type MarketStartOption = {
+  id: string;
+  name: string;
+  venueName: string;
+  eventTypeId: string;
+  venueId: string;
+  durationDays: number;
+  schedule: Schedule;
+  pricePerMCents: number;
+  bookingFeeCents: number;
+  /** The template its tasks are copied from (its Markt-Vorlage, else the first linked one). */
+  templateName: string;
+};
+
+/**
+ * "Starten mit" of the Einzeltermin form: the active markets that have a template with a published version, and
+ * whether there is a published Grundvorlage (the Typvorlagen are on the event type options).
+ */
+export async function listStartOptions(): Promise<{
+  master: boolean;
+  markets: MarketStartOption[];
+}> {
+  const [master, presets] = await Promise.all([
+    masterTemplateWithVersion(db),
+    db
+      .select({
+        id: eventPreset.id,
+        name: eventPreset.name,
+        venueName: venue.name,
+        eventTypeId: eventPreset.eventTypeId,
+        venueId: eventPreset.venueId,
+        durationDays: eventPreset.durationDays,
+        schedule: eventPreset.schedule,
+        pricePerMCents: eventPreset.pricePerMCents,
+        bookingFeeCents: eventPreset.bookingFeeCents,
+      })
+      .from(eventPreset)
+      .innerJoin(venue, eq(venue.id, eventPreset.venueId))
+      .where(and(isNull(eventPreset.archivedAt), eq(eventPreset.active, true)))
+      .orderBy(asc(eventPreset.name)),
+  ]);
+  const markets: MarketStartOption[] = [];
+  for (const p of presets) {
+    const template = await marketTemplateOf(db, p.id);
+    if (template) markets.push({ ...p, templateName: template.name });
+  }
+  return { master: master !== null, markets };
 }

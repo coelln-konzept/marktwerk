@@ -101,8 +101,8 @@
       "carry_failed": "A ticked change could not be taken over: reload the list."
     },
     "single": {
-      "title": "New event without a preset",
-      "subtitle": "A single date with its own times and prices. It starts as planned, the team is still empty.",
+      "title": "New single event",
+      "subtitle": "A single date without a market, with its own times and prices. It starts as planned, the team is still empty.",
       "name": "Name",
       "type": "Type",
       "venue": "Venue",
@@ -132,10 +132,25 @@
         "invalid_duration": "The number of days must be between 1 and 14.",
         "invalid_price": "Please enter an amount in euros, e.g. 12.50 (at most 10,000 €).",
         "generic": "That didn't work. Please try again.",
-        "invalid_schedule": "Please check the schedule (see the notes at the rows)."
+        "invalid_schedule": "Please check the schedule (see the notes at the rows).",
+        "invalid_start": "Please choose what the date starts with (the chosen market or template has no published version)."
       },
       "hintsRetry": "Check again",
-      "schedule": "Schedule"
+      "schedule": "Schedule",
+      "startWith": {
+        "label": "Start with",
+        "market": "Market …",
+        "type": "Type template {type}",
+        "master": "Master template",
+        "empty": "Empty",
+        "noTypeTemplate": "no type template",
+        "marketLabel": "Which market?",
+        "marketPlaceholder": "Search markets …",
+        "hintMarket": "Type, venue, length, schedule and prices come from the market and can be changed. The tasks are copied once from “{template}”; the date does not belong to the market.",
+        "hintMarketPick": "Choose a market: its details are pre-filled, its tasks copied once.",
+        "hintTemplate": "The tasks are copied once from the template. Later changes to the template do not reach this date.",
+        "hintEmpty": "The date starts without tasks. You can import some later."
+      }
     },
     "search": "Search market or venue …",
     "searchLabel": "Search markets",
