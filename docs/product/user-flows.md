@@ -125,6 +125,12 @@ Changes made on one date of a market reach its template only when someone with `
 delete toast offers "Auch aus künftigen Terminen entfernen"), or ticks them in the catch-up list of "Markt planen"
 step 3 before "Erzeugen". Each carry-forward has an undo toast; never across markets.
 
+A one-off date can **start with** a market's template, the type's Typvorlage or the Grundvorlage ("+ Neu →
+Einzeltermin", "Starten mit"): its tasks are an unlinked copy, so no template change ever reaches it, and it never
+appears in "Auf Veranstaltungen anwenden…". Any date can take tasks from a template or another date with
+**"Aufgaben importieren …"** (Checkliste "…" menu): pick the source, tick the tasks (what is there already shows
+"schon vorhanden"), check the due dates, import; the toast undoes it.
+
 ## 6. Deadlines, carry-over, escalation (P1)
 
 ```mermaid

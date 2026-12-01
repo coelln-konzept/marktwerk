@@ -32,8 +32,8 @@ import { db } from "../db";
 import { audit } from "./audit";
 import { fillLogbookForEvents } from "./permits";
 import { instantiateTemplatesForEvents } from "./task-instantiation";
-import { type CatchUpPick, carryInTx, cleanPicks } from "./template-carry-forward";
 import { parseStartWith, resolveStartTemplate, type StartWith } from "./task-sources";
+import { type CatchUpPick, carryInTx, cleanPicks } from "./template-carry-forward";
 
 /** At most this many events per run (a full season of one preset is ~10). */
 export const MAX_DATES_PER_RUN = 60;
@@ -323,7 +323,7 @@ export async function createEventsFromPreset(
 }
 
 /**
- * "Neue Veranstaltung ohne Vorlage" (Einzeltermin): one planned event, no preset, empty team. `startWith`
+ * Einzeltermin ("Neuer Einzeltermin"): one planned event, no preset, empty team. `startWith`
  * ("Starten mit", spec B1) picks where its tasks come from: a market's template, the event type's Typvorlage, the
  * Grundvorlage or none ("Leer", the default). The event stays without a market (`preset_id` null: no Kürzel, not
  * in the market's season, no carry-forward); its tasks are an unlinked copy made by the one instantiation path.

@@ -343,7 +343,7 @@ describe("Aufgaben importieren… (spec B2)", () => {
 
     const [entry] = await db.select().from(auditLog).where(eq(auditLog.action, "task.import"));
     expect(entry).toMatchObject({ entityType: "event", entityId: target.id });
-    expect((entry?.diff as { taskIds: string[] }).taskIds).toHaveLength(5);
+    expect((entry?.diff as { taskIds?: string[] } | undefined)?.taskIds).toHaveLength(5);
   });
 
   it("refuses duplicates: rows with the same stable key are „schon vorhanden“", async () => {

@@ -681,6 +681,40 @@ one transaction. No schema change: it uses `template_version`, `template_item`, 
   (`carryInTx`, one by one) in the same transaction as `createEventsFromPreset`, before the dates are created. No
   stored state: an unticked change shows again while that date stays the previous one.
 
+### Einzeltermin "Starten mit" and "Aufgaben importieren…" (ADR 0025, Fahrplan TV13–TV14)
+No schema change; both reuse the instantiation helpers (`task-instantiation.ts`).
+- **Einzeltermin "Starten mit"** (`createManualEvent(…, startWith)`, `task-sources.ts`): `market` (its Markt-Vorlage,
+  else its first linked template with a published version), `type` (the chosen type's Typvorlage), `master` or
+  `empty` (the default when the field is left out). The event keeps `preset_id = null` (no Kürzel, not in the market's
+  season, no carry-forward or catch-up). Its tasks come from the one instantiation path: `instantiateEvents` passes
+  `startFromTemplateId` on to `instantiateTemplatesForEvents(…, { sourceTemplateId })`, which makes a one-off
+  **unlinked** copy of that template's published version: one checklist named like the template with
+  `template_id` / `template_version_id` null, tasks with `template_item_id` null but their `template_stable_key`
+  (so "Aufgaben importieren…" recognises them). "Auf Veranstaltungen anwenden…" never lists such a date (it finds
+  dates by `checklist.template_id` or the market's link). Audit: `event.create` gets
+  `startedFrom: {templateId, versionId}`, the checklist's `checklist.create` gets `unlinked: true`. Since the tasks
+  have no item, a permit item ("Genehmigung beantragen") is not linked to the date's permit; the logbook fill adds
+  its own apply task as for any date without one.
+- **"Aufgaben importieren…"** (`task-import.ts`, `task:write` + `template:read`): sources are the Grundvorlage, a
+  Typvorlage, a market's template (published version) or another date (visible, not archived, with tasks).
+  `previewTaskImport` lists the source's top-level rows with their subtasks, each with its due date worked out from
+  **this** date's anchors (`desiredTask`), and marks a row **present** when this date has a non-cancelled task with
+  the same `template_stable_key`. `importTasks(actor, eventId, source, keys)` (one transaction, event row locked)
+  refuses present rows (`already_present`); subtasks come along with their parent.
+  - From a **template**: tasks linked to the item (`template_item_id`, `stable_key`, `source = template`) in this
+    date's checklist of that template (`ensureChecklist`, made when missing), via `insertTemplateTaskRows`; a task of
+    the item that was deleted in that checklist is brought back (status `todo`, item values) instead of a second one
+    (the unique index allows one per item and checklist). Per-date permit items are linked (`linkPermitTasks`).
+  - From **another date**: `source = manual`, no checklist, no `template_item_id`, keeping the source task's
+    `template_stable_key` (if any). Fields and due date through core `taskToTemplateItem` / `subtaskToChildItem` (as
+    in carry-forward: own anchor + offset, a hand-set date becomes `event_day` + calendar days); a task without any
+    date stays undated. Only `template` and `manual` tasks of that date are offered (not the ones its permits,
+    payables or obligations made), never cancelled ones. Not copied: assignee (the duty role's holder on this date
+    is assigned, as for template tasks), status, comments, files, the specific contact, snooze.
+  - Audit `task.import` (entity: the event) with the source (template + version, or the date), the keys, titles and
+    the task ids. **Undo** (`undoTaskImport(auditId)`, the toast's "Rückgängig", audit `task.import_undo`): cancels
+    the imported tasks that are still `todo` and have no task audit entry after the import.
+
 ## Phase 2 sketch: bookings (M8–M10)
 - **vendor**: kind (private/commercial), name, contact, categories (antique, design, handmade, food…), default
   length, car + car length, documents, `is_regular`, notes incl. vendor talks, `legacy_id`, newsletter consent

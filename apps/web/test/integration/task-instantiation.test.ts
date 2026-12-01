@@ -291,7 +291,7 @@ describe("instantiation on event creation", () => {
       .set({ title: "Von Hand geändert" })
       .where(eq(task.id, tasks.get("abrechnung")?.id ?? ""));
     const again = await db.transaction((tx) => instantiateTemplatesForEvents(tx, owner, [eventId]));
-    expect(again).toEqual({ checklists: 0, tasks: 1 });
+    expect(again).toEqual({ checklists: 0, tasks: 1, startedFrom: null });
     const after = await byKey(eventId);
     expect(after.size).toBe(4);
     expect(after.get("abrechnung")?.title).toBe("Von Hand geändert");

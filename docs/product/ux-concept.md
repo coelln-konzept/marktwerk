@@ -264,6 +264,23 @@ with `template:write` (owner, manager) see any of it, field users and staff neve
   no previous date or no change. The task's Aktivität says "… hat die Aufgabe für künftige Termine übernommen /
   aus künftigen Terminen entfernt".
 
+### Einzeltermin "Starten mit" and "Aufgaben importieren…" (ADR 0025, Fahrplan TV13/TV14)
+- **"+ Neu → Einzeltermin"** (`/veranstaltungen/neu`, "Neuer Einzeltermin") starts with a card **"Starten mit"**:
+  radio buttons **Markt …** (a searchable picker "Welcher Markt?"), **Typvorlage <Art>** (greyed "keine Typvorlage"
+  when the chosen Art has none), **Grundvorlage**, **Leer**. Default: the Art's Typvorlage, else the Grundvorlage; it
+  follows the Art until someone picks. Picking a market fills in Art, Ort, Anzahl Tage, Zeitplan and prices (all
+  still editable). A line under the choice says what happens ("Die Aufgaben werden einmal aus „Südbrücke – Aufgaben“
+  kopiert; der Termin gehört nicht zum Markt." / "Der Termin startet ohne Aufgaben. Du kannst später welche
+  importieren."). The date never joins the market (no Kürzel, no "Auch für künftige Termine").
+- **"Aufgaben importieren …"**: the Checkliste of every date has a **"…"** button next to "+ Aufgabe" (office:
+  `task:write` + `template:read`) whose menu opens a side sheet (`?importieren=1`, linkable) in three steps:
+  **1 Quelle** (Grundvorlage · Typvorlage · Vorlage eines Markts · Anderer Termin, each picker searchable),
+  **2 Aufgaben** (one row per top-level task with "fällig <Datum>" and "n Unteraufgaben", tick boxes, nothing
+  ticked; **"Alle auswählen"** is a button; a task this date has already shows **"schon vorhanden"** and can't be
+  ticked), **3 Vorschau** (the chosen tasks with their due dates on this date, "sofort fällig" badges and "n
+  Aufgaben sind sofort fällig" for dates already past, and what is not copied). "n Aufgaben importieren" closes the
+  sheet; toast "3 Aufgaben aus „Südbrücke“ importiert" · Rückgängig (cancels the imported tasks nobody touched).
+
 ### Board views (across events, decision 2026-10-22)
 > The global Board (`/board`) is **hidden** since 2026-11-03 (`HIDDEN_MODULES.globalBoard`); Bereitschaft, Matrix and
 > Spalten below describe what the route still renders. The event's **Checkliste** is the live view.

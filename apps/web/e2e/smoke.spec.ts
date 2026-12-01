@@ -2418,3 +2418,137 @@ test("Markt planen: the previous date's changes are listed unticked; a ticked on
   await deleteTaskOn(page, first, taken, true);
   await deleteTaskOn(page, first, left, false);
 });
+
+/** "+ Neu › Einzeltermin" with a fresh name; `start` picks "Starten mit" (a market name, or "Leer"). */
+async function createSingleEvent(page: Page, name: string, start: { market: string } | "Leer") {
+  await page.goto("/veranstaltungen/neu");
+  await page.waitForLoadState("networkidle");
+  const startWith = page.getByRole("radiogroup", { name: "Starten mit" });
+  if (start === "Leer") {
+    await startWith.getByRole("radio", { name: "Leer" }).check();
+  } else {
+    await startWith.getByRole("radio", { name: "Markt …" }).check();
+    await page.getByRole("combobox", { name: "Welcher Markt?" }).click();
+    await page
+      .getByRole("option", { name: new RegExp(start.market) })
+      .first()
+      .click();
+  }
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  if (start === "Leer") {
+    await page.getByRole("combobox", { name: "Ort", exact: true }).click();
+    await page.getByRole("option").first().click();
+  }
+  await page.getByLabel("Erster Tag").fill("2031-06-14");
+  await page.getByRole("button", { name: "Veranstaltung anlegen" }).click();
+  await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
+  return new URL(page.url()).pathname;
+}
+
+test("Einzeltermin „Starten mit: Markt …“: the market's details are filled in and its tasks are copied; the date has no market (TV13)", async ({
+  page,
+}) => {
+  await page.goto("/veranstaltungen/neu");
+  await page.waitForLoadState("networkidle");
+  // The default is the type's Typvorlage, else the Grundvorlage.
+  await expect(
+    page
+      .getByRole("radiogroup", { name: "Starten mit" })
+      .getByRole("radio", { name: /^(Typvorlage|Grundvorlage)/ })
+      .and(page.locator(":checked")),
+  ).toHaveCount(1);
+  await page.getByRole("radio", { name: "Markt …" }).check();
+  await page.getByRole("combobox", { name: "Welcher Markt?" }).click();
+  await page
+    .getByRole("option", { name: new RegExp(CARRY_MARKET) })
+    .first()
+    .click();
+  // Ort and Zeitplan come from the market (editable).
+  await expect(page.getByRole("combobox", { name: "Ort", exact: true })).not.toHaveValue("");
+  await expect(page.getByText(/einmal aus „Südbrücke – Aufgaben“ kopiert/)).toBeVisible();
+
+  const name = `E2E Einzeltermin ${Date.now()}`;
+  await page.getByLabel("Name", { exact: true }).fill(name);
+  await page.getByLabel("Erster Tag").fill("2031-06-14");
+  await page.getByRole("button", { name: "Veranstaltung anlegen" }).click();
+  await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
+  const eventPath = new URL(page.url()).pathname;
+
+  await page.goto(`${eventPath}/board`);
+  await expect(
+    page.getByRole("link", { name: "Schichtplan erstellen", exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Standplätze einzeichnen", exact: true }),
+  ).toBeVisible();
+  // No market: the "Auch für künftige Termine" box is not offered on its tasks.
+  await page.getByRole("button", { name: /^Aufgabe( C)?$/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
+  await expect(dialog.getByRole("checkbox", { name: /Auch für künftige Termine/ })).toHaveCount(0);
+});
+
+test("Aufgaben importieren…: three tasks from another date, „schon vorhanden“ the second time, Rückgängig removes them (TV14)", async ({
+  page,
+}) => {
+  const eventPath = await createSingleEvent(page, `E2E Import ${Date.now()}`, "Leer");
+  const toasts = page.getByRole("region", { name: "Hinweise" });
+
+  async function openSheet() {
+    await page.goto(`${eventPath}/board`);
+    await page.waitForLoadState("networkidle");
+    await page.getByRole("button", { name: "Weitere Aktionen der Checkliste" }).click();
+    await page.getByRole("menuitem", { name: "Aufgaben importieren …" }).click();
+    const sheet = page.getByRole("dialog", { name: "Aufgaben importieren" });
+    await expect(sheet).toBeVisible();
+    await sheet.getByRole("radio", { name: "Anderer Termin" }).check();
+    await sheet.getByRole("combobox").click();
+    await page
+      .getByRole("option", { name: new RegExp(CARRY_MARKET) })
+      .first()
+      .click();
+    await sheet.getByRole("button", { name: "Weiter", exact: true }).click();
+    await expect(sheet.getByRole("listitem").first()).toBeVisible();
+    return sheet;
+  }
+
+  // Three top-level tasks of the market's date (no subtasks: the plain ones).
+  const titles = ["Schichtplan erstellen", "Standplätze einzeichnen", "Bringto einladen"];
+  const row = (sheet: ReturnType<Page["getByRole"]>, title: string) =>
+    sheet.getByRole("listitem").filter({ hasText: title }).getByRole("checkbox");
+
+  async function importThree() {
+    const sheet = await openSheet();
+    for (const title of titles) await row(sheet, title).check();
+    await expect(sheet.getByText("3 Aufgaben ausgewählt")).toBeVisible();
+    await sheet.getByRole("button", { name: "Weiter zur Vorschau" }).click();
+    await sheet.getByRole("button", { name: "3 Aufgaben importieren" }).click();
+    await expect(sheet).toBeHidden();
+    await expect(toasts.getByText(/3 Aufgaben aus „Südbrücke“ importiert/)).toBeVisible();
+    // The sheet closed onto the Checkliste, which shows them now.
+    for (const title of titles)
+      await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
+  }
+
+  await importThree();
+  // Rückgängig on the toast takes them out again.
+  await toasts.getByRole("button", { name: "Rückgängig" }).click();
+  await expect(
+    toasts.getByText(/Rückgängig gemacht: 3 Aufgaben aus „Südbrücke“ importiert/),
+  ).toBeVisible();
+  await page.goto(`${eventPath}/board`);
+  for (const title of titles)
+    await expect(page.getByRole("link", { name: title, exact: true })).toHaveCount(0);
+
+  // Imported again: the second time they are „schon vorhanden“ and can't be ticked.
+  await importThree();
+  const sheet = await openSheet();
+  for (const title of titles) {
+    await expect(
+      sheet.getByRole("listitem").filter({ hasText: title }).getByText("schon vorhanden"),
+    ).toBeVisible();
+    await expect(row(sheet, title)).toBeDisabled();
+  }
+  // "Alle auswählen" ticks only what is not there yet.
+  await sheet.getByRole("button", { name: "Alle auswählen" }).click();
+  for (const title of titles) await expect(row(sheet, title)).not.toBeChecked();
+});
