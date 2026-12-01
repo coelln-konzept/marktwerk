@@ -171,6 +171,11 @@
 | 2026-12-01 (product owner) | "Meine Aufgaben" while Team is hidden (UX-D6) | **Not now**: waits for Team |
 | 2026-12-01 (product owner) | Navigation (UX-D12) | **Yes**: sidebar entries "Märkte & Vorlagen" and "Einstellungen"; the "Firma" area is labelled by what it holds, "Fuhrpark & Pflichten" (route `/firma` unchanged) |
 | 2026-12-01 (product owner) | Planning a new season (UX-D16) | **Yes**: "Saison planen" plans the next year's dates for **all markets at once** (last year's dates moved to the same weekday, one combined preview, nothing pre-ticked, permits through the logbook fill). It skips dates that already exist, so it can be run again; markets and dates added during the year still use "Markt planen" per market. No Saison record (ADR 0024). Built (Fahrplan 86) as `/veranstaltungen/saison-planen`: same weekday in the **same KW**, "exists" = the market has a date in that KW (cancelled ones count), all markets in **one transaction**, undo covers the run (UX concept) |
+| 2026-12-01 (product owner) | Hidden modules (UX-D7) | **One "noch nicht freigeschaltet" page** (proper title, real page, not an error) for every hidden route: Finanzen, Team, Board, Wissen, Rechtliches. When Finanzen returns stays open; until then payments stay outside the app |
+| 2026-12-01 (product owner) | Permit fee while Finanzen is hidden (UX-D8) | **Not recorded until Finanzen returns**: no fee field on the permit now |
+| 2026-12-01 (product owner) | Document types (UX-D10) | Events, permits and Orte also take **Word, Excel, ODT, CSV, TXT, EML and ZIP** (checked by content, served as a download). Receipts keep the strict list (PDF and images) |
+| 2026-12-01 (product owner) | What Benachrichtigungen is for (UX-D11) | **Folded into the Übersicht**: the Übersicht is the one place for what needs attention; the separate Benachrichtigungen page and its links go (the route leads to the Übersicht). Notifications are still recorded for the daily digest and e-mail |
+| 2026-12-01 (product owner) | Template tasks that would be overdue at once (UX-D17) | When applying a template version to existing dates ("Auf Veranstaltungen anwenden…", "auch auf kommende Termine"), new tasks whose due date has already passed are **created due today**; the preview says "n sofort fällig". Nothing is skipped silently |
 
 ## Open: product owner
 1. **Backup copy target:** what is the company's own server (NAS model, reachable from the internet/VPN?), for the
@@ -184,13 +189,6 @@
    `/passwort-vergessen` and `/passwort-zuruecksetzen?token=`, both public in `proxy.ts`. The request page always
    says "Wenn es ein Konto gibt, kommt gleich eine E-Mail" (no account enumeration); the link works once for one
    hour; a reset revokes all sessions and writes `audit_log`. Done when the reset works locally against Mailpit.
-
-**UX audit round 1 (2026-11-13, details in [archive/ux-audit/round-1.md](archive/ux-audit/round-1.md)): not built until decided** *(D1, D3, D6, D12, D16 decided 2026-12-01, see Decided)*
-- **UX-D7 Hidden modules:** one "noch nicht freigeschaltet" page for all hidden routes (Finanzen, Team, Board, Wissen, Rechtliches)? And when does Finanzen return?
-- **UX-D8 Permit fee while Finanzen is hidden:** a simple "Gebühr (€)" field on the permit, payables from the permit drawer, or nothing until Finanzen returns?
-- **UX-D10 Document types:** allow Word/Excel/ODT/CSV/TXT/EML/ZIP for events, permits and Orte (checked by content, served as download; receipts stay PDF/images)?
-- **UX-D11 What Benachrichtigungen is for:** a live list with the Übersicht's rules plus "neu seit letztem Besuch", a "new since" inbox with unread state, or fold it into the Übersicht?
-- **UX-D17 Template apply and overdue tasks:** when a new template version would create tasks already overdue, create them (today), skip them, or choose in the preview?
 
 ## Assumed during the Phase 1 integration (confirm or change)
 1. **"Heute fällig" order:** overdue, then today, then this week; inside a group permits > instalments (money) >
