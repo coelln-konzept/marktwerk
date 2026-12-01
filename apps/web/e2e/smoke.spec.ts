@@ -2306,6 +2306,25 @@ async function firstTwoDates(page: Page): Promise<[string, string]> {
   return [first, second];
 }
 
+/**
+ * "Veranstaltung löschen" for a date a test created, so the next run on the same database starts from the same
+ * state (TV15). The name is read from the page's "…" menu (a market's date carries the market's name).
+ */
+async function deleteEvent(page: Page, eventPath: string) {
+  await page.goto(eventPath);
+  const menu = page.getByRole("button", { name: /^Weitere Aktionen für / }).first();
+  const name = ((await menu.getAttribute("aria-label")) as string).replace(
+    /^Weitere Aktionen für /,
+    "",
+  );
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Veranstaltung löschen" }).click();
+  const remove = page.getByRole("alertdialog");
+  await remove.getByLabel(/Zum Bestätigen den Namen/).fill(name);
+  await remove.getByRole("button", { name: "Endgültig löschen" }).click();
+  await expect(page).toHaveURL(/\/veranstaltungen$/);
+}
+
 /** "+ Aufgabe" on a date's Checkliste: a manual task (the carry-forward box ticked or not); its drawer opens. */
 async function addTaskOn(page: Page, eventHref: string, title: string) {
   await page.goto(`${eventHref}/board`);
@@ -2380,7 +2399,7 @@ test("Markt planen: the previous date's changes are listed unticked; a ticked on
   await addTaskOn(page, first, taken);
   await addTaskOn(page, first, left);
 
-  // Plan the day after the market's first planned date: that date is then the "previous date".
+  // Plan a free day right after the market's first planned date: that date is then the "previous date".
   await page.goto("/veranstaltungen?erzeugen=1");
   await page.waitForLoadState("networkidle");
   const sheet = page.getByRole("dialog");
@@ -2394,9 +2413,18 @@ test("Markt planen: the previous date's changes are listed unticked; a ticked on
   if (await clear.isVisible()) await clear.click();
   const own = sheet.locator("button[data-day][aria-label*='schon geplant']").first();
   const previous = (await own.getAttribute("data-day")) as string;
-  const next = new Date(`${previous}T12:00:00Z`);
-  next.setUTCDate(next.getUTCDate() + 1);
-  await sheet.locator(`button[data-day='${next.toISOString().slice(0, 10)}']`).click();
+  // The first day after it that is not planned yet (a date left by an aborted run would be "schon geplant").
+  let free: string | null = null;
+  for (let offset = 1; offset <= 6 && free === null; offset += 1) {
+    const day = new Date(`${previous}T12:00:00Z`);
+    day.setUTCDate(day.getUTCDate() + offset);
+    const button = sheet.locator(`button[data-day='${day.toISOString().slice(0, 10)}']`);
+    const label = (await button.getAttribute("aria-label")) ?? "";
+    if (!label.includes("schon geplant") && (await button.isEnabled()))
+      free = day.toISOString().slice(0, 10);
+  }
+  expect(free, `a free day in the week after ${previous}`).not.toBeNull();
+  await sheet.locator(`button[data-day='${free}']`).click();
   await sheet.getByRole("button", { name: "Weiter" }).click();
 
   const catchUp = sheet.getByRole("region", { name: /noch nicht in der Vorlage/ });
@@ -2410,11 +2438,15 @@ test("Markt planen: the previous date's changes are listed unticked; a ticked on
   await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
   const created = new URL(page.url()).pathname;
 
-  await page.goto(`${created}/board`);
-  await expect(page.getByRole("link", { name: taken, exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: left, exact: true })).toHaveCount(0);
-
-  // Clean up: the carried task leaves the template and the later dates again, the other one is deleted.
+  try {
+    await page.goto(`${created}/board`);
+    await expect(page.getByRole("link", { name: taken, exact: true })).toBeVisible();
+    await expect(page.getByRole("link", { name: left, exact: true })).toHaveCount(0);
+  } finally {
+    // Clean up, so a second run finds the same "previous date": the new date goes (TV15), the carried task leaves
+    // the template and the later dates again, the other one is deleted.
+    await deleteEvent(page, created);
+  }
   await deleteTaskOn(page, first, taken, true);
   await deleteTaskOn(page, first, left, false);
 });
@@ -2475,17 +2507,24 @@ test("Einzeltermin „Starten mit: Markt …“: the market's details are filled
   await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
   const eventPath = new URL(page.url()).pathname;
 
-  await page.goto(`${eventPath}/board`);
-  await expect(
-    page.getByRole("link", { name: "Schichtplan erstellen", exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Standplätze einzeichnen", exact: true }),
-  ).toBeVisible();
-  // No market: the "Auch für künftige Termine" box is not offered on its tasks.
-  await page.getByRole("button", { name: /^Aufgabe( C)?$/ }).click();
-  const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
-  await expect(dialog.getByRole("checkbox", { name: /Auch für künftige Termine/ })).toHaveCount(0);
+  try {
+    await page.goto(`${eventPath}/board`);
+    await expect(
+      page.getByRole("link", { name: "Schichtplan erstellen", exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("link", { name: "Standplätze einzeichnen", exact: true }),
+    ).toBeVisible();
+    // No market: the "Auch für künftige Termine" box is not offered on its tasks.
+    await page.getByRole("button", { name: /^Aufgabe( C)?$/ }).click();
+    const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
+    await expect(dialog.getByRole("checkbox", { name: /Auch für künftige Termine/ })).toHaveCount(
+      0,
+    );
+  } finally {
+    // Gone again, so a second run on the same database starts from the same state (TV15).
+    await deleteEvent(page, eventPath);
+  }
 });
 
 test("Aufgaben importieren…: three tasks from another date, „schon vorhanden“ the second time, Rückgängig removes them (TV14)", async ({
@@ -2530,26 +2569,31 @@ test("Aufgaben importieren…: three tasks from another date, „schon vorhanden
       await expect(page.getByRole("link", { name: title, exact: true })).toBeVisible();
   }
 
-  await importThree();
-  // Rückgängig on the toast takes them out again.
-  await toasts.getByRole("button", { name: "Rückgängig" }).click();
-  await expect(
-    toasts.getByText(/Rückgängig gemacht: 3 Aufgaben aus „Südbrücke“ importiert/),
-  ).toBeVisible();
-  await page.goto(`${eventPath}/board`);
-  for (const title of titles)
-    await expect(page.getByRole("link", { name: title, exact: true })).toHaveCount(0);
-
-  // Imported again: the second time they are „schon vorhanden“ and can't be ticked.
-  await importThree();
-  const sheet = await openSheet();
-  for (const title of titles) {
+  try {
+    await importThree();
+    // Rückgängig on the toast takes them out again.
+    await toasts.getByRole("button", { name: "Rückgängig" }).click();
     await expect(
-      sheet.getByRole("listitem").filter({ hasText: title }).getByText("schon vorhanden"),
+      toasts.getByText(/Rückgängig gemacht: 3 Aufgaben aus „Südbrücke“ importiert/),
     ).toBeVisible();
-    await expect(row(sheet, title)).toBeDisabled();
+    await page.goto(`${eventPath}/board`);
+    for (const title of titles)
+      await expect(page.getByRole("link", { name: title, exact: true })).toHaveCount(0);
+
+    // Imported again: the second time they are „schon vorhanden“ and can't be ticked.
+    await importThree();
+    const sheet = await openSheet();
+    for (const title of titles) {
+      await expect(
+        sheet.getByRole("listitem").filter({ hasText: title }).getByText("schon vorhanden"),
+      ).toBeVisible();
+      await expect(row(sheet, title)).toBeDisabled();
+    }
+    // "Alle auswählen" ticks only what is not there yet.
+    await sheet.getByRole("button", { name: "Alle auswählen" }).click();
+    for (const title of titles) await expect(row(sheet, title)).not.toBeChecked();
+  } finally {
+    // Gone again, so a second run on the same database starts from the same state (TV15).
+    await deleteEvent(page, eventPath);
   }
-  // "Alle auswählen" ticks only what is not there yet.
-  await sheet.getByRole("button", { name: "Alle auswählen" }).click();
-  for (const title of titles) await expect(row(sheet, title)).not.toBeChecked();
 });
