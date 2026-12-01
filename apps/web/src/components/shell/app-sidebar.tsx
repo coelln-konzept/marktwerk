@@ -10,7 +10,9 @@ import {
   FileCheck2,
   Home,
   KanbanSquare,
+  LayoutTemplate,
   MapPin,
+  SlidersHorizontal,
   Store,
   Users,
 } from "lucide-react";
@@ -27,10 +29,11 @@ import { type NavEntry, SidebarNav } from "./sidebar-nav";
 type Item = NavEntry & { visible: boolean };
 
 /**
- * Five daily entries (Übersicht, Board, Veranstaltungen, Kalender, Genehmigungen), then the collapsible
- * Stammdaten group (Orte, Kontakte, Aussteller, Wissen, Pflichten). Einstellungen lives in the profile
- * menu. Entries of hidden modules (team, finance) are not rendered at all. The notification center has no entry: the bell in the top bar
- * is the way in (decision 2026-10-22).
+ * The daily entries (Übersicht, Board, Veranstaltungen, Kalender, Genehmigungen, Märkte & Vorlagen), then the
+ * collapsible Stammdaten group (Orte, Kontakte, Aussteller, Wissen, Archiv, Fuhrpark & Pflichten), and
+ * Einstellungen at the foot, above the profile menu (UX-D12, 2026-12-01). Each entry only for roles that may
+ * open its page. Entries of hidden modules (team, finance) are not rendered at all. The notification center
+ * has no entry: the bell in the top bar is the way in (decision 2026-10-22).
  */
 export async function AppSidebar({
   user,
@@ -82,6 +85,15 @@ export async function AppSidebar({
       visible: can(r, "permit", "read"),
     },
     {
+      // Einstellungen → Bibliothek: the markets with their Vorlagen, the Typvorlagen and the Grundvorlage. A
+      // Vorlage's own pages count as this entry too.
+      href: "/einstellungen/bibliothek",
+      label: t("marketsTemplates"),
+      icon: <LayoutTemplate />,
+      also: ["/vorlagen"],
+      visible: can(r, "template", "read"),
+    },
+    {
       href: "/team",
       label: t("team"),
       icon: <Users />,
@@ -127,6 +139,16 @@ export async function AppSidebar({
       visible: can(r, "company", "read"),
     },
   ];
+  const bottom: Item[] = [
+    {
+      href: "/einstellungen",
+      label: t("settings"),
+      icon: <SlidersHorizontal />,
+      // The Bibliothek tab is "Märkte & Vorlagen".
+      except: ["/einstellungen/bibliothek"],
+      visible: can(r, "settings", "read"),
+    },
+  ];
   const strip = (list: Item[]): NavEntry[] =>
     list.filter((i) => i.visible).map(({ visible: _v, ...i }) => i);
   return (
@@ -142,6 +164,7 @@ export async function AppSidebar({
         defaultOpen: masterDataOpen,
         activeLabel: t("masterDataActive"),
       }}
+      bottom={strip(bottom)}
       footer={
         <ProfileMenu
           name={displayName}

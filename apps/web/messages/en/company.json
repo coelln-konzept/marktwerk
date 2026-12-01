@@ -1,9 +1,9 @@
 {
   "company": {
-    "title": "Duties",
+    "title": "Fleet & duties",
     "subtitle": "Recurring obligations, vehicles and defects.",
     "tabs": {
-      "label": "Company sections",
+      "label": "Fleet & duties sections",
       "obligations": "Obligations",
       "vehicles": "Vehicles",
       "issues": "Defects",

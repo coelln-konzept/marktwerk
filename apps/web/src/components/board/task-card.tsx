@@ -14,6 +14,7 @@ import {
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { memo, type ReactNode, useState } from "react";
+import { JustDoneUndo } from "@/components/task/just-done";
 import { TaskTick, TickMark } from "@/components/task/task-tick";
 import { Avatar } from "@/components/ui/avatar";
 import { KeyTaskMark } from "@/components/ui/key-task-mark";
@@ -212,6 +213,7 @@ function SubtaskItem({ task }: { task: BoardTask }) {
           completedOn={task.completedOn}
         />
       </span>
+      {canWrite && <JustDoneUndo task={task} />}
       <CardMenu task={task} open={menuOpen} onOpenChange={setMenuOpen} />
     </li>
   );
@@ -355,6 +357,8 @@ function CardContent({
           status={task.status}
           completedOn={task.completedOn}
         />
+        {/* Just ticked here: the inline undo of every task row (UX-D1). */}
+        {canWrite && <JustDoneUndo task={task} />}
         {task.snoozedUntil && !finished && (
           <span className="tabular inline-flex items-center gap-1 rounded-sm bg-sunken px-1.5 py-0.5 text-muted-foreground text-tiny">
             <AlarmClockOff aria-hidden className="size-3.5" />

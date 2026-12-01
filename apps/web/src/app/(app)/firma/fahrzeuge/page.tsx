@@ -16,7 +16,8 @@ import { listVehicles } from "@/server/queries/company";
 import { requirePermission } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations("company.vehicles"))("title") };
+  const t = await getTranslations("company");
+  return { title: `${t("vehicles.title")} · ${t("title")}` };
 }
 
 export default async function VehiclesPage() {

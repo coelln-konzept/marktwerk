@@ -43,19 +43,22 @@ marktwerk
 │   └── Veranstaltung         ← tabs: Zusammenfassung · Checkliste · Genehmigungen · Dokumente · Notizen · Verlauf (Team, Geld hidden)
 ├── Kalender                  ← company-wide calendar, layers behind the "Ebenen" button
 ├── Genehmigungen             ← permit matrix (locations × permit types) · list; was "Logbuch" (`/genehmigungen`)
+├── Märkte & Vorlagen         ← Einstellungen → Bibliothek (`/einstellungen/bibliothek`; also current on `/vorlagen/…`), UX-D12
 ├── Stammdaten (collapsible, collapsed by default)
 │   ├── Orte                  ← venues with zones/rows and location agreements
 │   ├── Kontakte              ← authorities, landowners, suppliers, services
 │   ├── Aussteller            ← vendor list (read-only import)
 │   ├── Wissen                ← knowledge base (sidebar entry hidden 2026-11, route stays as a placeholder)
 │   ├── Archiv                ← past events, documents, activity, old permits (2026-11-03)
-│   └── Pflichten             ← recurring obligations · vehicles · defects (`/firma`, page title "Pflichten")
+│   └── Fuhrpark & Pflichten  ← recurring obligations · vehicles · defects (`/firma`, page title "Fuhrpark & Pflichten")
 ├── (hidden for now, `lib/modules.ts`: Team · Finanzen · Buchungen · Kernaufgaben; Benachrichtigungen has no bell and no sidebar entry since 2026-11: Strg+K, the Übersicht link and its URL)
+├── (bottom) Einstellungen     ← Firma (company data) · Benutzer & Rollen · [Rechtliche Werte with Team] · Bibliothek (= Märkte & Vorlagen)
 └── (bottom) Profil: Einstellungen · Design (System/Hell/Dunkel) · Dichte (Standard/Kompakt) · Sprache · Abmelden
-      Einstellungen ← Firma (company data) · Benutzer & Rollen · [Rechtliche Werte with Team] · **Bibliothek**
 ```
-Naming: **Pflichten** is the sidebar entry for what the route `/firma` holds; **Firma** only names the company data
-in Einstellungen → Firma. The old route `/logbuch` redirects permanently to `/genehmigungen` (query strings such as
+Naming (UX-D12, 2026-12-01): **Fuhrpark & Pflichten** is the sidebar entry, page title (H1, browser tab "Pflichten ·
+Fuhrpark & Pflichten") and breadcrumb for what the route `/firma` holds (the route stays); its tab "Pflichten" keeps that
+name. **Firma** only names the company data in Einstellungen → Firma. **Märkte & Vorlagen** is the sidebar name of
+Einstellungen → Bibliothek (the tab inside Einstellungen keeps "Bibliothek"). The old route `/logbuch` redirects permanently to `/genehmigungen` (query strings such as
 `?genehmigung=<id>` stay intact).
 
 ## 3. App shell
@@ -67,14 +70,16 @@ in Einstellungen → Firma. The old route `/logbuch` redirects permanently to `/
 │ Veranstaltungen │  Page (own URL)                                         ┌ Vorschau ───────┐             │
 │ Kalender        │                                                         │ card, top right │             │
 │ Genehmigungen 7 │                                                         └─────────────────┘             │
-│ …               │                                                                  ┌ Drawer (right) ─────┐│
-│                 │                                                                  │ real work           ││
-│ ▸ Stammdaten    │                                                                  │                     ││
+│ Märkte & Vorl.  │                                                                  ┌ Drawer (right) ─────┐│
+│ ▸ Stammdaten    │                                                                  │ real work           ││
+│ Einstellungen   │                                                                  │                     ││
 │ Profil ▾        │                                                                  └─────────────────────┘│
 └─────────────────┴─────────────────────────────────────────────────────────────────────────────────────────┘
 ```
-- **Sidebar** (232 px): logo "marktwerk", then **four daily entries**: Übersicht · Veranstaltungen · Kalender ·
-  Genehmigungen (UX pass, product owner 2026-10-22; the **Board** entry is hidden since 2026-11-03 behind
+- **Sidebar** (232 px): logo "marktwerk", then **five daily entries**: Übersicht · Veranstaltungen · Kalender ·
+  Genehmigungen · **Märkte & Vorlagen** (UX pass, product owner 2026-10-22; Märkte & Vorlagen added 2026-12-01, UX-D12:
+  it opens Einstellungen → Bibliothek and is the current entry there and on a market's pages under `/vorlagen`, for
+  roles with `template:read`; the **Board** entry is hidden since 2026-11-03 behind
   `HIDDEN_MODULES.globalBoard`: every task belongs to an event (a season permit's own "… beantragen" task has none and
   shows through its permit under "Saison-Anträge", SAI8), so the Übersicht and each event's Checkliste cover it.
   Nothing links to `/board` any more: "+ Neu → Aufgabe" outside an event page and Strg+K "Aufgabe anlegen" open
@@ -84,12 +89,13 @@ in Einstellungen → Firma. The old route `/logbuch` redirects permanently to `/
   without an application, or falls within `permit_horizon_days`, plus rejected and expired ones, plus "Antwort
   überfällig" (applied, decision date passed; 2026-11-13); later ones are "noch nicht fällig" and don't count. It is the same number as the focus chip of that name on the Genehmigungen page (one
   rule, core `permitActionTier`). Below, the
-  collapsible group **Stammdaten** (Orte · Kontakte · Aussteller · Wissen · Archiv · Pflichten), collapsed by default; the
+  collapsible group **Stammdaten** (Orte · Kontakte · Aussteller · Wissen · Archiv · Fuhrpark & Pflichten), collapsed by default; the
   state is remembered per browser (cookie `mw_nav_stammdaten`) and the group opens by itself when the current page is
   inside it. Entries a role may not read are hidden (`can()`), as are the entries of hidden modules. The former
-  group "SPÄTER" (Buchungen · Postfach · Inventar) and the Benachrichtigungen entry are gone. At the bottom the
-  **profile** (name, role); its menu holds **Einstellungen** (also reachable with Strg+K), Design (System / Hell /
-  Dunkel), Dichte (Standard / Kompakt), Sprache and Abmelden.
+  group "SPÄTER" (Buchungen · Postfach · Inventar) and the Benachrichtigungen entry are gone. At the foot of the
+  navigation **Einstellungen** (UX-D12, for roles with `settings:read`; current on every Einstellungen tab except
+  Bibliothek, which is "Märkte & Vorlagen"), then the **profile** (name, role); its menu holds Einstellungen too (also
+  reachable with Strg+K), Design (System / Hell / Dunkel), Dichte (Standard / Kompakt), Sprache and Abmelden.
   A button at the sidebar's top right **hides the sidebar** on wide screens (remembered per browser, cookie
   `mw_nav_hidden`); the top bar then shows a button at its left to bring it back. On phones the same button closes the
   slide-in navigation.
@@ -192,10 +198,10 @@ does not count as a hint (R23); step 3 also lists the market's open **"Fürs nä
 | Team · Stunden | `/team` | Staff list (M1), Vorschau `?person=<id>`; month grid hours, remaining allowance, month-close stepper and Schichten je Veranstaltung from M4 |
 | Person | `?person=<id>` on `/team`; page `/team/[id]` planned (M4) | Contract, hours history, shifts |
 | Finanzen · Zahlungen | `/finanzen` | Payables with inline instalments, receipts; drawer `?detail=payable:<id>` (M5) |
-| Pflichten | `/firma` (sidebar and page title: Pflichten) | Obligations, vehicles, defects (tabs); one filter row, no column prints over another |
+| Fuhrpark & Pflichten | `/firma` (sidebar, page title and breadcrumb: Fuhrpark & Pflichten, UX-D12) | Obligations, vehicles, defects (tabs); one filter row, no column prints over another |
 | Aussteller | `/aussteller` | Vendor list (read-only): Name, Sortiment, Stadt, Stammaussteller; the rest in the Vorschau. **A–Z selector** (CF9-7, shared with Kontakte): a row "Alle · A B C … Z · #" above the list filters by the first letter of the display name the list sorts by (`?buchstabe=A–Z|#`; Ä→A, Ö→O, Ü→U, É→E, "#" = digits and anything else; leading quotes/brackets are skipped); combines with search and the other filters, drops the page, letters with no entries under the other filters are disabled (not links), the active one has `aria-current` |
 | Kontakte | `/kontakte` | Authorities, landowners, suppliers, services (Vorschau `?vorschau=<id>`). The same **A–Z selector** as on Aussteller (`?buchstabe=`; the kind chips' counts follow the letter) |
-| Einstellungen → Bibliothek | `/einstellungen/bibliothek` | Grundvorlage (master task template), Märkte (presets with venue, rhythm, own task template, the **Kürzel** small and muted after the name; Vorschau `?vorschau=<id>`), "Weitere Ablaufvorlagen" (collapsed, the old per-type templates). There is no "Vorlagen" sidebar entry; `/vorlagen` redirects here |
+| Einstellungen → Bibliothek | `/einstellungen/bibliothek` | Grundvorlage (master task template), Märkte (presets with venue, rhythm, own task template, the **Kürzel** small and muted after the name; Vorschau `?vorschau=<id>`), "Weitere Ablaufvorlagen" (collapsed, the old per-type templates). The sidebar entry **Märkte & Vorlagen** leads here (UX-D12); `/vorlagen` redirects here |
 | Markt bearbeiten | `/vorlagen/[id]` | The market page: first **"Fürs nächste Mal"** (the market's notes with the field, R25), then the edit form of the market (preset); the colour picker lists the *other* active markets per colour (legend + tooltips). **Kürzel** (optional, Fahrplan R15) next to Dauer: 1–4 letters or digits, typed letters turn into capitals; empty, the placeholder and the hint show the code derived from the name ("Leer lassen, dann gilt „NW“ aus dem Namen."); a code another active market already has is refused at the field ("Dieses Kürzel hat schon ein anderer aktiver Markt. Bitte ein anderes wählen."). Derived codes: one word → first three letters ("ALT"), several → initials ("KS"), words like "Flohmarkt" and articles skipped, kept apart from every other market's code (core `marketShortCodes`). "Neuen Markt anlegen" sets no Kürzel (the derived one applies). (The Saison panels of Fahrplan R12 are gone, [ADR 0024](../architecture/adr/0024-recurring-work-three-levels.md): year-level work shows as permits in the Genehmigungen logbook and as Pflichten.) |
 | Vorlage (Ablauf) | `/vorlagen/ablauf/[id]` | Timeline template editor (Excel-like grid + timeline ruler); used for the Grundvorlage, a market's own template and the other templates, its back link goes to the Bibliothek. An item's permit type ("Halteverbot beantragen", "GEMA anmelden") only counts for a permit of **one date** ([ADR 0024](../architecture/adr/0024-recurring-work-three-levels.md)): the task is linked to that date's permit and done once it is applied for. Where the type covers the whole season at the event's Ort (Erlaubnis, Festsetzung, Ausschank, Standrohr, Einverständnis …), the item is just a plain task of the date; the permit has its own "… beantragen" task. A permit never has two tasks that apply for it. **"Kontakt der Aufgabe"** (Fahrplan R24, below "Gehört zur Genehmigung"): Keiner · Behörde des Orts · Eigentümer des Orts; new tasks get that contact from the event's Ort, existing tasks stay as they are (the hint says so) |
 | Auf Veranstaltungen anwenden … | `/vorlagen/ablauf/[id]?v=<n>&anwenden=1` | Side sheet with two steps (Wählen → Vorschau), from the published version's bar or the "Version veröffentlicht" toast. Lists upcoming events that have an older checklist of the template or are linked to it through their market. **Nothing is pre-selected**; "Alle N mit Änderungen wählen" is the one bulk choice, "Nur mit Änderungen" (on) hides targets without changes, search covers names and dates. Step 2 lists per target the new, changed, removed and cancelled rows and what stays (done, edited by hand); the button reads "Auf 3 Veranstaltungen anwenden". Applying goes through the one propagation path (`applyTemplateVersion`); done, skipped, cancelled and hand-edited tasks are never touched; hand-set due dates and assignees stay |
@@ -251,7 +257,7 @@ their dates); an Einzeltermin without a market has none ("Dieser Termin gehört 
   date (one ticked off today stays in "Überfällig & heute" until tomorrow, so the row never jumps), and every finished
   task of the event is listed, not only the last 14 days. Done and open must differ at a glance: done = filled green tick
   (skipped: grey dash), tinted row, struck-through dimmed title; open = empty ring, full-contrast title. The same tick
-  unticks (undo toast either way, no confirmation since nothing disappears, decision D1). Sticky phase headers with date
+  unticks (undo toast either way, no confirmation, UX-D1). Sticky phase headers with date
   range and "x von y erledigt"; hairline separators instead of cards. Click/Enter opens the drawer, J/K move, E ticks
   off or unticks. On phones category and date move under the title, titles wrap to two lines.
 - **Zeitraum** (Bis Sonntag / 14 Tage / Alles) applies to the first day of the market; "Alles" is every upcoming market. The page has no subtitle line; on phones the "Neu" button of the top bar replaces the button next to the filters.
@@ -454,12 +460,20 @@ has gone; pressing again goes one further back. Greyed out when there is nothing
 **Permit "Ersetzt" toggles back:** after "Als ersetzt markieren" the drawer shows a pressed "Als ersetzt markiert"
 button; clicking it makes the permit valid again (the status before, granted or rejected, with cancelled tasks
 reopened; `reinstatePermit`). The rest of a superseded permit stays read-only.
-**One exception, ticking off where the task disappears** (user test 2026-11, decision D1): on the Übersicht, in
-Benachrichtigungen, in the event's Zusammenfassung ("Was fehlt") and on the global Board (tick, menu, `E`), "Erledigt"
-first asks in a small dialog ("Aufgabe erledigt?" · "„<Titel>“ als erledigt markieren?" · Abbrechen · Ja, erledigt);
-the undo toast follows as usual. The event Checkliste and the task drawer ask nothing (the task stays visible), and
-neither does a drag or keyboard move into the Erledigt column (a deliberate gesture). Code: `useTaskActions({ confirmDone })`,
-one dialog in the shell (`useShell().confirm`).
+**Ticking a task done never asks** (UX-D1, decided 2026-12-01; replaces the "Aufgabe erledigt?" dialog of decision
+D1, user test 2026-11): every way a task gets done (tick, "Erledigt" button, menu, `E`, a move into the Erledigt column,
+subtasks, the drawer) applies at once with the undo toast. **The row stays where it is**, ticked, its title crossed out
+and dimmed, with an inline **"Rückgängig"** (accessible name "Erledigen von „<Titel>“ rückgängig machen") for as long as
+the toast (8 s; longer while the pointer or the focus is on the row). The inline button runs the same undo as the toast
+and Strg+Z (one undo, the toast and the history entry go with it); after it the focus lands on the row's tick. A second
+click on the ticked tick reopens the task. Lists the task leaves once done (Übersicht, Was fehlt, the Bereitschaft
+panel's quick actions, Benachrichtigungen) keep the page as it is while rows are crossed out (`refresh: false` on the
+status change and its undo); when the last such row's window has passed, the page refreshes once and the rows go
+(counts follow then). Lists that keep done tasks (Checkliste, Kernaufgaben, subtasks, Board cards) show the same inline
+"Rückgängig" next to the ticked row. In the Übersicht's rows, Was fehlt and the panel the inline button takes the
+snooze menu's place; in Benachrichtigungen the "Erledigt" button's. Missing evidence (photo, attachment) still refuses
+"Erledigt" (red toast, the task stays open), open subtasks still open the drawer (below). Code: `useTaskActions`
+(`doneLeavesList` for lists the task leaves), `JustDoneProvider` / `JustDoneUndo` (`components/task/just-done.tsx`).
 **A task with open subtasks** (ADR 0021 done gate, Fahrplan R29, 2026-11-13): every "Erledigt" outside the task drawer
 (Übersicht, Benachrichtigungen, Was fehlt, Kernaufgaben, Checkliste, Board card, tick, menu and `E`) asks nothing it would
 then refuse: it opens the task's drawer in place, where the subtasks are, with a plain hint in the refusal's words
@@ -468,8 +482,8 @@ then refuse: it opens the task's drawer in place, where the subtasks are, with a
 "Alle erledigen" (finishing the subtasks with the parent): the tasks service has no such path.
 **One tick for every task row** (handwritten notes 2026-11, HN-02/HN-03): Übersicht, Was fehlt and the Checkliste use
 the same control, always the row's leading element: empty ring (open, previews the tick on hover), filled green tick
-(done), filled grey dash (skipped). A click on a finished tick reopens; rows that leave their list on done only ever
-show the open ring. The drawer's Erledigt button carries the same mark. Code: `TaskTick` / `TickMark`
+(done), filled grey dash (skipped). A click on a finished tick reopens; rows that leave their list on done show the
+filled tick while they are crossed out (UX-D1). The drawer's Erledigt button carries the same mark. Code: `TaskTick` / `TickMark`
 (`components/task/task-tick.tsx`). The global Board's cards keep their own buttons until the Board is removed.
 
 **Keyboard map (core):** Strg+K search/commands · `/` filter in list · J/K up/down · Space Vorschau · Enter open ·

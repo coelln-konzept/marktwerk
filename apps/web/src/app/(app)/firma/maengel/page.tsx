@@ -16,7 +16,8 @@ import { listIssues, listStaffOptions, listVehicleOptions } from "@/server/queri
 import { requirePermission } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations("company.issues"))("title") };
+  const t = await getTranslations("company");
+  return { title: `${t("issues.title")} · ${t("title")}` };
 }
 
 const PATH = "/firma/maengel";

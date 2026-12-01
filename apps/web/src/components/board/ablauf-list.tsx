@@ -5,6 +5,7 @@ import { AlarmClockOff, Camera, FileX } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment, useCallback, useState } from "react";
+import { JustDoneUndo } from "@/components/task/just-done";
 import { TaskTick, TickMark } from "@/components/task/task-tick";
 import { Avatar } from "@/components/ui/avatar";
 import { KeyTaskMark } from "@/components/ui/key-task-mark";
@@ -256,6 +257,8 @@ function AblaufRow({ task, parent }: { task: BoardTask; parent?: BoardTask }) {
             overdue={task.subtasksOverdue}
           />
           {showStatus && <TaskStatusBadge status={task.status} reason={task.waitingReason} />}
+          {/* Just ticked here: the inline undo of every task row (UX-D1). */}
+          {canWrite && <JustDoneUndo task={task} />}
           {/* Neutral, like on the kanban card: the template dropped it, but it stays open (UX-045). */}
           {task.removedFromTemplate && !finished && (
             <span title={tTasks("removedFromTemplateHint")}>

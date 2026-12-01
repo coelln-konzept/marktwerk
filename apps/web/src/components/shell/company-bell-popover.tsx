@@ -8,6 +8,7 @@ import { useState } from "react";
 import { CompanyRowActions, RowSnoozeDialog } from "@/components/notifications/company-row-actions";
 import { MarkAllCompanyButton } from "@/components/notifications/mark-all-company-button";
 import { useCompanyActions } from "@/components/notifications/use-company-actions";
+import { justDoneTitle } from "@/components/task/just-done-style";
 import { DueBadge } from "@/components/ui/due-badge";
 import { KeyTaskMark } from "@/components/ui/key-task-mark";
 import { MarketMarker } from "@/components/ui/market-marker";
@@ -88,7 +89,7 @@ export function CompanyBellPopover({
                     return (
                       <li
                         key={item.id}
-                        className="flex items-start gap-2 border-border-subtle border-b px-4 py-2.5 last:border-b-0"
+                        className="group/row flex items-start gap-2 border-border-subtle border-b px-4 py-2.5 last:border-b-0"
                       >
                         <KindIcon
                           aria-hidden
@@ -103,6 +104,7 @@ export function CompanyBellPopover({
                               className={cn(
                                 "min-w-0 break-words rounded-sm text-small hover:text-accent-soft-foreground focus-visible:outline-2 focus-visible:outline-ring",
                                 item.unread ? "font-semibold" : "font-medium",
+                                justDoneTitle,
                               )}
                               onClick={markRead}
                             >

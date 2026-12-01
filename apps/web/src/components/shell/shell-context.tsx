@@ -50,6 +50,11 @@ type Shell = {
   toasts: readonly ToastEntry[];
   showToast: (toast: Toast) => void;
   /**
+   * `showToast` that returns the toast's id; with an undoable action the id also names its entry in the undo
+   * history (`undoById`).
+   */
+  showToastWithId: (toast: Toast) => number;
+  /**
    * A failed action: the error tone (red, warning icon, `role="alert"`), stays until closed. Use it for every
    * error, catch and `!result.ok` branch; `showToast` is for successes and undo toasts.
    */
@@ -66,9 +71,14 @@ type Shell = {
   /** Takes back the newest change of the history (the top bar's button and Strg+Z). */
   undoLast: () => Promise<void>;
   /**
-   * One app-wide confirmation dialog (`ui/confirm`), for actions that ask first ("Erledigt" where the task
-   * leaves the list, decision D1). The change is reversible (undo toast), so the focus starts on the
-   * confirm button and Enter confirms (UX-037); pass `initialFocus: "cancel"` for anything else.
+   * Takes back one change of the history by the id `showToastWithId` returned (an inline "Rückgängig" next to the
+   * changed row, UX-D1): the same action as its toast's button, and the toast and history entry go with it.
+   */
+  undoById: (id: number) => Promise<void>;
+  /**
+   * One app-wide confirmation dialog (`ui/confirm`), for actions that ask first. A reversible change starts
+   * with the focus on the confirm button and Enter confirms (UX-037); pass `initialFocus: "cancel"` for
+   * anything else. Ticking a task done never asks (UX-D1): it applies with an undo instead.
    */
   confirm: (options: ConfirmOptions) => Promise<boolean>;
   /**
@@ -216,7 +226,7 @@ export function ShellProvider({
    */
   const undoingRef = useRef<{ message: string; key?: string } | null>(null);
 
-  const showToast = useCallback(
+  const showToastWithId = useCallback(
     (given: Toast) => {
       const undoing = undoingRef.current;
       const isUndoResult =
@@ -246,8 +256,15 @@ export function ShellProvider({
       }
       // The same toast twice (five ticks while offline) or a newer one about the same object: shown once.
       setToasts((current) => pushToast(current, { id, toast }, TOAST_MAX));
+      return id;
     },
     [tToasts],
+  );
+  const showToast = useCallback(
+    (toast: Toast) => {
+      showToastWithId(toast);
+    },
+    [showToastWithId],
   );
 
   const showError = useCallback(
@@ -316,6 +333,15 @@ export function ShellProvider({
     await runAction(newest.id, newest.run, { message: newest.message, key: newest.key });
   }, [runAction, showToast, tToasts]);
 
+  const undoById = useCallback(
+    async (id: number) => {
+      const entry = undoRef.current.find((e) => e.id === id);
+      if (!entry) return;
+      await runAction(id, entry.run, { message: entry.message, key: entry.key });
+    },
+    [runAction],
+  );
+
   const lastUndo = useMemo(() => {
     const newest = undoHistory.at(-1);
     return newest ? { id: newest.id, message: newest.message, at: newest.at } : null;
@@ -352,6 +378,7 @@ export function ShellProvider({
       creatable,
       toasts,
       showToast,
+      showToastWithId,
       showError,
       dismissToast,
       dismissToastById,
@@ -359,6 +386,7 @@ export function ShellProvider({
       busyToastIds,
       lastUndo,
       undoLast,
+      undoById,
       confirm,
       singleKeys,
       setSingleKeys,
@@ -371,6 +399,7 @@ export function ShellProvider({
       creatable,
       toasts,
       showToast,
+      showToastWithId,
       showError,
       dismissToast,
       dismissToastById,
@@ -378,6 +407,7 @@ export function ShellProvider({
       busyToastIds,
       lastUndo,
       undoLast,
+      undoById,
       confirm,
       singleKeys,
       setSingleKeys,

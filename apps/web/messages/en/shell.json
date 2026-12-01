@@ -10,7 +10,8 @@
     "permits": "Permits",
     "permitsBadge": "permits to apply for now (application overdue or due soon)",
     "masterData": "Master data",
-    "duties": "Duties",
+    "duties": "Fleet & duties",
+    "marketsTemplates": "Markets & templates",
     "team": "Team",
     "finance": "Finance",
     "vendors": "Vendors",
@@ -182,9 +183,9 @@
         "contactsKeywords": "People phone",
         "archive": "Open archive",
         "archiveKeywords": "Past archived",
-        "duties": "Open obligations",
+        "duties": "Open fleet & duties",
         "dutiesKeywords": "Company vehicles defects",
-        "library": "Open templates",
+        "library": "Open markets & templates",
         "libraryKeywords": "Library markets"
       }
     }

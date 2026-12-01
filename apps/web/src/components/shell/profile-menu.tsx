@@ -32,7 +32,7 @@ export function ProfileMenu({
   role: string;
   theme: string;
   density: string;
-  /** Einstellungen lives here (not in the sidebar); only for people who may read the settings. */
+  /** Einstellungen (also at the foot of the sidebar); only for people who may read the settings. */
   showSettings?: boolean;
 }) {
   const t = useTranslations("profile");

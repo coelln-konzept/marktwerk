@@ -3,6 +3,7 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { getTranslations } from "next-intl/server";
 import { TaskDoneButton } from "@/components/task/done-button";
+import { justDoneTitle } from "@/components/task/just-done-style";
 import { SnoozeMenu } from "@/components/task/snooze";
 import { DueBadge, dueLook } from "@/components/ui/due-badge";
 import { KeyTaskMark } from "@/components/ui/key-task-mark";
@@ -37,12 +38,12 @@ function OtherTaskRow({
       data-row
       data-href={href}
       data-peek={href}
-      // Quick done opens the drawer instead of asking when subtasks are still open (R29); e2e reads it.
+      // Quick done opens the drawer instead of ticking when subtasks are still open (R29); e2e reads it.
       data-open-subtasks={task.openSubtasks > 0 ? task.openSubtasks : undefined}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: rows are focusable for J/K/Enter/Space (KeyboardRows)
       tabIndex={0}
       className={cn(
-        "grid cursor-pointer grid-cols-[1.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-4 pl-4 last:border-b-0 hover:bg-hover @md:flex @md:items-center",
+        "group/row grid cursor-pointer grid-cols-[1.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1 border-border-subtle border-b py-2 pr-4 pl-4 last:border-b-0 hover:bg-hover @md:flex @md:items-center",
         rowFocus,
       )}
     >
@@ -75,7 +76,7 @@ function OtherTaskRow({
             href={href as never}
             scroll={false}
             aria-label={t("openItem", { title: task.title })}
-            className="min-w-0 break-words font-medium hover:underline"
+            className={cn("min-w-0 break-words font-medium hover:underline", justDoneTitle)}
           >
             {task.title}
           </Link>

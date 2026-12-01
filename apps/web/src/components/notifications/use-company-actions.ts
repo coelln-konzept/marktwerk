@@ -17,7 +17,7 @@ export type CompanyActionRow = Pick<
   "id" | "title" | "subjectType" | "subjectId" | "taskSnoozed" | "notificationSnoozed"
 > & {
   taskStatus: string | null;
-  /** Open subtasks of the task: "Erledigt" opens its drawer instead of asking (R29). */
+  /** Open subtasks of the task: "Erledigt" opens its drawer instead (R29). */
   openSubtasks?: number;
 };
 
@@ -42,9 +42,10 @@ export function useCompanyActions() {
   const locale = useLocale();
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
-  // The item leaves the center once its task is done: ask first (decision D1). A task with open subtasks
-  // can't be done yet: its drawer opens instead of the question (R29).
-  const taskActions = useTaskActions({ staff: [], confirmDone: true });
+  // The item leaves the center once its task is done: no question (UX-D1), the page is kept as it is so the
+  // row stays crossed out with an inline "Rückgängig" until the undo window has passed. A task with open
+  // subtasks can't be done yet: its drawer opens instead (R29).
+  const taskActions = useTaskActions({ staff: [], doneLeavesList: true });
 
   const errorText = useCallback(
     (code: string) =>

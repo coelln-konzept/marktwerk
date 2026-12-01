@@ -197,14 +197,9 @@ export function BoardView(props: Props) {
     });
     return { tasks: withProgress, childrenOf: children, byId: ids };
   }, [everything, eventBoard, today]);
-  // Across events done cards leave the open columns, so "Erledigt" asks first (decision D1); the
-  // event's Checkliste keeps them in place and asks nothing.
-  const current = useTaskActions({
-    staff,
-    scopeEventId: props.scopeEventId,
-    apply,
-    confirmDone: !props.scopeEventId,
-  });
+  // "Erledigt" asks nothing (UX-D1): a done card moves to the Erledigt column (across events: for two weeks)
+  // and offers "Rückgängig" there and in its toast.
+  const current = useTaskActions({ staff, scopeEventId: props.scopeEventId, apply });
   // The cards (memoized) get a stable `actions` that calls the current ones, so a change to one card
   // re-renders that card and not all of them.
   const liveRef = useRef(current);
@@ -345,8 +340,8 @@ export function BoardView(props: Props) {
       stayed();
       return;
     }
-    // Into "Erledigt" the move may ask first: announce it (and move the focus with the card) only once
-    // it runs; "Abbrechen" leaves the card where it was and says so.
+    // Into "Erledigt" a card with open subtasks opens its drawer instead (R29): announce the move (and move
+    // the focus with the card) only once it runs; otherwise the card stays where it was and says so.
     const column = lift.column;
     void actions.move(task, column, afterId).then((moved) => {
       if (!moved) return stayed();

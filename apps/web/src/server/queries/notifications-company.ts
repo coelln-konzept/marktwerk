@@ -78,7 +78,7 @@ export type CompanyNotificationRow = {
   taskStatus: string | null;
   /**
    * Task rows: how many of the task's subtasks are still open (ADR 0021); "Erledigt" then opens the task's
-   * drawer instead of asking (R29). 0 for permits.
+   * drawer instead of being ticked (R29). 0 for permits.
    */
   openSubtasks: number;
   snoozedUntil: string | null;

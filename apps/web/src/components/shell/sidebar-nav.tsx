@@ -15,6 +15,10 @@ export type NavEntry = {
   badge?: number;
   /** Spoken explanation of the badge (what the number counts). */
   badgeLabel?: string;
+  /** Further pages that belong to this entry (it is marked current there too), e.g. a market's Vorlage. */
+  also?: string[];
+  /** Pages under `href` that belong to another entry (Einstellungen → Bibliothek is "Märkte & Vorlagen"). */
+  except?: string[];
 };
 
 /** A collapsible group of less frequent entries (Stammdaten). */
@@ -48,10 +52,15 @@ function tabStops(panel: HTMLElement): HTMLElement[] {
   );
 }
 
-function isActive(pathname: string, target: string) {
+function isUnder(pathname: string, target: string) {
   // An entry may link with a query (Genehmigungen → its work list); the page is what counts.
   const href = target.split("?")[0] ?? target;
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function isActive(pathname: string, item: NavEntry) {
+  if (item.except?.some((path) => isUnder(pathname, path))) return false;
+  return [item.href, ...(item.also ?? [])].some((path) => isUnder(pathname, path));
 }
 
 /** The icon of a link; it pulses while the page behind the link loads (so it must sit inside the Link). */
@@ -68,7 +77,7 @@ function NavIcon({ icon }: { icon: React.ReactNode }) {
 }
 
 function NavLink({ item, pathname }: { item: NavEntry; pathname: string }) {
-  const active = isActive(pathname, item.href);
+  const active = isActive(pathname, item);
   return (
     <Link
       href={item.href as never}
@@ -95,13 +104,15 @@ function NavLink({ item, pathname }: { item: NavEntry; pathname: string }) {
 /**
  * Labelled module navigation. Fixed 232 px column from 1024 px; below that it slides in over the page
  * from the top bar's menu button (a dialog while open: focus moves in and stays, Esc closes and hands
- * focus back; inert while closed). Five daily entries, then one collapsible group (Stammdaten) whose
- * state is remembered; it opens by itself when the current page is inside it.
+ * focus back; inert while closed). The daily entries, then one collapsible group (Stammdaten) whose
+ * state is remembered; it opens by itself when the current page is inside it. `bottom` entries
+ * (Einstellungen) sit at the foot of the navigation, right above the profile menu (UX-D12).
  */
 export function SidebarNav({
   brand,
   items,
   group,
+  bottom = [],
   navLabel,
   closeLabel,
   hideLabel,
@@ -110,6 +121,7 @@ export function SidebarNav({
   brand: string;
   items: NavEntry[];
   group: NavGroup | null;
+  bottom?: NavEntry[];
   navLabel: string;
   closeLabel: string;
   /** The button at the top right: hides the sidebar on wide screens, closes it on phones. */
@@ -119,7 +131,7 @@ export function SidebarNav({
   const pathname = usePathname();
   const { navOpen, setNavOpen, sidebarHidden, setSidebarHidden } = useShell();
   const groupId = useId();
-  const inGroup = group?.items.some((i) => isActive(pathname, i.href)) ?? false;
+  const inGroup = group?.items.some((i) => isActive(pathname, i)) ?? false;
   const [groupOpen, setGroupOpen] = useState(group?.defaultOpen ?? false);
   // The group is collapsed but the page you are on is inside it: the group row says so.
   const collapsedActive = inGroup && !groupOpen;
@@ -284,6 +296,13 @@ export function SidebarNav({
                   <NavLink key={item.href} item={item} pathname={pathname} />
                 ))}
               </div>
+            </div>
+          )}
+          {bottom.length > 0 && (
+            <div className="mt-auto flex flex-col gap-0.5 pt-3">
+              {bottom.map((item) => (
+                <NavLink key={item.href} item={item} pathname={pathname} />
+              ))}
             </div>
           )}
         </nav>

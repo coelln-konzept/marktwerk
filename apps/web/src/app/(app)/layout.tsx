@@ -10,6 +10,7 @@ import { PendingBar } from "@/components/shell/pending-bar";
 import { ShellProvider } from "@/components/shell/shell-context";
 import { ShortcutsDialog } from "@/components/shell/shortcuts-dialog";
 import { ToastRegion } from "@/components/shell/toast-region";
+import { JustDoneProvider } from "@/components/task/just-done";
 import { type Creatable, creatableFor } from "@/lib/creatable";
 import { isModuleVisible } from "@/lib/modules";
 import { getActor } from "@/server/actor";
@@ -94,7 +95,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           },
         ]
       : []),
-    // Einstellungen is not in the sidebar any more (profile menu); Strg+K finds it too.
+    // Einstellungen: the foot of the sidebar and the profile menu; Strg+K finds it too.
     ...(roleCan(actor.role, "settings", "read")
       ? [{ kind: "action" as const, title: t("settings"), href: "/einstellungen" }]
       : []),
@@ -105,29 +106,37 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       sidebarHidden={await getUiState("navHidden")}
       singleKeys={!(await getUiState("singleKeysOff"))}
     >
-      <Suspense>
-        <PendingBar />
-      </Suspense>
-      <a
-        href="#main"
-        className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-lg focus:bg-card focus:px-3 focus:py-2 focus:font-medium focus:shadow-pop"
-      >
-        {tTop("skip")}
-      </a>
-      <div className="flex min-h-svh">
-        <AppSidebar user={actor} displayName={actor.displayName} theme={theme} density={density} />
-        {/* The page renders its own top bar (banner) and <main id="main"> inside this column. */}
-        <div className="min-w-0 flex-1">{children}</div>
-      </div>
-      {can("appointment") && (
+      {/* Tasks just ticked done keep their rows until the undo window has passed (UX-D1). */}
+      <JustDoneProvider>
         <Suspense>
-          <AppointmentDialog />
+          <PendingBar />
         </Suspense>
-      )}
-      <CommandPalette actions={actions} />
-      <ShortcutsDialog />
-      <ToastRegion />
-      <ConnectionGuard />
+        <a
+          href="#main"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-[60] focus:rounded-lg focus:bg-card focus:px-3 focus:py-2 focus:font-medium focus:shadow-pop"
+        >
+          {tTop("skip")}
+        </a>
+        <div className="flex min-h-svh">
+          <AppSidebar
+            user={actor}
+            displayName={actor.displayName}
+            theme={theme}
+            density={density}
+          />
+          {/* The page renders its own top bar (banner) and <main id="main"> inside this column. */}
+          <div className="min-w-0 flex-1">{children}</div>
+        </div>
+        {can("appointment") && (
+          <Suspense>
+            <AppointmentDialog />
+          </Suspense>
+        )}
+        <CommandPalette actions={actions} />
+        <ShortcutsDialog />
+        <ToastRegion />
+        <ConnectionGuard />
+      </JustDoneProvider>
     </ShellProvider>
   );
 }
