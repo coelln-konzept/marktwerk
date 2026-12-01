@@ -538,10 +538,16 @@ when it differs from the derived column and the nightly job clears it once the d
 
 ### Carry-over (nightly, 00:05)
 Open tasks with `due_at < today` → `rollover_count += 1`; included in tomorrow's digest; at 3 → notify manager.
-*(implemented M2b, `packages/jobs/src/task-rollover.ts`, cron `5 0 * * *` Europe/Berlin: "open" = todo, in progress, waiting,
-blocked; counted at most once per Berlin day (idempotent); sets `last_rolled_at`, clears the manual column override, notifies the
-assignee (`rolled_over`, dedupe `task:<id>:rolled-over:<n>`); exactly when the count reaches 3 the managers (login role
-`manager`) get `escalated` (dedupe `task:<id>:escalated:3`) and an `escalation_log` row; tasks of cancelled/archived events are skipped.)*
+*(implemented M2b, `packages/jobs/src/task-rollover.ts`, cron `5 0 * * *` Europe/Berlin: carried over are todo, in progress and
+blocked tasks (`ROLLOVER_STATUSES`; a task waiting for somebody else, `waiting_external`, is not counted, only its manual column
+override lapses); counted at most once per Berlin day (idempotent); sets `last_rolled_at`, clears the manual column override;
+tasks of cancelled/archived events are skipped.)*
+*Notices (decision 2026-12-01, Fahrplan AU16): no nightly repeats. The assignee is told **once**, on the first carry-over
+(`rolled_over` when the count becomes 1, dedupe `task:<id>:rolled-over:1`); the managers (login role `manager`) are told
+**once**, exactly when the count reaches 3 (`escalated`, dedupe `task:<id>:escalated:3`, plus an `escalation_log` row). Both use
+the deadline sweep's filters (core `isRolloverNoticeSuppressed`): no notice while the task is snoozed, for leftovers of a market
+that is over (`isPastMarketLeftover`), or once the task is more than 30 days overdue (`BACKLOG_AFTER_DAYS`). Such a task is still
+counted; a notice it missed is not sent later. The daily overdue reminders come from the deadline sweep.*
 
 ### Deadline sweep & escalation (every 15 min, idempotent)
 Reminders by `dedupe_key` (incl. due date). Overdue → assignee; +1 day → **manager** (decision 2026-10-21;
