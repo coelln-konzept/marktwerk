@@ -47,6 +47,8 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 | Veranstaltungsart | Event type | `event_type` | Current scope: **Flohmarkt** (`flea`), **Antikmarkt** (`antique`), **Stadtfest** (`city_festival`), **Food & Wine** (`food_wine`). Future: Designmarkt, Workshop, Turnier. Carries rules (new-goods share, online booking allowed). |
 | Veranstaltungsvorlage (im alten System: "Preset") | Event preset | `event_preset` | Blueprint for a recurring event at a location: type, texts, prices, Marktregeln (own copy of the type's rules), templates, permit needs, equipment needs, default team. Optional recurrence. |
 | Termin | Date / occurrence | `event.starts_on` | The old website calls each event date a "Termin". |
+| Markt planen | Plan market | `createEventsFromPreset` | Picking the dates of **one** market (3-step side sheet on `/veranstaltungen`); also for markets and dates added during the year. |
+| Saison planen | Plan season | `planSeason`, core `proposeSeasonDates` | Next season's dates for **all** markets at once (`/veranstaltungen/saison-planen`, UX-D16): each date of the source season moved to the same weekday in the same KW, nothing pre-ticked; weeks a market already has a date in are skipped, so it can run again. |
 | Besprechung | Meeting | `appointment` | An office appointment with a contact (not a task, not an event date). Office only (own `appointment` grant: owner, manager, staff). |
 | Ort / Veranstaltungsort / Gelände | Location / venue | `venue` | Physical place (square, promenade, car park, hall). |
 | Städtisch / Privat | Municipal / private | `venue.kind = municipal / private` | Who owns the Ort: the city (permits from the city) or a private owner (Eigentümer). |
@@ -143,7 +145,7 @@ Terms from Coelln Konzept's checklists (2026-11). Most become task titles.
 | German (UI-DE) | English (UI-EN) | Code | Meaning |
 |---|---|---|---|
 | Saison | Season | `event.season`, `permit.season` (the year) | Only the market year (the season starts in March), never a record or a screen ([ADR 0024](../architecture/adr/0024-recurring-work-three-levels.md)): work per season lives in the Genehmigungen logbook (one permit per Ort and season), work per year in Pflichten. |
-| Termine planen | Plan the dates | Pflicht (Ganze Firma, yearly) | "Termine für die neue Saison planen": picking next season's dates, before the season's applications go out. |
+| Termine planen | Plan the dates | Pflicht (Ganze Firma, yearly) | "Termine für die neue Saison planen": picking next season's dates, before the season's applications go out. Done with "Saison planen" (all markets at once). |
 | Einzeichnen | Mark out | task | Chalking the stall plots on the ground, the day before or on the morning. |
 | Abflattern | Tape off | task | Closing the area with barrier tape (Flatterband) the day before. |
 | PVBT (Parkverbot) | No-parking signs | permit type `no_parking` | Set up at least 96 hours before; the client reminds 6 days before. |

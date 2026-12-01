@@ -226,6 +226,7 @@
       "unknownActor": "System",
       "created": "Angelegt aus Vorlage",
       "createdManual": "Angelegt",
+      "createdSeason": "Angelegt mit „Saison planen“",
       "statusChanged": "Status geändert: {from} → {to}",
       "statusUndone": "Statusänderung rückgängig gemacht: {from} → {to}",
       "reason": "Grund: {reason}",

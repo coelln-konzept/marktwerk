@@ -38,6 +38,11 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(can("event")
       ? [
           { kind: "action" as const, title: t("generate"), href: "/veranstaltungen?erzeugen=1" },
+          {
+            kind: "action" as const,
+            title: t("planSeason"),
+            href: "/veranstaltungen/saison-planen",
+          },
           { kind: "action" as const, title: t("single"), href: "/veranstaltungen/neu" },
         ]
       : []),

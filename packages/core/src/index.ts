@@ -31,6 +31,7 @@ export * from "./events/rrule";
 export * from "./events/rrule-describe";
 export * from "./events/schedule";
 export * from "./events/scheduling";
+export * from "./events/season-plan";
 export * from "./events/year-overview";
 export * from "./finance/budget";
 export * from "./finance/csv";

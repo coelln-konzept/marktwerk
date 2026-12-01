@@ -830,6 +830,61 @@ test("Markt planen: a market with a rhythm starts with its own dates picked, in 
   await expect(sheet.getByText("Noch keine Termine gewählt")).toBeVisible();
 });
 
+test("Saison planen: nothing pre-ticked, one market's date is created and shows in the Kalender (UX-D16)", async ({
+  page,
+}) => {
+  // The seed holds this year's and next year's seasons, so the year after next is still empty: its proposal comes
+  // from next year's dates.
+  const season = new Date().getFullYear() + 2;
+  await page.goto("/veranstaltungen");
+  await page.getByRole("link", { name: "Saison planen" }).click();
+  await expect(page).toHaveURL(/\/veranstaltungen\/saison-planen$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Saison planen" })).toBeVisible();
+  await page.getByLabel("Saison", { exact: true }).selectOption(String(season));
+  await expect(page).toHaveURL(new RegExp(`ziel=${season}`));
+  await page.waitForLoadState("networkidle");
+
+  // Nothing is pre-ticked; "Erzeugen" waits for a tick.
+  const section = page
+    .locator("section[aria-labelledby^='season-market-']")
+    .filter({ has: page.locator("tr[data-season-date]") })
+    .first();
+  await expect(section).toBeVisible();
+  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(0);
+  const create = page.getByRole("button", { name: "Erzeugen" });
+  await expect(create).toBeDisabled();
+
+  // "Alle auswählen" ticks one market's dates, "Alle abwählen" clears them again.
+  const name = (await section.getByRole("heading", { level: 2 }).textContent()) as string;
+  const rows = section.locator("tr[data-season-date]");
+  await section.getByRole("button", { name: `Alle Termine von ${name} auswählen` }).click();
+  await expect(section.getByRole("checkbox", { checked: true })).toHaveCount(await rows.count());
+  await section.getByRole("button", { name: `Alle Termine von ${name} abwählen` }).click();
+  await expect(page.getByRole("checkbox", { checked: true })).toHaveCount(0);
+
+  // Tick one date and create it.
+  const row = rows.first();
+  const date = (await row.getAttribute("data-season-date")) as string;
+  expect(date.startsWith(`${season}-`)).toBe(true);
+  await row.getByRole("checkbox").check();
+  await expect(page.getByText("1 Termin für 1 Markt", { exact: true })).toBeVisible();
+  await create.click();
+  await expect(
+    page.getByRole("region", { name: "Hinweise" }).getByText("1 Termin für 1 Markt angelegt"),
+  ).toBeVisible();
+  // Its week is planned now, so the date left the proposal (a new run would skip it).
+  const market = page
+    .locator("section[aria-labelledby^='season-market-']")
+    .filter({ has: page.getByRole("heading", { level: 2, name, exact: true }) });
+  await expect(market.locator(`tr[data-season-date='${date}']`)).toHaveCount(0);
+
+  // The Kalender shows it.
+  await page.goto(
+    `/kalender?ansicht=liste&ebenen=1&typ=flea,antique,city_festival,food_wine&ab=${date}`,
+  );
+  await expect(page.locator("tr[data-event-row]").filter({ hasText: name }).first()).toBeVisible();
+});
+
 test("Archiv: past events only, newest first; Als Vorlage speichern opens the prefilled market form", async ({
   page,
 }) => {
