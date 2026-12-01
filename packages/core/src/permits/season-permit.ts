@@ -72,6 +72,40 @@ export function fillApplyBy(
   return eventStartsOn < seasonStartOf(eventSeason) && own < season ? own : season;
 }
 
+/** One date a permit covers, for {@link movedApplyBy}: its id, first day and season. */
+export type PermitDate = { id: string; startsOn: string; season: number };
+
+/**
+ * "Antrag bis" after a date moved (UX-D3, product owner 2026-12-01): what the logbook fill would give the permit for
+ * its dates after the move, the earliest of their own apply-by dates ({@link fillApplyBy}). A permit covering several
+ * dates only changes when its earliest date is the one that moved (before or after the move) and the rule gives a
+ * different value. Null when the apply-by stays (also when `moved` is not one of `dates`). The caller leaves out filed
+ * permits, hand-edited apply-by dates and permits without a requirement (no rule to follow). Pure.
+ */
+export function movedApplyBy(input: {
+  requirement: SeasonPermitRequirement;
+  applyBy: string | null;
+  /** The permit's dates before the move (`moved` among them, with its old day). */
+  dates: readonly PermitDate[];
+  /** The moved date with its new first day and season. */
+  moved: PermitDate;
+  today: string;
+}): string | null {
+  const { requirement, applyBy, dates, moved, today } = input;
+  if (!dates.some((d) => d.id === moved.id)) return null;
+  const after = dates.map((d) => (d.id === moved.id ? moved : d));
+  if (permitCoversSeveralEvents(requirement.cadence)) {
+    const first = (list: readonly PermitDate[]) =>
+      list.reduce((min, d) => (d.startsOn < min ? d.startsOn : min), list[0]?.startsOn ?? "");
+    const wasFirst = dates.find((d) => d.id === moved.id)?.startsOn === first(dates);
+    if (!wasFirst && moved.startsOn !== first(after)) return null;
+  }
+  const next = after
+    .map((d) => fillApplyBy(requirement, d.startsOn, d.season, today))
+    .reduce((min, day) => (day < min ? day : min));
+  return next === applyBy ? null : next;
+}
+
 /** The "… beantragen" task's due instant for an apply-by day: the end of that day in the company's time zone. */
 export function permitApplyDueAt(applyBy: string, timeZone?: string): Date {
   return resolveRelativeDue(applyBy, 0, PERMIT_DEADLINE_TIME, timeZone);

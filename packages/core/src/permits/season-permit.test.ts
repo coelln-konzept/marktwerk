@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   fillApplyBy,
+  movedApplyBy,
   permitApplyDueAt,
   permitApplyTaskTitle,
   SEASON_START_MD,
@@ -87,5 +88,123 @@ describe("fillApplyBy: the apply-by of the permit a new date makes (SAI8)", () =
   it("takes the date's own deadline once the season is running, and always for a per-date permit", () => {
     expect(fillApplyBy(lead(60), "2027-07-04", 2027, "2027-03-01")).toBe("2027-05-05");
     expect(fillApplyBy(lead(14, "per_event"), "2027-05-02", 2027, "2026-09-01")).toBe("2027-04-18");
+  });
+});
+
+describe("movedApplyBy (UX-D3)", () => {
+  const perDate = {
+    cadence: "per_event" as const,
+    leadTimeDays: 14,
+    submissionWindowStartMd: null,
+    submissionWindowEndMd: null,
+  };
+  const season = { ...perDate, cadence: "per_season" as const, leadTimeDays: 120 };
+  const d = (id: string, startsOn: string) => ({
+    id,
+    startsOn,
+    season: Number(startsOn.slice(0, 4)),
+  });
+
+  it("a per-date permit follows its date by the lead time", () => {
+    expect(
+      movedApplyBy({
+        requirement: perDate,
+        applyBy: "2027-04-18",
+        dates: [d("a", "2027-05-02")],
+        moved: d("a", "2027-05-09"),
+        today: "2026-12-01",
+      }),
+    ).toBe("2027-04-25");
+  });
+
+  it("stays when the rule gives the same day, or the date is not the permit's", () => {
+    expect(
+      movedApplyBy({
+        requirement: perDate,
+        applyBy: "2027-04-18",
+        dates: [d("a", "2027-05-02")],
+        moved: d("a", "2027-05-02"),
+        today: "2026-12-01",
+      }),
+    ).toBeNull();
+    expect(
+      movedApplyBy({
+        requirement: perDate,
+        applyBy: "2027-04-18",
+        dates: [d("a", "2027-05-02")],
+        moved: d("b", "2027-05-09"),
+        today: "2026-12-01",
+      }),
+    ).toBeNull();
+  });
+
+  it("counts calendar days across the DST change", () => {
+    // Berlin starts summer time on 28.03.2027.
+    expect(
+      movedApplyBy({
+        requirement: perDate,
+        applyBy: "2027-03-21",
+        dates: [d("a", "2027-04-04")],
+        moved: d("a", "2027-04-11"),
+        today: "2026-12-01",
+      }),
+    ).toBe("2027-03-28");
+  });
+
+  it("a season permit keeps its calendar deadline when a date moves inside the season", () => {
+    // Not started yet: 120 days before 1 March, whatever the dates.
+    expect(
+      movedApplyBy({
+        requirement: season,
+        applyBy: "2026-11-01",
+        dates: [d("a", "2027-05-02"), d("b", "2027-06-06")],
+        moved: d("a", "2027-05-09"),
+        today: "2026-10-01",
+      }),
+    ).toBeNull();
+  });
+
+  it("a season permit only follows when its earliest date moved", () => {
+    // During the season a date's own deadline counts: the earliest date decides.
+    const dates = [d("a", "2027-05-02"), d("b", "2027-06-06")];
+    const today = "2027-03-10";
+    expect(
+      movedApplyBy({
+        requirement: season,
+        applyBy: "2027-01-02",
+        dates,
+        moved: d("b", "2027-06-13"),
+        today,
+      }),
+    ).toBeNull();
+    expect(
+      movedApplyBy({
+        requirement: season,
+        applyBy: "2027-01-02",
+        dates,
+        moved: d("a", "2027-05-09"),
+        today,
+      }),
+    ).toBe("2027-01-09");
+    // A later date moved before the earliest one: now it is the earliest.
+    expect(
+      movedApplyBy({
+        requirement: season,
+        applyBy: "2027-01-02",
+        dates,
+        moved: d("b", "2027-04-25"),
+        today,
+      }),
+    ).toBe("2026-12-26");
+    // The earliest moved behind another one: the other one's deadline counts now.
+    expect(
+      movedApplyBy({
+        requirement: season,
+        applyBy: "2027-01-02",
+        dates,
+        moved: d("a", "2027-07-04"),
+        today,
+      }),
+    ).toBe("2027-02-06");
   });
 });

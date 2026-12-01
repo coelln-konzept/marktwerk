@@ -712,16 +712,16 @@ export async function createPermit(actor: Actor, input: NewPermitInput): Promise
       .returning({ id: permit.id });
     if (!row) throw new Error("insert failed");
     if (applyBy) {
-      await tx.insert(task).values({
-        permitId: row.id,
-        source: "permit",
-        title: `${title} beantragen`,
-        phase: "pre",
-        category: "permits",
-        dutyRoleId: role?.id ?? null,
-        assigneeId: holder,
-        dueAt: dueAtOf(applyBy),
-      });
+      await tx.insert(task).values(
+        permitApplyTaskValues({
+          permitId: row.id,
+          requirementTitle: title,
+          eventId: null,
+          applyBy,
+          dutyRoleId: role?.id ?? null,
+          assigneeId: holder,
+        }),
+      );
     }
     await audit(tx, actor.id, [
       {
@@ -763,6 +763,11 @@ export type PermitPatch = Partial<{
   deliverablesReceived: PermitDeliverables;
   responsibleStaffMemberId: string | null;
   notes: string | null;
+  /**
+   * Only honoured with `undo`: whether the apply-by was set by hand before the edit (`updatePermit` returns it in
+   * `previous` when it marks a hand edit, so the undo toast writes it back).
+   */
+  applyByOverridden: boolean;
 }>;
 
 /** Equality of plain values and objects regardless of key order. */
@@ -816,8 +821,9 @@ export function conditionKey(permitId: string, text: string): string {
 
 /**
  * Conditions (Auflagen) of a permit become tasks (`source = permit_condition`), one per condition.
- * Existing ones are kept, new ones created, open tasks of removed conditions cancelled. Due the day before
- * the first upcoming event the permit covers (none → no due date).
+ * Existing ones are kept, new ones created, open tasks of removed conditions cancelled. A condition that comes back
+ * (the undo of its removal, or typed again) reopens its cancelled task instead of making a second one (AU19). Due the
+ * day before the first upcoming event the permit covers (none → no due date).
  */
 async function syncConditionTasks(tx: Tx, p: PermitRow, conditions: string[], today: string) {
   const existing = await tx
@@ -864,6 +870,18 @@ async function syncConditionTasks(tx: Tx, p: PermitRow, conditions: string[], to
       })),
     );
   }
+  const back = existing.filter((t) => t.key && wanted.has(t.key) && t.status === "cancelled");
+  if (back.length > 0) {
+    await tx
+      .update(task)
+      .set({ status: "todo", completedAt: null, completedByStaffMemberId: null })
+      .where(
+        inArray(
+          task.id,
+          back.map((t) => t.id),
+        ),
+      );
+  }
   const dropped = existing.filter(
     (t) => t.key && !wanted.has(t.key) && (OPEN_TASK as readonly string[]).includes(t.status),
   );
@@ -878,14 +896,57 @@ async function syncConditionTasks(tx: Tx, p: PermitRow, conditions: string[], to
         ),
       );
   }
-  return { created: created.length, cancelled: dropped.length };
+  return { created: created.length, cancelled: dropped.length, reopened: back.length };
+}
+
+/**
+ * A permit still to apply for that gets an apply-by date later (made without one) gets its "… beantragen" task then
+ * (AU19), as `createPermit` gives it one right away. Only when no task applies for it yet (its own, or a template task
+ * linked to it; a cancelled one does not count). Assigned like the logbook fill does it: the responsible person, else
+ * the "permits" duty holder.
+ */
+async function ensureApplyTask(tx: Tx, p: PermitRow, applyBy: string) {
+  if (!isUnfiled(p.status)) return;
+  const [applying] = await tx
+    .select({ id: task.id })
+    .from(task)
+    .where(
+      and(
+        eq(task.permitId, p.id),
+        inArray(task.source, ["permit", "template"]),
+        ne(task.status, "cancelled"),
+      ),
+    )
+    .limit(1);
+  if (applying) return;
+  const [role] = await tx
+    .select({ id: dutyRole.id, defaultStaffMemberId: dutyRole.defaultStaffMemberId })
+    .from(dutyRole)
+    .where(eq(dutyRole.key, "permits"));
+  const [req] = p.requirementId
+    ? await tx
+        .select({ title: permitRequirement.title })
+        .from(permitRequirement)
+        .where(eq(permitRequirement.id, p.requirementId))
+    : [];
+  await tx.insert(task).values(
+    permitApplyTaskValues({
+      permitId: p.id,
+      requirementTitle: req?.title ?? p.title,
+      eventId: null,
+      applyBy,
+      dutyRoleId: role?.id ?? null,
+      assigneeId: p.responsibleStaffMemberId ?? role?.defaultStaffMemberId ?? null,
+    }),
+  );
 }
 
 /**
  * Edits fields of a permit (reference number, dates, conditions, received deliverables, responsible
- * person, notes). Changing the apply-by date moves the open "beantragen" task; the responsible person is
- * the assignee of the open permit tasks (unless somebody assigned them by hand); new conditions become
- * tasks. Returns the previous values of the changed fields, which an undo toast writes back with
+ * person, notes). Changing the apply-by date moves the open "beantragen" task, marks the date as set by hand (a moved
+ * Termin no longer moves it, UX-D3) and gives a permit still to apply for that has no applying task one (AU19);
+ * clearing it clears the task's due date. The responsible person is the assignee of the open permit tasks (unless
+ * somebody assigned them by hand); new conditions become tasks. Returns the previous values of the changed fields, which an undo toast writes back with
  * `undo: true`. Audited as "permit.update" with {field: {from, to}}.
  */
 export async function updatePermit(
@@ -908,6 +969,14 @@ export async function updatePermit(
       update[key] = next[key];
     }
     if (Object.keys(changes).length === 0) return { changed: false, previous: {} };
+    // A person set "Antrag bis": a moved Termin leaves it alone from now on (UX-D3). The undo writes the mark back.
+    if ("applyBy" in update) {
+      if (!options.undo) {
+        update.applyByOverridden = true;
+        previous.applyByOverridden = current.applyByOverridden;
+      } else if (typeof patch.applyByOverridden === "boolean")
+        update.applyByOverridden = patch.applyByOverridden;
+    }
 
     // Dates must fit together (UX-008). Only the changed fields are judged, so an old inconsistency
     // never blocks an unrelated edit; the undo toast writes back what was there before.
@@ -924,10 +993,12 @@ export async function updatePermit(
       .returning();
     if (!updated) throw new Error("update failed");
 
-    if ("applyBy" in update && update.applyBy) {
+    if ("applyBy" in update) {
+      // The open "beantragen" task follows; a cleared date clears its due date (AU19).
+      const applyBy = update.applyBy as string | null;
       await tx
         .update(task)
-        .set({ dueAt: dueAtOf(update.applyBy as string) })
+        .set({ dueAt: applyBy ? dueAtOf(applyBy) : null })
         .where(
           and(
             eq(task.permitId, id),
@@ -936,6 +1007,7 @@ export async function updatePermit(
             inArray(task.status, [...OPEN_TASK]),
           ),
         );
+      if (applyBy) await ensureApplyTask(tx, updated, applyBy);
     }
     if ("responsibleStaffMemberId" in update) {
       await tx

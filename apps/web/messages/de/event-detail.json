@@ -401,6 +401,7 @@
       "tasksShifting": "{count, plural, =0 {Keine Aufgabe verschiebt sich.} one {1 Aufgabe verschiebt sich.} other {# Aufgaben verschieben sich.}}",
       "tasksShiftingNote": "Erledigte Aufgaben und von Hand gesetzte Fälligkeiten bleiben.",
       "movedTasks": "{count, plural, one {1 Aufgabe verschoben} other {# Aufgaben verschoben}}",
+      "movedPermits": "{count, plural, one {1 „Antrag bis“ verschoben} other {# „Antrag bis“ verschoben}}",
       "tasksShow": "{count, plural, one {# Aufgabe anzeigen} other {# Aufgaben anzeigen}}",
       "tasksCaption": "Aufgaben mit bisherigem und neuem Fälligkeitstag",
       "task": "Aufgabe",
@@ -412,7 +413,9 @@
       "keptAfterEnd": "{count, plural, one {# Aufgabe, die bleibt, ist dann erst nach dem Termin fällig.} other {# Aufgaben, die bleiben, sind dann erst nach dem Termin fällig.}}",
       "notified": "Benachrichtigt {count, plural, one {wird} other {werden}}: {names}.",
       "notifiedNobody": "Niemand wird benachrichtigt: die Aufgaben sind niemand anderem zugewiesen.",
-      "permitsKept": "{count, plural, one {„Antrag bis“ verschiebt sich nicht:} other {„Antrag bis“ verschiebt sich bei # Genehmigungen nicht:}}",
+      "permitsMoving": "{count, plural, one {„Antrag bis“ verschiebt sich mit:} other {„Antrag bis“ von # Genehmigungen verschiebt sich mit:}}",
+      "permitMoving": "{title}: {from} → {to}",
+      "permitsKept": "{count, plural, one {„Antrag bis“ bleibt (von Hand gesetzt):} other {„Antrag bis“ bleibt bei # Genehmigungen (von Hand gesetzt):}}",
       "permitKept": "{title} ({date})"
     },
     "happening": {

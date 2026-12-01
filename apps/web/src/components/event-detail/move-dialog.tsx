@@ -3,6 +3,7 @@
 import { eventDateRange, isEventDateInRange } from "@marktwerk/core";
 import {
   BellRing,
+  CalendarClock,
   ChevronRight,
   CircleAlert,
   Megaphone,
@@ -37,7 +38,8 @@ type ShiftRow = EventSchedulePreview["shifting"][number];
 /**
  * "Verschieben" (decided 2026-10-21): pick a new first day; the duration stays and the named dates are
  * recomputed. The preview shows old → new, the event's and the season's tasks that move, the tasks that stay,
- * who is told, the permits whose "Antrag bis" stays (UX-046, UX-D3 open) and the same hints as the generation
+ * who is told, the permits whose "Antrag bis" follows the date and those whose hand-set one stays (UX-046, UX-D3) and
+ * the same hints as the generation
  * (holiday, venue booked). Hints never block; undo via toast. A preview taken before someone else moved the
  * event is dropped (the page refreshes and the preview loads again from the new date).
  */
@@ -142,11 +144,12 @@ export function MoveDialog({
         return;
       }
       onOpenChange(false);
-      const { tasksShifted } = result.data;
+      const { tasksShifted, permitsShifted } = result.data;
       showToast({
         message: [
           t("moved", { date: formatDateShort(to, locale) }),
           ...(tasksShifted > 0 ? [t("movedTasks", { count: tasksShifted })] : []),
+          ...(permitsShifted > 0 ? [t("movedPermits", { count: permitsShifted })] : []),
         ].join(" · "),
         actionLabel: t("undo"),
         onAction: async () => {
@@ -172,6 +175,7 @@ export function MoveDialog({
       preview.to.endsOn,
       ...preview.anchors.flatMap((a) => [a.from, a.to]),
       ...preview.shifting.flatMap((s) => [s.from, s.to]),
+      ...preview.permitsMoving.flatMap((p) => [p.from, p.to]),
       ...preview.permitsKept.map((p) => p.applyBy),
     ].some((d) => d != null && d.slice(0, 4) !== thisYear);
   const short = (d: string) =>
@@ -319,6 +323,25 @@ export function MoveDialog({
                   <li className="flex items-start gap-1.5 text-status-warn">
                     <Pin aria-hidden className="mt-0.5 size-3.5 shrink-0" />
                     {t("keptAfterEnd", { count: preview.kept.afterEnd })}
+                  </li>
+                )}
+                {preview.permitsMoving.length > 0 && (
+                  <li data-permits-moving className="flex items-start gap-1.5 text-foreground-2">
+                    <CalendarClock aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      {t("permitsMoving", { count: preview.permitsMoving.length })}
+                      <ul className="list-disc pl-4">
+                        {preview.permitsMoving.map((p) => (
+                          <li key={p.id} className="break-words">
+                            {t("permitMoving", {
+                              title: formatPermitTitle(p.title, locale),
+                              from: p.from ? short(p.from) : "–",
+                              to: short(p.to),
+                            })}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
                   </li>
                 )}
                 {preview.permitsKept.length > 0 && (

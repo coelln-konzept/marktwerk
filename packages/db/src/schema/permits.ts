@@ -111,6 +111,11 @@ export const permit = app.table(
     referenceNo: text(),
     status: permitStatus().notNull().default("not_started"),
     applyBy: date(),
+    /**
+     * "Antrag bis" was set by a person (UX-D3, 2026-12-01): a moved Termin no longer moves it. Set by `updatePermit`;
+     * migration 0031 marked the permits whose apply-by the audit log shows edited.
+     */
+    applyByOverridden: boolean().notNull().default(false),
     appliedAt: date(),
     expectedDecisionOn: date(),
     grantedAt: date(),
