@@ -14,6 +14,7 @@ import {
 } from "@/server/services/events";
 import { createMarket, type MarketInput, PresetInputError } from "@/server/services/presets";
 import { CarryForwardError, type CatchUpPick } from "@/server/services/template-carry-forward";
+import type { StartWith } from "@/server/services/task-sources";
 import { requirePermission } from "@/server/session";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -67,9 +68,9 @@ export async function createEvents(
   }
 }
 
-/** "Neue Veranstaltung ohne Vorlage": one planned event from typed data. */
+/** Einzeltermin: one planned event from typed data, its tasks from the "Starten mit" choice (spec B1). */
 export async function createSingleEvent(
-  input: ManualEventInput & { startsOn: string },
+  input: ManualEventInput & { startsOn: string; startWith?: StartWith },
 ): Promise<Result<{ id: string; name: string }>> {
   await requirePermission("event", "write");
   const actor = await getActor();

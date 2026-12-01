@@ -391,12 +391,15 @@ export function desiredTasks(
 // ---------------------------------------------------------------------------------------------
 // Writing tasks
 
-/** The task values of a desired item for one event's checklist. */
-function taskValues(ev: EventContext, checklistId: string, d: DesiredTask) {
+/**
+ * The task values of a desired item for one event's checklist. `linked: false` (an Einzeltermin started from a
+ * template, spec B1) leaves `template_item_id` empty but keeps the stable key, so duplicates are still recognised.
+ */
+function taskValues(ev: EventContext, checklistId: string, d: DesiredTask, linked = true) {
   return {
     eventId: ev.id,
     checklistId,
-    templateItemId: d.itemId,
+    templateItemId: linked ? d.itemId : null,
     templateStableKey: d.stableKey,
     source: "template" as const,
     title: d.title,
@@ -448,16 +451,19 @@ export async function parentTasksByKey(
 /**
  * Inserts tasks for desired items into a checklist; existing ones (same stable key) are skipped. Top-level items
  * first, then child items as subtasks of their parent item's task (ADR 0021); a child whose parent has no task in
- * the checklist is skipped. Returns how many tasks were created.
+ * the checklist is skipped. Returns the ids of the created tasks. `linked: false` writes them without
+ * `template_item_id` (unlinked copy, spec B1).
  */
-export async function insertTemplateTasks(
+export async function insertTemplateTaskRows(
   tx: Tx,
   ev: EventContext,
   checklistId: string,
   desired: DesiredTask[],
-): Promise<number> {
-  if (desired.length === 0) return 0;
-  let created = 0;
+  options: { linked?: boolean } = {},
+): Promise<string[]> {
+  if (desired.length === 0) return [];
+  const linked = options.linked ?? true;
+  const ids: string[] = [];
   const insert = async (rows: (ReturnType<typeof taskValues> & { parentTaskId?: string })[]) => {
     for (const part of chunks(rows)) {
       const inserted = await tx
@@ -465,10 +471,12 @@ export async function insertTemplateTasks(
         .values(part)
         .onConflictDoNothing()
         .returning({ id: task.id });
-      created += inserted.length;
+      ids.push(...inserted.map((r) => r.id));
     }
   };
-  await insert(desired.filter((d) => !d.parentKey).map((d) => taskValues(ev, checklistId, d)));
+  await insert(
+    desired.filter((d) => !d.parentKey).map((d) => taskValues(ev, checklistId, d, linked)),
+  );
   const children = desired.filter((d) => d.parentKey);
   if (children.length > 0) {
     const parents = await parentTasksByKey(
@@ -479,11 +487,21 @@ export async function insertTemplateTasks(
     await insert(
       children.flatMap((d) => {
         const parentTaskId = parents.get(d.parentKey as string);
-        return parentTaskId ? [{ ...taskValues(ev, checklistId, d), parentTaskId }] : [];
+        return parentTaskId ? [{ ...taskValues(ev, checklistId, d, linked), parentTaskId }] : [];
       }),
     );
   }
-  return created;
+  return ids;
+}
+
+/** {@link insertTemplateTaskRows}, counting the created tasks. */
+export async function insertTemplateTasks(
+  tx: Tx,
+  ev: EventContext,
+  checklistId: string,
+  desired: DesiredTask[],
+): Promise<number> {
+  return (await insertTemplateTaskRows(tx, ev, checklistId, desired)).length;
 }
 
 /**
@@ -533,23 +551,43 @@ export async function ensureChecklist(
   return { id: other.id, created: false };
 }
 
-export type InstantiationSummary = { checklists: number; tasks: number };
+export type InstantiationSummary = {
+  checklists: number;
+  tasks: number;
+  /** The template version an Einzeltermin was started from (spec B1); null otherwise. */
+  startedFrom: { templateId: string; versionId: string } | null;
+};
+
+/** Options of {@link instantiateTemplatesForEvents}. */
+export type InstantiationOptions = {
+  /**
+   * "Starten mit …" of an Einzeltermin (spec B1, ADR 0025): instead of the market's templates, a one-off copy of
+   * this template's published version. The copy is unlinked: its checklist has no `template_id` /
+   * `template_version_id` and its tasks no `template_item_id` (they keep `template_stable_key`), so template
+   * propagation never offers these events.
+   */
+  sourceTemplateId?: string | null;
+};
 
 /**
  * THE one service path that turns timeline templates into work (CLAUDE.md, data model "Generating events"):
  * for each new event one checklist per template linked to its preset (current published version) and one
  * task per applicable item, due at anchor + offset, assigned to whoever holds the item's duty role at the
- * event; child items become subtasks of their parent item's task (ADR 0021). Called by `instantiateEvents` inside
- * its transaction; safe to call again (nothing is duplicated: the checklist is reused and the partial unique index
- * skips tasks that exist).
+ * event; child items become subtasks of their parent item's task (ADR 0021). With `sourceTemplateId` the events
+ * get an unlinked copy of that template instead (Einzeltermin "Starten mit …"). Called by `instantiateEvents`
+ * inside its transaction; safe to call again for preset events (nothing is duplicated: the checklist is reused and
+ * the partial unique index skips tasks that exist).
  */
 export async function instantiateTemplatesForEvents(
   tx: Tx,
   actor: ServiceActor,
   eventIds: string[],
+  options: InstantiationOptions = {},
 ): Promise<InstantiationSummary> {
   const contexts = await loadEventContexts(tx, eventIds);
-  const summary: InstantiationSummary = { checklists: 0, tasks: 0 };
+  const summary: InstantiationSummary = { checklists: 0, tasks: 0, startedFrom: null };
+  if (options.sourceTemplateId)
+    return instantiateUnlinkedCopy(tx, actor, contexts, options.sourceTemplateId, summary);
   const withPreset = contexts.filter((c) => c.presetId !== null);
   if (withPreset.length === 0) return summary;
 
@@ -600,6 +638,56 @@ export async function instantiateTemplatesForEvents(
           },
         });
     }
+  }
+  await audit(tx, actor.id, entries);
+  return summary;
+}
+
+/**
+ * The unlinked one-off copy of a template for events without a market (spec B1): one checklist named like the
+ * template but without `template_id` / `template_version_id`, tasks without `template_item_id`. Audited as
+ * `checklist.create` with `startedFrom`.
+ */
+async function instantiateUnlinkedCopy(
+  tx: Tx,
+  actor: ServiceActor,
+  contexts: EventContext[],
+  templateId: string,
+  summary: InstantiationSummary,
+): Promise<InstantiationSummary> {
+  const version = (await loadPublishedVersions(tx, [templateId])).get(templateId);
+  if (!version || contexts.length === 0) return summary;
+  summary.startedFrom = { templateId: version.templateId, versionId: version.versionId };
+  const defaults = await loadDueDefaults(tx);
+  const entries: Parameters<typeof audit>[2] = [];
+  for (const ev of contexts) {
+    const { desired } = desiredTasks(version, ev, defaults);
+    const [list] = await tx
+      .insert(checklist)
+      .values({
+        eventId: ev.id,
+        templateId: null,
+        templateVersionId: null,
+        name: version.templateName,
+      })
+      .returning({ id: checklist.id });
+    if (!list) throw new Error("checklist insert failed");
+    const created = await insertTemplateTaskRows(tx, ev, list.id, desired, { linked: false });
+    summary.checklists += 1;
+    summary.tasks += created.length;
+    entries.push({
+      action: "checklist.create",
+      entityType: "checklist",
+      entityId: list.id,
+      diff: {
+        eventId: ev.id,
+        templateName: version.templateName,
+        startedFrom: { templateId: version.templateId, versionId: version.versionId },
+        version: version.version,
+        unlinked: true,
+        tasks: created.length,
+      },
+    });
   }
   await audit(tx, actor.id, entries);
   return summary;

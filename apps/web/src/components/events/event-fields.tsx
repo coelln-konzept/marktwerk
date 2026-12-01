@@ -107,6 +107,8 @@ export function fieldOfCode(code: string): string {
       return "schedule";
     case "invalid_price":
       return "price";
+    case "invalid_start":
+      return "start_with";
     default:
       return "form";
   }

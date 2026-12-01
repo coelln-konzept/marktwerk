@@ -242,7 +242,7 @@ describe("instantiation on event creation", () => {
     const eventId = await oneEvent();
     const before = await tasksOf(eventId);
     const again = await db.transaction((tx) => instantiateTemplatesForEvents(tx, owner, [eventId]));
-    expect(again).toEqual({ checklists: 0, tasks: 0 });
+    expect(again).toEqual({ checklists: 0, tasks: 0, startedFrom: null });
     expect(await tasksOf(eventId)).toHaveLength(before.length);
     expect(await db.select().from(checklist)).toHaveLength(1);
   });
