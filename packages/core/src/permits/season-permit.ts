@@ -31,22 +31,37 @@ export type SeasonPermitRequirement = {
 
 /**
  * Apply-by of a season's permit, fixed in the calendar (whatever its dates are):
- * - with a submission window (the authority collects applications e.g. 01.10.–30.11.): the end of the last window
- *   that is over by the season start (a window may wrap the year end; one bound alone means the start / end of the
- *   year, as in `applyByFor`);
- * - otherwise `leadTimeDays` before the season start (1 March).
+ * - with a submission window (the authority collects applications e.g. 01.10.–30.11.) that ends **on or before**
+ *   the season start (1 March): the end of the last such window (a window may wrap the year end; one bound alone
+ *   means the start / end of the year, as in `applyByFor`);
+ * - with a window that is **open on the season start and goes on after it** (e.g. 01.02.–30.04.; AU15, product
+ *   owner 2026-12-01, option A): the day before the season start minus the lead time, but never before that window
+ *   opened. "That window" is the one around the season start: 01.02.2027 for 01.02.–30.04. and season 2027,
+ *   01.11.2026 for a window 01.11.–30.04. that wraps the year end. A window opening on the season start itself
+ *   gives the season start. Before, such a window gave the end of the previous year's window (30.04.2026 for
+ *   season 2027), overdue the day the permit was made;
+ * - otherwise `leadTimeDays` before the season start.
  */
 export function seasonPermitApplyBy(req: SeasonPermitRequirement, season: number): string {
   const start = seasonStartOf(season);
-  if (!req.submissionWindowStartMd && !req.submissionWindowEndMd)
-    return addDays(start, -Math.max(0, req.leadTimeDays));
+  const lead = Math.max(0, req.leadTimeDays);
+  if (!req.submissionWindowStartMd && !req.submissionWindowEndMd) return addDays(start, -lead);
   const startMd = req.submissionWindowStartMd ?? "01-01";
   const endMd = req.submissionWindowEndMd ?? "12-31";
-  const ends: string[] = [];
+  const wraps = endMd < startMd;
+  const windows: { open: string; close: string }[] = [];
   for (let y = season - 2; y <= season; y++)
-    ends.push(monthDayIn(endMd < startMd ? y + 1 : y, endMd));
+    windows.push({ open: monthDayIn(y, startMd), close: monthDayIn(wraps ? y + 1 : y, endMd) });
+  const around = windows.find((w) => w.open <= start && start < w.close);
+  if (around) {
+    const candidate = addDays(start, -1 - lead);
+    return candidate < around.open ? around.open : candidate;
+  }
   return (
-    ends.filter((end) => end <= start).at(-1) ?? addDays(start, -Math.max(0, req.leadTimeDays))
+    windows
+      .map((w) => w.close)
+      .filter((end) => end <= start)
+      .at(-1) ?? addDays(start, -lead)
   );
 }
 

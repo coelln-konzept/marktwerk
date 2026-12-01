@@ -51,11 +51,89 @@ describe("season start and apply-by (ADR 0024)", () => {
     expect(seasonPermitApplyBy(windowed("11-01", "02-29"), 2027)).toBe("2027-02-28");
     // A window ending exactly on the season start still counts.
     expect(seasonPermitApplyBy(windowed("01-01", "03-01"), 2027)).toBe("2027-03-01");
-    // A window ending after the season start: the one of the year before.
-    expect(seasonPermitApplyBy(windowed("02-01", "04-30"), 2027)).toBe("2026-04-30");
     // One bound only: the other is the start / end of the year.
     expect(seasonPermitApplyBy(windowed("10-01", null), 2027)).toBe("2026-12-31");
     expect(seasonPermitApplyBy(windowed(null, "01-31"), 2027)).toBe("2027-01-31");
+  });
+
+  describe("AU15: a window open on the season start (option A, product owner 2026-12-01)", () => {
+    it("takes the day before the season start minus the lead time, not last year's window", () => {
+      // Before: 30.04.2026 for season 2027, overdue the day the permit was made.
+      expect(seasonPermitApplyBy(windowed("02-01", "04-30", 0), 2027)).toBe("2027-02-28");
+      expect(seasonPermitApplyBy(windowed("02-01", "04-30", 1), 2027)).toBe("2027-02-27");
+      expect(seasonPermitApplyBy(windowed("02-01", "04-30", 10), 2027)).toBe("2027-02-18");
+      expect(seasonPermitApplyBy(windowed("02-01", "04-30", -5), 2027)).toBe("2027-02-28");
+    });
+
+    it("counts 29 February in leap years", () => {
+      expect(seasonPermitApplyBy(windowed("02-01", "04-30", 0), 2028)).toBe("2028-02-29");
+      expect(seasonPermitApplyBy(windowed("02-01", "04-30", 1), 2028)).toBe("2028-02-28");
+      expect(seasonPermitApplyBy(windowed("02-01", "04-30", 28), 2028)).toBe("2028-02-01");
+      expect(seasonPermitApplyBy(windowed("02-01", "04-30", 28), 2027)).toBe("2027-02-01");
+    });
+
+    it("never goes before the window opened", () => {
+      expect(seasonPermitApplyBy(windowed("02-01", "04-30", 180), 2027)).toBe("2027-02-01");
+      expect(seasonPermitApplyBy(windowed("02-01", "04-30", 29), 2027)).toBe("2027-02-01");
+      // Only an end given: the window opens on 1 January.
+      expect(seasonPermitApplyBy(windowed(null, "04-30", 180), 2027)).toBe("2027-01-01");
+      // Only a start given: open until 31 December.
+      expect(seasonPermitApplyBy(windowed("02-01", null, 0), 2027)).toBe("2027-02-28");
+      // A window opening on the season start itself: the season start.
+      expect(seasonPermitApplyBy(windowed("03-01", "05-31", 0), 2027)).toBe("2027-03-01");
+      expect(seasonPermitApplyBy(windowed("03-01", "05-31", 90), 2027)).toBe("2027-03-01");
+    });
+
+    it("handles a window wrapping the year end: it opened in the year before", () => {
+      expect(seasonPermitApplyBy(windowed("11-01", "04-30", 60), 2027)).toBe("2026-12-30");
+      expect(seasonPermitApplyBy(windowed("11-01", "04-30", 180), 2027)).toBe("2026-11-01");
+      expect(seasonPermitApplyBy(windowed("11-01", "04-30", 0), 2028)).toBe("2028-02-29");
+      expect(seasonPermitApplyBy(windowed("12-01", "03-15", 30), 2027)).toBe("2027-01-29");
+    });
+
+    it("keeps today's rule for windows that end on or before the season start", () => {
+      expect(seasonPermitApplyBy(windowed("01-01", "03-01", 0), 2027)).toBe("2027-03-01");
+      expect(seasonPermitApplyBy(windowed("10-01", "11-30", 0), 2027)).toBe("2026-11-30");
+      expect(seasonPermitApplyBy(windowed("11-01", "02-28", 0), 2027)).toBe("2027-02-28");
+    });
+
+    it("composes with fillApplyBy: planned in December, due in February of the season", () => {
+      const req = windowed("02-01", "04-30", 14);
+      expect(fillApplyBy(req, "2027-05-02", 2027, "2026-12-01")).toBe("2027-02-14");
+      // A date before the season start keeps its own, earlier deadline (inside the window).
+      expect(fillApplyBy(req, "2027-02-20", 2027, "2026-12-01")).toBe("2027-02-06");
+      // Once the season runs, the date's own deadline.
+      expect(fillApplyBy(req, "2027-06-06", 2027, "2027-03-02")).toBe("2027-04-30");
+    });
+
+    it("composes with movedApplyBy (UX-D3): a moved first date gets the new rule", () => {
+      const req = windowed("02-01", "04-30", 14);
+      const d = (id: string, startsOn: string) => ({
+        id,
+        startsOn,
+        season: Number(startsOn.slice(0, 4)),
+      });
+      // A permit made before the fix still says 30.04.2026: moving its first date recomputes it.
+      expect(
+        movedApplyBy({
+          requirement: req,
+          applyBy: "2026-04-30",
+          dates: [d("a", "2027-05-02"), d("b", "2027-06-06")],
+          moved: d("a", "2027-05-09"),
+          today: "2026-12-01",
+        }),
+      ).toBe("2027-02-14");
+      // Already on the new rule: a move inside the season changes nothing.
+      expect(
+        movedApplyBy({
+          requirement: req,
+          applyBy: "2027-02-14",
+          dates: [d("a", "2027-05-02"), d("b", "2027-06-06")],
+          moved: d("a", "2027-05-09"),
+          today: "2026-12-01",
+        }),
+      ).toBeNull();
+    });
   });
 
   it("is due at the end of the apply-by day in Berlin, summer and winter time alike", () => {

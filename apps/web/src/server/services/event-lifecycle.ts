@@ -205,6 +205,8 @@ export async function changeEventStatus(
 
 /** The reason written to the audit entry and the notification of an automatic confirmation. */
 export const AUTO_CONFIRM_REASON = "alle Genehmigungen erteilt";
+/** The reason when every required permit of the date is "nicht nötig" (product owner 2026-12-01). */
+export const AUTO_CONFIRM_REASON_NOT_REQUIRED = "keine Genehmigung nötig";
 
 export type AutoConfirmSource =
   | "permit_status"
@@ -214,7 +216,7 @@ export type AutoConfirmSource =
 
 /**
  * THE one place that confirms events automatically (client decision 2026-10-22): planned events whose
- * required permits are all granted move to "bestätigt" (rule: `shouldAutoConfirm` in packages/core).
+ * required permits are all granted or "nicht nötig" move to "bestätigt" (rule: `shouldAutoConfirm` in packages/core).
  * Called inside the transaction of every change that can complete an event's permits: a permit set to
  * granted, an event linked to a permit or marked "not needed" for a permit, and the logbook fill on
  * creation. The transition respects the lifecycle table like a manual one, is audited as
@@ -232,7 +234,13 @@ export async function autoConfirmEvents(
   const ids = [...new Set(eventIds)];
   if (ids.length === 0) return [];
   const planned = await tx
-    .select({ id: event.id, name: event.name, startsOn: event.startsOn, status: event.status })
+    .select({
+      id: event.id,
+      name: event.name,
+      startsOn: event.startsOn,
+      endsOn: event.endsOn,
+      status: event.status,
+    })
     .from(event)
     .where(and(inArray(event.id, ids), eq(event.status, "planned"), isNull(event.archivedAt)))
     .orderBy(event.startsOn, event.id)
@@ -269,6 +277,12 @@ export async function autoConfirmEvents(
   );
   if (confirmed.length === 0) return [];
   const confirmedIds = confirmed.map((e) => e.id);
+  const reasonOf = (eventId: string) =>
+    rows
+      .filter((r) => r.eventId === eventId && r.required)
+      .every((r) => r.status === "not_required")
+      ? AUTO_CONFIRM_REASON_NOT_REQUIRED
+      : AUTO_CONFIRM_REASON;
   await tx.update(event).set({ status: "confirmed" }).where(inArray(event.id, confirmedIds));
   await audit(
     tx,
@@ -277,7 +291,13 @@ export async function autoConfirmEvents(
       action: "event.status",
       entityType: "event",
       entityId: e.id,
-      diff: { from: "planned", to: "confirmed", auto: true, reason: AUTO_CONFIRM_REASON, source },
+      diff: {
+        from: "planned",
+        to: "confirmed",
+        auto: true,
+        reason: reasonOf(e.id),
+        source,
+      },
     })),
   );
   // In-app only (the e-mail master switch decides about mail separately). The event's team is told,
@@ -299,7 +319,7 @@ export async function autoConfirmEvents(
         subjectId: e.id,
         // Notification text is data in German, like the other server-written titles.
         title: `${e.name} bestätigt`,
-        body: `Automatisch bestätigt: ${AUTO_CONFIRM_REASON}.`,
+        body: `Automatisch bestätigt: ${reasonOf(e.id)}.`,
         link: `/veranstaltungen/${e.id}/genehmigungen`,
         dedupeKey: `event_confirmed:${e.id}:${stamp}`,
       }));

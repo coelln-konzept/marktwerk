@@ -20,7 +20,7 @@ import {
   user,
   venue,
 } from "@marktwerk/db";
-import { and, eq, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import {
   appUrl,
   berlinDate,
@@ -93,7 +93,7 @@ export async function dailyDigest(db: Database, now: Date = new Date()): Promise
 /**
  * Open tasks of the person's own list (top-level tasks assigned to them and subtasks assigned to them of somebody
  * else's task, ADR 0021; an overdue subtask makes its parent overdue) and unfiled / undecided permits (they are
- * responsible for).
+ * responsible for), plus their granted permits that end before an upcoming date they are required for (AU14).
  */
 async function itemsOf(db: Database, staffMemberId: string, today: string): Promise<DigestItem[]> {
   const items: DigestItem[] = [];
@@ -184,6 +184,44 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
       urgency,
       href: `/genehmigungen?genehmigung=${p.id}`,
       // The Ort tells the many "Standrohr" of a season apart (SAI8).
+      context: p.venueName,
+    });
+  }
+
+  // Granted, but ending before an upcoming date it is required for (AU14): missing for that date. Listed by the
+  // first such date's first day.
+  const uncoveredFrom = sql<
+    string | null
+  >`(select min(e.starts_on) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
+    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled'
+      and e.ends_on >= ${today} and e.starts_on > ${permit.validUntil})`;
+  const ending = await db
+    .select({
+      id: permit.id,
+      title: permit.title,
+      venueName: venue.name,
+      uncoveredFrom,
+    })
+    .from(permit)
+    .leftJoin(venue, eq(venue.id, permit.venueId))
+    .where(
+      and(
+        eq(permit.responsibleStaffMemberId, staffMemberId),
+        isNull(permit.archivedAt),
+        eq(permit.status, "granted"),
+        isNotNull(permit.validUntil),
+      ),
+    );
+  for (const p of ending) {
+    if (!p.uncoveredFrom) continue;
+    const urgency = digestUrgency(p.uncoveredFrom, today);
+    if (!urgency) continue;
+    items.push({
+      kind: "permit",
+      title: `${p.title} (endet vor dem Termin)`,
+      dueOn: p.uncoveredFrom,
+      urgency,
+      href: `/genehmigungen?genehmigung=${p.id}`,
       context: p.venueName,
     });
   }

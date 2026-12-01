@@ -214,17 +214,36 @@ export function permitDisplayState(
 }
 
 /**
- * The state of a permit for one event. Same as `permitDisplayState`, except that a granted permit whose
- * validity reaches the event's last day is simply "granted" for that event: "Läuft ab" (and "Abgelaufen"
- * after the market is over) says something about the permit, not about this market. A permit that ends
- * before the event's last day keeps the permit-wide state.
+ * A granted permit that ends before the date starts (AU14, product owner 2026-12-01): it is **missing** for that
+ * date, wherever a permit is judged for a date (state, health, missing counts, permit line, badge, Übersicht, digest,
+ * auto-confirm). Dates are Berlin `YYYY-MM-DD`; a permit without an end date never ends before a date.
+ */
+export function permitEndsBeforeEvent(
+  permit: { status: PermitStatus; validUntil: string | null },
+  eventStartsOn: string,
+): boolean {
+  return (
+    livePermitStatus(permit.status) === "granted" &&
+    permit.validUntil !== null &&
+    permit.validUntil < eventStartsOn
+  );
+}
+
+/**
+ * The state of a permit for one event. Same as `permitDisplayState`, except that
+ * - a granted permit that ends before the event's first day is "missing" for that event
+ *   ({@link permitEndsBeforeEvent}, AU14), whatever its own state ("Genehmigt", "Läuft ab", "Abgelaufen") says;
+ * - a granted permit whose validity reaches the event's last day is simply "granted" for that event: "Läuft ab"
+ *   (and "Abgelaufen" after the market is over) says something about the permit, not about this market.
+ * A permit that ends during the event (after its first day, before its last) keeps the permit-wide state.
  */
 export function permitStateForEvent(
   permit: { status: PermitStatus; validUntil: string | null },
-  event: { endsOn: string },
+  event: { startsOn: string; endsOn: string },
   today: string,
   warnDays: number = PERMIT_EXPIRY_WARNING_DAYS,
 ): PermitDisplayState {
+  if (permitEndsBeforeEvent(permit, event.startsOn)) return "missing";
   const state = permitDisplayState(permit, today, warnDays);
   if (
     permit.status === "granted" &&
@@ -350,7 +369,8 @@ export type EventPermitInput = {
 
 /**
  * Permit dimension of an event's health: ok when nothing needs the office, warn while something is
- * actionable, critical when something is expired, the application is overdue, or the market
+ * actionable, critical when something is expired, a granted permit ends before the event starts (AU14), the
+ * application is overdue, or the market
  * is within `PERMIT_CRITICAL_DAYS` and a required permit is still not in hand. Null when the event needs
  * no permit at all (nothing to track).
  *
@@ -371,11 +391,12 @@ export function eventPermitHealth(
   const close = daysBetween(today, eventStartsOn) <= PERMIT_CRITICAL_DAYS;
   let level: HealthLevel = "ok";
   for (const p of relevant) {
-    const state = permitStateForEvent(p, { endsOn: eventEndsOn }, today);
+    // Granted, but over before the event starts: missing for it, and that is critical (AU14).
+    if (permitEndsBeforeEvent(p, eventStartsOn)) return "critical";
+    const state = permitStateForEvent(p, { startsOn: eventStartsOn, endsOn: eventEndsOn }, today);
     if (state === "granted") continue;
     if (state === "expiring") {
-      // Running out only matters if it ends before the event takes place.
-      if (p.validUntil && p.validUntil < eventStartsOn) return "critical";
+      // Still valid on the first day, but runs out during the event.
       level = "warn";
       continue;
     }

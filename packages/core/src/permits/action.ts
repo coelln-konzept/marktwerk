@@ -6,6 +6,7 @@ import {
   isHeld,
   PERMIT_CRITICAL_DAYS,
   type PermitDisplayState,
+  permitEndsBeforeEvent,
   permitStateForEvent,
 } from "./status";
 
@@ -18,6 +19,10 @@ import {
  *   ran out: act now.
  * - `apply_now`: the apply-by date falls within the company's `permit_horizon_days` (or is unknown).
  * - `not_due`: still to be applied for, but later than the horizon ("noch nicht fällig"): no badge.
+ *
+ * A granted permit that ends before an upcoming date it is required for is missing for that date (AU14,
+ * `permitEndsBeforeEvent`): with `endsBeforeUpcoming` it is `apply_now` (a new permit is needed), whatever the
+ * horizon, as the missing counts of that date count it.
  */
 export type PermitActionTier = "overdue" | "apply_now" | "not_due";
 
@@ -27,11 +32,14 @@ export type PermitActionTier = "overdue" | "apply_now" | "not_due";
  * say it is not due yet.
  */
 export function permitActionTier(
-  permit: { state: PermitDisplayState; applyBy: string | null },
+  permit: { state: PermitDisplayState; applyBy: string | null; endsBeforeUpcoming?: boolean },
   today: string,
   horizonDays: number,
 ): PermitActionTier | null {
   switch (permit.state) {
+    case "granted":
+    case "expiring":
+      return permit.endsBeforeUpcoming ? "apply_now" : null;
     case "expired":
       return "overdue";
     case "not_due":
@@ -102,8 +110,14 @@ export function permitNeedsActionForEvent(
 ): boolean {
   if (!permit.required || permit.status === "not_required" || permit.status === "superseded")
     return false;
-  const state = permitStateForEvent(permit, { endsOn: event.endsOn ?? event.startsOn }, today);
-  if (isHeld(state)) return permit.validUntil !== null && permit.validUntil < event.startsOn;
+  // Granted, but over before the first day: missing for this date, whatever the horizon says (AU14).
+  if (permitEndsBeforeEvent(permit, event.startsOn)) return true;
+  const state = permitStateForEvent(
+    permit,
+    { startsOn: event.startsOn, endsOn: event.endsOn ?? event.startsOn },
+    today,
+  );
+  if (isHeld(state)) return false;
   if (daysBetween(today, event.startsOn) <= PERMIT_CRITICAL_DAYS) return true;
   switch (state) {
     case "expired":

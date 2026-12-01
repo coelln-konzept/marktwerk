@@ -8,6 +8,7 @@ import {
   settings,
   task,
 } from "@marktwerk/db/schema";
+import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { todayIn } from "@/lib/format";
 import type { Actor } from "@/server/actor";
@@ -21,6 +22,8 @@ import {
   listLogbook,
   missingPermitCount,
   permitHealthByEvent,
+  permitLinesByEvent,
+  permitSummaryByEvent,
 } from "@/server/queries/permits";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
@@ -614,5 +617,71 @@ describe("a permit judged for its event (UX pass 2026-10-22)", () => {
     const book = await listLogbook(owner, { season: null }, TODAY);
     expect(book.rows[0]?.state).toBe("expired");
     expect(book.needsAction).toBe(1);
+  });
+});
+
+describe("AU14: a granted permit that ends before a date starts is missing for that date", () => {
+  it("health, missing counts, permit line, event tab, badge, chip and Übersicht agree", async () => {
+    // Today is 2026-10-21. The permit runs until 31.08.2027 (more than 60 days ahead: its own state is plain
+    // "Genehmigt"), the late-summer market starts on 05.09.2027, the spring one on 02.05.2027.
+    const late = await makeEvent("2027-09-05", "Spätsommer");
+    const spring = await makeEvent("2027-05-02", "Frühling");
+    const p = await makePermit({
+      title: "Markt",
+      permitType: "market_permit",
+      status: "granted",
+      season: 2027,
+      validUntil: "2027-08-31",
+    });
+    await db.insert(eventPermit).values([
+      { eventId: late.id, permitId: p.id },
+      { eventId: spring.id, permitId: p.id },
+    ]);
+    const dates = [late, spring].map((e) => ({ id: e.id, startsOn: e.startsOn, endsOn: e.endsOn }));
+
+    const summary = await permitSummaryByEvent(dates, TODAY);
+    expect(summary.get(late.id)).toEqual({ health: "critical", missing: 1 });
+    expect(summary.get(spring.id)).toEqual({ health: "ok", missing: 0 });
+
+    const lines = await permitLinesByEvent(owner, dates, TODAY);
+    expect(lines.get(late.id)).toEqual({ line: "missing", missing: 1 });
+    expect(lines.get(spring.id)).toEqual({ line: "ok", missing: 0 });
+
+    const tab = await listEventPermits(owner, late, TODAY);
+    expect(tab.rows.map((r) => r.state)).toEqual(["missing"]);
+    expect([tab.held, tab.required, tab.health]).toEqual([0, 1, "critical"]);
+    expect((await listEventPermits(owner, spring, TODAY)).rows.map((r) => r.state)).toEqual([
+      "granted",
+    ]);
+
+    // The sidebar badge and the "Jetzt zu tun" chip count it (a new permit is needed); the logbook keeps the
+    // permit's own state.
+    expect(await missingPermitCount(owner, TODAY)).toBe(1);
+    const book = await listLogbook(owner, { season: null, focus: "fehlt" }, TODAY);
+    expect(book.needsAction).toBe(1);
+    expect(book.rows.map((r) => [r.title, r.state, r.tier])).toEqual([
+      ["Markt", "granted", "apply_now"],
+    ]);
+
+    // The Übersicht lists it by the uncovered date's first day once that is within the permit horizon.
+    expect(await dueItems(owner, TODAY)).toEqual([]);
+    const [item] = await dueItems(owner, "2027-08-20");
+    expect(item).toMatchObject({
+      kind: "permit",
+      id: p.id,
+      title: "Markt",
+      dueOn: "2027-09-05",
+      urgency: "upcoming",
+    });
+    expect(item?.meta).toContain("Endet vor dem Termin");
+
+    // Valid through the late-summer date: nothing is missing anywhere.
+    await db.update(permit).set({ validUntil: "2027-09-05" }).where(eq(permit.id, p.id));
+    expect((await permitSummaryByEvent(dates, TODAY)).get(late.id)).toEqual({
+      health: "ok",
+      missing: 0,
+    });
+    expect(await missingPermitCount(owner, TODAY)).toBe(0);
+    expect(await dueItems(owner, "2027-08-20")).toEqual([]);
   });
 });

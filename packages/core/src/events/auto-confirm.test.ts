@@ -24,10 +24,45 @@ describe("shouldAutoConfirm", () => {
     expect(shouldAutoConfirm(planned, [permit(), permit({ status: "granted" })], today)).toBe(true);
   });
 
-  it("stays planned without any required permit", () => {
+  it("stays planned without any required permit (noch nicht geklärt)", () => {
     expect(shouldAutoConfirm(planned, [], today)).toBe(false);
     expect(shouldAutoConfirm(planned, [permit({ required: false })], today)).toBe(false);
-    expect(shouldAutoConfirm(planned, [permit({ status: "not_required" })], today)).toBe(false);
+    expect(
+      shouldAutoConfirm(planned, [permit({ required: false, status: "not_required" })], today),
+    ).toBe(false);
+  });
+
+  it("confirms when every required permit is nicht nötig (product owner 2026-12-01)", () => {
+    expect(shouldAutoConfirm(planned, [permit({ status: "not_required" })], today)).toBe(true);
+    expect(
+      shouldAutoConfirm(
+        planned,
+        [permit({ status: "not_required" }), permit({ status: "not_required" })],
+        today,
+      ),
+    ).toBe(true);
+    // One still to obtain: stays planned.
+    expect(
+      shouldAutoConfirm(
+        planned,
+        [permit({ status: "not_required" }), permit({ status: "not_started" })],
+        today,
+      ),
+    ).toBe(false);
+    // Only for planned dates.
+    expect(
+      shouldAutoConfirm(
+        { status: "draft", startsOn: planned.startsOn },
+        [permit({ status: "not_required" })],
+        today,
+      ),
+    ).toBe(false);
+  });
+
+  it("AU14: a granted permit that ends before the first day does not count, however far ahead", () => {
+    const later = { status: "planned", startsOn: "2027-05-02" } as const;
+    expect(shouldAutoConfirm(later, [permit({ validUntil: "2027-04-30" })], today)).toBe(false);
+    expect(shouldAutoConfirm(later, [permit({ validUntil: "2027-05-02" })], today)).toBe(true);
   });
 
   it("ignores permits that are not required for this event", () => {
