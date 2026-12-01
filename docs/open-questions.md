@@ -162,6 +162,15 @@
 | 2026-12-01 (product owner, user tests) | Tasks of a new date | From the **market's template**, plus a **catch-up list** in "Markt planen" step 3 of the previous date's changes not yet in the template (nothing pre-ticked). The previous date's task list is not copied as such |
 | 2026-12-01 (product owner, user tests) | Einzeltermin from a market, task import | An Einzeltermin can **start with** a market's, a Typvorlage's or the Grundvorlage's tasks (default: the type's Typvorlage, else the Grundvorlage) but belongs to no market (standalone copy). Every date gets **"Aufgaben importieren…"** (source: a template or another date; pick items; preview) |
 | 2026-12-01 (product owner, user tests) | Permit statuses | The picker shows only **Fehlt · Beantragt · Erteilt**. `preparing` merges into Fehlt; "Abgelehnt" becomes an action (records `rejected_on`, back to Fehlt); "Nicht nötig" stays as an action (out of counts, counts for auto-confirm); `superseded` stays internal. Enum values stay in Postgres |
+| 2026-12-01 (product owner) | Template-chain spec | **Approved** as written ([spec](superpowers/specs/2026-12-01-templates-carry-forward-design.md), ADR 0025); build it (Fahrplan TV2–TV15) |
+| 2026-12-01 (product owner) | Nightly rollover notices (AU16) | The nightly carry-over **notifies with the deadline sweep's filters**: no notice for snoozed tasks, tasks waiting for others (`waiting_external`, also no longer counted by the core rule), tasks of past markets, or tasks overdue more than 30 days. The assignee is told **once** per task (first carry-over), managers once at the third; no nightly repeats |
+| 2026-12-01 (product owner) | Permit "nicht nötig", unlink, archive (AU20) | Setting a permit **nicht nötig** re-runs auto-confirm of its dates like "erteilt" does. **Unlinking** a permit from a date clears the permit link of that date's tasks. **Archiving** a permit cancels its own open tasks (restore reopens them), as SAI7 does for deleted dates |
+| 2026-12-01 (product owner) | Unused tables and columns (AU43) | **Dropped** in one migration: `task_comment`, `task.approval_status`, `settings.reminder_policy`, `event.health_override` (+ reason), `target_revenue_cents`, `custom_fields`. Indexes added on `checklist.template_id`, `task.duty_role_id`, `event.season`, plus the checklist unique index from AU22. `notification_preference` stays (it is read) |
+| 2026-12-01 (product owner) | Tick confirm (UX-D1) | **Dropped for now**: ticking a task marks it done at once, the row shows it struck through with an inline "Rückgängig" (plus the undo toast). Every completion path uses the same rule. Evidence requirements still block "Erledigt" |
+| 2026-12-01 (product owner) | Moving a Termin and "Antrag bis" (UX-D3) | **Recomputed on a move**: permit apply-by dates and their "… beantragen" tasks follow the new date; hand-edited ones stay; the move preview lists the changes; undo restores them. Built together with AU19 |
+| 2026-12-01 (product owner) | "Meine Aufgaben" while Team is hidden (UX-D6) | **Not now**: waits for Team |
+| 2026-12-01 (product owner) | Navigation (UX-D12) | **Yes**: sidebar entries "Märkte & Vorlagen" and "Einstellungen"; the "Firma" area is labelled by what it holds, "Fuhrpark & Pflichten" (route `/firma` unchanged) |
+| 2026-12-01 (product owner) | Planning a new season (UX-D16) | **Yes**: "Saison planen" plans the next year's dates for **all markets at once** (last year's dates moved to the same weekday, one combined preview, nothing pre-ticked, permits through the logbook fill). It skips dates that already exist, so it can be run again; markets and dates added during the year still use "Markt planen" per market. No Saison record (ADR 0024) |
 
 ## Open: product owner
 1. **Backup copy target:** what is the company's own server (NAS model, reachable from the internet/VPN?), for the
@@ -176,16 +185,11 @@
    says "Wenn es ein Konto gibt, kommt gleich eine E-Mail" (no account enumeration); the link works once for one
    hour; a reset revokes all sessions and writes `audit_log`. Done when the reset works locally against Mailpit.
 
-**UX audit round 1 (2026-11-13, details in [archive/ux-audit/round-1.md](archive/ux-audit/round-1.md)): not built until decided**
-- **UX-D1 Tick confirm:** keep the "Aufgabe erledigt?" dialog (decision D1) or drop it for a struck-through row with inline Rückgängig? Measured: clearing 5 tasks costs 10 clicks. Audit recommends dropping it; until then the dialog stays, focus moves to "Ja, erledigt", and every completion path uses the same rule.
-- **UX-D3 Moving a Termin and "Antrag bis":** recompute permit deadlines on a move (hand-edited ones untouched, shown in the preview, undo), only warn, or ask per move? Today nothing changes.
-- **UX-D6 "Meine Aufgaben" while Team is hidden:** a light "Zuständig" picker over users plus a "Meine" filter, scope field users to their events, or wait for Team?
+**UX audit round 1 (2026-11-13, details in [archive/ux-audit/round-1.md](archive/ux-audit/round-1.md)): not built until decided** *(D1, D3, D6, D12, D16 decided 2026-12-01, see Decided)*
 - **UX-D7 Hidden modules:** one "noch nicht freigeschaltet" page for all hidden routes (Finanzen, Team, Board, Wissen, Rechtliches)? And when does Finanzen return?
 - **UX-D8 Permit fee while Finanzen is hidden:** a simple "Gebühr (€)" field on the permit, payables from the permit drawer, or nothing until Finanzen returns?
 - **UX-D10 Document types:** allow Word/Excel/ODT/CSV/TXT/EML/ZIP for events, permits and Orte (checked by content, served as download; receipts stay PDF/images)?
 - **UX-D11 What Benachrichtigungen is for:** a live list with the Übersicht's rules plus "neu seit letztem Besuch", a "new since" inbox with unread state, or fold it into the Übersicht?
-- **UX-D12 Navigation:** sidebar entries "Märkte & Vorlagen" and "Einstellungen" (today only via the avatar menu), and rename /firma to what it holds (e.g. "Fuhrpark & Pflichten")?
-- **UX-D16 Season rollover:** "Saison fortschreiben" per market (last year's dates moved to the same weekday, combined preview) instead of planning 17 markets one by one?
 - **UX-D17 Template apply and overdue tasks:** when a new template version would create tasks already overdue, create them (today), skip them, or choose in the preview?
 
 ## Assumed during the Phase 1 integration (confirm or change)
