@@ -9,3 +9,16 @@ import type { PermitCadence } from "./status";
 export function permitCoversSeveralEvents(cadence: PermitCadence | null | undefined): boolean {
   return cadence != null && cadence !== "per_event";
 }
+
+/**
+ * The permit types a date needs no further apply task for: every per-date permit of that type on the date already
+ * has a task applying for it (`taken`, by permit id). One task applies for a permit, never two (ADR 0024), so an
+ * item or task naming such a type counts as already there when tasks are imported into the date (TV15). Pure.
+ */
+export function permitTypesAppliedFor(
+  permits: readonly { permitId: string; permitType: string }[],
+  taken: ReadonlySet<string>,
+): Set<string> {
+  const free = new Set(permits.filter((p) => !taken.has(p.permitId)).map((p) => p.permitType));
+  return new Set(permits.map((p) => p.permitType).filter((type) => !free.has(type)));
+}

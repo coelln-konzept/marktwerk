@@ -1,8 +1,13 @@
 # Typvorlagen, carry-forward, Einzeltermin from a source, task import, three permit statuses
 
-**Status:** design approved by the product owner (2026-12-01). Source: user-test notes of late November 2026.
-Decisions: [ADR 0025](../../architecture/adr/0025-template-chain-and-carry-forward.md) and the 2026-12-01 rows in
-[open-questions.md](../../open-questions.md).
+**Status:** design approved by the product owner (2026-12-01); **built 2026-12-01** (PRs #118 Typvorlagen + push,
+#119 carry-forward + catch-up, #120 three permit statuses, #122 Einzeltermin "Starten mit" + "Aufgaben importieren",
+TV15 final pass; Fahrplan TV2–TV15). Where the build differs from this text, see
+[Deviations in the build](#deviations-in-the-build); choices the agents made that the spec left open are listed for
+confirmation in [open-questions.md](../../open-questions.md) ("Assumed during the template-chain build"). Source:
+user-test notes of late November 2026. Decisions: [ADR 0025](../../architecture/adr/0025-template-chain-and-carry-forward.md)
+and the 2026-12-01 rows in [open-questions.md](../../open-questions.md). The current behaviour is described in the
+data model, the UX concept, the glossary and the user flows; this spec stays as the design record.
 
 ## The user-test notes
 
@@ -12,7 +17,7 @@ Decisions: [ADR 0025](../../architecture/adr/0025-template-chain-and-carry-forwa
    date should be added to the later dates of the same kind.
 4. Templates per event type with their own checklists, in addition to the master template.
 
-## How it works today (main at `87e9cd3`)
+## How it worked before (main at `87e9cd3`)
 
 - One **Grundvorlage** (`checklist_template.is_master`). `createMarket` copies its published version into the
   market's own template ("<Markt> – Aufgaben", `owner_preset_id`); from then on the copy is independent. The old
@@ -24,9 +29,10 @@ Decisions: [ADR 0025](../../architecture/adr/0025-template-chain-and-carry-forwa
 - An **Einzeltermin** (`createManualEvent`, `preset_id = null`) starts with **no tasks**.
 - Template changes reach dates only through "Auf Veranstaltungen anwenden…" (`template-propagation.ts`): nothing
   pre-selected, preview, merge rules (add / update non-customized open tasks / cancel untouched removed tasks; done
-  tasks, comments and evidence never touched).
-- Permit status: `not_started | preparing | applied | granted | rejected | not_required | superseded`, transitions in
-  `packages/core/src/permits/status.ts`, labels in `apps/web/src/lib/permit-status.ts`.
+  tasks and evidence never touched).
+- Permit status: seven values, among them `preparing` and `rejected`, all offered in the picker; transitions in
+  `packages/core/src/permits/status.ts`, labels in `apps/web/src/lib/permit-status.ts`. (Since B3 the picker offers
+  only Fehlt · Beantragt · Erteilt.)
 
 ## Decisions (product owner, 2026-12-01)
 
@@ -99,7 +105,7 @@ delete has no confirmation dialog (undo toasts over dialogs), so its toast carri
    same item change is applied to the draft too.
 2. **Later dates:** apply that one item to the market's dates that start **after** this date and are not cancelled
    or completed, with the propagation merge rules (add; update open, non-customized tasks of that `stable_key`;
-   cancel untouched tasks on removal). Done tasks, comments, evidence, assignees are never touched.
+   cancel untouched tasks on removal). Done tasks, evidence, assignees are never touched.
 3. Audit `template.carry_forward` (task, date, template version, item `stable_key`, changed fields, ids of tasks
    created/updated/cancelled on later dates). Undo toast: reverts the template to the previous version as a new
    version and reverses the later-date task changes recorded in the audit entry.
@@ -108,7 +114,7 @@ delete has no confirmation dialog (undo toasts over dialogs), so its toast carri
 priority, evidence flags, `permit_type`, `contact_role` (if the task came from an item that had one), subtasks →
 child items (same rules as ADR 0021). The due date becomes `anchor_key` + `offset_days`: the task's own anchor and
 offset if it has them; a hand-set due date (`due_overridden`) becomes the offset in calendar days from the event's
-`event_day` anchor. Never carried: assignee, status, comments, files, the specific `contact_id`, snooze.
+`event_day` anchor. Never carried: assignee, status, files, the specific `contact_id`, snooze.
 
 **Manual tasks:** become a new item with a new `stable_key`; the task gets `template_item_id` / `template_stable_key`
 set, so later edits and the catch-up list match it.
@@ -120,7 +126,7 @@ set, so later edits and the catch-up list match it.
 - Core `dateDivergences(templateItems, previousDateTasks)` lists, by `stable_key`:
   - **added**: open or done tasks without a template item (`source = manual`, not deleted), top level, with their
     subtasks
-  - **edited**: `customized` tasks whose converted fields differ from the current item (assignee/status/comments
+  - **edited**: `customized` tasks whose converted fields differ from the current item (assignee/status
     ignored)
   - **removed**: items of the current version whose task on that date was deleted (not cancelled by the event)
 - Block above the dates: "3 Änderungen vom 14.03. sind noch nicht in der Vorlage" with one row per change (kind,
@@ -152,7 +158,7 @@ set, so later edits and the catch-up list match it.
      as in "Markt planen").
 - From a template: tasks link to the item (`template_item_id`, `stable_key`), into a checklist for that template.
   From another date: copied as manual tasks with anchor + offset (hand-set dates converted as in A2), subtasks
-  included; assignee, status, comments, files not copied.
+  included; assignee, status, files not copied.
 - One service `importTasks(actor, eventId, source, keys)`, built on the instantiation helpers; audit `task.import`;
   undo toast (cancels the imported, untouched tasks).
 
@@ -184,6 +190,46 @@ set, so later edits and the catch-up list match it.
 - **e2e:** one flow per note: edit a task with the box ticked → plan the next date → change is there; catch-up row
   ticked and unticked; Einzeltermin "Starten mit: Markt …"; import from another date; reject a permit and apply
   again.
+
+**As built** (all in `apps/web/e2e/smoke.spec.ts`, each safe to run again on the same database, TV15):
+
+| Flow | e2e test |
+|---|---|
+| Carry-forward with the box → the market's next date | "Auch für künftige Termine: a task edited with the box ticked shows on the market's next date; the delete toast takes it out again (TV10/TV11)" |
+| Catch-up ticked and unticked | "Markt planen: the previous date's changes are listed unticked; a ticked one comes onto the new date, an unticked one does not (TV12)" |
+| Einzeltermin "Starten mit: Markt …" | "Einzeltermin „Starten mit: Markt …“: the market's details are filled in and its tasks are copied; the date has no market (TV13)" |
+| Import from another date | "Aufgaben importieren…: three tasks from another date, „schon vorhanden“ the second time, Rückgängig removes them (TV14)" |
+| Reject a permit and apply again | "Permit: the picker is Fehlt · Beantragt · Erteilt; "Abgelehnt" sends it back to Fehlt with "abgelehnt am", applying again clears it" |
+| Typvorlage + push (A1) | "Typvorlage: create the Flohmarkt Typvorlage, change it, hand it down to one market; the other stays (ADR 0025)" |
+
+## Deviations in the build
+
+What the build does differently from the text above (the PR bodies of #118–#122 and TV15):
+
+- **A1 push:** a target with an **open draft** cannot take a push ("erst veröffentlichen oder verwerfen"). With a
+  null base, items only in the source are added, differing items are kept, and nothing is offered for removal. A
+  removal left unticked is not offered again (the base moves on). A Typvorlage's Art can't be changed. The backfill
+  leaves Archiv copies (which name another source in their audit) at `synced_from_version_id = null`.
+- **A2 carry-forward:** the later-dates step is its own one-item path that reuses the propagation merge helpers
+  (`planPropagation`, `existingTasks`, `desiredTasks`, `taskUpdateFor`), not `applyTemplateVersionTx`: the whole-version
+  apply would bring other pending template changes along, reach dates before the source date and move the
+  checklists' version. A removed item **cancels** its untouched tasks on later dates (the whole-version apply marks
+  them `removed_from_template` instead). A manual task without a date becomes an item due on `event_day` + 0; only
+  top-level tasks carry (subtasks go with their parent). Undo is refused once the template has a newer version or was
+  undone already.
+- **A3 catch-up:** the generation's undo does not take back carried template changes (each carry-forward has its own
+  audit entry and undo).
+- **B1 Einzeltermin:** "Starten mit: Markt" copies the market's own Markt-Vorlage, else its first linked template
+  with a published version (seeded markets). **TV15:** an unlinked copy keeps its item's permit type in the new
+  column `task.permit_type` (migration 0032), so a copied "… beantragen" task applies for the date's permit and the
+  logbook fill adds no second apply task (#122 first left both).
+- **B2 import:** from a template, a task of the item that was deleted on the date is brought back instead of a second
+  one. From another date only `template` and `manual` tasks are offered; undated tasks stay undated; imported tasks
+  keep the source's stable key and permit type. **TV15:** a row that applies for a permit of the date whose apply
+  task exists already is "schon vorhanden" too; an imported row for a permit without one is linked to it.
+- **B3 permits:** "Abgelehnt" also clears `applied_at` and the expected decision (kept in the audit diff and the
+  undo) and leaves the permit's tasks alone. The `granted` label is "Erteilt".
+- Task comments no longer exist (table dropped in migration 0028, AU43), so nothing here touches them.
 
 ## Out of scope
 

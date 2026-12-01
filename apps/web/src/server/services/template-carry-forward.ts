@@ -117,6 +117,7 @@ function carryTaskOf(row: TaskRow): CarryTask {
     dayMode: row.dayMode,
     dueAt: row.dueAt,
     dueOverridden: row.dueOverridden,
+    permitType: row.permitType,
   };
 }
 

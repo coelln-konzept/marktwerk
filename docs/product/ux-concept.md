@@ -271,13 +271,15 @@ with `template:write` (owner, manager) see any of it, field users and staff neve
   follows the Art until someone picks. Picking a market fills in Art, Ort, Anzahl Tage, Zeitplan and prices (all
   still editable). A line under the choice says what happens ("Die Aufgaben werden einmal aus „Südbrücke – Aufgaben“
   kopiert; der Termin gehört nicht zum Markt." / "Der Termin startet ohne Aufgaben. Du kannst später welche
-  importieren."). The date never joins the market (no Kürzel, no "Auch für künftige Termine").
+  importieren."). The date never joins the market (no Kürzel, no "Auch für künftige Termine"). A copied
+  "… beantragen" task applies for the date's permit as on a market's date: the permit gets no second apply task.
 - **"Aufgaben importieren …"**: the Checkliste of every date has a **"…"** button next to "+ Aufgabe" (office:
   `task:write` + `template:read`) whose menu opens a side sheet (`?importieren=1`, linkable) in three steps:
   **1 Quelle** (Grundvorlage · Typvorlage · Vorlage eines Markts · Anderer Termin, each picker searchable),
   **2 Aufgaben** (one row per top-level task with "fällig <Datum>" and "n Unteraufgaben", tick boxes, nothing
   ticked; **"Alle auswählen"** is a button; a task this date has already shows **"schon vorhanden"** and can't be
-  ticked), **3 Vorschau** (the chosen tasks with their due dates on this date, "sofort fällig" badges and "n
+  ticked, and so does a "… beantragen" task for a permit of this date that has its apply task already: one task
+  applies for a permit, never two), **3 Vorschau** (the chosen tasks with their due dates on this date, "sofort fällig" badges and "n
   Aufgaben sind sofort fällig" for dates already past, and what is not copied). "n Aufgaben importieren" closes the
   sheet; toast "3 Aufgaben aus „Südbrücke“ importiert" · Rückgängig (cancels the imported tasks nobody touched).
 

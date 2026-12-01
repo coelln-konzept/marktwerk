@@ -1,6 +1,7 @@
 # 0025: Template chain (Grundvorlage → Typvorlage → Markt) and opt-in carry-forward from a date
 
-**Status:** accepted (2026-12-01, product owner, from the user tests of late November 2026). Design:
+**Status:** accepted (2026-12-01, product owner, from the user tests of late November 2026); **built 2026-12-01**
+(Fahrplan TV2–TV15; the spec lists where the build deviates, open-questions.md the choices still to confirm). Design:
 [spec](../../superpowers/specs/2026-12-01-templates-carry-forward-design.md). Partly reverses the 2026-10-22 decision
 "one master event template replaces the per-type templates"; keeps the 2026-10-21 rule "template changes never
 propagate automatically, nothing pre-selected".
@@ -28,9 +29,13 @@ done on a date (added or reworded tasks, shifted deadlines) is lost for the next
 
 ## Consequences
 - Still exactly one path each for instantiation (`instantiateEvents`), date propagation and now carry-forward;
-  the market push reuses the propagation merge rules one level up.
+  the market push reuses the propagation merge rules one level up. Carry-forward applies one item to later dates
+  through its own path built on the same merge helpers (not the whole-version apply).
 - A market's template becomes the living record of how that market is run; dates stay instances.
-- New schema: `checklist_template.type_template_for_id`, `checklist_template.synced_from_version_id`.
+- New schema: `checklist_template.type_template_for_id`, `checklist_template.synced_from_version_id` (0029), and
+  `task.permit_type` (0032): an unlinked copy or an imported task keeps its item's permit type, so it applies for the
+  date's permit like a linked template task and a permit never gets a second apply task (ADR 0024's rule holds for
+  copies too).
 - Old per-type templates can be promoted to Typvorlagen; nothing is migrated automatically.
 - The same decision round reduced permit statuses to Fehlt · Beantragt · Erteilt (with "Abgelehnt" and "Nicht nötig"
   as actions); logged in `open-questions.md`, no ADR of its own.

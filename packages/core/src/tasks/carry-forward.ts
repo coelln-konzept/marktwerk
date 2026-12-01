@@ -30,6 +30,11 @@ export type CarryTask = {
   dueAt: Date | null;
   /** Due date set by hand: it becomes an offset from the event day. */
   dueOverridden: boolean;
+  /**
+   * The permit type a task without an item keeps itself (`task.permit_type`: an unlinked copy or an imported task,
+   * TV15); used when there is no origin item.
+   */
+  permitType?: TemplateItemFields["permitType"];
 };
 
 /**
@@ -135,7 +140,7 @@ export function taskToTemplateItem(
     requiresNote: task.requiresNote,
     requiresAttachment: task.requiresAttachment,
     isKey: task.isKey,
-    permitType: origin?.permitType ?? null,
+    permitType: origin ? origin.permitType : (task.permitType ?? null),
     contactRole: origin?.contactRole ?? null,
     approverDutyRoleId: origin?.approverDutyRoleId ?? null,
     parentKey: null,

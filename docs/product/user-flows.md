@@ -129,7 +129,9 @@ A one-off date can **start with** a market's template, the type's Typvorlage or 
 Einzeltermin", "Starten mit"): its tasks are an unlinked copy, so no template change ever reaches it, and it never
 appears in "Auf Veranstaltungen anwenden…". Any date can take tasks from a template or another date with
 **"Aufgaben importieren …"** (Checkliste "…" menu): pick the source, tick the tasks (what is there already shows
-"schon vorhanden"), check the due dates, import; the toast undoes it.
+"schon vorhanden"), check the due dates, import; the toast undoes it. Copies and imports keep the rule "one task
+applies for a permit": a copied "… beantragen" task takes the place of the permit's own apply task, and an import
+never adds a second one (TV15).
 
 ## 6. Deadlines, carry-over, escalation (P1)
 

@@ -20,6 +20,7 @@ import { obligation } from "./company";
 import { event } from "./events";
 import { payable } from "./money";
 import { dutyRole, staffMember } from "./people";
+import { permitType } from "./permit-type";
 import { permit } from "./permits";
 import {
   checklistTemplate,
@@ -113,6 +114,13 @@ export const task = app.table(
     /** Survives template versions (the item row differs per version). */
     templateStableKey: text(),
     permitId: uuid().references(() => permit.id, { onDelete: "set null" }),
+    /**
+     * The permit type this task applies for, for tasks without a template item: an unlinked copy (Einzeltermin
+     * "Starten mit …", spec B1) or a task imported from another date (spec B2) keeps its item's `permit_type` here,
+     * so it is linked to the date's permit like a template task (`linkPermitTasks`) and the logbook fill adds no
+     * second "… beantragen" task (TV15). A task linked to an item reads the item's value instead.
+     */
+    permitType: permitType(),
     payableId: uuid().references(() => payable.id, { onDelete: "set null" }),
     obligationId: uuid().references(() => obligation.id, { onDelete: "set null" }),
     /**

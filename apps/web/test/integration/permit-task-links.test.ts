@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import {
   dutyRole,
   eventPermit,
@@ -6,10 +8,10 @@ import {
   permitRequirement,
   task,
 } from "@marktwerk/db/schema";
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, ne, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
-import { createEventsFromPreset } from "@/server/services/events";
+import { createEventsFromPreset, createManualEvent } from "@/server/services/events";
 import { applyRequirementsToUpcomingEvents } from "@/server/services/permit-requirements";
 import {
   linkEventsToPermit,
@@ -17,6 +19,8 @@ import {
   restorePermitStatus,
   setPermitStatus,
 } from "@/server/services/permits";
+import { importTasks, previewTaskImport } from "@/server/services/task-import";
+import type { StartWith } from "@/server/services/task-sources";
 import { setTaskStatus } from "@/server/services/tasks";
 import { applyTemplateVersion } from "@/server/services/template-propagation";
 import { createDraft, publishDraft, updateTemplateItem } from "@/server/services/templates";
@@ -430,5 +434,133 @@ describe("template propagation", () => {
       permitId: p?.id,
       status: "done",
     });
+  });
+});
+
+describe("unlinked copies and imports apply for a permit once (TV15)", () => {
+  /** Tasks applying for a permit (not deleted). */
+  const applying = (permitId: string) =>
+    db
+      .select({ title: task.title, source: task.source })
+      .from(task)
+      .where(and(eq(task.permitId, permitId), ne(task.status, "cancelled")));
+
+  const einzeltermin = (startWith: StartWith, startsOn = "2027-05-09") =>
+    createManualEvent(owner, {
+      name: "Sommerfest",
+      eventTypeId: cat.type.id,
+      venueId: cat.venue.id,
+      startsOn,
+      durationDays: 1,
+      pricePerMCents: 0,
+      bookingFeeCents: 0,
+      startWith,
+    });
+
+  const permitOf = async (eventId: string) => {
+    const [row] = await db
+      .select({ id: permit.id })
+      .from(eventPermit)
+      .innerJoin(permit, eq(permit.id, eventPermit.permitId))
+      .where(eq(eventPermit.eventId, eventId));
+    if (!row) throw new Error("no permit");
+    return row.id;
+  };
+
+  it("an Einzeltermin started from a market: the copied task applies for the permit, no second task", async () => {
+    await requirement();
+    const created = await einzeltermin({ kind: "market", id: cat.presets.flea.id });
+    const permitId = await permitOf(created.id);
+    // Still an unlinked copy (spec B1), but it carries the item's permit type and applies for the permit.
+    expect(await taskTitled(created.id, MARKT)).toMatchObject({
+      templateItemId: null,
+      permitType: "market_permit",
+      permitId,
+    });
+    expect(await applying(permitId)).toEqual([{ title: MARKT, source: "template" }]);
+    expect(await db.select().from(task).where(eq(task.source, "permit"))).toHaveLength(0);
+  });
+
+  it("a requirement added after the Einzeltermin links its copied task instead of adding one", async () => {
+    const created = await einzeltermin({ kind: "market", id: cat.presets.flea.id });
+    await requirement();
+    await applyRequirementsToUpcomingEvents(owner, cat.venue.id);
+    const permitId = await permitOf(created.id);
+    expect(await applying(permitId)).toEqual([{ title: MARKT, source: "template" }]);
+  });
+
+  it("migration 0032 fills the permit type of existing unlinked copies from their source version", async () => {
+    const created = await einzeltermin({ kind: "market", id: cat.presets.flea.id });
+    // Pretend the copy predates the column.
+    await db.update(task).set({ permitType: null }).where(eq(task.eventId, created.id));
+    const file = readFileSync(
+      fileURLToPath(
+        new URL("../../../../packages/db/drizzle/0032_task_permit_type.sql", import.meta.url),
+      ),
+      "utf8",
+    );
+    await db.execute(sql.raw(file.slice(file.indexOf('UPDATE "app"'))));
+    expect((await taskTitled(created.id, MARKT)).permitType).toBe("market_permit");
+    expect((await taskTitled(created.id, PRUEFEN)).permitType).toBeNull();
+  });
+
+  it("an Einzeltermin without tasks still gets the permit's own apply task", async () => {
+    await requirement();
+    const created = await einzeltermin({ kind: "empty" });
+    expect(await applying(await permitOf(created.id))).toEqual([
+      { title: "Marktgenehmigung beantragen", source: "permit" },
+    ]);
+  });
+
+  it("importing from a template: an item applying for a permit that has its apply task is already there", async () => {
+    await requirement({ permitType: "water", title: "Wasserentnahme" });
+    const created = await einzeltermin({ kind: "empty" });
+    const permitId = await permitOf(created.id);
+    const { templateId: other } = await seedPublishedTemplate(
+      owner,
+      [
+        baseItem({ title: "Standrohr beantragen", offsetDays: -30, permitType: "water" }),
+        baseItem({ title: "Tische zählen", offsetDays: -2 }),
+      ],
+      { name: "Wasser" },
+    );
+    const source = { kind: "template" as const, templateId: other };
+    const preview = await previewTaskImport(owner, created.id, source);
+    expect(preview.rows.map((r) => [r.title, r.present])).toEqual([
+      ["Standrohr beantragen", true],
+      ["Tische zählen", false],
+    ]);
+    const standrohr = preview.rows[0]?.key as string;
+    await expect(importTasks(owner, created.id, source, [standrohr])).rejects.toThrow(
+      "already_present",
+    );
+    expect(await applying(permitId)).toEqual([
+      { title: "Wasserentnahme beantragen", source: "permit" },
+    ]);
+  });
+
+  it("importing from another date: the apply task is already there; without one the import applies", async () => {
+    await requirement();
+    const [marketDate] = await generate("2027-05-02");
+    const marktTask = await taskTitled(marketDate as string, MARKT);
+    const created = await einzeltermin({ kind: "empty" });
+    const permitId = await permitOf(created.id);
+    const source = { kind: "event" as const, eventId: marketDate as string };
+
+    const preview = await previewTaskImport(owner, created.id, source);
+    expect(preview.rows.find((r) => r.key === marktTask.id)?.present).toBe(true);
+    await expect(importTasks(owner, created.id, source, [marktTask.id])).rejects.toThrow(
+      "already_present",
+    );
+    expect(await applying(permitId)).toEqual([
+      { title: "Marktgenehmigung beantragen", source: "permit" },
+    ]);
+
+    // Once the permit's own task is deleted, the imported task applies for the permit.
+    await db.update(task).set({ status: "cancelled" }).where(eq(task.permitId, permitId));
+    const again = await previewTaskImport(owner, created.id, source);
+    expect(again.rows.find((r) => r.key === marktTask.id)?.present).toBe(false);
+    await importTasks(owner, created.id, source, [marktTask.id]);
+    expect(await applying(permitId)).toEqual([{ title: MARKT, source: "manual" }]);
   });
 });

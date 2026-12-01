@@ -1,6 +1,7 @@
 # Data model
 
-Status: **v0.6, current through migration `0028_drop_unused_schema`** (2026-12-01, Fahrplan AU43: unused schema
+Status: **v0.6, current through migration `0032_task_permit_type`** (2026-12-01: 0029 Typvorlagen, 0030 three permit
+statuses, 0031 hand-set "Antrag bis", 0032 `task.permit_type`, all ADR 0025 / Fahrplan TV; 0028 = AU43: unused schema
 dropped, missing indexes added, one live checklist per event and template). Migration `0013_drop_unused_watcher_sidebar` (the 2026-11-10 cleanup) dropped the
 table `task_watcher` and the column `user_preference.sidebar_collapsed` (both unused). Migration
 `0028_drop_unused_schema` (AU43) dropped what nothing read or wrote: the table `task_comment` (read-only since
@@ -272,6 +273,7 @@ erDiagram
   tasks move to it (a twin task keeps everything but its `template_stable_key`), the emptied duplicates are deleted.
   Also indexed on `template_id`.)*
 - **task**: origin (`event_id?`, `checklist_id?`, `template_item_id?`, `template_stable_key?`, `permit_id?`,
+  `permit_type?` (0032),
   `payable_id?`, `parent_task_id?`, `source` (`template | manual | permit | permit_condition | obligation |
   rental | email | system`)), title, description, `phase?`, `category`, `priority`, labels;
   assignment (`duty_role_id?`, `assignee_id → staff_member`, `assignee_overridden`); timing (`anchor_key?`,
@@ -336,6 +338,13 @@ erDiagram
   `labels` is `text[]`. Constraints: `status = done` needs `completed_at`; a partial unique index
   `(checklist_id, template_stable_key)` makes instantiation idempotent. `event_id` is nullable (company/permit tasks).)*
   *(0028: indexed on `duty_role_id`; `approval_status` and its enum dropped, never used.)*
+  *(0032 (TV15): **`permit_type?`** (enum `permit_type`): the permit type a task **without a template item** applies
+  for, kept from the item it was copied from: an Einzeltermin's unlinked copy ("Starten mit …") and a task imported
+  from another date. A task linked to an item reads the item's value (`coalesce(template_item.permit_type,
+  task.permit_type)`), so propagation needs no extra rule. With it such a task is linked to the date's per-date
+  permit like a template task and the logbook fill adds no second "… beantragen" task (see "Generating events").
+  The migration filled it for existing unlinked copies from their `checklist.create` audit (`startedFrom` version,
+  item by stable key); apply tasks that were already doubled are left as they are.)*
 - *(**task_comment** was dropped in 0028, AU43. `task_check_item` and `task_dependency` were replaced by
   subtasks and dropped in 0020, ADR 0021.)*
   *(`task_watcher` was dropped in the 2026-11-10 cleanup: it was never used.)*
@@ -550,8 +559,9 @@ createEvent(preset | agreement, date [, durationDays]):
               for cadences covering several dates (ADR 0024)
           else → new permit (apply_by = event_day − lead_time, or window end)
               + its "beantragen" task: always for a permit covering several dates (no event), for a per-date
-              permit unless a free template task of the date names its type
-          linkPermitTasks: template tasks with a permit_type → the date's per-date permit of that type,
+              permit unless a free task of the date names its type (template item's permit_type, or the task's
+              own permit_type for an unlinked copy / imported task, 0032)
+          linkPermitTasks: those tasks → the date's per-date permit of that type,
               only if that permit has no applying task yet (one per permit; the rest stay plain tasks)
       auto-confirm: all required permits already granted → planned → confirmed (audit auto, same tx)
       (undo "Rückgängig" after a run: audit-based, an event qualifies while its audit trail holds only
@@ -682,7 +692,8 @@ one transaction. No schema change: it uses `template_version`, `template_item`, 
   stored state: an unticked change shows again while that date stays the previous one.
 
 ### Einzeltermin "Starten mit" and "Aufgaben importieren…" (ADR 0025, Fahrplan TV13–TV14)
-No schema change; both reuse the instantiation helpers (`task-instantiation.ts`).
+Both reuse the instantiation helpers (`task-instantiation.ts`); the one schema change is `task.permit_type` (0032,
+TV15) so that copies and imports apply for a permit once.
 - **Einzeltermin "Starten mit"** (`createManualEvent(…, startWith)`, `task-sources.ts`): `market` (its Markt-Vorlage,
   else its first linked template with a published version), `type` (the chosen type's Typvorlage), `master` or
   `empty` (the default when the field is left out). The event keeps `preset_id = null` (no Kürzel, not in the market's
@@ -692,21 +703,25 @@ No schema change; both reuse the instantiation helpers (`task-instantiation.ts`)
   `template_id` / `template_version_id` null, tasks with `template_item_id` null but their `template_stable_key`
   (so "Aufgaben importieren…" recognises them). "Auf Veranstaltungen anwenden…" never lists such a date (it finds
   dates by `checklist.template_id` or the market's link). Audit: `event.create` gets
-  `startedFrom: {templateId, versionId}`, the checklist's `checklist.create` gets `unlinked: true`. Since the tasks
-  have no item, a permit item ("Genehmigung beantragen") is not linked to the date's permit; the logbook fill adds
-  its own apply task as for any date without one.
+  `startedFrom: {templateId, versionId}`, the checklist's `checklist.create` gets `unlinked: true`. A copied task
+  keeps its item's permit type in `task.permit_type` (0032, TV15), so a permit item ("Halteverbot beantragen")
+  applies for the date's per-date permit exactly as on a market's date: the logbook fill adds no own "… beantragen"
+  task for it and `linkPermitTasks` links the copy (also later, when a requirement is added to the Ort).
 - **"Aufgaben importieren…"** (`task-import.ts`, `task:write` + `template:read`): sources are the Grundvorlage, a
   Typvorlage, a market's template (published version) or another date (visible, not archived, with tasks).
   `previewTaskImport` lists the source's top-level rows with their subtasks, each with its due date worked out from
   **this** date's anchors (`desiredTask`), and marks a row **present** when this date has a non-cancelled task with
-  the same `template_stable_key`. `importTasks(actor, eventId, source, keys)` (one transaction, event row locked)
-  refuses present rows (`already_present`); subtasks come along with their parent.
+  the same `template_stable_key`, or when the row applies for a permit type whose per-date permits on this date all
+  have a task applying for them already (`permitTypesAppliedFor`, core rule of the same name; one apply task per
+  permit, TV15). `importTasks(actor, eventId, source, keys)` (one transaction, event row locked)
+  refuses present rows (`already_present`); subtasks come along with their parent. Afterwards `linkPermitTasks` runs
+  for the date, so an imported task naming a permit type applies for that type's permit when it has no apply task.
   - From a **template**: tasks linked to the item (`template_item_id`, `stable_key`, `source = template`) in this
     date's checklist of that template (`ensureChecklist`, made when missing), via `insertTemplateTaskRows`; a task of
     the item that was deleted in that checklist is brought back (status `todo`, item values) instead of a second one
-    (the unique index allows one per item and checklist). Per-date permit items are linked (`linkPermitTasks`).
+    (the unique index allows one per item and checklist).
   - From **another date**: `source = manual`, no checklist, no `template_item_id`, keeping the source task's
-    `template_stable_key` (if any). Fields and due date through core `taskToTemplateItem` / `subtaskToChildItem` (as
+    `template_stable_key` (if any) and its permit type (item's, else its own) in `task.permit_type`. Fields and due date through core `taskToTemplateItem` / `subtaskToChildItem` (as
     in carry-forward: own anchor + offset, a hand-set date becomes `event_day` + calendar days); a task without any
     date stays undated. Only `template` and `manual` tasks of that date are offered (not the ones its permits,
     payables or obligations made), never cancelled ones. Not copied: assignee (the duty role's holder on this date

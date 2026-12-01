@@ -224,6 +224,15 @@ describe("taskToTemplateItem", () => {
     expect(item.condition).toBeNull();
     expect(item.dueTime).toBeNull();
   });
+
+  it("a task without an item keeps its own permit type; an item's wins (TV15)", () => {
+    expect(taskToTemplateItem(task({ permitType: "no_parking" }), null, spring).permitType).toBe(
+      "no_parking",
+    );
+    expect(
+      taskToTemplateItem(task({ permitType: "no_parking" }), origin(), spring).permitType,
+    ).toBeNull();
+  });
 });
 
 describe("subtaskToChildItem", () => {
