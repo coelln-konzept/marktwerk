@@ -256,6 +256,30 @@ describe("AU20: nicht nötig, unlink, archive", () => {
     expect(await statusOf(eventId)).toBe("confirmed");
   });
 
+  it("nicht nötig on every required permit confirms the date (product owner 2026-12-01)", async () => {
+    const { permit: p, eventId } = await newPermit();
+    expect(await statusOf(eventId)).toBe("planned");
+    await setPermitStatus(owner, p.id, "not_required");
+    expect(await statusOf(eventId)).toBe("confirmed");
+    const [auto] = (await db.select().from(auditLog).where(eq(auditLog.action, "event.status")))
+      .map((a) => a.diff as { auto?: boolean; source?: string; reason?: string })
+      .filter((d) => d.auto);
+    expect(auto).toMatchObject({ source: "permit_status", reason: "keine Genehmigung nötig" });
+  });
+
+  it("a date with no permit requirements stays geplant", async () => {
+    const [eventId] = await generate("2027-05-02");
+    expect(await db.select().from(permit)).toHaveLength(0);
+    expect(await statusOf(eventId as string)).toBe("planned");
+  });
+
+  it("AU14: a granted permit that ends before the date starts does not confirm it", async () => {
+    const { permit: p, eventId } = await newPermit();
+    await updatePermit(owner, p.id, { validUntil: "2027-04-30" });
+    await setPermitStatus(owner, p.id, "granted");
+    expect(await statusOf(eventId)).toBe("planned");
+  });
+
   it("unlinking a permit from a date clears the permit link of that date's tasks; undo restores it", async () => {
     await requirement({ cadence: "per_event", permitType: "no_parking", title: "Halteverbot" });
     const [a, b] = await generate("2027-05-02", "2027-06-06");

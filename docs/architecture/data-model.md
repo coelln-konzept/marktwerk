@@ -139,8 +139,8 @@ erDiagram
   **`status`** (`draft | planned | confirmed | live | completed | closed | cancelled`)
   where *planned* = announced/public but permit not confirmed (not bookable). **New events start as `planned`**
   (they go online before permits are in); `draft` is only reached by a manual change. A planned event becomes
-  `confirmed` **automatically** once it has at least one required permit and all of them are granted
-  (`shouldAutoConfirm`, evaluated by `autoConfirmEvents` after a permit is granted, linked or marked "not
+  `confirmed` **automatically** once it has at least one required permit and all of them are granted (valid on the
+  first day, AU14) or "nicht nötig" (2026-12-01) (`shouldAutoConfirm`, evaluated by `autoConfirmEvents` after a permit is granted, linked or marked "not
   needed", and at the end of the logbook fill; audit `event.status` with `auto: true`, notification reason
   `event_confirmed`). **Cancelling an event cancels its open tasks** (`todo | in_progress | waiting_external |
   blocked` → `cancelled`, same transaction, `changeEventStatus` is the only path; done/skipped stay): audit
@@ -391,6 +391,17 @@ erDiagram
   from a date clears `task.permit_id` of that date's tasks linked to it (audit `unlinkedTaskIds`; the undo links them
   again). Archiving a permit cancels its own open tasks (`source` permit / permit_condition) and records
   `cancelledTasks` on `permit.archive`; restoring reopens them in the status they had, as for SAI7.)*
+  *(Auto-confirm, product owner 2026-12-01: a planned date whose required permits are **all** "nicht nötig" confirms
+  like one whose permits are all granted (audit reason "keine Genehmigung nötig"); a date with no required permit at
+  all stays geplant ("noch nicht geklärt"). Core `shouldAutoConfirm`, service `autoConfirmEvents`.)*
+  *(AU14, 2026-12-01: a granted permit whose `valid_until` lies before a date's first day is **missing** for that
+  date (core `permitEndsBeforeEvent`), in every place that judges a permit for a date: `permitStateForEvent`
+  ("Fehlt" on the date's Genehmigungen tab), the permit health (critical), the missing counts (Bereitschaft, "Was
+  fehlt", the events list), the permit line, auto-confirm, the sidebar badge and the "Jetzt zu tun" chip (tier
+  `apply_now` while an upcoming required date starts after `valid_until`), the Übersicht (listed by that date's first
+  day within the permit horizon, "Endet vor dem Termin") and the daily digest (by that date's first day, within
+  7 days). A permit that ends during a multi-day date keeps its own state ("Läuft ab", the line "läuft vor der
+  Veranstaltung ab").)*
   *(implemented 0002: `permit` also has `venue_id?` and `season?` (denormalised from the requirement so the logbook
   groups by location without a join and ad-hoc permits work); all dates are `date`; `apply_by`, `status` default
   `not_started`; `conditions` is `text[]`; `permit_requirement.event_type_id?`, `archived_at`; month-days are text
@@ -563,7 +574,8 @@ createEvent(preset | agreement, date [, durationDays]):
               own permit_type for an unlinked copy / imported task, 0032)
           linkPermitTasks: those tasks → the date's per-date permit of that type,
               only if that permit has no applying task yet (one per permit; the rest stay plain tasks)
-      auto-confirm: all required permits already granted → planned → confirmed (audit auto, same tx)
+      auto-confirm: every required permit granted (valid on the first day) or "nicht nötig", at least one
+          required → planned → confirmed (audit auto, same tx; core shouldAutoConfirm)
       (undo "Rückgängig" after a run: audit-based, an event qualifies while its audit trail holds only
        event.create (+ that automatic confirmation); status is not looked at)
       (M12) equipment requirements ← preset
@@ -576,8 +588,13 @@ logbook fill (fillLogbookForEvents), for a requirement with cadence per_season |
   a permit of the Ort's requirement already covers the date (permitCovers) → link the date to it
   else → permit (not_started, title = requirement title, season = the date's season,
             apply-by = core fillApplyBy(requirement, date, season, today):
-              season not started yet (before 1 March, SEASON_START_MD):
-                  end of the last submission window before 1 March, else 1 March − lead_time_days
+              season not started yet (before 1 March, SEASON_START_MD), core seasonPermitApplyBy:
+                  a window ending on or before 1 March: the end of the last such window
+                  a window open on 1 March and going on after it (e.g. 01.02.–30.04.; AU15, 2026-12-01):
+                      28/29 February − lead_time_days, never before that window opened
+                      (01.02. of the season's year; for a window wrapping the year end its start the year before;
+                       a window opening on 1 March itself: 1 March)
+                  no window: 1 March − lead_time_days
                   (a date in January / February: its own deadline when that is earlier)
               season running: the date's own deadline (lead time before the date, submission window)
             responsible = the date's "permits" duty holder, else the role's default holder)

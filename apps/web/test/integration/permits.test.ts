@@ -141,6 +141,37 @@ describe("logbook fill on event creation", () => {
     expect(entries).toHaveLength(1);
   });
 
+  it("AU15: a window open on the season start gives the day before it minus the lead time, in the season's year", async () => {
+    // The authority collects applications 01.02.–30.04.: before, the fill gave 30.04.2026 (overdue at creation).
+    await requirement({
+      leadTimeDays: 14,
+      submissionWindowStartMd: "02-01",
+      submissionWindowEndMd: "04-30",
+      expectedDecisionMd: null,
+    });
+    await generate("2027-05-02", "2027-06-06");
+    const [p] = await db.select().from(permit);
+    expect(p).toMatchObject({ season: 2027, status: "not_started", applyBy: "2027-02-14" });
+    const [own] = await db
+      .select()
+      .from(task)
+      .where(eq(task.permitId, p?.id as string));
+    // End of 14.02.2027 in Berlin (winter time, UTC+1).
+    expect(own?.dueAt?.toISOString()).toBe("2027-02-14T22:59:00.000Z");
+  });
+
+  it("AU15: a long lead time never goes before the window opens", async () => {
+    await requirement({
+      leadTimeDays: 120,
+      submissionWindowStartMd: "02-01",
+      submissionWindowEndMd: "04-30",
+      expectedDecisionMd: null,
+    });
+    await generate("2027-05-02");
+    const [p] = await db.select().from(permit);
+    expect(p?.applyBy).toBe("2027-02-01");
+  });
+
   it("attaches an existing valid permit instead of creating a new one (covered vs missing)", async () => {
     const req = await requirement({ submissionWindowStartMd: null, submissionWindowEndMd: null });
     const [held] = await db

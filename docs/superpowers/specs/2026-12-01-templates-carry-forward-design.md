@@ -3,8 +3,8 @@
 **Status:** design approved by the product owner (2026-12-01); **built 2026-12-01** (PRs #118 Typvorlagen + push,
 #119 carry-forward + catch-up, #120 three permit statuses, #122 Einzeltermin "Starten mit" + "Aufgaben importieren",
 TV15 final pass; Fahrplan TV2–TV15). Where the build differs from this text, see
-[Deviations in the build](#deviations-in-the-build); choices the agents made that the spec left open are listed for
-confirmation in [open-questions.md](../../open-questions.md) ("Assumed during the template-chain build"). Source:
+[Deviations in the build](#deviations-in-the-build); choices the agents made that the spec left open are listed, confirmed 2026-12-01 (item 11 changed),
+in [open-questions.md](../../open-questions.md) ("Confirmed 2026-12-01 (product owner: keep as built …)"). Source:
 user-test notes of late November 2026. Decisions: [ADR 0025](../../architecture/adr/0025-template-chain-and-carry-forward.md)
 and the 2026-12-01 rows in [open-questions.md](../../open-questions.md). The current behaviour is described in the
 data model, the UX concept, the glossary and the user flows; this spec stays as the design record.

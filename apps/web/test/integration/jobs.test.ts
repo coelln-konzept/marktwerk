@@ -538,6 +538,44 @@ describe("daily digest", () => {
     expect((await dailyDigest(db, daysFromNow(1))).queued).toBe(2);
   });
 
+  it("AU14: lists a granted permit that ends before an upcoming date by that date's first day", async () => {
+    const [ev] = await db
+      .insert(event)
+      .values({
+        eventTypeId: cat.type.id,
+        venueId: cat.venue.id,
+        name: "Flohmarkt",
+        season: 2026,
+        startsOn: "2026-10-25",
+        endsOn: "2026-10-25",
+        schedule: cat.schedule,
+        pricePerMCents: 0,
+        bookingFeeCents: 0,
+      })
+      .returning();
+    const p = await addPermit({
+      status: "granted",
+      validUntil: "2026-10-24",
+      responsibleStaffMemberId: annaId,
+      title: "Markt",
+    });
+    await db.insert(eventPermit).values({ eventId: ev?.id as string, permitId: p.id });
+    // Valid on the date: nothing to report.
+    await addPermit({
+      status: "granted",
+      validUntil: "2026-10-25",
+      responsibleStaffMemberId: annaId,
+      title: "Reicht",
+    }).then((q) => db.insert(eventPermit).values({ eventId: ev?.id as string, permitId: q.id }));
+    expect((await dailyDigest(db, NOW)).queued).toBe(1);
+    const [mail] = await db.select().from(outboundMessage);
+    const text = mail?.renderedText ?? "";
+    expect(text).toContain(
+      "Genehmigung: Markt (endet vor dem Termin) · Messeplatz Test (fällig 25.10.2026)",
+    );
+    expect(text).not.toContain("Reicht");
+  });
+
   it("sends nothing when there is nothing, and honours the opt-out", async () => {
     expect((await dailyDigest(db, NOW)).queued).toBe(0);
     await addTask({ title: "Aufgabe", assigneeId: annaId, dueAt: daysFromNow(-1) });

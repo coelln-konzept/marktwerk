@@ -10,7 +10,7 @@ stateDiagram-v2
     [*] --> planned: create / plan a market or agreement (announced online right away)
     draft --> planned: manual
     planned --> draft: manual
-    planned --> confirmed: all required permits granted (automatic) or manual
+    planned --> confirmed: all required permits granted or not needed (automatic) or manual
     confirmed --> live: event day
     live --> completed: event over, post tasks running
     completed --> closed: close-out (money, rentals, receipts, lessons)

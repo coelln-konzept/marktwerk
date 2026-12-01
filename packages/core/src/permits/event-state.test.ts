@@ -9,7 +9,7 @@ describe("permitCoversApplication", () => {
 });
 
 describe("permitStateForEvent", () => {
-  const event = { endsOn: "2026-11-01" };
+  const event = { startsOn: "2026-11-01", endsOn: "2026-11-01" };
 
   it("a one-day permit valid exactly on the market day is granted for that market", () => {
     const p = { status: "granted" as const, validUntil: "2026-11-01" };
@@ -21,9 +21,11 @@ describe("permitStateForEvent", () => {
     expect(permitStateForEvent(p, event, "2026-10-22")).toBe("granted");
   });
 
-  it("stays expiring when the permit ends before the event's last day", () => {
+  it("stays expiring when the permit ends after the first day but before the event's last day", () => {
     const p = { status: "granted" as const, validUntil: "2026-10-31" };
-    expect(permitStateForEvent(p, event, "2026-10-22")).toBe("expiring");
+    expect(
+      permitStateForEvent(p, { startsOn: "2026-10-31", endsOn: "2026-11-01" }, "2026-10-22"),
+    ).toBe("expiring");
   });
 
   it("a permit that ran out after its (past) event is still granted for that event", () => {
@@ -31,9 +33,28 @@ describe("permitStateForEvent", () => {
     expect(permitStateForEvent(p, event, "2026-11-20")).toBe("granted");
   });
 
-  it("a permit that ran out before the event is expired", () => {
-    const p = { status: "granted" as const, validUntil: "2026-10-01" };
-    expect(permitStateForEvent(p, event, "2026-10-22")).toBe("expired");
+  it("AU14: a granted permit that ends before the event starts is missing for it", () => {
+    // Already ran out, running out soon, or far ahead: for this event it is missing.
+    for (const validUntil of ["2026-10-01", "2026-10-31"]) {
+      expect(permitStateForEvent({ status: "granted", validUntil }, event, "2026-10-22")).toBe(
+        "missing",
+      );
+    }
+    expect(
+      permitStateForEvent(
+        { status: "granted", validUntil: "2027-04-30" },
+        { startsOn: "2027-05-02", endsOn: "2027-05-02" },
+        "2026-10-22",
+      ),
+    ).toBe("missing");
+    // Valid on the first day: not missing.
+    expect(
+      permitStateForEvent(
+        { status: "granted", validUntil: "2027-05-02" },
+        { startsOn: "2027-05-02", endsOn: "2027-05-02" },
+        "2026-10-22",
+      ),
+    ).toBe("granted");
   });
 
   it("other statuses are untouched", () => {
@@ -47,13 +68,19 @@ describe("permitStateForEvent", () => {
 
   it("works across a multi-day event: the last day decides", () => {
     const p = { status: "granted" as const, validUntil: "2026-11-01" };
-    expect(permitStateForEvent(p, { endsOn: "2026-11-02" }, "2026-10-22")).toBe("expiring");
-    expect(permitStateForEvent(p, { endsOn: "2026-11-01" }, "2026-10-22")).toBe("granted");
+    expect(
+      permitStateForEvent(p, { startsOn: "2026-11-01", endsOn: "2026-11-02" }, "2026-10-22"),
+    ).toBe("expiring");
+    expect(
+      permitStateForEvent(p, { startsOn: "2026-11-01", endsOn: "2026-11-01" }, "2026-10-22"),
+    ).toBe("granted");
   });
 
   it("is plain date arithmetic: the clock change on 2026-10-25 changes nothing", () => {
     const p = { status: "granted" as const, validUntil: "2026-10-25" };
-    expect(permitStateForEvent(p, { endsOn: "2026-10-25" }, "2026-10-24")).toBe("granted");
+    expect(
+      permitStateForEvent(p, { startsOn: "2026-10-25", endsOn: "2026-10-25" }, "2026-10-24"),
+    ).toBe("granted");
   });
 });
 

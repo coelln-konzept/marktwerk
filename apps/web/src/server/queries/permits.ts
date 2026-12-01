@@ -85,6 +85,16 @@ const nextEventOn = (today: string) =>
     string | null
   >`(select min(e.starts_on) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
     where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled' and e.ends_on >= ${today})`;
+/**
+ * The first upcoming market (not cancelled) the permit is required for that starts after the permit ends: a
+ * granted permit is missing for it (AU14, core `permitEndsBeforeEvent`). Null when there is none (or no end date).
+ */
+const uncoveredFrom = (today: string) =>
+  sql<
+    string | null
+  >`(select min(e.starts_on) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
+    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled'
+      and e.ends_on >= ${today} and e.starts_on > ${permit.validUntil})`;
 /** Last day of the latest market (not cancelled) the permit is required for; null if none. */
 const latestEventEnd = sql<
   string | null
@@ -162,7 +172,7 @@ export type LogbookFocus = (typeof LOGBOOK_FOCUS)[number];
 /**
  * "Jetzt zu tun": a permit that at least one upcoming (not cancelled) event requires and that is either
  * still to be applied for, overdue or due within the company's permit horizon (`permitActionTier`,
- * product owner 2026-10-29), or applied with its decision overdue ("Antwort überfällig": time to chase
+ * product owner 2026-10-29), granted but ending before one of those events starts (AU14), or applied with its decision overdue ("Antwort überfällig": time to chase
  * the authority, product owner 2026-11-13). Later applications are "noch nicht fällig". One definition
  * for the sidebar badge and the Genehmigungen focus chip.
  */
@@ -286,6 +296,7 @@ export async function listLogbook(
       linkedEvents: linkedCount,
       nextEventOn: nextEventOn(today),
       lastEventEnd: latestEventEnd,
+      uncoveredFrom: uncoveredFrom(today),
     })
     .from(permit)
     .leftJoin(venue, eq(venue.id, permit.venueId))
@@ -295,9 +306,17 @@ export async function listLogbook(
     .where(and(...where))
     .orderBy(asc(venue.name), asc(permit.permitType), asc(permit.season), asc(permit.applyBy));
 
-  const all: LogbookRow[] = raw.map(({ lastEventEnd, ...r }) => {
+  const all: LogbookRow[] = raw.map(({ lastEventEnd, uncoveredFrom, ...r }) => {
     const derived = logbookState({ ...r, lastEventEnd }, today);
-    const tier = permitActionTier({ state: derived, applyBy: r.applyBy }, today, horizon);
+    const tier = permitActionTier(
+      {
+        state: derived,
+        applyBy: r.applyBy,
+        endsBeforeUpcoming: r.status === "granted" && uncoveredFrom !== null,
+      },
+      today,
+      horizon,
+    );
     return {
       ...r,
       // "Noch nicht fällig" instead of "Fehlt" when the apply-by date lies beyond the horizon,
@@ -388,7 +407,8 @@ async function listUnclearVenues(
 
 /**
  * The sidebar badge: permits to act on now, i.e. an application that is overdue or due within the permit
- * horizon (`permitActionTier`), or a decision that is overdue ("Antwort überfällig"). Equals the "Jetzt zu tun" chip on the Genehmigungen page
+ * horizon (`permitActionTier`), a granted permit that ends before an upcoming date it is required for (AU14), or
+ * a decision that is overdue ("Antwort überfällig"). Equals the "Jetzt zu tun" chip on the Genehmigungen page
  * (`Logbook.needsAction`), same definition.
  */
 export async function missingPermitCount(
@@ -405,6 +425,7 @@ export async function missingPermitCount(
       applyBy: permit.applyBy,
       expectedDecisionOn: permit.expectedDecisionOn,
       upcoming: upcomingCount(today),
+      uncoveredFrom: uncoveredFrom(today),
     })
     .from(permit)
     // The join makes Drizzle qualify `permit.id` inside the correlated subquery of upcomingCount.
@@ -413,7 +434,15 @@ export async function missingPermitCount(
   return raw.filter((r) => {
     const state = permitDisplayState(r, today);
     return needsAction({
-      tier: permitActionTier({ state, applyBy: r.applyBy }, today, horizon),
+      tier: permitActionTier(
+        {
+          state,
+          applyBy: r.applyBy,
+          endsBeforeUpcoming: r.status === "granted" && r.uncoveredFrom !== null,
+        },
+        today,
+        horizon,
+      ),
       upcomingEvents: r.upcoming,
       answerOverdue: isAnswerOverdue(r, today),
     });
@@ -846,7 +875,8 @@ export async function getPermitHorizonDays(): Promise<number> {
 }
 
 /**
- * Permits to act on: unfiled ones by their apply-by date, applied ones by the expected decision. They
+ * Permits to act on: unfiled ones by their apply-by date, applied ones by the expected decision, granted ones that
+ * end before an upcoming date they are required for by that date's first day (AU14). They
  * appear up to the company's permit horizon ahead (`settings.permit_horizon_days`, default 30 days, not
  * the 7 days of tasks); beyond a week they are "upcoming" (the group "Demnächst" of the Übersicht's "Genehmigungen").
  */
@@ -896,6 +926,40 @@ export async function dueItems(
       ),
     );
   const items: DueItem[] = [];
+  // Granted, but ending before an upcoming date it is required for (AU14): missing for that date, listed by the
+  // date's first day once it is within the horizon.
+  const ending = await db
+    .select({
+      id: permit.id,
+      title: permit.title,
+      venueName: venue.name,
+      responsibleName: staffMember.displayName,
+      eventIds: upcomingEventIds(today),
+      uncoveredFrom: uncoveredFrom(today),
+    })
+    .from(permit)
+    .leftJoin(venue, eq(venue.id, permit.venueId))
+    .leftJoin(staffMember, eq(staffMember.id, permit.responsibleStaffMemberId))
+    .where(
+      and(isNull(permit.archivedAt), eq(permit.status, "granted"), isNotNull(permit.validUntil)),
+    );
+  for (const r of ending) {
+    if (!r.uncoveredFrom) continue;
+    const urgency = permitUrgency(r.uncoveredFrom, today, days);
+    if (!urgency) continue;
+    items.push({
+      kind: "permit",
+      id: r.id,
+      title: r.title,
+      dueOn: r.uncoveredFrom,
+      urgency,
+      href: `/genehmigungen?genehmigung=${r.id}`,
+      meta: ["Endet vor dem Termin", r.venueName].filter(Boolean).join(" · "),
+      assigneeName: r.responsibleName,
+      eventIds: r.eventIds ?? [],
+      eventStartsOn: r.uncoveredFrom,
+    });
+  }
   for (const r of rows) {
     if (r.linked > 0 && r.upcoming === 0) continue;
     const unfiled = isUnfiled(r.status);

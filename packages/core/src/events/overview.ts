@@ -86,8 +86,8 @@ export function permitCoversEvent(
   today: string,
   endsOn: string = startsOn,
 ): boolean {
-  if (!isHeld(permitStateForEvent(permit, { endsOn }, today))) return false;
-  return permit.validUntil === null || permit.validUntil >= startsOn;
+  // A granted permit that ends before the first day reads "missing" for the event (AU14), so it is not held.
+  return isHeld(permitStateForEvent(permit, { startsOn, endsOn }, today));
 }
 
 /** Permits the event needs: required and not marked "nicht nötig" or replaced by a renewal. */

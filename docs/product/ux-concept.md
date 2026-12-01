@@ -87,7 +87,9 @@ Einstellungen → Bibliothek (the tab inside Einstellungen keeps "Bibliothek"). 
   permit drawer's task links go to the event. The route itself still answers by URL). Team and Finanzen join them when their modules return. The red
   badge on Genehmigungen is the number "Jetzt zu tun" (decision 2026-10-29): permits whose apply-by date has passed
   without an application, or falls within `permit_horizon_days` (a rejected one is Fehlt again), plus expired ones, plus "Antwort
-  überfällig" (applied, decision date passed; 2026-11-13); later ones are "noch nicht fällig" and don't count. It is the same number as the focus chip of that name on the Genehmigungen page (one
+  überfällig" (applied, decision date passed; 2026-11-13), plus granted ones that end before an upcoming date they
+  are required for starts (AU14, 2026-12-01: missing for that date, a new permit is needed; the logbook keeps showing
+  them as "Genehmigt" / "Läuft ab"); later ones are "noch nicht fällig" and don't count. It is the same number as the focus chip of that name on the Genehmigungen page (one
   rule, core `permitActionTier`). Below, the
   collapsible group **Stammdaten** (Orte · Kontakte · Aussteller · Wissen · Archiv · Fuhrpark & Pflichten), collapsed by default; the
   state is remembered per browser (cookie `mw_nav_stammdaten`) and the group opens by itself when the current page is
@@ -328,7 +330,7 @@ permits at the bottom. No KPI strip, no season strip. Section titles sit outside
    marker and name (opens the event), the eye for its Vorschau, date · Ort, and the **status of its Checkliste**: a
    small meter plus "12 von 20 erledigt" (top-level tasks the person may see, done and skipped count as finished,
    cancelled ones not at all, like the Zusammenfassung), in red with the "!" and "· 3 überfällig" when tasks are
-   overdue, green with the tick when all are done, neutral otherwise ("Noch keine Aufgaben" without tasks). Below it the **permit line** (UX-064, core `eventPermitLine`; nothing without `permit:read` or for finished events), colour + shield icon + text, worst first: "1 Genehmigung fehlt" / "2 Genehmigungen fehlen" in red (the rule of "Was fehlt", core `missingPermits`) · "Noch nicht alle Genehmigungen erteilt" (neutral: none needs the office yet, but one is filed and waiting for the authority or not due yet; never "vollständig") · "Genehmigung läuft vor der Veranstaltung ab" (amber: all held, one ends before the last day) · "Genehmigungen vollständig" (green: every needed permit covers the whole event) · "Genehmigungen noch nicht geklärt" (no permit linked yet, never "keine nötig"). The link
+   overdue, green with the tick when all are done, neutral otherwise ("Noch keine Aufgaben" without tasks). Below it the **permit line** (UX-064, core `eventPermitLine`; nothing without `permit:read` or for finished events), colour + shield icon + text, worst first: "1 Genehmigung fehlt" / "2 Genehmigungen fehlen" in red (the rule of "Was fehlt", core `missingPermits`; a granted permit that ends before the first day counts, AU14) · "Noch nicht alle Genehmigungen erteilt" (neutral: none needs the office yet, but one is filed and waiting for the authority or not due yet; never "vollständig") · "Genehmigung läuft vor der Veranstaltung ab" (amber: all held, one ends before the last day) · "Genehmigungen vollständig" (green: every needed permit covers the whole event) · "Genehmigungen noch nicht geklärt" (no permit linked yet, never "keine nötig"). The link
    **"Alle Veranstaltungen"** sits next to the heading. No date-range line. When nothing is planned this weekend the
    same card shows **the next events** (the first one after the weekend and the others up to the end of its weekend,
    at most 4) under the line "An diesem Wochenende ist nichts geplant. Als Nächstes:". The former verdict (Im Plan ·
@@ -349,7 +351,10 @@ permits at the bottom. No KPI strip, no season strip. Section titles sit outside
      permits, keeps them), so an application shows once: here, and as the permit row in Überfällig / Heute / Nächste
      Tage once it is that close.
    - **Demnächst** (CF9-6): the other permits further out than 7 days but inside the permit horizon (per-date
-     applications such as Halteverbot, expected decisions), the same rows, snooze and J/K as elsewhere.
+     applications such as Halteverbot, expected decisions), the same rows, snooze and J/K as elsewhere. A granted
+     permit that ends before an upcoming date it is required for (AU14) shows here and in Überfällig / Heute /
+     Nächste Tage by that date's first day, meta "Endet vor dem Termin" (the daily digest lists it the same way,
+     "(endet vor dem Termin)").
 5. One calm line for tasks of past markets → Aufräumen (the cleanup drawer lists the titles it will skip).
 **Phone (390 px):** everything stacks: main panel, weekend box, permits; a market running today moves the weekend box
 to the top (below 1024 px). Inside the main panel (below 768 px) **Heute comes first** and **Überfällig shrinks to one
@@ -545,7 +550,7 @@ announcements in German via `aria-live`.
 | Money | Geplant · Fällig · Teilweise bezahlt · Bezahlt · Überfällig | grey · amber · amber ◐ · green ✓ · red ! |
 | Hours | OK · Grenze nah · Über Grenze (zulässig?) · Unzulässig | green · amber · amber ⚠ · red ⛔ |
 | Health | Im Plan · Achtung · Kritisch | green ● · amber ▲ · red ■ (shape differs, too) |
-| Events (lifecycle) | Entwurf (manual only) · geplant (start state of every new event) · bestätigt (automatic once all required permits are granted) · läuft · abgeschlossen · abgesagt (cancelling also cancels the event's open tasks so they vanish from every list; undo or leaving "abgesagt" reopens exactly those); from M10 also abgerechnet (`closed`, after financial close-out) | label badge; health shown separately (● ▲ ■) |
+| Events (lifecycle) | Entwurf (manual only) · geplant (start state of every new event) · bestätigt (automatic once every required permit is granted or "nicht nötig"; a date without any required permit stays geplant, "noch nicht geklärt", 2026-12-01) · läuft · abgeschlossen · abgesagt (cancelling also cancels the event's open tasks so they vanish from every list; undo or leaving "abgesagt" reopens exactly those); from M10 also abgerechnet (`closed`, after financial close-out) | label badge; health shown separately (● ▲ ■) |
 
 ## 8. Content & language
 
