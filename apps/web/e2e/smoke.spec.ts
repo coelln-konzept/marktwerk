@@ -1095,12 +1095,7 @@ test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen coll
 }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Hauptnavigation" }).first();
-  for (const entry of [
-    "Übersicht",
-    "Veranstaltungen",
-    "Kalender",
-    "Genehmigungen",
-  ])
+  for (const entry of ["Übersicht", "Veranstaltungen", "Kalender", "Genehmigungen"])
     await expect(nav.getByRole("link", { name: new RegExp(`^${entry}`) })).toBeVisible();
   // Gone: Board, Logbuch, the "Später" group, Benachrichtigungen, Firma (now "Fuhrpark & Pflichten").
   for (const entry of [
