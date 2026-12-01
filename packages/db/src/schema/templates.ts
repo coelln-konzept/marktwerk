@@ -79,8 +79,24 @@ export const checklistTemplate = app.table(
      * new market starts with. Edited in Einstellungen → Bibliothek; at most one row has it set.
      */
     isMaster: boolean().notNull().default(false),
-    /** A market's own copy (made from the master when the market was created); null for library templates. */
+    /**
+     * A market's own copy ("Markt-Vorlage", made from its type's Typvorlage or the master when the market was
+     * created); null for library templates.
+     */
     ownerPresetId: uuid().references((): AnyPgColumn => eventPreset.id, { onDelete: "set null" }),
+    /**
+     * "Typvorlage" of this event type (ADR 0025): the optional middle level of the copy chain Grundvorlage →
+     * Typvorlage → Markt-Vorlage. At most one non-archived Typvorlage per type.
+     */
+    typeTemplateForId: uuid().references(() => eventType.id, { onDelete: "restrict" }),
+    /**
+     * The source version this template was copied from or last synced to ("An Märkte weitergeben…", ADR 0025): a
+     * Grundvorlage version for a Typvorlage, a Typvorlage or Grundvorlage version for a Markt-Vorlage. The base of
+     * the three-way merge; null = unknown (every differing item counts as changed here).
+     */
+    syncedFromVersionId: uuid().references((): AnyPgColumn => templateVersion.id, {
+      onDelete: "set null",
+    }),
     ...timestamps,
     archivedAt: archivedAt(),
   },
@@ -88,7 +104,16 @@ export const checklistTemplate = app.table(
     index().on(t.eventTypeId),
     index().on(t.kind),
     index().on(t.ownerPresetId),
+    index().on(t.syncedFromVersionId),
     uniqueIndex("checklist_template_one_master").on(t.isMaster).where(sql`${t.isMaster}`),
+    uniqueIndex("checklist_template_one_type_template")
+      .on(t.typeTemplateForId)
+      .where(sql`${t.typeTemplateForId} is not null and ${t.archivedAt} is null`),
+    // A template is at most one of: the master, a Typvorlage, a market's own copy.
+    check(
+      "checklist_template_one_level",
+      sql`(${t.isMaster})::int + (${t.typeTemplateForId} is not null)::int + (${t.ownerPresetId} is not null)::int <= 1`,
+    ),
   ],
 );
 

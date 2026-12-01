@@ -44,6 +44,9 @@ export type TemplateError =
   | "invalid_note"
   | "master_exists"
   | "master_protected"
+  | "no_master"
+  | "type_template_exists"
+  | "not_promotable"
   | "invalid_input";
 
 /** `field` names the item field (or "name", "type") the error belongs to; `key` the item. */
@@ -262,6 +265,9 @@ export async function updateTemplate(
   return db.transaction(async (tx) => {
     const current = await lockTemplate(tx, id);
     const next = await checkTemplateInput(tx, input, current.eventTypeId);
+    // A Typvorlage belongs to its type (ADR 0025).
+    if (current.typeTemplateForId && next.eventTypeId !== current.typeTemplateForId)
+      throw new TemplateInputError("invalid_type", "type");
     const changes: Record<string, { from: unknown; to: unknown }> = {};
     if (next.name !== current.name) changes.name = { from: current.name, to: next.name };
     if (next.description !== current.description)
@@ -294,6 +300,9 @@ export async function setTemplateArchived(
     // The master is the starting point of every new market: it can be edited, not archived.
     if (archived && current.isMaster) throw new TemplateInputError("master_protected");
     if (Boolean(current.archivedAt) === archived) return { changed: false };
+    // One live Typvorlage per type: a restored one must not meet a newer one.
+    if (!archived && current.typeTemplateForId)
+      await checkNoTypeTemplate(tx, current.typeTemplateForId);
     await tx
       .update(checklistTemplate)
       .set({ archivedAt: archived ? new Date() : null })
@@ -423,40 +432,92 @@ export async function createMasterTemplate(
   });
 }
 
+/** The published version of a template (id and number), or undefined. */
+async function publishedVersionOf(tx: Tx, templateId: string) {
+  const [row] = await tx
+    .select({ id: templateVersion.id, version: templateVersion.version })
+    .from(templateVersion)
+    .where(
+      and(eq(templateVersion.templateId, templateId), eq(templateVersion.status, "published")),
+    );
+  return row;
+}
+
+/** The live Typvorlage of an event type with its published version (ADR 0025); undefined if there is none. */
+async function typeTemplateOf(tx: Tx, eventTypeId: string) {
+  const [row] = await tx
+    .select({ id: checklistTemplate.id, name: checklistTemplate.name })
+    .from(checklistTemplate)
+    .where(
+      and(
+        eq(checklistTemplate.typeTemplateForId, eventTypeId),
+        isNull(checklistTemplate.archivedAt),
+      ),
+    );
+  return row;
+}
+
+/** Refuses a second live Typvorlage for the type (the database index would too, less readably). */
+async function checkNoTypeTemplate(tx: Tx, eventTypeId: string) {
+  if (await typeTemplateOf(tx, eventTypeId)) throw new TemplateInputError("type_template_exists");
+}
+
+/** Where a new market's tasks come from (ADR 0025): the type's Typvorlage, else the Grundvorlage. */
+export type MarketTaskSource = "type_template" | "master" | "template";
+
 /**
- * A new market's own task template: a copy of the master's published version, owned by the market
- * (`owner_preset_id`), published right away and linked to the market. Called by `createMarket` inside
- * its transaction. Returns null when there is no master (or it has no published version), in which case
- * the market simply starts without tasks. Audited as template.create + template.publish +
- * template.presets. With `sourceTemplateId` (a market made from a past event, Archiv) that template's
- * published version is copied instead of the master's.
+ * A new market's own task template ("Markt-Vorlage", ADR 0025): a copy of the published version of its type's
+ * Typvorlage, else of the Grundvorlage, owned by the market (`owner_preset_id`), published right away, linked to
+ * the market, with `synced_from_version_id` = the copied version (the base of later pushes). Called by
+ * `createMarket` inside its transaction. Returns null when there is no source with a published version, in which
+ * case the market simply starts without tasks. Audited as template.create + template.publish + template.presets.
+ * With `sourceTemplateId` (a market made from a past event, Archiv) that template's published version is copied
+ * instead.
  */
-export async function copyMasterForMarket(
+export async function copyTemplateForMarket(
   tx: Tx,
   actor: Actor,
   market: { id: string; name: string; eventTypeId: string },
   sourceTemplateId?: string,
-): Promise<{ templateId: string; versionId: string; items: number } | null> {
-  const [master] = await tx
-    .select({ id: checklistTemplate.id, name: checklistTemplate.name })
-    .from(checklistTemplate)
-    .where(
-      sourceTemplateId
-        ? eq(checklistTemplate.id, sourceTemplateId)
-        : and(eq(checklistTemplate.isMaster, true), isNull(checklistTemplate.archivedAt)),
-    );
-  if (!master) return null;
-  const [source] = await tx
-    .select({ id: templateVersion.id, version: templateVersion.version })
-    .from(templateVersion)
-    .where(and(eq(templateVersion.templateId, master.id), eq(templateVersion.status, "published")));
-  if (!source) return null;
+): Promise<{
+  templateId: string;
+  versionId: string;
+  items: number;
+  source: MarketTaskSource;
+} | null> {
+  const candidates: { id: string; name: string; source: MarketTaskSource }[] = [];
+  if (sourceTemplateId) {
+    const [row] = await tx
+      .select({ id: checklistTemplate.id, name: checklistTemplate.name })
+      .from(checklistTemplate)
+      .where(eq(checklistTemplate.id, sourceTemplateId));
+    if (row) candidates.push({ ...row, source: "template" });
+  } else {
+    const typeTemplate = await typeTemplateOf(tx, market.eventTypeId);
+    if (typeTemplate) candidates.push({ ...typeTemplate, source: "type_template" });
+    const [master] = await tx
+      .select({ id: checklistTemplate.id, name: checklistTemplate.name })
+      .from(checklistTemplate)
+      .where(and(eq(checklistTemplate.isMaster, true), isNull(checklistTemplate.archivedAt)));
+    if (master) candidates.push({ ...master, source: "master" });
+  }
+  // A Typvorlage without a published version yet falls back to the Grundvorlage.
+  let from: ((typeof candidates)[number] & { versionId: string; version: number }) | undefined;
+  for (const candidate of candidates) {
+    const published = await publishedVersionOf(tx, candidate.id);
+    if (published) {
+      from = { ...candidate, versionId: published.id, version: published.version };
+      break;
+    }
+  }
+  if (!from) return null;
 
   const name = `${market.name} – Aufgaben`.slice(0, TEMPLATE_NAME_MAX);
   // Stored on the version and written to the audit entry, so the Verlauf names the real source.
-  const changeNote = sourceTemplateId
-    ? `Kopie von „${master.name}“ (Version ${source.version})`
-    : `Kopie der Grundvorlage (Version ${source.version})`;
+  const changeNote =
+    from.source === "master"
+      ? `Kopie der Grundvorlage (Version ${from.version})`
+      : `Kopie von „${from.name}“ (Version ${from.version})`;
   const [template] = await tx
     .insert(checklistTemplate)
     .values({
@@ -464,6 +525,7 @@ export async function copyMasterForMarket(
       name,
       eventTypeId: market.eventTypeId,
       ownerPresetId: market.id,
+      syncedFromVersionId: from.versionId,
     })
     .returning({ id: checklistTemplate.id });
   if (!template) throw new Error("insert failed");
@@ -479,7 +541,7 @@ export async function copyMasterForMarket(
     })
     .returning({ id: templateVersion.id });
   if (!version) throw new Error("insert failed");
-  const items = await copyItems(tx, source.id, version.id);
+  const items = await copyItems(tx, from.versionId, version.id);
   await tx
     .insert(eventPresetTemplate)
     .values({ presetId: market.id, templateId: template.id, sort: 0 });
@@ -491,8 +553,9 @@ export async function copyMasterForMarket(
       diff: {
         name,
         ownerPresetId: market.id,
-        copiedFromTemplateId: master.id,
-        copiedFromVersion: source.version,
+        copiedFromTemplateId: from.id,
+        copiedFromVersion: from.version,
+        source: from.source,
       },
     },
     {
@@ -515,7 +578,187 @@ export async function copyMasterForMarket(
       diff: { added: [market.id], removed: [] },
     },
   ]);
-  return { templateId: template.id, versionId: version.id, items };
+  return { templateId: template.id, versionId: version.id, items, source: from.source };
+}
+
+/**
+ * "Typvorlage anlegen" (Bibliothek, ADR 0025): the event type's Typvorlage as a copy of the Grundvorlage's
+ * published version, published right away as v1 "<Typ> – Aufgaben", with `synced_from_version_id` = the copied
+ * master version. One live Typvorlage per type. Audited as template.create + template.publish.
+ */
+export async function createTypeTemplate(
+  actor: Actor,
+  eventTypeId: string,
+): Promise<{ id: string; versionId: string; items: number }> {
+  if (!can(actor.role, "template", "write")) forbidden();
+  return db.transaction(async (tx) => {
+    const [type] = UUID.test(eventTypeId)
+      ? await tx
+          .select({ id: eventType.id, nameDe: eventType.nameDe })
+          .from(eventType)
+          .where(and(eq(eventType.id, eventTypeId), isNull(eventType.archivedAt)))
+          .for("update")
+      : [];
+    if (!type) throw new TemplateInputError("invalid_type", "type");
+    await checkNoTypeTemplate(tx, type.id);
+    const [master] = await tx
+      .select({ id: checklistTemplate.id })
+      .from(checklistTemplate)
+      .where(and(eq(checklistTemplate.isMaster, true), isNull(checklistTemplate.archivedAt)));
+    const source = master ? await publishedVersionOf(tx, master.id) : undefined;
+    if (!master || !source) throw new TemplateInputError("no_master");
+
+    const name = `${type.nameDe} – Aufgaben`.slice(0, TEMPLATE_NAME_MAX);
+    const changeNote = `Kopie der Grundvorlage (Version ${source.version})`;
+    const [template] = await tx
+      .insert(checklistTemplate)
+      .values({
+        kind: "event",
+        name,
+        eventTypeId: type.id,
+        typeTemplateForId: type.id,
+        syncedFromVersionId: source.id,
+      })
+      .returning({ id: checklistTemplate.id });
+    if (!template) throw new Error("insert failed");
+    const [version] = await tx
+      .insert(templateVersion)
+      .values({
+        templateId: template.id,
+        version: 1,
+        status: "published",
+        publishedAt: new Date(),
+        publishedById: actor.staffMemberId,
+        changeNote,
+      })
+      .returning({ id: templateVersion.id });
+    if (!version) throw new Error("insert failed");
+    const items = await copyItems(tx, source.id, version.id);
+    await audit(tx, actor.id, [
+      {
+        action: "template.create",
+        entityType: "checklist_template",
+        entityId: template.id,
+        diff: {
+          name,
+          typeTemplateForId: type.id,
+          copiedFromTemplateId: master.id,
+          copiedFromVersion: source.version,
+        },
+      },
+      {
+        action: "template.publish",
+        entityType: "template_version",
+        entityId: version.id,
+        diff: {
+          templateId: template.id,
+          templateName: name,
+          version: 1,
+          items,
+          retiredVersion: null,
+          changeNote,
+        },
+      },
+    ]);
+    return { id: template.id, versionId: version.id, items };
+  });
+}
+
+/**
+ * "Als Typvorlage verwenden" (ADR 0025): an older per-type template becomes its type's Typvorlage. Its content and
+ * links stay; `synced_from_version_id` stays null (it was never a copy of the Grundvorlage). Refused for the master,
+ * a market's own copy, a template without a type, and when the type has a Typvorlage already.
+ */
+export async function promoteTypeTemplate(
+  actor: Actor,
+  templateId: string,
+): Promise<{ eventTypeId: string }> {
+  if (!can(actor.role, "template", "write")) forbidden();
+  return db.transaction(async (tx) => {
+    const current = await lockTemplate(tx, templateId);
+    if (
+      current.kind !== "event" ||
+      current.isMaster ||
+      current.ownerPresetId ||
+      current.typeTemplateForId ||
+      !current.eventTypeId
+    )
+      throw new TemplateInputError("not_promotable");
+    await checkNoTypeTemplate(tx, current.eventTypeId);
+    await tx
+      .update(checklistTemplate)
+      .set({ typeTemplateForId: current.eventTypeId })
+      .where(eq(checklistTemplate.id, current.id));
+    await audit(tx, actor.id, [
+      {
+        action: "template.promote",
+        entityType: "checklist_template",
+        entityId: current.id,
+        diff: { name: current.name, typeTemplateForId: current.eventTypeId },
+      },
+    ]);
+    return { eventTypeId: current.eventTypeId };
+  });
+}
+
+/**
+ * Publishes the given items as the template's next version, outside the draft workflow ("An Märkte
+ * weitergeben…"): the previously published version is retired, the new one gets `changeNote`. Inside the
+ * caller's transaction; the caller checks permission, refuses templates with an open draft and audits. Items
+ * keep their stable keys, the order is the given one.
+ */
+export async function publishItemsAsVersion(
+  tx: Tx,
+  actor: Actor,
+  templateId: string,
+  items: (TemplateItemFields & { stableKey: string })[],
+  changeNote: string,
+): Promise<{ versionId: string; version: number; retired: number | null }> {
+  if (items.length === 0) throw new TemplateInputError("empty");
+  if (items.length > MAX_ITEMS_PER_VERSION) throw new TemplateInputError("too_many_items");
+  checkItemParents(items);
+  const versions = await tx
+    .select({
+      id: templateVersion.id,
+      version: templateVersion.version,
+      status: templateVersion.status,
+    })
+    .from(templateVersion)
+    .where(eq(templateVersion.templateId, templateId))
+    .orderBy(desc(templateVersion.version));
+  if (versions.some((v) => v.status === "draft")) throw new TemplateInputError("draft_exists");
+  const published = versions.find((v) => v.status === "published");
+  if (published)
+    await tx
+      .update(templateVersion)
+      .set({ status: "retired" })
+      .where(eq(templateVersion.id, published.id));
+  const number = (versions[0]?.version ?? 0) + 1;
+  const [version] = await tx
+    .insert(templateVersion)
+    .values({
+      templateId,
+      version: number,
+      status: "published",
+      publishedAt: new Date(),
+      publishedById: actor.staffMemberId,
+      changeNote: changeNote.slice(0, CHANGE_NOTE_MAX),
+    })
+    .returning({ id: templateVersion.id });
+  if (!version) throw new Error("insert failed");
+  // Parents first: the `template_item_parent` foreign key needs them.
+  const rows = items.map(({ stableKey, ...fields }, sort) => ({
+    ...fields,
+    contactRole: fields.contactRole ?? null,
+    versionId: version.id,
+    stableKey,
+    sort,
+  }));
+  const parents = rows.filter((r) => r.parentKey === null);
+  const children = rows.filter((r) => r.parentKey !== null);
+  if (parents.length > 0) await tx.insert(templateItem).values(parents);
+  if (children.length > 0) await tx.insert(templateItem).values(children);
+  return { versionId: version.id, version: number, retired: published?.version ?? null };
 }
 
 /** "Entwurf verwerfen": deletes the draft with its items. Published versions are never deleted. */

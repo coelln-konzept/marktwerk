@@ -382,61 +382,86 @@ export async function applyTemplateVersion(
   if (!events.every((id) => typeof id === "string" && UUID.test(id)))
     throw new TemplateApplyError("not_applicable");
 
-  return db.transaction(async (tx) => {
-    // Lock the targets in a fixed order so two runs cannot deadlock.
-    await tx
-      .select({ id: event.id })
-      .from(event)
-      .where(inArray(event.id, events))
-      .orderBy(asc(event.id))
-      .for("update");
-    const { version, plans } = await computePlans(tx, templateId, { eventIds: events });
-    if (plans.length !== events.length) throw new TemplateApplyError("not_applicable");
+  return db.transaction((tx) => applyTemplateVersionTx(tx, actor, templateId, events));
+}
 
-    const result: ApplyResult = {
-      events: 0,
-      added: 0,
-      updated: 0,
-      removed: 0,
-      cancelled: 0,
-      perEvent: [],
-    };
-    const entries: Parameters<typeof audit>[2] = [];
-    for (const p of plans) {
-      const counts = await applyPlan(tx, version, p);
-      result.added += counts.added;
-      result.updated += counts.updated;
-      result.removed += counts.removed;
-      result.cancelled += counts.cancelled;
-      result.events += 1;
-      result.perEvent.push({ eventId: p.ctx.id, ...counts });
-      entries.push({
-        action: "template.apply",
-        entityType: "event",
-        entityId: p.ctx.id,
-        diff: {
-          templateId,
-          templateName: version.templateName,
-          checklistId: counts.checklistId,
-          fromVersion: p.summary.fromVersion,
-          toVersion: version.version,
-          added: counts.added,
-          updated: counts.updated,
-          removed: counts.removed,
-          cancelled: counts.cancelled,
-          kept: p.plan.keep.length,
-        },
-      });
-    }
-    await audit(tx, actor.id, entries);
-    // New and changed items that apply for a per-date permit get linked to the event's permit (one linking path).
-    await linkPermitTasks(
-      tx,
-      plans.map((p) => p.ctx.id),
-      actor,
-    );
-    return result;
-  });
+/**
+ * "auch auf kommende Termine anwenden" of "An Märkte weitergeben…" (ADR 0025): the same merge as
+ * `applyTemplateVersion`, for every upcoming event of the template that has something to take over, inside the
+ * caller's transaction (right after the push published the new version). The caller checks the permission.
+ */
+export async function applyTemplateToUpcomingEvents(
+  tx: Tx,
+  actor: Actor,
+  templateId: string,
+): Promise<ApplyResult> {
+  const { plans } = await computePlans(tx, templateId);
+  const events = plans.filter((p) => p.summary.size > 0).map((p) => p.ctx.id);
+  if (events.length === 0)
+    return { events: 0, added: 0, updated: 0, removed: 0, cancelled: 0, perEvent: [] };
+  return applyTemplateVersionTx(tx, actor, templateId, events);
+}
+
+/** The body of `applyTemplateVersion` inside a transaction (one path for the editor and the push). */
+async function applyTemplateVersionTx(
+  tx: Tx,
+  actor: Actor,
+  templateId: string,
+  events: string[],
+): Promise<ApplyResult> {
+  // Lock the targets in a fixed order so two runs cannot deadlock.
+  await tx
+    .select({ id: event.id })
+    .from(event)
+    .where(inArray(event.id, events))
+    .orderBy(asc(event.id))
+    .for("update");
+  const { version, plans } = await computePlans(tx, templateId, { eventIds: events });
+  if (plans.length !== events.length) throw new TemplateApplyError("not_applicable");
+
+  const result: ApplyResult = {
+    events: 0,
+    added: 0,
+    updated: 0,
+    removed: 0,
+    cancelled: 0,
+    perEvent: [],
+  };
+  const entries: Parameters<typeof audit>[2] = [];
+  for (const p of plans) {
+    const counts = await applyPlan(tx, version, p);
+    result.added += counts.added;
+    result.updated += counts.updated;
+    result.removed += counts.removed;
+    result.cancelled += counts.cancelled;
+    result.events += 1;
+    result.perEvent.push({ eventId: p.ctx.id, ...counts });
+    entries.push({
+      action: "template.apply",
+      entityType: "event",
+      entityId: p.ctx.id,
+      diff: {
+        templateId,
+        templateName: version.templateName,
+        checklistId: counts.checklistId,
+        fromVersion: p.summary.fromVersion,
+        toVersion: version.version,
+        added: counts.added,
+        updated: counts.updated,
+        removed: counts.removed,
+        cancelled: counts.cancelled,
+        kept: p.plan.keep.length,
+      },
+    });
+  }
+  await audit(tx, actor.id, entries);
+  // New and changed items that apply for a per-date permit get linked to the event's permit (one linking path).
+  await linkPermitTasks(
+    tx,
+    plans.map((p) => p.ctx.id),
+    actor,
+  );
+  return result;
 }
 
 /** Writes one target's merge plan: new tasks, changed tasks, marks, cancelled subtasks, moves, the version. */

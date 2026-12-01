@@ -9,6 +9,7 @@
 
 import { schema } from "@marktwerk/db";
 import type { ChecklistTemplate } from "@marktwerk/synthetic";
+import { inArray } from "drizzle-orm";
 import { ANCHOR_KEYS, derivedId, insertAll, type SeedContext, type Tx } from "./shared";
 
 export const templateVersionId = (templateId: string) => derivedId("template_version", templateId);
@@ -48,6 +49,21 @@ export async function seedTemplates(tx: Tx, { data, roleIdByKey }: SeedContext) 
     })),
     "template versions",
   );
+
+  // Copies of the Grundvorlage record it as their base (ADR 0025), so "An Märkte weitergeben…" lists them; the
+  // client's own sheets were not copied from it and keep null.
+  const master = data.checklistTemplates.find((t) => t.isMaster);
+  const copies = data.checklistTemplates.filter((t) => t.source === "master_copy");
+  if (master && copies.length > 0)
+    await tx
+      .update(schema.checklistTemplate)
+      .set({ syncedFromVersionId: templateVersionId(master.id) })
+      .where(
+        inArray(
+          schema.checklistTemplate.id,
+          copies.map((t) => t.id),
+        ),
+      );
 
   const items = data.checklistTemplates.flatMap((t) =>
     t.items.map((item) => ({

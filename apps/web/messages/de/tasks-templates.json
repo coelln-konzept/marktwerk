@@ -52,7 +52,9 @@
       "master": "Grundvorlage",
       "masterBanner": "Gilt für neu angelegte Märkte – {count, plural, =0 {es gibt noch keine bestehenden Märkte} one {1 bestehender Markt nutzt eine eigene Vorlage und wird hier nicht geändert} other {# bestehende Märkte nutzen eigene Vorlagen und werden hier nicht geändert}}.",
       "masterBannerLink": "Welche Vorlage nutzt welcher Markt?",
-      "usedBanner": "Diese Vorlage liefert die Aufgaben für {count, plural, one {# Markt} other {# Märkte}}: {names}."
+      "usedBanner": "Diese Vorlage liefert die Aufgaben für {count, plural, one {# Markt} other {# Märkte}}: {names}.",
+      "typeTemplate": "Typvorlage",
+      "typeBanner": "Typvorlage für {type}: Neue Märkte dieser Art starten mit einer Kopie. Bestehende Märkte bekommen Änderungen nur über „An Märkte weitergeben …“."
     },
     "versions": {
       "label": "Versionen",
@@ -230,7 +232,8 @@
       "save": "Verknüpfung speichern",
       "saved": "Verknüpfung gespeichert",
       "master": "Die Grundvorlage gehört keinem einzelnen Markt: Jeder neue Markt startet mit einer eigenen Kopie. Änderungen hier gelten nur für Märkte, die du danach anlegst.",
-      "owned": "Das ist die eigene Aufgabenvorlage von {name}. Sie entstand als Kopie der Grundvorlage und ändert sich nur hier."
+      "owned": "Das ist die eigene Aufgabenvorlage von {name}. Sie entstand als Kopie der Grundvorlage und ändert sich nur hier.",
+      "typeTemplate": "Die Typvorlage für {type} gehört keinem einzelnen Markt: Neue Märkte dieser Art starten mit einer eigenen Kopie."
     },
     "rules": {
       "title": "So funktioniert es",
@@ -401,7 +404,10 @@
       "not_applicable": "Eine der Veranstaltungen braucht die Version nicht mehr.",
       "master_exists": "Es gibt schon eine Grundvorlage.",
       "master_protected": "Die Grundvorlage kann nicht archiviert werden.",
-      "item_exists": "Diese Zeile gibt es schon wieder. Die Seite wurde aktualisiert."
+      "item_exists": "Diese Zeile gibt es schon wieder. Die Seite wurde aktualisiert.",
+      "no_master": "Es gibt noch keine veröffentlichte Grundvorlage, aus der die Typvorlage kopiert werden kann.",
+      "type_template_exists": "Diese Art hat schon eine Typvorlage.",
+      "not_promotable": "Diese Vorlage kann keine Typvorlage werden (sie braucht eine Veranstaltungsart)."
     },
     "offset": {
       "on": "am Tag selbst",
@@ -413,6 +419,85 @@
       "months": "ca. {count, plural, one {# Monat} other {# Monate}}",
       "full": "{words} ({t})",
       "onFull": "am Tag selbst ({t})"
+    },
+    "push": {
+      "open": "An Märkte weitergeben …",
+      "title": "An Märkte weitergeben",
+      "subtitle": "{name}, Version {version}",
+      "close": "Schließen",
+      "introMaster": "Die Typvorlagen und die Märkte, die direkt aus der Grundvorlage kopiert wurden, können diese Version übernehmen. Nichts ist vorausgewählt. Was ein Markt selbst geändert hat, bleibt. Die Märkte einer Typvorlage erreichst du danach aus der Typvorlage.",
+      "introType": "Die Märkte, die aus dieser Typvorlage kopiert wurden, können diese Version übernehmen. Nichts ist vorausgewählt. Was ein Markt selbst geändert hat, bleibt.",
+      "changeNote": "Was ist neu:",
+      "emptyMaster": "Keine Typvorlage und kein Markt wurde aus der Grundvorlage kopiert.",
+      "emptyType": "Noch kein Markt wurde aus dieser Typvorlage kopiert.",
+      "selected": "{count} gewählt",
+      "typesHeading": "Typvorlagen",
+      "marketsHeading": "Märkte",
+      "levelMarket": "Markt-Vorlage",
+      "levelType": "Typvorlage",
+      "base": "Kopiert aus Version {base} · eigene Version {version}",
+      "baseUnknown": "Herkunft unbekannt · eigene Version {version}",
+      "upToDate": "Hat diese Version schon.",
+      "hasDraft": "Hat einen offenen Entwurf: erst veröffentlichen oder verwerfen",
+      "nothing": "Nichts zu übernehmen: alles Abweichende hat der Markt selbst geändert.",
+      "previewOf": "Vorschau für {name}",
+      "summary": {
+        "add": "{count, plural, one {# neue} other {# neue}}",
+        "update": "{count} geändert",
+        "remove": "{count, plural, one {# zum Entfernen angeboten} other {# zum Entfernen angeboten}}",
+        "keep": "{count, plural, one {# bleibt, wie sie ist} other {# bleiben, wie sie sind}}",
+        "addLabel": "Neue Aufgabe",
+        "updateLabel": "Aufgabe wird angepasst"
+      },
+      "fields": {
+        "title": "Titel",
+        "description": "Beschreibung",
+        "phase": "Phase",
+        "category": "Kategorie",
+        "anchorKey": "Bezugstag",
+        "offsetDays": "Tage",
+        "dayMode": "Tagesart",
+        "dueTime": "Uhrzeit",
+        "dutyRoleId": "Rolle",
+        "priority": "Priorität",
+        "estimateMinutes": "Aufwand",
+        "requiresPhoto": "Foto",
+        "requiresNote": "Notiz",
+        "requiresAttachment": "Anhang",
+        "isKey": "Kernaufgabe",
+        "permitType": "Genehmigung",
+        "contactRole": "Kontakt",
+        "approverDutyRoleId": "Freigabe",
+        "parentKey": "Hauptaufgabe",
+        "ownDue": "eigene Fälligkeit",
+        "condition": "Bedingung"
+      },
+      "conflict": {
+        "changed_both": "Im Markt geändert, bleibt",
+        "removed_in_target": "Im Markt entfernt, bleibt weg",
+        "changed_in_target": "Im Markt geändert, bleibt",
+        "parent_missing": "Hauptaufgabe fehlt im Markt, bleibt weg"
+      },
+      "removeItem": "„{title}“ entfernen",
+      "removeWithChildren": "mit Unteraufgaben",
+      "rules": "Übernehmen legt eine neue veröffentlichte Version der gewählten Vorlagen an. Bestehende Termine ändern sich nur mit dem Haken unten. Zum Entfernen Angebotenes bleibt, solange du es nicht ankreuzt.",
+      "applyToDates": "auch auf kommende Termine anwenden",
+      "applyToDatesHint": "Die kommenden Termine der gewählten Märkte übernehmen die neue Version wie bei „Auf Veranstaltungen anwenden …“: Erledigte und von Hand angepasste Aufgaben bleiben.",
+      "cancel": "Abbrechen",
+      "confirm": "An {count, plural, =0 {…} one {# Vorlage} other {# Vorlagen}} weitergeben",
+      "done": "Weitergegeben an {names}",
+      "doneWithDates": "Weitergegeben an {names}, {events, plural, =0 {kein kommender Termin geändert} one {# kommender Termin angepasst} other {# kommende Termine angepasst}}",
+      "doneNames": "{first} und {more} weitere",
+      "errors": {
+        "generic": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
+        "not_found": "Diese Vorlage gibt es nicht mehr.",
+        "not_a_source": "Nur die Grundvorlage und Typvorlagen geben Änderungen weiter.",
+        "no_published_version": "Es gibt noch keine veröffentlichte Version.",
+        "no_targets": "Bitte mindestens eine Vorlage wählen.",
+        "not_applicable": "Eine der gewählten Vorlagen hat sich inzwischen geändert. Die Seite wurde aktualisiert, es wurde nichts geändert.",
+        "invalid_input": "Die Auswahl ist ungültig.",
+        "draft_exists": "Eine der gewählten Vorlagen hat einen offenen Entwurf."
+      }
     }
   }
 }

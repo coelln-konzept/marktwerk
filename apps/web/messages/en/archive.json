@@ -189,7 +189,9 @@
         "notification_done": "Notice done",
         "notification_reopen": "Notice reopened",
         "notification_read_all": "All notices read",
-        "notification_unread_all": "All notices marked unread"
+        "notification_unread_all": "All notices marked unread",
+        "template_promote": "Template used as type template",
+        "template_push": "Template handed down"
       },
       "other": "Changed",
       "noTarget": "–",

@@ -52,7 +52,9 @@
       "master": "Master template",
       "masterBanner": "Applies to newly created markets – {count, plural, =0 {there are no existing markets yet} one {1 existing market uses its own template and is not changed here} other {# existing markets use their own templates and are not changed here}}.",
       "masterBannerLink": "Which market uses which template?",
-      "usedBanner": "This template provides the tasks for {count, plural, one {# market} other {# markets}}: {names}."
+      "usedBanner": "This template provides the tasks for {count, plural, one {# market} other {# markets}}: {names}.",
+      "typeTemplate": "Type template",
+      "typeBanner": "Type template for {type}: new markets of this type start with a copy. Existing markets only get changes through “Hand down to markets …”."
     },
     "versions": {
       "label": "Versions",
@@ -230,7 +232,8 @@
       "save": "Save links",
       "saved": "Links saved",
       "master": "The master template belongs to no single market: every new market starts with its own copy. Changes here only apply to markets you add afterwards.",
-      "owned": "This is the own task template of {name}. It started as a copy of the master template and changes only here."
+      "owned": "This is the own task template of {name}. It started as a copy of the master template and changes only here.",
+      "typeTemplate": "The type template for {type} belongs to no single market: new markets of this type start with their own copy."
     },
     "rules": {
       "title": "How it works",
@@ -401,7 +404,10 @@
       "not_applicable": "One of the events no longer needs the version.",
       "master_exists": "There is already a master template.",
       "master_protected": "The master template cannot be archived.",
-      "item_exists": "This row exists again already. The page was refreshed."
+      "item_exists": "This row exists again already. The page was refreshed.",
+      "no_master": "There is no published master template to copy the type template from yet.",
+      "type_template_exists": "This type already has a type template.",
+      "not_promotable": "This template cannot become a type template (it needs an event type)."
     },
     "offset": {
       "on": "on the day",
@@ -413,6 +419,85 @@
       "months": "approx. {count, plural, one {# month} other {# months}}",
       "full": "{words} ({t})",
       "onFull": "on the day ({t})"
+    },
+    "push": {
+      "open": "Hand down to markets …",
+      "title": "Hand down to markets",
+      "subtitle": "{name}, version {version}",
+      "close": "Close",
+      "introMaster": "The type templates and the markets copied directly from the master template can take over this version. Nothing is pre-selected. What a market changed itself stays. A type template's markets are reached from the type template afterwards.",
+      "introType": "The markets copied from this type template can take over this version. Nothing is pre-selected. What a market changed itself stays.",
+      "changeNote": "What's new:",
+      "emptyMaster": "No type template and no market was copied from the master template.",
+      "emptyType": "No market was copied from this type template yet.",
+      "selected": "{count} selected",
+      "typesHeading": "Type templates",
+      "marketsHeading": "Markets",
+      "levelMarket": "Market template",
+      "levelType": "Type template",
+      "base": "Copied from version {base} · own version {version}",
+      "baseUnknown": "Origin unknown · own version {version}",
+      "upToDate": "Already has this version.",
+      "hasDraft": "Has an open draft: publish or discard it first",
+      "nothing": "Nothing to take over: everything that differs was changed by the market itself.",
+      "previewOf": "Preview for {name}",
+      "summary": {
+        "add": "{count} new",
+        "update": "{count} changed",
+        "remove": "{count} offered for removal",
+        "keep": "{count, plural, one {# stays as it is} other {# stay as they are}}",
+        "addLabel": "New task",
+        "updateLabel": "Task is updated"
+      },
+      "fields": {
+        "title": "title",
+        "description": "description",
+        "phase": "phase",
+        "category": "category",
+        "anchorKey": "reference day",
+        "offsetDays": "days",
+        "dayMode": "day mode",
+        "dueTime": "time",
+        "dutyRoleId": "role",
+        "priority": "priority",
+        "estimateMinutes": "effort",
+        "requiresPhoto": "photo",
+        "requiresNote": "note",
+        "requiresAttachment": "attachment",
+        "isKey": "key task",
+        "permitType": "permit",
+        "contactRole": "contact",
+        "approverDutyRoleId": "approval",
+        "parentKey": "parent task",
+        "ownDue": "own due date",
+        "condition": "condition"
+      },
+      "conflict": {
+        "changed_both": "changed in the market, stays",
+        "removed_in_target": "removed in the market, stays removed",
+        "changed_in_target": "changed in the market, stays",
+        "parent_missing": "parent task missing in the market, not added"
+      },
+      "removeItem": "Remove “{title}”",
+      "removeWithChildren": "with subtasks",
+      "rules": "Taking over creates a new published version of the chosen templates. Existing dates only change with the box below. Items offered for removal stay unless you tick them.",
+      "applyToDates": "also apply to upcoming dates",
+      "applyToDatesHint": "The upcoming dates of the chosen markets take over the new version as with “Apply to events …”: done and hand-edited tasks stay.",
+      "cancel": "Cancel",
+      "confirm": "Hand down to {count, plural, =0 {…} one {# template} other {# templates}}",
+      "done": "Handed down to {names}",
+      "doneWithDates": "Handed down to {names}, {events, plural, =0 {no upcoming date changed} one {# upcoming date updated} other {# upcoming dates updated}}",
+      "doneNames": "{first} and {more} more",
+      "errors": {
+        "generic": "That did not work. Please try again.",
+        "not_found": "This template no longer exists.",
+        "not_a_source": "Only the master template and type templates hand changes down.",
+        "no_published_version": "There is no published version yet.",
+        "no_targets": "Please choose at least one template.",
+        "not_applicable": "One of the chosen templates has changed in the meantime. The page was refreshed, nothing was changed.",
+        "invalid_input": "The selection is not valid.",
+        "draft_exists": "One of the chosen templates has an open draft."
+      }
     }
   }
 }

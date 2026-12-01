@@ -8,7 +8,7 @@ import {
   templateItem,
   templateVersion,
 } from "@marktwerk/db/schema";
-import { and, asc, count, desc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "../db";
 
 const UUID = /^[0-9a-f-]{36}$/i;
@@ -83,8 +83,9 @@ async function linkedPresets(templateIds: string[]) {
 
 /**
  * "Weitere Ablaufvorlagen" in the Bibliothek: the per-type timeline templates with their published
- * version, draft and presets. Not the master and not the markets' own copies (those are listed with
- * the master and the markets).
+ * version, draft and presets. Not the master, not the Typvorlagen and not the markets' own copies (those are
+ * listed in their own sections). `promotable`: "Als Typvorlage verwenden" is possible (the template has an active
+ * type that has no Typvorlage yet, ADR 0025).
  */
 export async function listEventTemplates() {
   const templates = await db
@@ -92,9 +93,11 @@ export async function listEventTemplates() {
       id: checklistTemplate.id,
       name: checklistTemplate.name,
       description: checklistTemplate.description,
+      eventTypeId: checklistTemplate.eventTypeId,
       typeKey: eventType.key,
       typeNameDe: eventType.nameDe,
       typeNameEn: eventType.nameEn,
+      typeArchivedAt: eventType.archivedAt,
     })
     .from(checklistTemplate)
     .leftJoin(eventType, eq(eventType.id, checklistTemplate.eventTypeId))
@@ -103,13 +106,24 @@ export async function listEventTemplates() {
         eq(checklistTemplate.kind, "event"),
         eq(checklistTemplate.isMaster, false),
         isNull(checklistTemplate.ownerPresetId),
+        isNull(checklistTemplate.typeTemplateForId),
         isNull(checklistTemplate.archivedAt),
       ),
     )
     .orderBy(asc(checklistTemplate.name));
   const ids = templates.map((t) => t.id);
-  const [versions, presets] = await Promise.all([versionsOf(ids), linkedPresets(ids)]);
-  return templates.map((t) => {
+  const [versions, presets, typed] = await Promise.all([
+    versionsOf(ids),
+    linkedPresets(ids),
+    db
+      .select({ typeId: checklistTemplate.typeTemplateForId })
+      .from(checklistTemplate)
+      .where(
+        and(isNotNull(checklistTemplate.typeTemplateForId), isNull(checklistTemplate.archivedAt)),
+      ),
+  ]);
+  const hasTypeTemplate = new Set(typed.map((r) => r.typeId));
+  return templates.map(({ typeArchivedAt, ...t }) => {
     const own = versions.get(t.id) ?? [];
     return {
       ...t,
@@ -117,9 +131,80 @@ export async function listEventTemplates() {
       draft: own.find((v) => v.status === "draft") ?? null,
       versionCount: own.length,
       presets: presets.get(t.id) ?? [],
+      promotable: t.eventTypeId !== null && !typeArchivedAt && !hasTypeTemplate.has(t.eventTypeId),
     };
   });
 }
+
+/**
+ * "Typvorlagen" in the Bibliothek (ADR 0025): one row per active event type, with its Typvorlage (published
+ * version, draft, item count, how many markets were copied from it) or null.
+ */
+export async function listTypeTemplates() {
+  const [types, templates] = await Promise.all([
+    db
+      .select({
+        id: eventType.id,
+        key: eventType.key,
+        nameDe: eventType.nameDe,
+        nameEn: eventType.nameEn,
+      })
+      .from(eventType)
+      .where(isNull(eventType.archivedAt))
+      .orderBy(asc(eventType.sort), asc(eventType.nameDe)),
+    db
+      .select({
+        id: checklistTemplate.id,
+        name: checklistTemplate.name,
+        typeId: checklistTemplate.typeTemplateForId,
+      })
+      .from(checklistTemplate)
+      .where(
+        and(isNotNull(checklistTemplate.typeTemplateForId), isNull(checklistTemplate.archivedAt)),
+      ),
+  ]);
+  const ids = templates.map((t) => t.id);
+  const versions = await versionsOf(ids);
+  const allVersionIds = [...versions.values()].flat().map((v) => v.id);
+  const copies =
+    allVersionIds.length === 0
+      ? []
+      : await db
+          .select({ versionId: checklistTemplate.syncedFromVersionId, n: count() })
+          .from(checklistTemplate)
+          .innerJoin(eventPreset, eq(eventPreset.id, checklistTemplate.ownerPresetId))
+          .where(
+            and(
+              inArray(checklistTemplate.syncedFromVersionId, allVersionIds),
+              isNull(checklistTemplate.archivedAt),
+              isNull(eventPreset.archivedAt),
+            ),
+          )
+          .groupBy(checklistTemplate.syncedFromVersionId);
+  return types.map((type) => {
+    const tpl = templates.find((t) => t.typeId === type.id);
+    if (!tpl) return { type, template: null };
+    const own = versions.get(tpl.id) ?? [];
+    const ownIds = new Set(own.map((v) => v.id));
+    const published = own.find((v) => v.status === "published") ?? null;
+    const draft = own.find((v) => v.status === "draft") ?? null;
+    return {
+      type,
+      template: {
+        id: tpl.id,
+        name: tpl.name,
+        published,
+        draft,
+        itemCount: (published ?? draft)?.itemCount ?? 0,
+        markets: copies
+          .filter((c) => c.versionId !== null && ownIds.has(c.versionId))
+          .reduce((sum, c) => sum + c.n, 0),
+      },
+    };
+  });
+}
+
+export type TypeTemplateRow = Awaited<ReturnType<typeof listTypeTemplates>>[number];
 
 export type EventTemplateRow = Awaited<ReturnType<typeof listEventTemplates>>[number];
 
@@ -151,6 +236,7 @@ export async function getTemplateForEditor(id: string) {
       ownerPresetId: checklistTemplate.ownerPresetId,
       ownerPresetName: eventPreset.name,
       eventTypeId: checklistTemplate.eventTypeId,
+      typeTemplateForId: checklistTemplate.typeTemplateForId,
       typeKey: eventType.key,
       typeNameDe: eventType.nameDe,
       typeNameEn: eventType.nameEn,

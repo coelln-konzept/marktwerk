@@ -146,19 +146,21 @@
       "new": "Neuen Markt anlegen",
       "newHint": "Für einen Markt, der noch nicht in der Liste steht. Danach wählst du gleich die Termine.",
       "title": "Neuer Markt",
-      "hint": "Name, Ort und übliche Zeiten legst du einmal fest. Der Markt startet mit den Aufgaben der Grundvorlage und steht danach in dieser Liste.",
+      "hint": "Name, Ort und übliche Zeiten legst du einmal fest. Der Markt startet mit den Aufgaben der Typvorlage seiner Art (sonst der Grundvorlage) und steht danach in dieser Liste.",
       "rhythm": "Rhythmus",
       "cancel": "Abbrechen",
       "create": "Markt anlegen",
       "creating": "Wird angelegt …",
-      "created": "{name} angelegt, mit {count, plural, one {# Aufgabe} other {# Aufgaben}} aus der Grundvorlage",
+      "created": "{name} angelegt, mit {count, plural, one {# Aufgabe} other {# Aufgaben}}",
       "createdNoTasks": "{name} angelegt, ohne Aufgaben (es gibt noch keine Grundvorlage)",
       "noMasterNote": "Dieser Markt hat noch keine Aufgaben, weil es keine veröffentlichte Grundvorlage gibt. Lege sie unter Einstellungen → Bibliothek an.",
       "errors": {
         "invalid_fee": "Bitte die Buchungsgebühr in Euro angeben, z. B. 5,00.",
         "invalid_rrule": "Bitte mindestens einen Wochentag für den Rhythmus wählen oder „Kein Rhythmus“ ankreuzen.",
         "event_not_found": "Diese Veranstaltung gibt es nicht mehr."
-      }
+      },
+      "tasksFromType": "Aufgaben aus: Typvorlage {type}",
+      "tasksFromMaster": "Aufgaben aus: Grundvorlage"
     },
     "plannedIn": "{year}: {count, plural, =0 {noch nichts geplant} one {# Termin geplant} other {# Termine geplant}}",
     "calendarLabel": "Kalender: Tage wählen",

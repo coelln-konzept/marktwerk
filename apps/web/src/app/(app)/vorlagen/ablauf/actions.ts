@@ -4,15 +4,18 @@ import type { TemplateItemFields } from "@marktwerk/core";
 import { refresh } from "next/cache";
 import { type Actor, getActor } from "@/server/actor";
 import { applyTemplateVersion, TemplateApplyError } from "@/server/services/template-propagation";
+import { type PushPick, pushTemplate, TemplatePushError } from "@/server/services/template-push";
 import {
   addTemplateItem,
   createDraft,
   createMasterTemplate,
   createTemplate,
+  createTypeTemplate,
   deleteTemplateItem,
   discardDraft,
   duplicateTemplateItem,
   moveTemplateItem,
+  promoteTypeTemplate,
   publishDraft,
   type RestoredItem,
   restoreTemplateItems,
@@ -48,7 +51,7 @@ async function run<T>(work: (actor: Actor) => Promise<T>): Promise<TemplateActio
         refresh();
       return { ok: false, error: error.code, field: error.field, key: error.key };
     }
-    if (error instanceof TemplateApplyError) {
+    if (error instanceof TemplateApplyError || error instanceof TemplatePushError) {
       refresh();
       return { ok: false, error: error.code };
     }
@@ -133,4 +136,23 @@ export async function setPresetsAction(templateId: string, presetIds: string[]) 
 /** "Auf Veranstaltungen anwenden…": the chosen events take over the published version. */
 export async function applyVersionAction(templateId: string, eventIds: string[]) {
   return run((actor) => applyTemplateVersion(actor, templateId, eventIds));
+}
+
+/** "Typvorlage anlegen": the event type's Typvorlage as a copy of the Grundvorlage (ADR 0025). */
+export async function createTypeTemplateAction(eventTypeId: string) {
+  return run((actor) => createTypeTemplate(actor, eventTypeId));
+}
+
+/** "Als Typvorlage verwenden": an older per-type template becomes its type's Typvorlage. */
+export async function promoteTypeTemplateAction(templateId: string) {
+  return run((actor) => promoteTypeTemplate(actor, templateId));
+}
+
+/** "An Märkte weitergeben…": the picked copies take over the published version (ADR 0025). */
+export async function pushTemplateAction(
+  templateId: string,
+  picks: PushPick[],
+  applyToDates: boolean,
+) {
+  return run((actor) => pushTemplate(actor, templateId, picks, { applyToDates }));
 }

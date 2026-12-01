@@ -1,6 +1,6 @@
 "use client";
 
-import { CopyPlus, FilePen, GitBranch, Rocket, Trash2, Undo2, Users } from "lucide-react";
+import { CopyPlus, FilePen, GitBranch, Rocket, Send, Trash2, Undo2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -39,11 +39,14 @@ export function VersionBar({
   versions,
   selected,
   canWrite,
+  canPush = false,
 }: {
   templateId: string;
   versions: VersionChip[];
   selected: VersionChip;
   canWrite: boolean;
+  /** The Grundvorlage or a Typvorlage: "An Märkte weitergeben…" (ADR 0025). */
+  canPush?: boolean;
 }) {
   const t = useTranslations("taskTemplates");
   const locale = useLocale();
@@ -105,10 +108,14 @@ export function VersionBar({
       router.push(`${base}?v=${result.data.version}` as never);
       showToast({
         message: t("versions.published", { version: result.data.version }),
-        actionLabel: t("versions.applyAction"),
-        // Opens the apply sheet; Strg+Z must not trigger it.
+        // The Grundvorlage and a Typvorlage hand a new version down to their copies; other templates to events.
+        actionLabel: canPush ? t("push.open") : t("versions.applyAction"),
+        // Opens the sheet; Strg+Z must not trigger it.
         undoable: false,
-        onAction: () => router.push(`${base}?v=${result.data.version}&anwenden=1` as never),
+        onAction: () =>
+          router.push(
+            `${base}?v=${result.data.version}&${canPush ? "weitergeben" : "anwenden"}=1` as never,
+          ),
       });
     });
   }
@@ -160,6 +167,16 @@ export function VersionBar({
                 <CopyPlus aria-hidden />
                 {t("versions.newDraft", { version: published.version })}
               </Button>
+            )}
+            {selected.status === "published" && canPush && (
+              <Link
+                href={`${base}?v=${selected.version}&weitergeben=1` as never}
+                scroll={false}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <Send aria-hidden />
+                {t("push.open")}
+              </Link>
             )}
             {selected.status === "published" && (
               <Link
