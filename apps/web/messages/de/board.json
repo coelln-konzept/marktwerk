@@ -337,6 +337,66 @@
         "not_found": "die Hauptaufgabe gibt es nicht mehr oder du siehst sie nicht",
         "other": "nur eine Ebene, gleiche Veranstaltung, Hauptaufgabe offen"
       }
+    },
+    "import": {
+      "menu": "Weitere Aktionen der Checkliste",
+      "open": "Aufgaben importieren …",
+      "title": "Aufgaben importieren",
+      "subtitle": "Aufgaben aus einer Vorlage oder von einem anderen Termin übernehmen.",
+      "subtitleSource": "Aus: {source}",
+      "close": "Schließen",
+      "steps": "Schritte",
+      "step1": "Quelle",
+      "step2": "Aufgaben",
+      "step3": "Vorschau",
+      "sourceLabel": "Woher kommen die Aufgaben?",
+      "kind": {
+        "master": "Grundvorlage",
+        "type": "Typvorlage",
+        "market": "Vorlage eines Markts",
+        "event": "Anderer Termin"
+      },
+      "placeholder": {
+        "type": "Typvorlage wählen …",
+        "market": "Markt suchen …",
+        "event": "Termin suchen …"
+      },
+      "none": "keine vorhanden",
+      "sourceHint": "Es wird nur kopiert, was du im nächsten Schritt ankreuzt. Was dieser Termin schon hat, bleibt wie es ist.",
+      "selected": "{count, plural, =0 {Nichts ausgewählt} one {# Aufgabe ausgewählt} other {# Aufgaben ausgewählt}}",
+      "listCount": "{total, plural, one {# Aufgabe} other {# Aufgaben}}, davon {present} schon vorhanden",
+      "selectAll": "Alle auswählen",
+      "clear": "Auswahl aufheben",
+      "empty": "Diese Quelle hat keine Aufgaben für diesen Termin.",
+      "present": "schon vorhanden",
+      "subtasks": "{count, plural, one {# Unteraufgabe} other {# Unteraufgaben}}",
+      "noDue": "ohne Datum",
+      "dueOn": "fällig {date}",
+      "dueNow": "sofort fällig",
+      "previewIntro": "{count, plural, one {# Aufgabe wird} other {# Aufgaben werden}} angelegt, fällig nach den Daten dieses Termins:",
+      "overdue": "{count, plural, one {# Aufgabe ist} other {# Aufgaben sind}} sofort fällig: das Datum ist schon vorbei.",
+      "rulesTemplate": "Die Aufgaben gehören danach zur Vorlage: „Auf Veranstaltungen anwenden …“ kann sie später aktualisieren.",
+      "rulesEvent": "Kopiert werden Titel, Beschreibung, Zeitpunkt (relativ zum Termin) und Unteraufgaben; nicht übernommen werden Zuständige, Status, Kommentare und Dateien.",
+      "cancel": "Abbrechen",
+      "back": "Zurück",
+      "next": "Weiter",
+      "toPreview": "Weiter zur Vorschau",
+      "confirm": "{count, plural, one {# Aufgabe importieren} other {# Aufgaben importieren}}",
+      "done": "{count, plural, one {# Aufgabe} other {# Aufgaben}} aus „{source}“ importiert",
+      "undo": "Rückgängig",
+      "undone": "Import rückgängig gemacht ({count, plural, one {# Aufgabe} other {# Aufgaben}})",
+      "undoNothing": "Nicht mehr rückgängig zu machen: die Aufgaben wurden schon bearbeitet.",
+      "errors": {
+        "not_found": "Diesen Termin gibt es nicht mehr.",
+        "invalid_source": "Diese Quelle gibt es nicht mehr. Bitte eine andere wählen.",
+        "no_published_version": "Diese Vorlage hat noch keine veröffentlichte Fassung.",
+        "nothing_chosen": "Bitte mindestens eine Aufgabe ankreuzen.",
+        "already_present": "Inzwischen ist eine der Aufgaben schon vorhanden. Bitte die Auswahl prüfen.",
+        "invalid_selection": "Die Auswahl passt nicht mehr zur Quelle. Bitte noch einmal prüfen.",
+        "network": "Keine Verbindung. Bitte noch einmal versuchen.",
+        "server": "Der Server hat nicht geantwortet. Bitte noch einmal versuchen.",
+        "generic": "Das hat nicht geklappt. Bitte noch einmal versuchen."
+      }
     }
   },
   "drawer": {

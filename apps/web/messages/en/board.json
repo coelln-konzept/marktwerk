@@ -337,6 +337,66 @@
         "not_found": "the main task no longer exists or you can't see it",
         "other": "one level only, same event, main task open"
       }
+    },
+    "import": {
+      "menu": "More checklist actions",
+      "open": "Import tasks …",
+      "title": "Import tasks",
+      "subtitle": "Take over tasks from a template or another date.",
+      "subtitleSource": "From: {source}",
+      "close": "Close",
+      "steps": "Steps",
+      "step1": "Source",
+      "step2": "Tasks",
+      "step3": "Preview",
+      "sourceLabel": "Where do the tasks come from?",
+      "kind": {
+        "master": "Master template",
+        "type": "Type template",
+        "market": "A market's template",
+        "event": "Another date"
+      },
+      "placeholder": {
+        "type": "Choose a type template …",
+        "market": "Search markets …",
+        "event": "Search dates …"
+      },
+      "none": "none yet",
+      "sourceHint": "Only what you tick in the next step is copied. What this date has already stays as it is.",
+      "selected": "{count, plural, =0 {Nothing selected} one {# task selected} other {# tasks selected}}",
+      "listCount": "{total, plural, one {# task} other {# tasks}}, {present} of them already here",
+      "selectAll": "Select all",
+      "clear": "Clear selection",
+      "empty": "This source has no tasks for this date.",
+      "present": "already here",
+      "subtasks": "{count, plural, one {# subtask} other {# subtasks}}",
+      "noDue": "no date",
+      "dueOn": "due {date}",
+      "dueNow": "due right away",
+      "previewIntro": "{count, plural, one {# task is} other {# tasks are}} created, due by the dates of this event:",
+      "overdue": "{count, plural, one {# task is} other {# tasks are}} due right away: the date has passed.",
+      "rulesTemplate": "The tasks then belong to the template: “Apply to events …” can update them later.",
+      "rulesEvent": "Title, description, timing (relative to the date) and subtasks are copied; assignees, status, comments and files are not.",
+      "cancel": "Cancel",
+      "back": "Back",
+      "next": "Next",
+      "toPreview": "On to the preview",
+      "confirm": "{count, plural, one {Import # task} other {Import # tasks}}",
+      "done": "{count, plural, one {# task} other {# tasks}} imported from “{source}”",
+      "undo": "Undo",
+      "undone": "Import undone ({count, plural, one {# task} other {# tasks}})",
+      "undoNothing": "Can no longer be undone: the tasks have already been worked on.",
+      "errors": {
+        "not_found": "This date no longer exists.",
+        "invalid_source": "This source no longer exists. Please choose another one.",
+        "no_published_version": "This template has no published version yet.",
+        "nothing_chosen": "Please tick at least one task.",
+        "already_present": "One of the tasks is here already by now. Please check the selection.",
+        "invalid_selection": "The selection no longer matches the source. Please check again.",
+        "network": "No connection. Please try again.",
+        "server": "The server did not answer. Please try again.",
+        "generic": "That didn't work. Please try again."
+      }
     }
   },
   "drawer": {

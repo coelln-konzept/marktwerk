@@ -30,7 +30,9 @@ import {
   listStaffOptions,
   listTaskEventOptions,
 } from "@/server/queries/tasks";
+import { listImportSources } from "@/server/services/task-import";
 import { BoardView } from "./board-view";
+import { ImportSheet, TaskListMenu } from "./import-sheet";
 import { KeyTaskMatrixView } from "./key-task-matrix";
 import { MarketPanel } from "./market-panel";
 import { NewTaskButton } from "./new-task-dialog";
@@ -149,6 +151,21 @@ export async function BoardScreen({
         today={today}
       />
     </div>
+  ) : null;
+
+  // "Aufgaben importieren…" (spec B2): the "…" menu of a date's task list and its side sheet (`?importieren=1`).
+  const canImport = eventMode && canWrite && can(actor.role, "template", "read");
+  const importSheet =
+    canImport && eventId && param(sp.importieren) === "1" ? (
+      <ImportSheet
+        eventId={eventId}
+        sources={await listImportSources(actor, eventId)}
+        today={today}
+        closeHref={href({ importieren: undefined })}
+      />
+    ) : null;
+  const listMenu = canImport ? (
+    <TaskListMenu importHref={href({ importieren: "1", aufgabe: undefined, detail: undefined })} />
   ) : null;
 
   const viewSwitch = views.length > 1 && (
@@ -339,7 +356,10 @@ export async function BoardScreen({
             </FilterGroup>
           </FilterDisclosure>
         </FilterBar>
-        {newTask}
+        <div className="flex items-start gap-2">
+          {newTask}
+          {listMenu}
+        </div>
       </div>
 
       {!eventMode && scope === "meine" && !me ? (
@@ -366,6 +386,7 @@ export async function BoardScreen({
         />
       )}
       {drawerNode}
+      {importSheet}
     </div>
   );
 }
