@@ -393,7 +393,8 @@ export function desiredTasks(
 
 /**
  * The task values of a desired item for one event's checklist. `linked: false` (an Einzeltermin started from a
- * template, spec B1) leaves `template_item_id` empty but keeps the stable key, so duplicates are still recognised.
+ * template, spec B1) leaves `template_item_id` empty but keeps the stable key, so duplicates are still recognised,
+ * and keeps the item's permit type on the task, so it applies for the date's permit like a linked one (TV15).
  */
 function taskValues(ev: EventContext, checklistId: string, d: DesiredTask, linked = true) {
   return {
@@ -401,6 +402,7 @@ function taskValues(ev: EventContext, checklistId: string, d: DesiredTask, linke
     checklistId,
     templateItemId: linked ? d.itemId : null,
     templateStableKey: d.stableKey,
+    permitType: linked ? null : (d.permitType as (typeof task.$inferInsert)["permitType"]),
     source: "template" as const,
     title: d.title,
     description: d.description,

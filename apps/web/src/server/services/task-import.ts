@@ -25,7 +25,7 @@ import { todayIn } from "@/lib/format";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
-import { linkPermitTasks } from "./permits";
+import { linkPermitTasks, permitTypesAppliedFor } from "./permits";
 import {
   type DesiredTask,
   type DueDefaults,
@@ -74,7 +74,10 @@ export type ImportRow = {
   /** The item's stable key (template) or the source task's id (another date). */
   key: string;
   title: string;
-  /** Present on this date already (same stable key): "schon vorhanden", can't be ticked. */
+  /**
+   * Present on this date already (same stable key), or it applies for a permit of this date that has its apply task
+   * already (one apply task per permit, TV15): "schon vorhanden", can't be ticked.
+   */
   present: boolean;
   /** When it would be due on this date (from this date's anchors); null = no date. */
   dueAt: number | null;
@@ -117,8 +120,18 @@ async function targetOf(tx: Tx, actor: Actor, eventId: string): Promise<EventCon
   return ctx;
 }
 
-/** Stable keys of the tasks this date has (not deleted): an item or task with one of them is "schon vorhanden". */
-async function presentKeys(tx: Tx, eventId: string): Promise<Set<string>> {
+/**
+ * What this date has already: the stable keys of its tasks (not deleted) and the permit types its per-date permits
+ * are all applied for by a task. An item or task with one of those keys or naming one of those types is
+ * "schon vorhanden".
+ */
+type Present = { keys: Set<string>; permitTypes: Set<string> };
+
+const isPresent = (present: Present, stableKey: string | null, permitType: string | null) =>
+  (stableKey !== null && present.keys.has(stableKey)) ||
+  (permitType !== null && present.permitTypes.has(permitType));
+
+async function presentOn(tx: Tx, eventId: string): Promise<Present> {
   const rows = await tx
     .select({ key: task.templateStableKey })
     .from(task)
@@ -129,7 +142,10 @@ async function presentKeys(tx: Tx, eventId: string): Promise<Set<string>> {
         ne(task.status, "cancelled"),
       ),
     );
-  return new Set(rows.flatMap((r) => (r.key ? [r.key] : [])));
+  return {
+    keys: new Set(rows.flatMap((r) => (r.key ? [r.key] : []))),
+    permitTypes: await permitTypesAppliedFor(tx, eventId),
+  };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -155,13 +171,13 @@ async function planTemplate(tx: Tx, templateId: string, ctx: EventContext, defau
   return { kind: "template", name: version.templateName, version, desired } satisfies TemplatePlan;
 }
 
-function templateRows(plan: TemplatePlan, present: Set<string>): ImportRow[] {
+function templateRows(plan: TemplatePlan, present: Present): ImportRow[] {
   return plan.desired
     .filter((d) => !d.parentKey)
     .map((d) => ({
       key: d.stableKey,
       title: d.title,
-      present: present.has(d.stableKey),
+      present: isPresent(present, d.stableKey, d.permitType),
       dueAt: d.dueAt,
       children: plan.desired
         .filter((c) => c.parentKey === d.stableKey)
@@ -205,6 +221,7 @@ const taskColumns = {
   dueOverridden: task.dueOverridden,
   templateItemId: task.templateItemId,
   templateStableKey: task.templateStableKey,
+  permitType: task.permitType,
   parentTaskId: task.parentTaskId,
   boardSort: task.boardSort,
 };
@@ -331,13 +348,13 @@ async function planDate(
   return { kind: "event", name: source.name, tasks };
 }
 
-function dateRows(plan: DatePlan, present: Set<string>): ImportRow[] {
+function dateRows(plan: DatePlan, present: Present): ImportRow[] {
   return plan.tasks
     .filter((t) => t.parentSourceId === null)
     .map((t) => ({
       key: t.sourceId,
       title: t.desired.title,
-      present: t.stableKey !== null && present.has(t.stableKey),
+      present: isPresent(present, t.stableKey, t.desired.permitType),
       dueAt: t.desired.dueAt,
       children: plan.tasks
         .filter((c) => c.parentSourceId === t.sourceId)
@@ -372,7 +389,7 @@ export async function previewTaskImport(
   return db.transaction(async (tx) => {
     const ctx = await targetOf(tx, actor, eventId);
     const { plan, defaults } = await planFor(tx, actor, ctx, source);
-    const present = await presentKeys(tx, eventId);
+    const present = await presentOn(tx, eventId);
     return {
       source,
       sourceName: plan.name,
@@ -418,7 +435,7 @@ export async function importTasks(
     await tx.select({ id: event.id }).from(event).where(eq(event.id, eventId)).for("update");
     const ctx = await targetOf(tx, actor, eventId);
     const { plan } = await planFor(tx, actor, ctx, source);
-    const present = await presentKeys(tx, eventId);
+    const present = await presentOn(tx, eventId);
     const rows = plan.kind === "template" ? templateRows(plan, present) : dateRows(plan, present);
     const byKey = new Map(rows.map((r) => [r.key, r]));
     const picked = wanted.map((k) => byKey.get(k));
@@ -427,9 +444,10 @@ export async function importTasks(
 
     const taskIds =
       plan.kind === "template"
-        ? await importFromTemplate(tx, ctx, plan, new Set(wanted), present)
-        : await importFromDate(tx, ctx, plan, new Set(wanted), present);
-    if (plan.kind === "template") await linkPermitTasks(tx, [eventId], actor);
+        ? await importFromTemplate(tx, ctx, plan, new Set(wanted), present.keys)
+        : await importFromDate(tx, ctx, plan, new Set(wanted), present.keys);
+    // Imported tasks that apply for a permit of this date without an apply task are linked to it.
+    await linkPermitTasks(tx, [eventId], actor);
 
     const [entry] = await tx
       .insert(auditLog)
@@ -560,6 +578,7 @@ async function importFromDate(
       checklistId: null,
       templateItemId: null,
       templateStableKey: t.stableKey,
+      permitType: d.permitType as (typeof task.$inferInsert)["permitType"],
       source: "manual" as const,
       title: d.title,
       description: d.description,
