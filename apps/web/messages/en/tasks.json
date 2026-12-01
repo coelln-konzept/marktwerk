@@ -209,7 +209,10 @@
       "unsnooze": "{name} ended the snooze.",
       "note": "Note: {note}",
       "contactSet": "{name} set the contact “{contact}”",
-      "contactRemoved": "{name} removed the contact “{contact}”"
+      "contactRemoved": "{name} removed the contact “{contact}”",
+      "carryForward": "{name} took the task over for future dates.",
+      "carryForwardRemove": "{name} removed the task from future dates.",
+      "carryForwardUndo": "{name} undid taking the task over for future dates."
     },
     "snooze": {
       "title": "Snooze",
@@ -279,6 +282,28 @@
       "removed": "Contact removed from “{title}”"
     },
     "permitLink": "Permit: {title} · {place}",
-    "permitLinkNoPlace": "Permit: {title}"
+    "permitLinkNoPlace": "Permit: {title}",
+    "carryForward": {
+      "label": "Also for future dates of {market}",
+      "hint": "Writes the task into the market’s template and its later open dates.",
+      "done": "“{title}” taken over for future dates: {dates, plural, =0 {template only} one {template and # date} other {template and # dates}}",
+      "removeAction": "Also remove from future dates",
+      "removed": "“{title}” removed from the template and {dates, plural, =0 {no future date} one {# future date} other {# future dates}}",
+      "unchanged": "The template and future dates already have “{title}” like this.",
+      "reverted": "Taking over “{title}” undone",
+      "undo": "Undo",
+      "errors": {
+        "no_market": "The task belongs to no market.",
+        "no_template": "The market has no published template.",
+        "subtask": "Subtasks go into the template with their parent task.",
+        "invalid_source": "This task does not come from a template and cannot be taken over.",
+        "invalid_state": "The task has changed in the meantime.",
+        "not_in_template": "The task is not in the template.",
+        "invalid_item": "The task does not fit into the template like this.",
+        "too_many_items": "The template already has the maximum number of tasks.",
+        "not_undoable": "The template has changed since: this can no longer be undone.",
+        "generic": "Taking over into future dates failed."
+      }
+    }
   }
 }

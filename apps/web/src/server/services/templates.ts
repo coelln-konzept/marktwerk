@@ -380,7 +380,11 @@ export async function createDraft(
 }
 
 /** Copies the items of one version into another (same order, same stable keys). Returns how many. */
-async function copyItems(tx: Tx, fromVersionId: string, toVersionId: string): Promise<number> {
+export async function copyItems(
+  tx: Tx,
+  fromVersionId: string,
+  toVersionId: string,
+): Promise<number> {
   const items = await tx
     .select()
     .from(templateItem)
