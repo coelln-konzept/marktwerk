@@ -42,6 +42,24 @@ flowchart TD
     T & NP --> B[Event Checkliste]
 ```
 
+### 2a. Planning a new season: all markets at once (UX-D16)
+
+```mermaid
+flowchart TD
+    PF[Pflicht 'Termine für die neue Saison planen'] --> SP[Saison planen<br/>/veranstaltungen/saison-planen]
+    SP -->|pick Saison 2027, source 2026| PV[Combined preview by market<br/>same weekday, same KW · nothing ticked]
+    PV -->|week already has a date of the market| SK[left out, named under the table]
+    PV -->|tick dates / Alle auswählen · edit · remove| ER[Erzeugen]
+    ER -->|one transaction, one instantiation path per market| E[Events of 2027<br/>tasks · season permits via the logbook fill · audit]
+    E --> T[Toast: N Termine für M Märkte · Rückgängig]
+    E --> K[Kalender 2027]
+    LATE[Market or date added during the year] --> MP[Markt planen, per market]
+```
+
+Run once a year for all markets (ADR 0024: the dates are planned in one go, then the season's applications go out);
+it can be run again later, because weeks a market already has a date in are skipped. A new market or a single extra
+date still goes through "Markt planen".
+
 ## 3. Kanban: assign by drag (hidden for now); WhatsApp notification (P2, M7)
 
 The kanban columns and Team are hidden since 2026-11-03 (`HIDDEN_MODULES`: the event tab is the Checkliste, the

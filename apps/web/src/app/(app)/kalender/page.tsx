@@ -24,7 +24,7 @@ import {
   yearLegend,
   yearLegendKey,
 } from "@marktwerk/core";
-import { CalendarClock, TriangleAlert } from "lucide-react";
+import { CalendarClock, CalendarRange, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -67,6 +67,7 @@ import { VorschauGone } from "@/components/kalender/vorschau-gone";
 import { type YearDotView, YearGrid, type YearMonthView } from "@/components/kalender/year-grid";
 import { YearLegend } from "@/components/kalender/year-legend";
 import { Page, PageHeader } from "@/components/shell/page";
+import { buttonVariants } from "@/components/ui/button";
 import { EVENT_TYPE_KEYS, EventTypeSquare } from "@/components/ui/event-type-tag";
 import { Kbd } from "@/components/ui/kbd";
 import { MarketMarker } from "@/components/ui/market-marker";
@@ -143,6 +144,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   const vorschauEvent = eventVorschauId(param(rawVorschau));
   const sp = vorschauEvent ? rest : { ...rest, vorschau: rawVorschau };
   const t = await getTranslations("kalenderPage");
+  const tSeason = await getTranslations("seasonPlan");
   const tNav = await getTranslations("nav");
   const tCal = await getTranslations("calendar");
   const tAppt = await getTranslations("appointments");
@@ -761,7 +763,21 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
     <Page crumbs={[{ label: tNav("calendar") }]} wide className="print:gap-0 print:p-0!">
       {/* Printing (the Jahresübersicht replaces the paper wall calendar) leaves the page chrome out. */}
       <div className="print:hidden">
-        <PageHeader title={tNav("calendar")} subtitle={t("subtitle")} />
+        <PageHeader
+          title={tNav("calendar")}
+          subtitle={t("subtitle")}
+          actions={
+            can(actor.role, "event", "write") && (
+              <Link
+                href={"/veranstaltungen/saison-planen" as never}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <CalendarRange aria-hidden />
+                {tSeason("entry")}
+              </Link>
+            )
+          }
+        />
       </div>
 
       <LayerPanel

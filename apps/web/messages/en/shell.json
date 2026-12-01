@@ -159,6 +159,7 @@
     },
     "actions": {
       "generate": "Plan a market (add dates for a market)",
+      "planSeason": "Plan season (dates of every market for a new season)",
       "calendar": "Open calendar",
       "events": "All events",
       "vendors": "Open vendors",

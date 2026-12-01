@@ -16,6 +16,7 @@ import {
   createEventsFromPreset,
   EventInputError,
   MAX_DATES_PER_RUN,
+  MAX_SEASON_DATES,
   undoGeneratedEvents,
 } from "@/server/services/events";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
@@ -360,7 +361,8 @@ describe("undoGeneratedEvents", () => {
     await expect(undoGeneratedEvents(owner, [])).rejects.toThrow(
       new EventInputError("invalid_selection"),
     );
-    const many = Array.from({ length: MAX_DATES_PER_RUN + 1 }, (_, i) => String(i));
+    // Up to a whole "Saison planen" run can be undone at once.
+    const many = Array.from({ length: MAX_SEASON_DATES + 1 }, (_, i) => String(i));
     await expect(undoGeneratedEvents(owner, many)).rejects.toThrow(
       new EventInputError("invalid_selection"),
     );

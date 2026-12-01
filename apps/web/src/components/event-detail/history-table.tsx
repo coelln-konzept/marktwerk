@@ -93,7 +93,9 @@ export async function HistoryTable({
               ? t("created")
               : source === "agreement"
                 ? t("createdAgreement")
-                : t("createdManual"),
+                : source === "season"
+                  ? t("createdSeason")
+                  : t("createdManual"),
         };
       }
       case "event.update_notes":
