@@ -49,6 +49,7 @@ import { formatEstimate, REASON_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 import type { StaffOption, SubtaskRow, TaskDetail } from "@/server/queries/tasks";
 import type { NotifyInput } from "@/server/services/tasks";
+import { CarryForwardCheckbox, useCarryForward } from "./carry-forward";
 import { keptSubtasks, notifyNeedsDue, pendingSubtasks, type QueuedSubtask } from "./drawer-logic";
 import { DueDateInput } from "./due-input";
 import type { NotifyRecipient } from "./notify-fields";
@@ -156,6 +157,9 @@ export function TaskDrawer({
   const [description, setDescription] = useState(task.description ?? "");
   const [requiresPhoto, setRequiresPhoto] = useState(task.requiresPhoto);
   const [requiresAttachment, setRequiresAttachment] = useState(task.requiresAttachment);
+  // "Auch für künftige Termine von <Markt>" (ADR 0025): off every time the editor opens.
+  const [carry, setCarry] = useState(false);
+  const carryForward = useCarryForward();
   const [reasonFor, setReasonFor] = useState<TaskStatusKey | null>(null);
   const [note, setNote] = useState("");
   const [snoozeDate, setSnoozeDate] = useState(false);
@@ -355,6 +359,7 @@ export function TaskDrawer({
     setDescription(task.description ?? "");
     setRequiresPhoto(task.requiresPhoto);
     setRequiresAttachment(task.requiresAttachment);
+    setCarry(false);
     setTitleError(false);
     setEditing(true);
   }
@@ -373,7 +378,7 @@ export function TaskDrawer({
       titleRef.current?.focus();
       return;
     }
-    save(
+    const saved = save(
       { title, description, requiresPhoto, requiresAttachment },
       {
         title: task.title,
@@ -382,6 +387,13 @@ export function TaskDrawer({
         requiresAttachment: task.requiresAttachment,
       },
     );
+    // Ticked: once the edit is saved, the task as it is now goes into the template and the later dates.
+    if (carry && task.carryForward) {
+      const target = { id: task.id, title: title.trim() };
+      void saved.then(async (ok) => {
+        if (ok) await carryForward(target, "upsert");
+      });
+    }
     stopEditing();
   }
 
@@ -609,7 +621,16 @@ export function TaskDrawer({
             type="button"
             aria-label={t("deleteAria", { title: task.title })}
             onClick={() => {
-              actions.remove(ref);
+              // The delete toast also offers to take the task out of the template and later dates (ADR 0025).
+              actions.remove(
+                ref,
+                task.carryForward?.linked
+                  ? {
+                      label: t("carryForward.removeAction"),
+                      onAction: () => carryForward(ref, "remove"),
+                    }
+                  : undefined,
+              );
               router.replace(closeHref as never);
             }}
             className="ml-auto inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-muted-foreground text-small hover:bg-hover hover:text-status-critical focus-visible:outline-2 focus-visible:outline-ring"
@@ -1007,6 +1028,13 @@ export function TaskDrawer({
                 </label>
                 <p className="m-0 text-muted-foreground text-tiny">{t("evidence.requireHint")}</p>
               </fieldset>
+              {task.carryForward && (
+                <CarryForwardCheckbox
+                  market={task.carryForward.market}
+                  checked={carry}
+                  onChange={setCarry}
+                />
+              )}
               <div className="flex justify-end gap-2">
                 <Button onClick={stopEditing}>{t("cancel")}</Button>
                 <Button variant="default" disabled={pending} onClick={saveEdit}>

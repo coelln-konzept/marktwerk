@@ -9,6 +9,7 @@ import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
 import { SELECT_CLASS } from "@/components/settings/select-class";
 import { useShell } from "@/components/shell/shell-context";
 import { useSafeAction } from "@/components/shell/use-safe-action";
+import { CarryForwardCheckbox, useCarryForward } from "@/components/task/carry-forward";
 import { createdTaskHref, DUE_MAX, DUE_MIN, dueProblem } from "@/components/task/drawer-logic";
 import { NotifyFields } from "@/components/task/notify-fields";
 import {
@@ -43,6 +44,7 @@ type FormError = { text: string; field: "title" | "due" | "hours" | "notify" | n
  */
 export function NewTaskButton({
   eventId,
+  carryMarket = null,
   events,
   staff,
   notifySelf,
@@ -55,6 +57,11 @@ export function NewTaskButton({
 }: {
   /** Fixed event (event board). */
   eventId?: string;
+  /**
+   * The fixed event's market when the person may change templates: the form offers "Auch für künftige Termine von
+   * <Markt>" (ADR 0025, off by default).
+   */
+  carryMarket?: string | null;
   /** Choice of events (board across events). */
   events?: EventOption[];
   staff: StaffOption[];
@@ -91,6 +98,8 @@ export function NewTaskButton({
   const [assignee, setAssignee] = useState("");
   const [description, setDescription] = useState("");
   const [notify, setNotify] = useState<NotifyFormValue>(NO_NOTIFY);
+  const [carry, setCarry] = useState(false);
+  const carryForward = useCarryForward();
   const titleRef = useRef<HTMLInputElement>(null);
   const dueRef = useRef<HTMLInputElement>(null);
   const hoursRef = useRef<HTMLInputElement>(null);
@@ -165,6 +174,7 @@ export function NewTaskButton({
     setAssignee("");
     setDescription("");
     setNotify(NO_NOTIFY);
+    setCarry(false);
     setError(null);
   }
 
@@ -230,6 +240,8 @@ export function NewTaskButton({
       setOpen(false);
       reset();
       showToast({ message: t("created", { title: title.trim() }) });
+      if (carry && carryMarket && eventId)
+        void carryForward({ id: result.data.id, title: title.trim() }, "upsert");
       // The new task opens without the request that opened the dialog (`neu=1`), and a dialog opened by
       // "+ Neu" gives up its history entry: neither reload nor Back opens "Neue Aufgabe" again (UX-004).
       const target =
@@ -424,6 +436,9 @@ export function NewTaskButton({
               className={TEXTAREA_CLASS}
             />
           </div>
+          {carryMarket && eventId && (
+            <CarryForwardCheckbox market={carryMarket} checked={carry} onChange={setCarry} />
+          )}
           {error && (
             <p id={`${uid}-error`} role="alert" className="text-small text-status-critical">
               {error.text}

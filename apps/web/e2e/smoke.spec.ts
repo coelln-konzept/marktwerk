@@ -2216,3 +2216,129 @@ test("Typvorlage: create the Flohmarkt Typvorlage, change it, hand it down to on
     else await expect(page.getByText(newTask)).toHaveCount(0);
   }
 });
+
+/** A market with many upcoming dates in the seed (Fahrplan TV10-TV12 flows work on it and clean up after). */
+const CARRY_MARKET = "Südbrücke";
+
+/** The market's first two upcoming dates (the events list opens at the current week, in date order). */
+async function firstTwoDates(page: Page): Promise<[string, string]> {
+  await page.goto(`/veranstaltungen?q=${encodeURIComponent(CARRY_MARKET)}`);
+  const rows = page.locator("tbody tr[data-href]");
+  await expect(rows.nth(1)).toBeVisible();
+  const first = (await rows.nth(0).getAttribute("data-href")) as string;
+  const second = (await rows.nth(1).getAttribute("data-href")) as string;
+  return [first, second];
+}
+
+/** "+ Aufgabe" on a date's Checkliste: a manual task (the carry-forward box ticked or not); its drawer opens. */
+async function addTaskOn(page: Page, eventHref: string, title: string) {
+  await page.goto(`${eventHref}/board`);
+  await page.waitForLoadState("networkidle");
+  // The Checkliste's button carries its shortcut hint ("Aufgabe C").
+  await page.getByRole("button", { name: /^Aufgabe( C)?$/ }).click();
+  const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
+  await dialog.getByLabel("Titel").fill(title);
+  // Offered on a market's date, off by default.
+  await expect(
+    dialog.getByRole("checkbox", { name: `Auch für künftige Termine von ${CARRY_MARKET}` }),
+  ).not.toBeChecked();
+  await dialog.getByRole("button", { name: "Aufgabe anlegen" }).click();
+  await expect(page).toHaveURL(/[?&]aufgabe=/);
+  await page.waitForLoadState("networkidle");
+}
+
+/** Deletes a task of a date from its drawer; `carry`: also from the later dates (the toast's second action). */
+async function deleteTaskOn(page: Page, eventHref: string, title: string, carry: boolean) {
+  await page.goto(`${eventHref}/board`);
+  await page.getByRole("link", { name: title, exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: title });
+  await page.waitForLoadState("networkidle");
+  await drawer.getByRole("button", { name: `„${title}“ löschen` }).click();
+  await expect(drawer).toBeHidden();
+  if (!carry) return;
+  const toasts = page.getByRole("region", { name: "Hinweise" });
+  await toasts.getByRole("button", { name: "Auch aus künftigen Terminen entfernen" }).click();
+  await expect(toasts.getByText(new RegExp(`„${title}“ aus der Vorlage und`))).toBeVisible();
+}
+
+test("Auch für künftige Termine: a task edited with the box ticked shows on the market's next date; the delete toast takes it out again (TV10/TV11)", async ({
+  page,
+}) => {
+  const [first, second] = await firstTwoDates(page);
+  const title = `E2E Übernahme ${Date.now()}`;
+  await addTaskOn(page, first, title);
+  const toasts = page.getByRole("region", { name: "Hinweise" });
+
+  // Edit it with "Auch für künftige Termine von …" ticked (off by default).
+  const drawer = page.getByRole("dialog", { name: title });
+  await drawer.getByRole("button", { name: "Titel und Beschreibung bearbeiten" }).click();
+  const edited = `${title} geändert`;
+  await drawer.getByRole("textbox", { name: "Titel" }).fill(edited);
+  const box = drawer.getByRole("checkbox", {
+    name: `Auch für künftige Termine von ${CARRY_MARKET}`,
+  });
+  await expect(box).not.toBeChecked();
+  await box.check();
+  await drawer.getByRole("button", { name: "Speichern" }).click();
+  await expect(
+    toasts.getByText(new RegExp(`„${edited}“ für künftige Termine übernommen`)),
+  ).toBeVisible();
+
+  // The market's next date has it now.
+  await page.goto(`${second}/board`);
+  await expect(page.getByRole("link", { name: edited, exact: true })).toBeVisible();
+
+  // Deleting it on the first date offers to take it out of the later dates too.
+  await deleteTaskOn(page, first, edited, true);
+  await page.goto(`${second}/board`);
+  await expect(page.getByRole("link", { name: edited, exact: true })).toHaveCount(0);
+});
+
+test("Markt planen: the previous date's changes are listed unticked; a ticked one comes onto the new date, an unticked one does not (TV12)", async ({
+  page,
+}) => {
+  const [first] = await firstTwoDates(page);
+  const stamp = Date.now();
+  const taken = `E2E Nachholen ${stamp}`;
+  const left = `E2E Bleibt ${stamp}`;
+  await addTaskOn(page, first, taken);
+  await addTaskOn(page, first, left);
+
+  // Plan the day after the market's first planned date: that date is then the "previous date".
+  await page.goto("/veranstaltungen?erzeugen=1");
+  await page.waitForLoadState("networkidle");
+  const sheet = page.getByRole("dialog");
+  await sheet
+    .getByRole("radio", { name: new RegExp(CARRY_MARKET) })
+    .first()
+    .check();
+  await sheet.getByRole("button", { name: "Weiter" }).click();
+  await sheet.getByRole("button", { name: "Einzeln anklicken" }).click();
+  const clear = sheet.getByRole("button", { name: "Alle abwählen" });
+  if (await clear.isVisible()) await clear.click();
+  const own = sheet.locator("button[data-day][aria-label*='schon geplant']").first();
+  const previous = (await own.getAttribute("data-day")) as string;
+  const next = new Date(`${previous}T12:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  await sheet.locator(`button[data-day='${next.toISOString().slice(0, 10)}']`).click();
+  await sheet.getByRole("button", { name: "Weiter" }).click();
+
+  const catchUp = sheet.getByRole("region", { name: /noch nicht in der Vorlage/ });
+  await expect(catchUp).toBeVisible();
+  const tick = (title: string) =>
+    catchUp.getByRole("checkbox", { name: `Neu: „${title}“ in die Vorlage übernehmen` });
+  await expect(tick(taken)).not.toBeChecked();
+  await expect(tick(left)).not.toBeChecked();
+  await tick(taken).check();
+  await sheet.getByRole("button", { name: "1 Veranstaltung anlegen" }).click();
+  await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
+  const created = new URL(page.url()).pathname;
+
+  await page.goto(`${created}/board`);
+  await expect(page.getByRole("link", { name: taken, exact: true })).toBeVisible();
+  await expect(page.getByRole("link", { name: left, exact: true })).toHaveCount(0);
+
+  // Clean up: the carried task leaves the template and the later dates again, the other one is deleted.
+  await deleteTaskOn(page, first, taken, true);
+  await deleteTaskOn(page, first, left, false);
+});

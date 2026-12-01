@@ -63,6 +63,8 @@ import type { EventTypeOption } from "@/server/queries/event-form";
 import type { DatePreview, GenerationPreview } from "@/server/queries/generation-preview";
 import type { GenerationPreset } from "@/server/queries/presets";
 import type { VenueOption } from "@/server/queries/venues";
+import type { CatchUpPick } from "@/server/services/template-carry-forward";
+import { GenerateCatchUp } from "./generate-catch-up";
 
 /** "jeden", "jeden 1." … "jeden 5.", "jeden letzten" (null = every week). */
 const POSITIONS = [null, 1, 2, 3, 4, 5, -1] as const;
@@ -291,6 +293,12 @@ export function GenerateSheet({
     () => selected.filter((d) => !skippedDays.has(d)),
     [selected, skippedDays],
   );
+  // Step 3 catch-up (ADR 0025): the previous date is the one before the first planned date; its ticked changes
+  // go with "Erzeugen". Nothing is ticked by default, and a new first date or market starts over.
+  const firstDate = useMemo(() => [...toCreate].sort()[0] ?? null, [toCreate]);
+  const [carry, setCarry] = useState<CatchUpPick[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the picks belong to that market and previous date
+  useEffect(() => setCarry([]), [presetId, firstDate]);
   const skipped = skippedDays.size;
 
   // What will be created: one event per day, or with `merge` one per run of consecutive days (same rule as
@@ -541,7 +549,7 @@ export function GenerateSheet({
   function submit() {
     setError(null);
     startTransition(async () => {
-      const result = await createEvents(presetId, toCreate, merge);
+      const result = await createEvents(presetId, toCreate, merge, carry);
       if (!result.ok) {
         setError(t(`errors.${result.error}` as "errors.no_dates"));
         return;
@@ -1148,6 +1156,14 @@ export function GenerateSheet({
                   {t("previewIntro", { name: preset.name, venue: preset.venueName })}
                 </p>
                 <GenerateNextTimeNotes presetId={preset.id} />
+                {firstDate && (
+                  <GenerateCatchUp
+                    presetId={preset.id}
+                    firstDate={firstDate}
+                    picked={carry}
+                    onChange={setCarry}
+                  />
+                )}
                 {preview.state === "ready" && preview.data.noTemplate && (
                   <p role="status" className="text-muted-foreground text-small">
                     {t("preview.noTemplate")}

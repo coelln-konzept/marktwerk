@@ -55,9 +55,9 @@ const UUID = /^[0-9a-f-]{36}$/i;
 export const MAX_APPLY_EVENTS = 150;
 
 /** Events in these states no longer get template changes. */
-const FINISHED_STATUSES = ["completed", "closed", "cancelled"] as const;
+export const FINISHED_STATUSES = ["completed", "closed", "cancelled"] as const;
 
-type ExistingTask = PlanTask & {
+export type ExistingTask = PlanTask & {
   assigneeOverridden: boolean;
   title: string;
 };
@@ -116,7 +116,7 @@ type Computed = {
 /** Narrows the real run to the chosen targets; absent = every candidate (the preview). */
 type Only = { eventIds: string[] };
 
-function existingTasks(
+export function existingTasks(
   rows: { task: typeof task.$inferSelect; permitType: string | null }[],
 ): ExistingTask[] {
   // A subtask's parent is matched by its template key (null when the parent is not from the template).
@@ -464,6 +464,43 @@ async function applyTemplateVersionTx(
   return result;
 }
 
+/**
+ * The columns an `update` of a merge plan writes: the item's fields, not a due date or assignee set by hand. Shared
+ * with `carryTaskChangeForward` (one set of merge rules).
+ */
+export function taskUpdateFor(u: {
+  task: Pick<ExistingTask, "dueOverridden" | "assigneeOverridden">;
+  item: DesiredTask;
+  changes: PropagationChange[];
+}): Partial<typeof task.$inferInsert> {
+  const d = u.item;
+  const t = u.task;
+  return {
+    templateItemId: d.itemId,
+    title: d.title,
+    description: d.description,
+    phase: d.phase as "pre" | "live" | "post",
+    category: d.category as (typeof task.$inferInsert)["category"],
+    priority: d.priority as "low" | "normal" | "high",
+    estimateMinutes: d.estimateMinutes,
+    requiresPhoto: d.requiresPhoto,
+    requiresNote: d.requiresNote,
+    requiresAttachment: d.requiresAttachment,
+    isKey: d.isKey,
+    // A task whose item stopped naming a permit lets go of it (a new one links below).
+    ...(u.changes.includes("permit") ? { permitId: null } : {}),
+    dutyRoleId: d.dutyRoleId,
+    anchorKey: d.anchorKey,
+    offsetDays: d.offsetDays,
+    dayMode: d.dayMode,
+    approverStaffMemberId: d.approverStaffMemberId,
+    removedFromTemplate: false,
+    ...(t.dueOverridden ? {} : { dueAt: d.dueAt === null ? null : new Date(d.dueAt) }),
+    // The duty role changed: the new holder takes over unless someone assigned by hand.
+    ...(u.changes.includes("duty") && !t.assigneeOverridden ? { assigneeId: d.assigneeId } : {}),
+  };
+}
+
 /** Writes one target's merge plan: new tasks, changed tasks, marks, cancelled subtasks, moves, the version. */
 async function applyPlan(
   tx: Tx,
@@ -477,39 +514,8 @@ async function applyPlan(
   if (p.plan.add.length > 0) {
     added = await insertTemplateTasks(tx, p.ctx, list.id, p.plan.add);
   }
-  for (const u of p.plan.update) {
-    const d = u.item;
-    const t = u.task;
-    await tx
-      .update(task)
-      .set({
-        templateItemId: d.itemId,
-        title: d.title,
-        description: d.description,
-        phase: d.phase as "pre" | "live" | "post",
-        category: d.category as (typeof task.$inferInsert)["category"],
-        priority: d.priority as "low" | "normal" | "high",
-        estimateMinutes: d.estimateMinutes,
-        requiresPhoto: d.requiresPhoto,
-        requiresNote: d.requiresNote,
-        requiresAttachment: d.requiresAttachment,
-        isKey: d.isKey,
-        // A task whose item stopped naming a permit lets go of it (a new one links below).
-        ...(u.changes.includes("permit") ? { permitId: null } : {}),
-        dutyRoleId: d.dutyRoleId,
-        anchorKey: d.anchorKey,
-        offsetDays: d.offsetDays,
-        dayMode: d.dayMode,
-        approverStaffMemberId: d.approverStaffMemberId,
-        removedFromTemplate: false,
-        ...(t.dueOverridden ? {} : { dueAt: d.dueAt === null ? null : new Date(d.dueAt) }),
-        // The duty role changed: the new holder takes over unless someone assigned by hand.
-        ...(u.changes.includes("duty") && !t.assigneeOverridden
-          ? { assigneeId: d.assigneeId }
-          : {}),
-      })
-      .where(eq(task.id, t.id));
-  }
+  for (const u of p.plan.update)
+    await tx.update(task).set(taskUpdateFor(u)).where(eq(task.id, u.task.id));
   if (p.plan.remove.length > 0)
     await tx
       .update(task)
@@ -555,7 +561,7 @@ async function applyPlan(
  * goes first, so a task that loses its subtasks can become one; a move that would break the one-level rule (the
  * task has subtasks of its own, or the new parent is a subtask) is left as it is.
  */
-async function moveToNewParents(
+export async function moveToNewParents(
   tx: Tx,
   checklistId: string,
   moves: { task: ExistingTask; item: DesiredTask }[],

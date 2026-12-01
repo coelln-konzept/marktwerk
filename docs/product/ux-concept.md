@@ -243,6 +243,27 @@ their dates); an Einzeltermin without a market has none ("Dieser Termin gehört 
 - Rules `nextTimeNoteProblem`, `nextDateToPrepare`, `isNoteForDate` in `packages/core/src/events/next-time-notes.ts`;
   table `next_time_note` (data model).
 
+### Auch für künftige Termine (ADR 0025, Fahrplan TV11/TV12)
+Changes on a market's date reach the market's template and its later dates only by an explicit tick; only people
+with `template:write` (owner, manager) see any of it, field users and staff never do. Nothing is ever pre-ticked.
+- **Task drawer** of a top-level task on a market's date (manual or from the template): under the editor of title,
+  description and evidence a checkbox **"Auch für künftige Termine von <Markt>"** (off every time the editor opens)
+  with the hint "Schreibt die Aufgabe in die Vorlage des Markts und in seine späteren offenen Termine." Saving with
+  it ticked saves the edit (its own undo toast) and then carries the task as it is now (due date and subtasks
+  included): toast "„…“ für künftige Termine übernommen: Vorlage und 3 Termine" · Rückgängig.
+- **"+ Aufgabe"** on a market date's Checkliste offers the same checkbox below Beschreibung.
+- **Löschen** has no dialog; for a task that is in the template its toast carries a second action next to
+  "Rückgängig": **"Auch aus künftigen Terminen entfernen"** (toast "„…“ aus der Vorlage und 2 künftigen Terminen
+  entfernt" · Rückgängig). Toasts can carry such a second, forward-only action (`Toast.secondary`; Strg+Z never
+  runs it).
+- **"Markt planen", step 3**, below "Fürs nächste Mal": **"3 Änderungen vom So 14.03. sind noch nicht in der
+  Vorlage"** with the line "Angehakte Änderungen kommen mit „Erzeugen“ in die Vorlage von <Markt> und damit in die
+  neuen Termine. Nicht angehakte bleiben nur beim <Datum>." One row per change with a tick box (unticked): **Neu** ·
+  title (· "mit <Unteraufgaben>"), **Geändert** · title · "geändert: Titel, Fälligkeit", **Entfernt** · title ·
+  "beim <Datum> gelöscht". "Erzeugen" carries the ticked ones first, then creates the dates. Nothing when there is
+  no previous date or no change. The task's Aktivität says "… hat die Aufgabe für künftige Termine übernommen /
+  aus künftigen Terminen entfernt".
+
 ### Board views (across events, decision 2026-10-22)
 > The global Board (`/board`) is **hidden** since 2026-11-03 (`HIDDEN_MODULES.globalBoard`); Bereitschaft, Matrix and
 > Spalten below describe what the route still renders. The event's **Checkliste** is the live view.
