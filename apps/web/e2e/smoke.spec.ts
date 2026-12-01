@@ -14,6 +14,12 @@ const hideDevOverlay = (page: Page) =>
     for (const portal of portals) portal.remove();
   });
 
+/**
+ * A month that always has markets in the seed: it holds this year's and next year's seasons (January–November), so
+ * May of next year has dates whatever today is (in December the current month has none).
+ */
+const BUSY_MONTH = `${new Date().getFullYear() + 1}-05`;
+
 test("Übersicht loads after login", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
@@ -41,10 +47,12 @@ test('Übersicht: the main panel (Überfällig, Heute, Nächste Tage) left, the 
   const box = page.getByRole("region", { name: "Dieses Wochenende" });
 
   // The main panel holds the groups Überfällig, Heute and Nächste Tage (the former "Diese Woche"), in
-  // that order; each band names its count.
-  const bands = ["Überfällig", "Heute", "Nächste Tage"].map((name) =>
-    main.getByRole("heading", { level: 3, name: new RegExp(`^${name}\\s*\\d+$`) }),
-  );
+  // that order; each band names its count. The seed always has overdue and today's items; Nächste Tage only
+  // when something falls due in the next 7 days (not in December, between the seasons).
+  const bandNamed = (name: string) =>
+    main.getByRole("heading", { level: 3, name: new RegExp(`^${name}\\s*\\d+$`) });
+  const bands = [bandNamed("Überfällig"), bandNamed("Heute")];
+  if ((await bandNamed("Nächste Tage").count()) > 0) bands.push(bandNamed("Nächste Tage"));
   let above = 0;
   for (const band of bands) {
     await expect(band).toBeVisible();
@@ -269,7 +277,7 @@ test("Team and Finanzen are hidden: no navigation entries, direct visits do not 
 test("Event page: no Team and Geld tabs, Dokumente is a tab, Notizen/Verlauf sit under Mehr", async ({
   page,
 }) => {
-  await page.goto("/veranstaltungen?saison=2026");
+  await page.goto("/veranstaltungen?saison=alle");
   const first = page.locator("tbody tr[data-row]").first();
   const href = (await first.getAttribute("data-href")) as string;
   await page.goto(href);
@@ -291,7 +299,7 @@ test("Event page: no Team and Geld tabs, Dokumente is a tab, Notizen/Verlauf sit
 test("Event page: the Mehr menu opens Notizen and Verlauf, each on its own URL", async ({
   page,
 }) => {
-  await page.goto("/veranstaltungen?saison=2026");
+  await page.goto("/veranstaltungen?saison=alle");
   const href = (await page
     .locator("tbody tr[data-row]")
     .first()
@@ -313,7 +321,7 @@ test("Event page: the Mehr menu opens Notizen and Verlauf, each on its own URL",
 test('Event page: one "…" menu holds Bearbeiten, Verschieben and Status ändern (keyboard reachable)', async ({
   page,
 }) => {
-  await page.goto("/veranstaltungen?saison=2026");
+  await page.goto("/veranstaltungen?saison=alle");
   const href = (await page
     .locator("tbody tr[data-row]")
     .first()
@@ -439,7 +447,9 @@ test("Kalender: Ebenen collapsed by default, two presets, tasks off, full market
 
   // Event chips stay links to the Überblick (new tab; a plain click opens the popover, see below) and show
   // the whole market name.
-  await page.goto("/kalender?ebenen=1&typ=flea,antique,city_festival,food_wine");
+  await page.goto(
+    `/kalender?ebenen=1&typ=flea,antique,city_festival,food_wine&monat=${BUSY_MONTH}`,
+  );
   const chip = page.locator("table a[href^='/veranstaltungen/']").first();
   await expect(chip).toBeVisible();
   await expect(chip).toHaveAttribute("href", /^\/veranstaltungen\/[0-9a-f-]{36}$/);
@@ -484,7 +494,7 @@ test('Kalender: "+ N weitere" opens the whole day in place; Escape closes it', a
 test("Kalender: an event opens its popover in place (Monat and Liste); linkable, Escape closes it", async ({
   page,
 }) => {
-  const all = "ebenen=1&typ=flea,antique,city_festival,food_wine";
+  const all = `ebenen=1&typ=flea,antique,city_festival,food_wine&monat=${BUSY_MONTH}`;
   await page.goto(`/kalender?ansicht=monat&${all}`);
   await page.waitForLoadState("networkidle"); // hydrated, so a click opens the popover
   const chip = page.locator("table a[data-event-trigger]").first();
@@ -516,7 +526,9 @@ test("Kalender: an event opens its popover in place (Monat and Liste); linkable,
   await expect(page.getByRole("dialog", { name })).toBeVisible();
 
   // Liste: a click on the row opens it too; the row's "Öffnen" still goes straight to the event.
-  await page.goto(`/kalender?ansicht=liste&${all}`);
+  await page.goto(
+    `/kalender?ansicht=liste&ebenen=1&typ=flea,antique,city_festival,food_wine&ab=${BUSY_MONTH}-01`,
+  );
   await page.waitForLoadState("networkidle");
   const row = page.locator("tr[data-event-row]").first();
   test.skip((await row.count()) === 0, "no event in the next six weeks");
@@ -1200,8 +1212,8 @@ test("+ Neu offers task, permit and defect to the owner (no payment or shift whi
 test("Veranstaltungen: Space previews a row, Enter opens it, back returns to the list", async ({
   page,
 }) => {
-  // The seed holds 2026 and 2027; pin the season so the test does not depend on the current date.
-  await page.goto("/veranstaltungen?saison=2026");
+  // All seasons with the default "Aktuell & kommend": the seed always holds next year's dates, whatever today is.
+  await page.goto("/veranstaltungen?saison=alle");
   await expect(page.getByRole("heading", { level: 1, name: "Veranstaltungen" })).toBeVisible();
 
   const rows = page.locator("tbody tr[data-row]");
@@ -1365,7 +1377,7 @@ test("command palette finds tasks, permits and vehicles by their titles", async 
 test("Markt planen: the market list offers 'Neuen Markt anlegen'; no Vorlagen entry in the sidebar", async ({
   page,
 }) => {
-  await page.goto("/veranstaltungen?saison=2026");
+  await page.goto("/veranstaltungen?saison=alle");
   const nav = page.getByRole("navigation", { name: "Hauptnavigation" }).first();
   await expect(nav.getByRole("link", { name: "Vorlagen", exact: true })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Einzeltermin" })).toHaveCount(0);
@@ -1395,7 +1407,7 @@ test("Veranstaltungen: opens at the current week (past ones one select away), no
 test("Veranstaltung Zusammenfassung: shows Was fehlt, no Kernaufgaben and no Zustand panel", async ({
   page,
 }) => {
-  await page.goto("/veranstaltungen?saison=2026");
+  await page.goto("/veranstaltungen?saison=alle");
   const href = await page.locator("tbody tr[data-row]").first().getAttribute("data-href");
   expect(href).toMatch(/^\/veranstaltungen\/[0-9a-f-]{36}$/);
   await page.goto(href as string);
