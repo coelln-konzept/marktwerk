@@ -32,6 +32,7 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { archiveUntouchedPermits, untouchedPermitsOnlyFor } from "./permit-orphans";
+import { auditTaskEffects, statusEffects } from "./task-effects";
 
 export type EventLifecycleError =
   | "not_found"
@@ -116,7 +117,7 @@ async function cancelOpenTasksOfEvent(tx: Tx, eventId: string): Promise<Cancelle
  * backfill) unless a newer entry already reopened them (`reopenedTaskIds`). Each task goes back to its
  * recorded status, but only while it is still "cancelled" (someone may have changed it since).
  */
-async function reopenTasksOfEvent(tx: Tx, eventId: string): Promise<string[]> {
+async function reopenTasksOfEvent(tx: Tx, eventId: string): Promise<CancelledTask[]> {
   const [last] = await tx
     .select({ diff: auditLog.diff })
     .from(auditLog)
@@ -131,25 +132,59 @@ async function reopenTasksOfEvent(tx: Tx, eventId: string): Promise<string[]> {
     .limit(1);
   const recorded = (last?.diff as { cancelledTasks?: unknown } | null)?.cancelledTasks;
   if (!Array.isArray(recorded)) return [];
-  const reopened: string[] = [];
+  const reopened: CancelledTask[] = [];
   for (const entry of recorded as { id?: unknown; from?: unknown }[]) {
     if (typeof entry?.id !== "string" || !isOpenTaskStatus(entry.from)) continue;
+    const to = entry.from;
     const rows = await tx
       .update(task)
-      .set({ status: entry.from })
+      .set({ status: to })
       .where(and(eq(task.id, entry.id), eq(task.eventId, eventId), eq(task.status, "cancelled")))
       .returning({ id: task.id });
-    reopened.push(...rows.map((r) => r.id));
+    reopened.push(...rows.map((r) => ({ id: r.id, from: to })));
   }
   return reopened;
 }
 
-/** The task side of a status change: cancel when entering "abgesagt", reopen when leaving it. */
-async function cascadeToTasks(tx: Tx, eventId: string, from: EventStatus, to: EventStatus) {
-  if (to === "cancelled" && from !== "cancelled")
-    return { cancelledTasks: await cancelOpenTasksOfEvent(tx, eventId) };
-  if (from === "cancelled" && to !== "cancelled")
-    return { reopenedTaskIds: await reopenTasksOfEvent(tx, eventId) };
+/**
+ * The task side of a status change: cancel when entering "abgesagt", reopen when leaving it. Each task it changes
+ * gets a "task.effect" entry (AU27), so its Verlauf says why.
+ */
+async function cascadeToTasks(
+  tx: Tx,
+  actorId: string,
+  eventId: string,
+  from: EventStatus,
+  to: EventStatus,
+) {
+  if (to === "cancelled" && from !== "cancelled") {
+    const cancelledTasks = await cancelOpenTasksOfEvent(tx, eventId);
+    await auditTaskEffects(
+      tx,
+      actorId,
+      "event_status",
+      statusEffects(cancelledTasks, "cancelled"),
+      {
+        eventId,
+      },
+    );
+    return { cancelledTasks };
+  }
+  if (from === "cancelled" && to !== "cancelled") {
+    const reopened = await reopenTasksOfEvent(tx, eventId);
+    await auditTaskEffects(
+      tx,
+      actorId,
+      "event_status",
+      reopened.map((r) => ({
+        taskId: r.id,
+        before: { status: "cancelled" },
+        after: { status: r.from },
+      })),
+      { eventId },
+    );
+    return { reopenedTaskIds: reopened.map((r) => r.id) };
+  }
   return {};
 }
 
@@ -181,7 +216,7 @@ export async function changeEventStatus(
       .update(event)
       .set({ status: to, cancelledReason: requiresReason(to) ? trimmed : null })
       .where(eq(event.id, id));
-    const cascade = await cascadeToTasks(tx, current.id, current.status, to);
+    const cascade = await cascadeToTasks(tx, actor.id, current.id, current.status, to);
     await audit(tx, actor.id, [
       {
         action: "event.status",
@@ -370,7 +405,7 @@ export async function revertEventStatus(actor: Actor, id: string, expected: stri
       .update(event)
       .set({ status: previous, cancelledReason: reason })
       .where(eq(event.id, id));
-    const cascade = await cascadeToTasks(tx, current.id, expected, previous);
+    const cascade = await cascadeToTasks(tx, actor.id, current.id, expected, previous);
     await audit(tx, actor.id, [
       {
         action: "event.status",
@@ -472,7 +507,7 @@ export async function restoreCancelledEvent(
     if (current.status !== "cancelled") throw new EventLifecycleInputError("conflict");
     const to = statusBeforeCancel((await lastCancellation(tx, id))?.from);
     await tx.update(event).set({ status: to, cancelledReason: null }).where(eq(event.id, id));
-    const cascade = await cascadeToTasks(tx, current.id, "cancelled", to);
+    const cascade = await cascadeToTasks(tx, actor.id, current.id, "cancelled", to);
     await audit(tx, actor.id, [
       {
         action: "event.status",
