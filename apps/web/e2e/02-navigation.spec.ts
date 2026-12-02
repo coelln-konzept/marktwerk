@@ -229,3 +229,41 @@ test("Sidebar: the button at its top right hides it (remembered), the top bar br
   await page.waitForLoadState("networkidle");
   await expect(nav).toBeVisible();
 });
+
+test("Phone: tapping the entry of the page already shown closes the navigation panel (AU25)", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/veranstaltungen");
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Navigation öffnen" }).click();
+  const panel = page.getByRole("dialog", { name: "Hauptnavigation" });
+  await expect(panel).toBeVisible();
+  await panel.getByRole("link", { name: "Veranstaltungen" }).click();
+  await expect(panel).toBeHidden();
+  await expect(page).toHaveURL(/\/veranstaltungen$/);
+});
+
+test("Pending bar: a click the unsaved-changes guard holds does not leave the bar running (AU25)", async ({
+  page,
+}) => {
+  await page.goto("/einstellungen/firma");
+  await page.waitForLoadState("networkidle");
+  const field = page.locator("main input[type=text]").first();
+  const before = await field.inputValue();
+  await field.fill(`${before} AU25`);
+  await page
+    .getByRole("navigation", { name: "Hauptnavigation" })
+    .first()
+    .getByRole("link", { name: "Übersicht" })
+    .click();
+  // The guard holds the click: the page stays, its bar asks; the loading bar must not start or keep running.
+  await expect(page.getByRole("alertdialog")).toBeVisible();
+  await page.waitForTimeout(800);
+  await expect(page.locator("[data-pending-bar]")).toHaveCount(0);
+  await expect(page).toHaveURL(/\/einstellungen\/firma$/);
+  // Back to the saved value: nothing left to guard.
+  await page.getByRole("button", { name: "Weiter bearbeiten" }).click();
+  await field.fill(before);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+});
