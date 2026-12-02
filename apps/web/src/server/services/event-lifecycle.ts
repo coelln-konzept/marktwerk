@@ -330,24 +330,42 @@ export async function autoConfirmEvents(
 }
 
 /**
- * Undo of a status change (toast "Rückgängig"): sets the event back to `previous`, but only while it
- * still has the status the change produced (`expected`), so nobody else's newer change is overwritten.
- * Not limited to the forward table (e.g. "läuft" → "bestätigt"); audited as event.status with undo.
+ * Undo of a status change (toast "Rückgängig"): sets the event back to the status it had before its newest
+ * status change, read from that change's audit entry (AU11: the client only names the event and the status it
+ * expects, never the status to go back to). Only while the event still has the status that change produced
+ * (`expected`), so nobody else's newer change is overwritten; an undo entry itself cannot be undone this way.
+ * Not limited to the forward table (e.g. "läuft" → "bestätigt"), but it can only reverse a step that happened.
+ * Back to "abgesagt", the reason is the one of the newest cancellation. Audited as event.status with undo.
  */
-export async function revertEventStatus(
-  actor: Actor,
-  id: string,
-  expected: string,
-  previous: string,
-  previousReason?: string | null,
-) {
+export async function revertEventStatus(actor: Actor, id: string, expected: string) {
   if (!can(actor.role, "event", "write")) forbidden();
-  if (!isEventStatus(expected) || !isEventStatus(previous))
-    throw new EventLifecycleInputError("invalid_status");
+  if (!isEventStatus(expected)) throw new EventLifecycleInputError("invalid_status");
   return db.transaction(async (tx) => {
     const current = await lockEvent(tx, id);
     if (current.status !== expected) throw new EventLifecycleInputError("conflict");
-    const reason = previous === "cancelled" ? previousReason?.trim() || null : null;
+    const [last] = await tx
+      .select({ diff: auditLog.diff })
+      .from(auditLog)
+      .where(and(eq(auditLog.action, "event.status"), eq(auditLog.entityId, id)))
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(1);
+    const diff = (last?.diff ?? null) as {
+      from?: unknown;
+      to?: unknown;
+      undo?: unknown;
+      backfill?: unknown;
+    } | null;
+    if (
+      !diff ||
+      diff.to !== expected ||
+      diff.undo === true ||
+      diff.backfill === true ||
+      !isEventStatus(diff.from) ||
+      diff.from === expected
+    )
+      throw new EventLifecycleInputError("conflict");
+    const previous = diff.from;
+    const reason = previous === "cancelled" ? await lastCancellationReason(tx, id) : null;
     await tx
       .update(event)
       .set({ status: previous, cancelledReason: reason })
@@ -358,11 +376,36 @@ export async function revertEventStatus(
         action: "event.status",
         entityType: "event",
         entityId: id,
-        diff: { from: expected, to: previous, undo: true, ...cascade },
+        diff: {
+          from: expected,
+          to: previous,
+          undo: true,
+          ...(previous === "cancelled" ? { reason } : {}),
+          ...cascade,
+        },
       },
     ]);
     return { from: expected, to: previous, tasks: cascadeCount(cascade) };
   });
+}
+
+/** The reason of the newest entry that set the event to "abgesagt" with one (null when there is none). */
+async function lastCancellationReason(x: Pick<typeof db, "select">, eventId: string) {
+  const [last] = await x
+    .select({ diff: auditLog.diff })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.action, "event.status"),
+        eq(auditLog.entityId, eventId),
+        sql`${auditLog.diff} ->> 'to' = 'cancelled'`,
+        sql`${auditLog.diff} ? 'reason'`,
+      ),
+    )
+    .orderBy(desc(auditLog.at), desc(auditLog.id))
+    .limit(1);
+  const reason = (last?.diff as { reason?: unknown } | null)?.reason;
+  return typeof reason === "string" && reason.trim() !== "" ? reason : null;
 }
 
 /**
@@ -417,7 +460,7 @@ async function lastCancelledTaskCount(x: Pick<typeof db, "select">, eventId: str
  * `from` of the newest entry that set it to "abgesagt", core `statusBeforeCancel`), not only to the draft,
  * and reopens the tasks the cancellation closed. Works any time, also once the undo toast is gone. Like the
  * undo it is not limited to the forward table; audited as "event.status" with `restored: true`. The toast's
- * undo cancels again through {@link revertEventStatus} with the returned `previousReason`.
+ * undo cancels again through {@link revertEventStatus} (with the reason of the newest cancellation).
  */
 export async function restoreCancelledEvent(
   actor: Actor,
