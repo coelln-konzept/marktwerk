@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
+import { addDays, businessDate, resolveRelativeDue } from "@marktwerk/core";
 import {
   auditLog,
   checklistTemplate,
@@ -498,6 +499,49 @@ describe("An Märkte weitergeben…", () => {
       .from(event)
       .where(eq(event.id, soon?.id as string));
     expect(stillThere).toBeDefined();
+  });
+  it("creates new tasks of the dates due today when their date has passed, and the preview counts them (UX-D17)", async () => {
+    const c = await chain();
+    const today = businessDate();
+    const [soon, later] = await createEventsFromPreset(owner, c.nippesPreset, [
+      addDays(today, 3),
+      addDays(today, 40),
+    ]);
+    await edit(c.type.id, (draft) =>
+      addTemplateItem(
+        owner,
+        draft,
+        baseItem({ title: "Schild", offsetDays: -10, dueTime: "07:15" }),
+      ),
+    );
+    const preview = await previewTemplatePush(owner, c.type.id);
+    const target = (id: string) => preview.targets.find((x) => x.templateId === id);
+    // Only the date 3 days ahead: for the one 40 days ahead T-10 has not passed.
+    expect(target(c.nippes)?.dueNowOnDates).toBe(1);
+    expect(target(c.ehrenfeld)?.dueNowOnDates).toBe(0);
+
+    const result = await pushTemplate(
+      owner,
+      c.type.id,
+      [{ templateId: c.nippes, removeKeys: [] }],
+      {
+        applyToDates: true,
+      },
+    );
+    expect(result.dates).toMatchObject({ events: 2, added: 2 });
+    const schild = async (eventId: string) => {
+      const [row] = await db
+        .select()
+        .from(task)
+        .where(and(eq(task.eventId, eventId), eq(task.templateStableKey, "schild")));
+      return row;
+    };
+    expect((await schild(soon?.id as string))?.dueAt).toEqual(
+      resolveRelativeDue(today, 0, "07:15"),
+    );
+    expect(businessDate((await schild(later?.id as string))?.dueAt as Date)).toBe(
+      addDays(today, 30),
+    );
   });
 });
 
