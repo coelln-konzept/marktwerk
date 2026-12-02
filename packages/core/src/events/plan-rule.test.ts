@@ -7,6 +7,7 @@ import {
   planRuleMonthRange,
   planRuleStart,
   rruleDatesInYear,
+  shiftClickDays,
   suggestPlanRule,
 } from "./plan-rule";
 import { expandRRule } from "./rrule";
@@ -303,5 +304,38 @@ describe("suggestPlanRule", () => {
 
   it("is null without past dates", () => {
     expect(suggestPlanRule([], 1, TODAY)).toBeNull();
+  });
+});
+
+describe("shiftClickDays (AU25)", () => {
+  it("same weekday: that weekday every week, in either order", () => {
+    const sundays = ["2027-04-04", "2027-04-11", "2027-04-18", "2027-04-25"];
+    expect(shiftClickDays("2027-04-04", "2027-04-25")).toEqual(sundays);
+    expect(shiftClickDays("2027-04-25", "2027-04-04")).toEqual(sundays);
+  });
+
+  it("Saturday to a later Sunday: every weekend in between, over the DST change", () => {
+    // 27/28 March 2027 is the switch to summer time.
+    expect(shiftClickDays("2027-03-20", "2027-04-04")).toEqual([
+      "2027-03-20",
+      "2027-03-21",
+      "2027-03-27",
+      "2027-03-28",
+      "2027-04-03",
+      "2027-04-04",
+    ]);
+  });
+
+  it("Sunday to a later Saturday leaves out the days outside the two ends", () => {
+    expect(shiftClickDays("2027-05-02", "2027-05-15")).toEqual([
+      "2027-05-02",
+      "2027-05-08",
+      "2027-05-09",
+      "2027-05-15",
+    ]);
+  });
+
+  it("the same day is just that day", () => {
+    expect(shiftClickDays("2027-05-02", "2027-05-02")).toEqual(["2027-05-02"]);
   });
 });
