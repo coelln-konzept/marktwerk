@@ -8,6 +8,7 @@ import {
   planPropagation,
   planSize,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   checklist,
   checklistTemplate,
@@ -48,8 +49,6 @@ export class TemplateApplyError extends Error {
     super(code);
   }
 }
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /** At most this many events in one go (a season of one preset is ~10, all presets ~100). */
 export const MAX_APPLY_EVENTS = 150;
@@ -215,7 +214,7 @@ async function planOne(
  * `applyTemplateVersion` use this, so they cannot disagree.
  */
 async function computePlans(tx: Tx, templateId: string, only?: Only): Promise<Computed> {
-  if (!UUID.test(templateId)) throw new TemplateApplyError("not_found");
+  if (!isUuid(templateId)) throw new TemplateApplyError("not_found");
   const [template] = await tx
     .select({ id: checklistTemplate.id })
     .from(checklistTemplate)
@@ -328,7 +327,7 @@ export async function previewTemplateApplication(
   templateId: string,
 ): Promise<ApplyPreview> {
   if (!can(actor.role, "template", "write")) forbidden();
-  const [meta] = UUID.test(templateId)
+  const [meta] = isUuid(templateId)
     ? await db
         .select({ name: checklistTemplate.name })
         .from(checklistTemplate)
@@ -379,7 +378,7 @@ export async function applyTemplateVersion(
   const events = [...new Set(eventIds)];
   if (events.length === 0 || events.length > MAX_APPLY_EVENTS)
     throw new TemplateApplyError("no_events");
-  if (!events.every((id) => typeof id === "string" && UUID.test(id)))
+  if (!events.every((id) => typeof id === "string" && isUuid(id)))
     throw new TemplateApplyError("not_applicable");
 
   return db.transaction((tx) => applyTemplateVersionTx(tx, actor, templateId, events));

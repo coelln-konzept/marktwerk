@@ -1,12 +1,11 @@
 import "server-only";
 import { can, isNoteForDate, nextDateToPrepare } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { event, nextTimeNote, staffMember, task, user } from "@marktwerk/db/schema";
 import { and, asc, count, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { visibleNextTimeNotes } from "../services/next-time-notes";
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /** One "Fürs nächste Mal" note as the lists show it. */
 export type NextTimeNoteRow = {
@@ -100,7 +99,7 @@ export async function listNextTimeNotes(
   presetId: string,
   { doneLimit = 20 }: { doneLimit?: number } = {},
 ): Promise<NextTimeNoteList> {
-  if (!UUID.test(presetId) || !can(actor.role, "nextTimeNote", "read"))
+  if (!isUuid(presetId) || !can(actor.role, "nextTimeNote", "read"))
     return { open: [], done: [], doneCount: 0 };
   const [open, done, [total]] = await Promise.all([
     rows(actor, presetId, false),
@@ -124,7 +123,7 @@ export async function listOpenNextTimeNotes(
   actor: Actor,
   presetId: string,
 ): Promise<NextTimeNoteRow[]> {
-  if (!UUID.test(presetId) || !can(actor.role, "nextTimeNote", "read")) return [];
+  if (!isUuid(presetId) || !can(actor.role, "nextTimeNote", "read")) return [];
   return rows(actor, presetId, false);
 }
 

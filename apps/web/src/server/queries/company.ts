@@ -8,6 +8,7 @@ import {
   obligationDueMissing,
   obligationStatus,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   legalParameter,
   obligation,
@@ -27,9 +28,6 @@ import type { CalendarItem, DueItem } from "./due";
  * Firma tab reads. Callers check `company:read` (pages) — `dueItems`/`calendarItems` check it themselves,
  * so Übersicht and Kalender can call them for any role.
  */
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-export const isUuid = (value: string) => UUID.test(value);
 
 // ---------------------------------------------------------------------------------------------
 // Obligations

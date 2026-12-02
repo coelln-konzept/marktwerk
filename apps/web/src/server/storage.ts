@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { UUID_PATTERN } from "@marktwerk/core/text/uuid";
 import { env } from "./env";
 
 /**
@@ -43,7 +44,7 @@ export function storageKeyFor(sha256: string, documentId: string, ext: string): 
   return `${sha256.slice(0, 2)}/${sha256}-${documentId}.${ext}`;
 }
 
-const KEY_PATTERN = /^[0-9a-f]{2}\/[0-9a-f]{64}-[0-9a-f-]{36}\.[a-z0-9]{2,5}$/;
+const KEY_PATTERN = new RegExp(`^[0-9a-f]{2}/[0-9a-f]{64}-${UUID_PATTERN}\\.[a-z0-9]{2,5}$`);
 
 /** Files under a directory (default `./.data/files`, relative to the web app). */
 export function createLocalStorage(root: string): StorageDriver {

@@ -32,6 +32,7 @@ import {
   weeklyCapacityHours,
   weekStarts,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { isOverdueWithSubtasks, isOwnWorkItem, isTopLevel, subtaskAggregates } from "@marktwerk/db";
 import {
   auditLog,
@@ -70,7 +71,6 @@ import { type DocumentRow, listLinkedDocuments } from "./documents";
 import type { CalendarItem, DueItem } from "./due";
 import { type TaskContactInfo, taskContactInfo } from "./task-contact";
 
-const UUID = /^[0-9a-f-]{36}$/i;
 const OPEN = [...OPEN_STATUSES];
 
 /** Not snoozed on `today`: no snooze date, or the date has come (a snoozed task is back on its date). */
@@ -255,8 +255,7 @@ export async function listBoardTasks(
   scope: BoardScope,
   today: string,
 ): Promise<BoardData> {
-  if (scope.eventId && !UUID.test(scope.eventId))
-    return { tasks: [], subtasks: [], truncated: false };
+  if (scope.eventId && !isUuid(scope.eventId)) return { tasks: [], subtasks: [], truncated: false };
   const since = resolveRelativeDue(doneVisibleSince(today), 0, "00:00");
   const horizonDays = scope.horizonDays ?? null;
   // Event-less tasks have no market to measure against, so their due date is cut at the horizon.
@@ -447,7 +446,7 @@ export async function getPeopleRail(
           // Per person: their top-level tasks and the subtasks they have of somebody else's task (ADR 0021).
           isOwnWorkItem(),
           inArray(task.status, OPEN),
-          scope.eventId && UUID.test(scope.eventId)
+          scope.eventId && isUuid(scope.eventId)
             ? eq(task.eventId, scope.eventId)
             : notOfPastEvent(today),
         ),
@@ -471,7 +470,7 @@ export async function getPeopleRail(
         ),
       )
       .groupBy(task.assigneeId),
-    scope.eventId && UUID.test(scope.eventId)
+    scope.eventId && isUuid(scope.eventId)
       ? db
           .select({
             staffMemberId: eventDuty.staffMemberId,
@@ -721,7 +720,7 @@ export async function eventTaskSummary(
   today: string,
 ): Promise<EventTaskSummary> {
   const none: EventTaskSummary = { open: 0, overdue: 0, blocked: 0, maxRollover: 0, health: null };
-  if (!UUID.test(eventId)) return none;
+  if (!isUuid(eventId)) return none;
   const todayStart = resolveRelativeDue(today, 0, "00:00");
   const [row] = await db
     .select({
@@ -928,7 +927,7 @@ export type SubtaskRow = {
  * to a market and the person may change templates. Null otherwise.
  */
 export async function carryForwardMarketOf(actor: Actor, eventId: string): Promise<string | null> {
-  if (!UUID.test(eventId) || !can(actor.role, "template", "write")) return null;
+  if (!isUuid(eventId) || !can(actor.role, "template", "write")) return null;
   const [row] = await db
     .select({ name: eventPreset.name })
     .from(event)
@@ -943,7 +942,7 @@ export async function getTaskDetail(
   taskId: string,
   today: string = berlinDay(new Date()),
 ): Promise<TaskDetail | null> {
-  if (!UUID.test(taskId)) return null;
+  if (!isUuid(taskId)) return null;
   const assignee = db
     .select({
       id: staffMember.id,
@@ -1100,7 +1099,7 @@ export async function getTaskDetail(
 
 /** The subtasks of a task (not deleted ones): board order, then due date and creation. */
 export async function listSubtasks(parentId: string, today: string): Promise<SubtaskRow[]> {
-  if (!UUID.test(parentId)) return [];
+  if (!isUuid(parentId)) return [];
   const rows = await db
     .select({
       id: task.id,

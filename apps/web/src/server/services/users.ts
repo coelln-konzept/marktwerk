@@ -1,5 +1,6 @@
 import "server-only";
 import { can, isRole, type Role } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { session, staffMember, user } from "@marktwerk/db/schema";
 import { and, eq, isNull, or } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -37,8 +38,7 @@ export class UserInputError extends Error {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const entityIdOf = (userId: string) => (UUID.test(userId) ? userId : null);
+const entityIdOf = (userId: string) => (isUuid(userId) ? userId : null);
 
 async function lockUser(tx: Tx, userId: string) {
   const [row] = await tx
@@ -156,7 +156,7 @@ export async function linkStaffMember(actor: Actor, userId: string, staffMemberI
     if (from === staffMemberId) return { changed: false as const, from, to: staffMemberId };
 
     if (staffMemberId !== null) {
-      if (!UUID.test(staffMemberId)) throw new UserInputError("staff_not_found");
+      if (!isUuid(staffMemberId)) throw new UserInputError("staff_not_found");
       const [target] = await tx
         .select({
           id: staffMember.id,

@@ -32,6 +32,7 @@ import {
   type TaskStatusKey,
   taskLink,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { insertNotifications } from "@marktwerk/db";
 import {
   auditLog,
@@ -87,7 +88,6 @@ type TaskCategory = TaskRow["category"];
 type TaskPriority = TaskRow["priority"];
 export type EffortFeedback = NonNullable<TaskRow["effortFeedback"]>;
 
-const UUID = /^[0-9a-f-]{36}$/i;
 const TITLE_MAX = 200;
 const TEXT_MAX = 4000;
 /** 100 hours; anything above is a typing error, not an estimate. */
@@ -194,7 +194,7 @@ function need(actor: Actor, action: "read" | "write" | "assign" | "delete") {
 }
 
 function checkId(id: string, code: TaskError = "not_found") {
-  if (!UUID.test(id)) throw new TaskInputError(code);
+  if (!isUuid(id)) throw new TaskInputError(code);
 }
 
 /** The task row locked for update, or `not_found` (also when the actor may not see it). */
@@ -1112,7 +1112,7 @@ async function reopenSubtasks(
 ): Promise<SubtaskChange[]> {
   const reopened: SubtaskChange[] = [];
   for (const s of subtasks) {
-    if (!UUID.test(s.id) || !isOpenStatus(s.from)) continue;
+    if (!isUuid(s.id) || !isOpenStatus(s.from)) continue;
     const [row] = await tx
       .update(task)
       .set({ status: s.from })
@@ -1125,7 +1125,7 @@ async function reopenSubtasks(
 
 /** Cancels recorded subtasks again (undo of a restore), those still open and under this parent. */
 async function cancelSubtasks(tx: Tx, parentId: string, subtasks: SubtaskChange[]) {
-  const ids = subtasks.map((s) => s.id).filter((id) => UUID.test(id));
+  const ids = subtasks.map((s) => s.id).filter((id) => isUuid(id));
   if (ids.length === 0) return;
   await tx
     .update(task)
@@ -1370,7 +1370,7 @@ async function contactNames(
   tx: Tx,
   ids: (string | null)[],
 ): Promise<Map<string, { name: string; live: boolean }>> {
-  const wanted = [...new Set(ids.filter((id): id is string => id !== null && UUID.test(id)))];
+  const wanted = [...new Set(ids.filter((id): id is string => id !== null && isUuid(id)))];
   if (wanted.length === 0) return new Map();
   const rows = await tx
     .select({ id: contact.id, name: contact.name, archivedAt: contact.archivedAt })

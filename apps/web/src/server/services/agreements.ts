@@ -1,5 +1,6 @@
 import "server-only";
 import { can, isIsoDate } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { contact, event, locationAgreement, venue } from "@marktwerk/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -37,7 +38,6 @@ export class AgreementInputError extends Error {
 /** A multi-year agreement fixes a handful of dates per year; this is a sanity bound, not a rule. */
 export const MAX_AGREEMENT_DATES = 200;
 const MAX_TERMS_LENGTH = 4000;
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type AgreementInput = {
   counterpartyContactId: string | null;
@@ -76,7 +76,7 @@ async function checked(input: AgreementInput): Promise<AgreementInput> {
 
   let counterpartyContactId: string | null = null;
   if (input.counterpartyContactId) {
-    const [found] = UUID.test(input.counterpartyContactId)
+    const [found] = isUuid(input.counterpartyContactId)
       ? await db
           .select({ id: contact.id })
           .from(contact)
@@ -95,7 +95,7 @@ async function checked(input: AgreementInput): Promise<AgreementInput> {
 }
 
 async function lockAgreement(tx: Tx, id: string, includeArchived = false): Promise<AgreementRow> {
-  if (!UUID.test(id)) throw new AgreementInputError("not_found");
+  if (!isUuid(id)) throw new AgreementInputError("not_found");
   const [row] = await tx
     .select()
     .from(locationAgreement)
@@ -117,7 +117,7 @@ export async function createAgreement(
 ): Promise<{ id: string }> {
   if (!can(actor.role, "venue", "write")) forbidden();
   const values = await checked(input);
-  const [place] = UUID.test(venueId)
+  const [place] = isUuid(venueId)
     ? await db
         .select({ id: venue.id })
         .from(venue)
@@ -233,7 +233,7 @@ export async function createEventsFromAgreement(
   dates?: string[],
 ): Promise<{ created: CreatedEvent[]; skipped: string[] }> {
   if (!can(actor.role, "event", "write")) forbidden();
-  if (!UUID.test(agreementId)) throw new AgreementInputError("not_found");
+  if (!isUuid(agreementId)) throw new AgreementInputError("not_found");
   const [agreement] = await db
     .select()
     .from(locationAgreement)

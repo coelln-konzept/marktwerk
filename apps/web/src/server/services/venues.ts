@@ -8,6 +8,7 @@ import {
   VENUE_NAME_MAX,
   venueNameFromAddress,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { auditLog, contact, venue, venueKind, venueRow, zone } from "@marktwerk/db/schema";
 import { and, asc, desc, eq, gte, isNull, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -43,8 +44,6 @@ export class VenueInputError extends Error {
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const MAX_NAME_LENGTH = VENUE_NAME_MAX;
 export const MAX_STREET_LENGTH = 120;
@@ -132,7 +131,7 @@ function cleanVenue(input: VenueInput): CleanVenue {
   if ((lat === null) !== (lng === null) || !validAxis(lat, 90) || !validAxis(lng, 180))
     throw new VenueInputError("invalid_coordinates");
   const landownerContactId = input.landownerContactId || null;
-  if (landownerContactId && !UUID.test(landownerContactId))
+  if (landownerContactId && !isUuid(landownerContactId))
     throw new VenueInputError("invalid_landowner");
   return {
     name,
@@ -174,7 +173,7 @@ async function checkLandowner(
 }
 
 async function lockVenue(tx: Tx, id: string) {
-  if (!UUID.test(id)) throw new VenueInputError("not_found");
+  if (!isUuid(id)) throw new VenueInputError("not_found");
   const [row] = await tx
     .select()
     .from(venue)
@@ -262,7 +261,7 @@ export async function setVenueLandowner(
   previous: { id: string; name: string } | null;
 }> {
   if (!can(actor.role, "venue", "write")) forbidden();
-  if (contactId !== null && !UUID.test(contactId)) throw new VenueInputError("invalid_landowner");
+  if (contactId !== null && !isUuid(contactId)) throw new VenueInputError("invalid_landowner");
   return db.transaction(async (tx) => {
     const current = await lockVenue(tx, venueId);
     const from = current.landownerContactId;
@@ -318,7 +317,7 @@ export async function archiveVenue(actor: Actor, id: string): Promise<{ name: st
 /** Undo of "Archivieren". Audited as "venue.restore". */
 export async function restoreVenue(actor: Actor, id: string): Promise<{ name: string }> {
   if (!can(actor.role, "venue", "delete")) forbidden();
-  if (!UUID.test(id)) throw new VenueInputError("not_found");
+  if (!isUuid(id)) throw new VenueInputError("not_found");
   return db.transaction(async (tx) => {
     const [current] = await tx.select().from(venue).where(eq(venue.id, id)).for("update");
     if (!current) throw new VenueInputError("not_found");
@@ -348,7 +347,7 @@ const cleanZoneName = (name: string) => {
 
 /** Locks the venue (serialises edits of its zones and rows) and returns the zone. */
 async function lockZone(tx: Tx, zoneId: string) {
-  if (!UUID.test(zoneId)) throw new VenueInputError("not_found");
+  if (!isUuid(zoneId)) throw new VenueInputError("not_found");
   const [found] = await tx.select().from(zone).where(eq(zone.id, zoneId));
   if (!found) throw new VenueInputError("not_found");
   await lockVenue(tx, found.venueId);
@@ -491,7 +490,7 @@ const snapshotRow = (r: typeof venueRow.$inferSelect): RowSnapshot => ({
 
 /** The last delete entry of a zone or row, if it is recent enough to undo. */
 async function lastDeleteEntry(tx: Tx, action: string, entityId: string) {
-  if (!UUID.test(entityId)) throw new VenueInputError("nothing_to_restore");
+  if (!isUuid(entityId)) throw new VenueInputError("nothing_to_restore");
   const [entry] = await tx
     .select({ diff: auditLog.diff })
     .from(auditLog)
@@ -635,7 +634,7 @@ function cleanRow(input: RowInput): RowInput {
 
 /** Locks the venue and returns the row and its zone. */
 async function lockRow(tx: Tx, rowId: string) {
-  if (!UUID.test(rowId)) throw new VenueInputError("not_found");
+  if (!isUuid(rowId)) throw new VenueInputError("not_found");
   const [found] = await tx
     .select({ zoneId: venueRow.zoneId, venueId: zone.venueId })
     .from(venueRow)

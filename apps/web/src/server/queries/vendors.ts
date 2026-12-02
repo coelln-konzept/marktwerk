@@ -1,5 +1,6 @@
 import "server-only";
 import { type InitialLetter, LETTERS } from "@marktwerk/core/text/letter";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { vendor } from "@marktwerk/db/schema";
 import { and, asc, eq, type SQL, sql } from "drizzle-orm";
 import { db } from "../db";
@@ -147,7 +148,7 @@ export async function countVendors(): Promise<number> {
 }
 
 export async function getVendor(id: string) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [row] = await db.select().from(vendor).where(eq(vendor.id, id)).limit(1);
   return row ?? null;
 }

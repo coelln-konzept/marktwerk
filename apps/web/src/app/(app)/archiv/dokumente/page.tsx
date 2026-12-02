@@ -1,3 +1,4 @@
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { FileText, RotateCcw, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -27,7 +28,6 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const PATH = "/archiv/dokumente";
 const KINDS = ["permit", "contract", "invoice", "receipt", "photo", "export", "other"] as const;
-const UUID = /^[0-9a-f-]{36}$/i;
 /** `formatDateRangeYear` compares with "today" to drop the running year; in the Archiv the year always shows. */
 const ALWAYS_YEAR = "0000-01-01";
 
@@ -90,7 +90,7 @@ export default async function ArchiveDocumentsPage({
   const facets = await archiveDocumentFacets(actor, { removed });
   const marktParam = param(sp.markt);
   const presetId =
-    marktParam && UUID.test(marktParam) && facets.presets.some((p) => p.id === marktParam)
+    marktParam && isUuid(marktParam) && facets.presets.some((p) => p.id === marktParam)
       ? marktParam
       : undefined;
   const yearParam = Number(param(sp.jahr));

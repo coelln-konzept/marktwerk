@@ -1,8 +1,8 @@
 import "server-only";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { contact, event, locationAgreement, venue } from "@marktwerk/db/schema";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { db } from "../db";
-import { isUuid } from "./venues";
 
 type EventStatusKey = typeof event.$inferSelect.status;
 

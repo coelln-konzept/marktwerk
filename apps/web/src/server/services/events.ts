@@ -13,6 +13,7 @@ import {
   type ScheduledEvent,
   validateSchedule,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   auditLog,
   type DefaultDuties,
@@ -45,8 +46,6 @@ export const MAX_SEASON_DATES = 400;
 export const MAX_EVENT_DAYS = 14;
 
 const MAX_NAME_LENGTH = 120;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class EventInputError extends Error {}
 
@@ -215,7 +214,7 @@ export async function instantiateEvents(
 
 /** Template from an active preset. */
 export async function presetTemplate(presetId: string): Promise<EventTemplate> {
-  const preset = UUID.test(presetId)
+  const preset = isUuid(presetId)
     ? await db.query.eventPreset.findFirst({
         where: and(eq(eventPreset.id, presetId), isNull(eventPreset.archivedAt)),
       })
@@ -268,14 +267,14 @@ export async function manualTemplate(input: ManualEventInput): Promise<EventTemp
   if (!validCents(input.pricePerMCents) || !validCents(input.bookingFeeCents))
     throw new EventInputError("invalid_price");
 
-  const [type] = UUID.test(input.eventTypeId)
+  const [type] = isUuid(input.eventTypeId)
     ? await db
         .select({ id: eventType.id })
         .from(eventType)
         .where(and(eq(eventType.id, input.eventTypeId), isNull(eventType.archivedAt)))
     : [];
   if (!type) throw new EventInputError("invalid_event_type");
-  const [place] = UUID.test(input.venueId)
+  const [place] = isUuid(input.venueId)
     ? await db
         .select({ id: venue.id })
         .from(venue)
@@ -372,7 +371,7 @@ export async function undoGeneratedEvents(actor: Actor, ids: string[]) {
   // A "Saison planen" run is undone as a whole, so up to its limit.
   if (ids.length === 0 || ids.length > MAX_SEASON_DATES)
     throw new EventInputError("invalid_selection");
-  const wanted = [...new Set(ids.filter((id) => UUID.test(id)))];
+  const wanted = [...new Set(ids.filter((id) => isUuid(id)))];
   return db.transaction(async (tx) => {
     if (wanted.length === 0) return 0;
     const rows = await tx

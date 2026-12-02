@@ -1,3 +1,4 @@
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { redirect } from "next/navigation";
 import { param } from "@/lib/url";
 import { requirePermission } from "@/server/session";
@@ -10,7 +11,7 @@ export default async function TemplatesPage({ searchParams }: PageProps<"/vorlag
   await requirePermission("template", "read");
   const vorschau = param((await searchParams).vorschau);
   redirect(
-    vorschau && /^[0-9a-f-]{36}$/i.test(vorschau)
+    vorschau && isUuid(vorschau)
       ? (`/einstellungen/bibliothek?vorschau=${vorschau}` as never)
       : "/einstellungen/bibliothek",
   );

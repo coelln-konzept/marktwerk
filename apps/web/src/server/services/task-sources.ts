@@ -1,4 +1,5 @@
 import "server-only";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   checklistTemplate,
   eventPreset,
@@ -9,8 +10,6 @@ import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 import type { db } from "../db";
 
 type Reader = Pick<typeof db, "select">;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
  * Where an Einzeltermin's tasks come from ("Starten mit", spec B1): a market's template, the chosen event type's
@@ -41,7 +40,7 @@ export async function marketTemplateOf(
   tx: Reader,
   presetId: string,
 ): Promise<SourceTemplate | null> {
-  if (!UUID.test(presetId)) return null;
+  if (!isUuid(presetId)) return null;
   const [row] = await tx
     .select({
       templateId: checklistTemplate.id,
@@ -74,7 +73,7 @@ export async function typeTemplateWithVersion(
   tx: Reader,
   eventTypeId: string,
 ): Promise<SourceTemplate | null> {
-  if (!UUID.test(eventTypeId)) return null;
+  if (!isUuid(eventTypeId)) return null;
   const [row] = await tx
     .select({
       templateId: checklistTemplate.id,
@@ -114,7 +113,7 @@ export function parseStartWith(value: unknown): StartWith | null {
   const kind = (value as { kind?: unknown }).kind;
   if (kind === "market") {
     const id = (value as { id?: unknown }).id;
-    return typeof id === "string" && UUID.test(id) ? { kind, id } : null;
+    return typeof id === "string" && isUuid(id) ? { kind, id } : null;
   }
   if (kind === "type" || kind === "master" || kind === "empty") return { kind };
   return null;
