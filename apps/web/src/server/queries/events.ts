@@ -22,6 +22,7 @@ import {
 } from "@/lib/search-query";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
+import { foldSql } from "../search-fold";
 import { eventMoneyHealthFor } from "./finance";
 import { permitSummaryByEvent } from "./permits";
 import { taskSummaryByEvent } from "./tasks";
@@ -71,13 +72,10 @@ function where(actor: Actor, f: EventFilters, withType = true): SQL {
  */
 export type EventSearchMode = "wordStarts" | "words" | "typos";
 
-/** Folds umlauts and accents like the palette: "koln" finds Köln. */
-function fold(column: SQL): SQL {
-  return sql`translate(lower(${column}), 'äöüßéèêáàâóòôíìîúùûç', 'aouseeeaaaoooiiiuuuc')`;
-}
-
 function searchWhere(tokens: string[], mode: EventSearchMode): SQL {
-  const haystack = fold(
+  // Folded exactly like the query words (`tokenize`), so "Düsseldorf", "Bauernmarkt" and "Messe" match as
+  // typed (AU24).
+  const haystack = foldSql(
     sql`concat_ws(' ', ${event.name}, ${venue.city}, ${venue.name}, to_char(${event.startsOn}, 'DD.MM.YYYY'))`,
   );
   const has = (t: string) => sql`${haystack} like ${`%${escapeLike(t)}%`}`;
