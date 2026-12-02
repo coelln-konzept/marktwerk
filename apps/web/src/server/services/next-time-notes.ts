@@ -1,5 +1,6 @@
 import "server-only";
 import { can, nextTimeNoteProblem, normalizeNextTimeNote } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { event, nextTimeNote, task } from "@marktwerk/db/schema";
 import { and, eq, exists, type SQL, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -7,8 +8,6 @@ import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { visibleTasks } from "../task-scope";
 import { audit } from "./audit";
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
  * Error codes: `empty`, `too_long` (the text), `not_found` (note, date, task or market missing or not visible),
@@ -46,7 +45,7 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function resolveTarget(tx: Tx, actor: Actor, target: NextTimeNoteTarget): Promise<Resolved> {
   if (target.taskId !== undefined) {
-    if (!UUID.test(target.taskId)) throw new NextTimeNoteInputError("not_found");
+    if (!isUuid(target.taskId)) throw new NextTimeNoteInputError("not_found");
     const [row] = await tx
       .select({
         eventId: task.eventId,
@@ -61,7 +60,7 @@ async function resolveTarget(tx: Tx, actor: Actor, target: NextTimeNoteTarget): 
     return { presetId, eventId: row.eventId, taskId: target.taskId };
   }
   if (target.eventId !== undefined) {
-    if (!UUID.test(target.eventId)) throw new NextTimeNoteInputError("not_found");
+    if (!isUuid(target.eventId)) throw new NextTimeNoteInputError("not_found");
     const [row] = await tx
       .select({ presetId: event.presetId })
       .from(event)
@@ -72,7 +71,7 @@ async function resolveTarget(tx: Tx, actor: Actor, target: NextTimeNoteTarget): 
   }
   // The market page needs template access; field users only write at their dates.
   if (!can(actor.role, "template", "read")) forbidden();
-  if (!UUID.test(target.presetId)) throw new NextTimeNoteInputError("not_found");
+  if (!isUuid(target.presetId)) throw new NextTimeNoteInputError("not_found");
   const preset = await tx.query.eventPreset.findFirst({
     where: (p, { eq }) => eq(p.id, target.presetId),
     columns: { id: true },
@@ -116,7 +115,7 @@ export async function addNextTimeNote(
 
 /** The note, locked for the change, if the actor may see it. */
 async function lockNote(tx: Tx, actor: Actor, noteId: string) {
-  if (!UUID.test(noteId)) throw new NextTimeNoteInputError("not_found");
+  if (!isUuid(noteId)) throw new NextTimeNoteInputError("not_found");
   const [row] = await tx
     .select()
     .from(nextTimeNote)

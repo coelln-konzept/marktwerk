@@ -18,6 +18,7 @@ import {
   type ScheduleRow,
   sameMarketRules,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   checklistTemplate,
   dutyRole,
@@ -34,8 +35,6 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { copyTemplateForMarket, type MarketTaskSource } from "./templates";
-
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export type PresetError =
   | PresetIssueCode
@@ -86,8 +85,6 @@ export type PresetInput = PresetFieldsInput & {
 };
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
  * Trims and normalises what can be normalised ("5.30" → "05:30", blank text → null); the Zeitplan keeps
@@ -147,7 +144,7 @@ async function checkReferences(
   input: PresetInput,
   current?: { eventTypeId: string; venueId: string; defaultDuties: Record<string, string> },
 ) {
-  if (!UUID.test(input.eventTypeId)) throw new PresetInputError("invalid_type", "type");
+  if (!isUuid(input.eventTypeId)) throw new PresetInputError("invalid_type", "type");
   const [type] = await tx
     .select({ id: eventType.id, archivedAt: eventType.archivedAt })
     .from(eventType)
@@ -155,7 +152,7 @@ async function checkReferences(
   if (!type || (type.archivedAt && current?.eventTypeId !== type.id))
     throw new PresetInputError("invalid_type", "type");
 
-  if (!UUID.test(input.venueId)) throw new PresetInputError("invalid_venue", "venue");
+  if (!isUuid(input.venueId)) throw new PresetInputError("invalid_venue", "venue");
   const [place] = await tx
     .select({ id: venue.id, archivedAt: venue.archivedAt })
     .from(venue)
@@ -181,7 +178,7 @@ async function checkReferences(
       throw new PresetInputError("invalid_duty_role", `duty.${key}`);
   }
   for (const [key, staffId] of entries) {
-    if (!UUID.test(staffId)) throw new PresetInputError("invalid_staff", `duty.${key}`);
+    if (!isUuid(staffId)) throw new PresetInputError("invalid_staff", `duty.${key}`);
   }
   const people = await tx
     .select({
@@ -471,7 +468,7 @@ export async function createMarket(
   return db.transaction(async (tx) => {
     let sourceTemplateId: string | undefined;
     if (options.fromEventId !== undefined) {
-      const [source] = UUID_RE.test(options.fromEventId)
+      const [source] = isUuid(options.fromEventId)
         ? await tx
             .select({ presetId: event.presetId })
             .from(event)
@@ -532,7 +529,7 @@ export async function updatePreset(
   expectedUpdatedAt: Date | string,
 ): Promise<{ changed: boolean; updatedAt: Date }> {
   if (!can(actor.role, "template", "write")) forbidden();
-  if (!UUID.test(id)) throw new PresetInputError("not_found");
+  if (!isUuid(id)) throw new PresetInputError("not_found");
   assertShape(rawInput);
   const expected = new Date(expectedUpdatedAt);
   if (Number.isNaN(expected.getTime())) throw new PresetInputError("invalid_input");
@@ -604,8 +601,7 @@ export async function updateMarketRules(
   expected?: MarketRules,
 ): Promise<{ changed: boolean; previous: MarketRules; rules: MarketRules }> {
   if (!can(actor.role, "template", "write")) forbidden();
-  if (typeof presetId !== "string" || !UUID_RE.test(presetId))
-    throw new PresetInputError("not_found");
+  if (typeof presetId !== "string" || !isUuid(presetId)) throw new PresetInputError("not_found");
   const checked = normalizeMarketRules(rawRules);
   if (!checked.ok) throw new PresetInputError(checked.error);
   const rules = checked.rules;

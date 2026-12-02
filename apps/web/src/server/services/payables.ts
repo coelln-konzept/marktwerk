@@ -6,6 +6,7 @@ import {
   MAX_MONEY_CENTS,
   openAmountCents,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   contact,
   document,
@@ -79,7 +80,6 @@ export class PayableInputError extends Error {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-const UUID = /^[0-9a-f-]{36}$/i;
 const MAX_TEXT = 200;
 const MAX_NOTES = 4000;
 const MIN_SEASON = 2000;
@@ -136,7 +136,7 @@ const blankToNull = (value: string | null | undefined) => {
 const idOrNull = (value: string | null | undefined, code: PayableError): string | null => {
   const v = blankToNull(value);
   if (v === null) return null;
-  if (!UUID.test(v)) throw new PayableInputError(code);
+  if (!isUuid(v)) throw new PayableInputError(code);
   return v;
 };
 
@@ -210,7 +210,7 @@ export function parsePayableInput(input: PayableInput): PayableFields {
 export function parsePlan(totalCents: number, plan: readonly PlanRowInput[], lockedCents = 0) {
   const rows = plan.map((row) => {
     if (!isIsoDate(row.dueOn)) throw new PayableInputError("invalid_date");
-    if (row.id !== undefined && !UUID.test(row.id)) throw new PayableInputError("not_found");
+    if (row.id !== undefined && !isUuid(row.id)) throw new PayableInputError("not_found");
     const notes = blankToNull(row.notes);
     if (notes !== null && notes.length > MAX_NOTES) throw new PayableInputError("too_long");
     return { id: row.id, dueOn: row.dueOn, amountCents: row.amountCents, notes };
@@ -326,7 +326,7 @@ export async function removeUnpaidPayableIn(
   obligationId: string,
 ): Promise<void> {
   if (!can(actor.role, "finance", "write")) forbidden();
-  if (!UUID.test(payableId)) throw new PayableInputError("not_found");
+  if (!isUuid(payableId)) throw new PayableInputError("not_found");
   const [row] = await tx.select().from(payable).where(eq(payable.id, payableId)).for("update");
   if (!row) return; // already gone
   if (row.obligationId !== obligationId) throw new PayableInputError("conflict");
@@ -361,7 +361,7 @@ export async function removeUnpaidPayableIn(
 }
 
 async function lockPayable(tx: Tx, id: string) {
-  if (!UUID.test(id)) throw new PayableInputError("not_found");
+  if (!isUuid(id)) throw new PayableInputError("not_found");
   const [row] = await tx
     .select()
     .from(payable)
@@ -569,7 +569,7 @@ export type PaymentInput = {
 };
 
 async function lockInstallment(tx: Tx, id: string) {
-  if (!UUID.test(id)) throw new PayableInputError("not_found");
+  if (!isUuid(id)) throw new PayableInputError("not_found");
   // Lock the rate alone (FOR UPDATE cannot name a schema-qualified table), then read its payable.
   const [row] = await tx.select().from(installment).where(eq(installment.id, id)).for("update");
   if (!row) throw new PayableInputError("not_found");
@@ -636,7 +636,7 @@ export async function markInstallmentPaid(
   if (reference !== null && reference.length > MAX_TEXT) throw new PayableInputError("too_long");
   const paidBy =
     input.paidByStaffMemberId === undefined ? actor.staffMemberId : input.paidByStaffMemberId;
-  if (paidBy !== null && !UUID.test(paidBy)) throw new PayableInputError("invalid_staff");
+  if (paidBy !== null && !isUuid(paidBy)) throw new PayableInputError("invalid_staff");
 
   return db.transaction(async (tx) => {
     const current = await lockInstallment(tx, installmentId);

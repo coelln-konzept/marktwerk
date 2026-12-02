@@ -244,7 +244,9 @@ describe("searchAs", () => {
       "Plakate ohne Event",
     ]);
     const standalone = tasks.find((h) => h.title === "Plakate ohne Event");
-    expect(standalone?.href).toMatch(/^\/\?aufgabe=[0-9a-f-]{36}$/);
+    expect(standalone?.href).toMatch(
+      /^\/\?aufgabe=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
   });
 
   it("shows season and state, so same-named hits differ (UX-066)", async () => {

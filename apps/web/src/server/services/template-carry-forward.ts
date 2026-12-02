@@ -22,6 +22,7 @@ import {
   taskToTemplateItem,
   uniqueItemKey,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   auditLog,
   checklist,
@@ -89,8 +90,6 @@ export class CarryForwardError extends Error {
     super(code);
   }
 }
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /** "14.03." of a `YYYY-MM-DD`. */
 const dayMonth = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}.`;
@@ -490,7 +489,7 @@ export async function carryInTx(
 ): Promise<CarryResult> {
   if (!can(actor.role, "template", "write")) forbidden();
   if (kind !== "upsert" && kind !== "remove") throw new CarryForwardError("invalid_state");
-  if (typeof taskId !== "string" || !UUID.test(taskId)) throw new CarryForwardError("not_found");
+  if (typeof taskId !== "string" || !isUuid(taskId)) throw new CarryForwardError("not_found");
   const [row] = await tx
     .select()
     .from(task)
@@ -851,7 +850,7 @@ export async function undoCarryForward(
   auditId: string,
 ): Promise<{ changed: boolean; auditId: string }> {
   if (!can(actor.role, "template", "write")) forbidden();
-  if (typeof auditId !== "string" || !UUID.test(auditId)) throw new CarryForwardError("not_found");
+  if (typeof auditId !== "string" || !isUuid(auditId)) throw new CarryForwardError("not_found");
   return db.transaction(async (tx) => {
     const [entry] = await tx
       .select()
@@ -1009,7 +1008,7 @@ export async function previousDateChanges(
   firstDate: string,
 ): Promise<CatchUp | null> {
   if (!can(actor.role, "template", "write")) return null;
-  if (!UUID.test(presetId) || !isIsoDate(firstDate)) return null;
+  if (!isUuid(presetId) || !isIsoDate(firstDate)) return null;
   return db.transaction(async (tx) => {
     const [prev] = await tx
       .select({ id: event.id, startsOn: event.startsOn, marketName: eventPreset.name })
@@ -1118,7 +1117,7 @@ export function cleanPicks(picks: unknown): CatchUpPick[] {
     if (
       !pick ||
       typeof pick.taskId !== "string" ||
-      !UUID.test(pick.taskId) ||
+      !isUuid(pick.taskId) ||
       (pick.kind !== "upsert" && pick.kind !== "remove") ||
       seen.has(pick.taskId)
     )

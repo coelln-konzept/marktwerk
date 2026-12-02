@@ -452,7 +452,10 @@ test("Kalender: Ebenen collapsed by default, two presets, tasks off, full market
   );
   const chip = page.locator("table a[href^='/veranstaltungen/']").first();
   await expect(chip).toBeVisible();
-  await expect(chip).toHaveAttribute("href", /^\/veranstaltungen\/[0-9a-f-]{36}$/);
+  await expect(chip).toHaveAttribute(
+    "href",
+    /^\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   // The title is "<market> · <status>"; the chip shows the whole market name.
   const name = ((await chip.getAttribute("title")) as string).split(" · ")[0] as string;
   expect((await chip.innerText()).replace(/\s+/g, " ").trim()).toContain(name);
@@ -500,7 +503,9 @@ test("Kalender: an event opens its popover in place (Monat and Liste); linkable,
   const chip = page.locator("table a[data-event-trigger]").first();
   await expect(chip).toBeVisible();
   const href = (await chip.getAttribute("href")) as string;
-  expect(href).toMatch(/^\/veranstaltungen\/[0-9a-f-]{36}$/);
+  expect(href).toMatch(
+    /^\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   const id = href.split("/").pop() as string;
   const name = ((await chip.getAttribute("title")) as string).split(" · ")[0] as string;
 
@@ -534,7 +539,10 @@ test("Kalender: an event opens its popover in place (Monat and Liste); linkable,
   test.skip((await row.count()) === 0, "no event in the next six weeks");
   await expect(
     row.locator("a[href^='/veranstaltungen/']:not([data-event-trigger])"),
-  ).toHaveAttribute("href", /^\/veranstaltungen\/[0-9a-f-]{36}$/);
+  ).toHaveAttribute(
+    "href",
+    /^\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   await row.locator("a[data-event-trigger]").click();
   await expect(page.getByRole("dialog").getByRole("link", { name: "Öffnen" })).toBeVisible();
   await page.keyboard.press("Escape");
@@ -563,7 +571,10 @@ test("Kalender: Jahr shows twelve months with market dots; a dot opens the popov
   const match = /^(.+) \(([A-Z0-9ÄÖÜ]{1,4})\), [A-Z][a-z] \d{1,2}\. \S+/.exec(label);
   expect(match).not.toBeNull();
   const code = (match as RegExpExecArray)[2] as string;
-  await expect(dot).toHaveAttribute("href", /^\/veranstaltungen\/[0-9a-f-]{36}$/);
+  await expect(dot).toHaveAttribute(
+    "href",
+    /^\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   await dot.click();
   const popover = page.getByRole("dialog");
   await expect(popover.getByRole("link", { name: "Öffnen" })).toBeVisible();
@@ -951,7 +962,9 @@ test("Ort page: address first, then events and markets above the zones; Alle Ver
 }) => {
   await page.goto("/orte");
   await page.locator("tbody tr[data-href]").first().click();
-  await expect(page).toHaveURL(/\/orte\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(
+    /\/orte\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   const address = page.getByRole("heading", { name: "Adresse & Zufahrt" });
   const owner = page.getByRole("heading", { name: "Eigentümer & Ansprechpartner" });
   const events = page.getByRole("heading", { name: /^Veranstaltungen an diesem Ort/ });
@@ -969,7 +982,9 @@ test("Ort page: address first, then events and markets above the zones; Alle Ver
   expect(await y(events)).toBeLessThan(await y(zones));
   expect(await y(markets)).toBeLessThan(await y(zones));
   await page.getByRole("link", { name: "Alle Veranstaltungen" }).click();
-  await expect(page).toHaveURL(/\/veranstaltungen\?ort=[0-9a-f-]{36}&status=alle/);
+  await expect(page).toHaveURL(
+    /\/veranstaltungen\?ort=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}&status=alle/,
+  );
 });
 
 test("Event Genehmigungen tab: add a permit for this event (undo removes it) and a task", async ({
@@ -1360,7 +1375,9 @@ test("Veranstaltungen: Space previews a row, Enter opens it, back returns to the
   await expect(rows.first()).toBeVisible();
   const first = rows.first();
   const href = await first.getAttribute("data-href");
-  expect(href).toMatch(/^\/veranstaltungen\/[0-9a-f-]{36}$/);
+  expect(href).toMatch(
+    /^\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   const name = (await first.getByRole("link").first().innerText()).trim();
 
   // Space: the Vorschau card opens, URL-driven.
@@ -1549,7 +1566,9 @@ test("Veranstaltung Zusammenfassung: shows Was fehlt, no Kernaufgaben and no Zus
 }) => {
   await page.goto("/veranstaltungen?saison=alle");
   const href = await page.locator("tbody tr[data-row]").first().getAttribute("data-href");
-  expect(href).toMatch(/^\/veranstaltungen\/[0-9a-f-]{36}$/);
+  expect(href).toMatch(
+    /^\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   await page.goto(href as string);
   await expect(page.getByRole("heading", { level: 2, name: "Was fehlt" })).toBeVisible();
   await expect(page.getByRole("heading", { level: 2, name: "Kernaufgaben" })).toHaveCount(0);
@@ -1617,7 +1636,9 @@ test("Back arrow: returns to the page you came from with its filters, else to th
     .getByRole("link")
     .first()
     .click();
-  await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(
+    /\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   const event = page.url();
   await back.click();
   await expect(page).toHaveURL(/\/board\?zeitraum=alle$/);
@@ -1979,7 +2000,9 @@ test("Veranstaltung löschen: the button stays disabled until the exact name is 
   await page.getByRole("option").first().click();
   await page.getByLabel("Erster Tag").fill("2031-05-17");
   await page.getByRole("button", { name: "Veranstaltung anlegen" }).click();
-  await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}/);
+  await expect(page).toHaveURL(
+    /\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/,
+  );
   const eventUrl = page.url();
 
   await page.getByRole("button", { name: `Weitere Aktionen für ${name}` }).click();
@@ -2032,7 +2055,9 @@ test("Verschieben: a week later, the preview names the new „Antrag bis“; the
     .click();
   await page.getByLabel("Erster Tag").fill("2030-05-18");
   await page.getByRole("button", { name: "Veranstaltung anlegen" }).click();
-  await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}/);
+  await expect(page).toHaveURL(
+    /\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/,
+  );
   const eventUrl = page.url();
 
   /** The Halteverbot permit's drawer: "Antrag bis" and the due day of its own task. */
@@ -2207,7 +2232,9 @@ test('Market page: no Saison panel (ADR 0024), "Fürs nächste Mal" comes first'
     .locator('a[href^="/vorlagen/"]:not([href*="/ablauf/"])')
     .first()
     .getAttribute("href");
-  expect(href).toMatch(/^\/vorlagen\/[0-9a-f-]{36}$/);
+  expect(href).toMatch(
+    /^\/vorlagen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   await page.goto(href as string);
 
   await expect(page.getByRole("heading", { level: 2, name: "Fürs nächste Mal" })).toBeVisible();
@@ -2233,7 +2260,9 @@ test("Typvorlage: create the Flohmarkt Typvorlage, change it, hand it down to on
   if ((await open.count()) === 0)
     await types.getByRole("button", { name: "Typvorlage für Flohmarkt anlegen" }).click();
   else await open.click();
-  await expect(page).toHaveURL(/\/vorlagen\/ablauf\/[0-9a-f-]{36}/);
+  await expect(page).toHaveURL(
+    /\/vorlagen\/ablauf\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/,
+  );
   const editorUrl = page.url().split("?")[0] as string;
   await expect(page.getByText("Typvorlage", { exact: true }).first()).toBeVisible();
 
@@ -2437,7 +2466,9 @@ test("Markt planen: the previous date's changes are listed unticked; a ticked on
   await expect(tick(left)).not.toBeChecked();
   await tick(taken).check();
   await sheet.getByRole("button", { name: "1 Veranstaltung anlegen" }).click();
-  await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(
+    /\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   const created = new URL(page.url()).pathname;
 
   try {
@@ -2476,7 +2507,9 @@ async function createSingleEvent(page: Page, name: string, start: { market: stri
   // Not 2031: "Veranstaltung löschen" needs its date to be the only one of that year at its Ort.
   await page.getByLabel("Erster Tag").fill("2030-06-15");
   await page.getByRole("button", { name: "Veranstaltung anlegen" }).click();
-  await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(
+    /\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   return new URL(page.url()).pathname;
 }
 
@@ -2506,7 +2539,9 @@ test("Einzeltermin „Starten mit: Markt …“: the market's details are filled
   await page.getByLabel("Name", { exact: true }).fill(name);
   await page.getByLabel("Erster Tag").fill("2030-06-15");
   await page.getByRole("button", { name: "Veranstaltung anlegen" }).click();
-  await expect(page).toHaveURL(/\/veranstaltungen\/[0-9a-f-]{36}$/);
+  await expect(page).toHaveURL(
+    /\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+  );
   const eventPath = new URL(page.url()).pathname;
 
   try {

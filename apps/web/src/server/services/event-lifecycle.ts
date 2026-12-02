@@ -8,6 +8,7 @@ import {
   requiresReason,
   statusBeforeCancel,
 } from "@marktwerk/core/events/lifecycle";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { insertNotifications } from "@marktwerk/db";
 import {
   auditLog,
@@ -59,6 +60,7 @@ export const MAX_REASON_LENGTH = 500;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function lockEvent(tx: Tx, id: string) {
+  if (!isUuid(id)) throw new EventLifecycleInputError("not_found");
   const [row] = await tx
     .select({
       id: event.id,
@@ -553,6 +555,7 @@ export type EventDeleteInfo = {
 /** For the delete dialog: the event's name and dates, what blocks deleting it and what would be lost. */
 export async function getEventDeleteInfo(actor: Actor, id: string): Promise<EventDeleteInfo> {
   if (!can(actor.role, "event", "delete")) forbidden();
+  if (!isUuid(id)) throw new EventLifecycleInputError("not_found");
   const [row] = await db
     .select({
       name: event.name,
@@ -603,6 +606,7 @@ export async function deleteEvent(
   confirmName: string,
 ): Promise<{ name: string }> {
   if (!can(actor.role, "event", "delete")) forbidden();
+  if (!isUuid(id)) throw new EventLifecycleInputError("not_found");
   try {
     return await deleteEventTx(actor, id, confirmName);
   } catch (error) {

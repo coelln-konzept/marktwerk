@@ -26,6 +26,7 @@ import {
   permitTypesAppliedFor as permitTypesAppliedForCore,
   seasonFor,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { insertNotifications } from "@marktwerk/db";
 import {
   auditLog,
@@ -105,7 +106,6 @@ export class PermitInputError extends Error {
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 type PermitRow = typeof permit.$inferSelect;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TITLE = 200;
 const MAX_REFERENCE = 100;
 const MAX_NOTES = 4000;
@@ -556,8 +556,6 @@ export async function linkPermitTasks(
 
 // ---------------------------------------------------------------------------------------------
 // Input checks
-
-const isUuid = (value: unknown): value is string => typeof value === "string" && UUID.test(value);
 
 function checkedDate(value: unknown): string | null {
   if (value === null || value === undefined || value === "") return null;
@@ -1330,6 +1328,7 @@ export async function reinstatePermit(
   id: string,
 ): Promise<{ changed: boolean; status: PermitStatus; closedTaskIds: string[] }> {
   if (!can(actor.role, "permit", "write")) forbidden();
+  if (!isUuid(id)) throw new PermitInputError("not_found");
   const [current] = await db
     .select({ status: permit.status, appliedAt: permit.appliedAt, grantedAt: permit.grantedAt })
     .from(permit)

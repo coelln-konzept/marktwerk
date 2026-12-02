@@ -1,5 +1,6 @@
 import "server-only";
 import { CLOSED_TASK_STATUSES, can } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { dutyRole, event, eventDuty, staffMember, task } from "@marktwerk/db/schema";
 import { and, eq, isNull, notInArray } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -14,8 +15,6 @@ export class EventDutyInputError extends Error {
     super(code);
   }
 }
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
  * Who fills a duty role at one event (Team tab). `staffMemberId = null` leaves the role unassigned.
@@ -32,9 +31,9 @@ export async function setEventDuty(
   expected?: string | null,
 ): Promise<{ changed: boolean; from: string | null; to: string | null; tasks: number }> {
   if (!can(actor.role, "event", "write")) forbidden();
-  if (!UUID.test(eventId)) throw new EventDutyInputError("not_found");
-  if (!UUID.test(dutyRoleId)) throw new EventDutyInputError("invalid_role");
-  if (staffMemberId !== null && !UUID.test(staffMemberId))
+  if (!isUuid(eventId)) throw new EventDutyInputError("not_found");
+  if (!isUuid(dutyRoleId)) throw new EventDutyInputError("invalid_role");
+  if (staffMemberId !== null && !isUuid(staffMemberId))
     throw new EventDutyInputError("invalid_staff");
 
   return db.transaction(async (tx) => {

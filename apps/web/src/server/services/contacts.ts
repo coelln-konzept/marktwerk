@@ -1,5 +1,6 @@
 import "server-only";
 import { can, isValidEmail, normalizePhone } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { contact, contactKind, locationAgreement, venue } from "@marktwerk/db/schema";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -52,7 +53,6 @@ export class ContactInputError extends Error {
   }
 }
 
-const UUID = /^[0-9a-f-]{36}$/i;
 const MAX_LENGTH = 200;
 const MAX_NOTES = 4000;
 
@@ -129,7 +129,7 @@ export async function createContact(actor: Actor, input: ContactInput): Promise<
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function lockContact(tx: Tx, id: string) {
-  if (!UUID.test(id)) throw new ContactInputError("not_found");
+  if (!isUuid(id)) throw new ContactInputError("not_found");
   const [row] = await tx
     .select()
     .from(contact)
@@ -250,7 +250,7 @@ export async function archiveContact(
 /** Brings an archived contact back (undo of the archive toast). Needs `contact:delete` like archiving. */
 export async function unarchiveContact(actor: Actor, id: string): Promise<{ name: string }> {
   if (!can(actor.role, "contact", "delete")) forbidden();
-  if (!UUID.test(id)) throw new ContactInputError("not_found");
+  if (!isUuid(id)) throw new ContactInputError("not_found");
   return db.transaction(async (tx) => {
     const [row] = await tx
       .select({ name: contact.name, archivedAt: contact.archivedAt })

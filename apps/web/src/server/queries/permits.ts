@@ -25,6 +25,7 @@ import {
   permitUrgency,
   UNFILED_PERMIT_STATUSES,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   contact,
   event,
@@ -58,9 +59,8 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import type { CalendarItem, DueItem } from "./due";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const isPermitId = (value: string | undefined): value is string =>
-  typeof value === "string" && UUID.test(value);
+  typeof value === "string" && isUuid(value);
 
 type Category = (typeof permit.category.enumValues)[number];
 type PermitType = (typeof permit.permitType.enumValues)[number];
