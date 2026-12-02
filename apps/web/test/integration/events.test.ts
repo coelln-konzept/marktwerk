@@ -1,14 +1,19 @@
 import { addDays } from "@marktwerk/core";
 import {
   auditLog,
+  dutyRole,
   event,
   eventAnchor,
   eventDuty,
+  eventPermit,
   eventPreset,
   notification,
+  permit,
+  permitRequirement,
+  task,
 } from "@marktwerk/db/schema";
-import { asc, eq, inArray } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
 import { getPresetSource, listEvents } from "@/server/queries/events";
 import { changeEventStatus, updateEventNotes } from "@/server/services/event-lifecycle";
@@ -19,6 +24,8 @@ import {
   MAX_SEASON_DATES,
   undoGeneratedEvents,
 } from "@/server/services/events";
+import { restorePermit } from "@/server/services/permit-archive";
+import { setPermitStatus } from "@/server/services/permit-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
@@ -355,6 +362,128 @@ describe("undoGeneratedEvents", () => {
     const before = await counts();
     expect(await undoGeneratedEvents(owner, ids)).toBe(0);
     expect(await counts()).toEqual(before);
+  });
+
+  describe("takes back what the run made for the undone dates (AU21)", () => {
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-11-26T10:00:00+01:00"));
+      // A season permit (one per Ort and season, own task without an event) and a per-date one.
+      await db.insert(permitRequirement).values([
+        {
+          venueId: cat.venue.id,
+          category: "city",
+          permitType: "water",
+          title: "Standrohr",
+          cadence: "per_season",
+          leadTimeDays: 120,
+        },
+        {
+          venueId: cat.venue.id,
+          category: "city",
+          permitType: "no_parking",
+          title: "Halteverbot",
+          cadence: "per_event",
+          leadTimeDays: 21,
+        },
+      ]);
+      // The person the "… beantragen" tasks go to (and who is told about them).
+      await db.insert(dutyRole).values({
+        key: "permits",
+        nameDe: "Genehmigungen",
+        nameEn: "Permits",
+        defaultStaffMemberId: cat.staff.ben.id,
+      });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    const openApplyTasks = () =>
+      db
+        .select()
+        .from(task)
+        .where(and(eq(task.source, "permit"), inArray(task.status, ["todo", "in_progress"])));
+    /** "Kommend" permits: live, and none of their dates is a live date. */
+    const permitsWithoutLiveDates = async () => {
+      const live = await db.select().from(permit).where(isNull(permit.archivedAt));
+      const links = await db
+        .select({ permitId: eventPermit.permitId })
+        .from(eventPermit)
+        .innerJoin(event, eq(event.id, eventPermit.eventId))
+        .where(isNull(event.archivedAt));
+      const linked = new Set(links.map((l) => l.permitId));
+      return live.filter((p) => !linked.has(p.id));
+    };
+
+    it("archives the permits only these dates had, cancels their tasks and closes the notifications", async () => {
+      const ids = (
+        await createEventsFromPreset(owner, cat.presets.flea.id, ["2031-05-18", "2031-06-15"])
+      ).map((c) => c.id);
+      // The run made one Standrohr for the season, two Halteverbote, three "… beantragen" tasks, and told Ben.
+      expect(await db.select().from(permit)).toHaveLength(3);
+      expect(await openApplyTasks()).toHaveLength(3);
+      const told = await db
+        .select()
+        .from(notification)
+        .where(eq(notification.subjectType, "permit"));
+      expect(told.length).toBeGreaterThan(0);
+
+      expect(await undoGeneratedEvents(owner, ids)).toBe(2);
+
+      expect(await permitsWithoutLiveDates()).toEqual([]);
+      expect(await openApplyTasks()).toEqual([]);
+      const open = await db
+        .select()
+        .from(notification)
+        .where(and(eq(notification.subjectType, "permit"), ne(notification.state, "done")));
+      expect(open).toEqual([]);
+      const archives = await db
+        .select()
+        .from(auditLog)
+        .where(eq(auditLog.action, "permit.archive"));
+      expect(archives).toHaveLength(3);
+      expect(archives.every((a) => (a.diff as { source?: string }).source === "event_undo")).toBe(
+        true,
+      );
+
+      // Restorable like any archived permit: the season permit's task comes back open.
+      const standrohr = (await db.select().from(permit)).find((p) => p.permitType === "water");
+      await restorePermit(owner, standrohr?.id as string);
+      expect(await openApplyTasks()).toHaveLength(1);
+    });
+
+    it("keeps a permit another date still needs, and one somebody worked on", async () => {
+      const [first] = await createEventsFromPreset(owner, cat.presets.flea.id, ["2031-05-18"]);
+      const run = await createEventsFromPreset(owner, cat.presets.flea.id, [
+        "2031-06-15",
+        "2031-07-13",
+      ]);
+      const [june, july] = run.map((r) => r.id) as [string, string];
+      const halteverbotOf = async (eventId: string) =>
+        (
+          await db
+            .select({ id: permit.id })
+            .from(permit)
+            .innerJoin(eventPermit, eq(eventPermit.permitId, permit.id))
+            .where(and(eq(eventPermit.eventId, eventId), eq(permit.permitType, "no_parking")))
+        )[0]?.id as string;
+      const worked = await halteverbotOf(june);
+      const fresh = await halteverbotOf(july);
+      await setPermitStatus(owner, worked, "applied");
+
+      expect(await undoGeneratedEvents(owner, [june, july])).toBe(2);
+
+      const live = new Set(
+        (await db.select().from(permit).where(isNull(permit.archivedAt))).map((p) => p.id),
+      );
+      // The Standrohr of the season stays for the first date; the filed Halteverbot stays; the fresh one goes.
+      const standrohr = (await db.select().from(permit)).find((p) => p.permitType === "water");
+      expect(live.has(standrohr?.id as string)).toBe(true);
+      expect(live.has(worked)).toBe(true);
+      expect(live.has(fresh)).toBe(false);
+      expect(first).toBeDefined();
+    });
   });
 
   it("rejects an empty or oversized selection", async () => {

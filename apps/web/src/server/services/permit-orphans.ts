@@ -1,11 +1,11 @@
 import "server-only";
 import { auditLog, document, eventPermit, permit, task } from "@marktwerk/db/schema";
-import { and, eq, inArray, isNull, ne, notExists, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne, notExists, notInArray, or, sql } from "drizzle-orm";
 import type { db } from "../db";
 import { audit } from "./audit";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-type Reader = Pick<typeof db, "select">;
+type Reader = Pick<typeof db, "select" | "selectDistinct">;
 
 /** The audit actions that do not count as working on a permit: the logbook fill made it and linked dates to it. */
 const UNTOUCHED_ACTIONS = ["permit.create", "permit.link"];
@@ -16,14 +16,22 @@ const UNTOUCHED_ACTIONS = ["permit.create", "permit.link"];
  * history but being created and linked, no document, and no own "… beantragen" task anybody started (all still
  * `todo`, or none). A permit someone created by hand, edited, filed or attached a file to stays, with or without
  * dates. Ids in a stable order.
+ *
+ * With several dates (the undo of a "Markt planen" run, AU21) "no other date" means no date outside that set: the
+ * season permit the run made for all of its dates goes with them.
  */
-export async function untouchedPermitsOnlyFor(tx: Reader, eventId: string): Promise<string[]> {
+export async function untouchedPermitsOnlyFor(
+  tx: Reader,
+  eventIds: string | readonly string[],
+): Promise<string[]> {
+  const ids = typeof eventIds === "string" ? [eventIds] : [...new Set(eventIds)];
+  if (ids.length === 0) return [];
   const rows = await tx
-    .select({ id: permit.id })
+    .selectDistinct({ id: permit.id })
     .from(permit)
     .innerJoin(
       eventPermit,
-      and(eq(eventPermit.permitId, permit.id), eq(eventPermit.eventId, eventId)),
+      and(eq(eventPermit.permitId, permit.id), inArray(eventPermit.eventId, ids)),
     )
     .where(
       and(
@@ -34,7 +42,7 @@ export async function untouchedPermitsOnlyFor(tx: Reader, eventId: string): Prom
           tx
             .select({ one: sql`1` })
             .from(eventPermit)
-            .where(and(eq(eventPermit.permitId, permit.id), ne(eventPermit.eventId, eventId))),
+            .where(and(eq(eventPermit.permitId, permit.id), notInArray(eventPermit.eventId, ids))),
         ),
         // made by the fill
         sql`exists (select 1 from ${auditLog} a where a.entity_type = 'permit' and a.entity_id = ${permit.id}
@@ -71,14 +79,18 @@ export async function untouchedPermitsOnlyFor(tx: Reader, eventId: string): Prom
  * they can be restored there, and cancels their own open "… beantragen" tasks that have no event (a per-date
  * permit's task goes with its date through the cascade). One `permit.archive` audit entry each, with the date and
  * the tasks it cancelled. Inside the caller's transaction, before the date is deleted.
+ *
+ * `{ undoneEventIds }` instead of a date: the undo of a "Markt planen" run (AU21). Its dates are archived, not
+ * deleted, so a per-date permit's own task stays behind and is cancelled too. Returns the cancelled task ids.
  */
 export async function archiveUntouchedPermits(
   tx: Tx,
   actorId: string,
   permitIds: readonly string[],
-  eventId: string,
-): Promise<void> {
-  if (permitIds.length === 0) return;
+  of: string | { undoneEventIds: readonly string[] },
+): Promise<string[]> {
+  if (permitIds.length === 0) return [];
+  const undo = typeof of === "string" ? null : of;
   const ids = [...permitIds];
   const titles = await tx
     .select({ id: permit.id, title: permit.title })
@@ -92,7 +104,7 @@ export async function archiveUntouchedPermits(
       and(
         inArray(task.permitId, ids),
         eq(task.source, "permit"),
-        isNull(task.eventId),
+        undo ? undefined : isNull(task.eventId),
         eq(task.status, "todo"),
       ),
     )
@@ -106,8 +118,9 @@ export async function archiveUntouchedPermits(
       entityId: p.id,
       diff: {
         title: p.title,
-        source: "event_delete",
-        eventId,
+        ...(undo
+          ? { source: "event_undo", eventIds: [...undo.undoneEventIds] }
+          : { source: "event_delete", eventId: of }),
         // As migration 0027 writes it: restoring the permit reopens these (`restorePermit`).
         cancelledTasks: cancelled
           .filter((c) => c.permitId === p.id)
@@ -115,4 +128,5 @@ export async function archiveUntouchedPermits(
       },
     })),
   );
+  return cancelled.map((c) => c.id);
 }

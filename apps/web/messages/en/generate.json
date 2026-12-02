@@ -91,6 +91,7 @@
     "creating": "Creating …",
     "created": "{count, plural, one {# event created} other {# events created}}",
     "undo": "Undo",
+    "undoTooLate": "Can no longer be undone: the events have already been worked on.",
     "errors": {
       "no_dates": "Please select at least one date.",
       "too_many_dates": "Too many dates at once (max. 60).",
