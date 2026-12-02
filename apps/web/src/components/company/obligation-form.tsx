@@ -22,6 +22,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
+import { callAction } from "@/lib/call-action";
 import { cn } from "@/lib/utils";
 import { FieldError, FormErrorSummary, useFieldErrors } from "./field-errors";
 import { useErrorText } from "./shared";
@@ -234,9 +235,11 @@ export function ObligationForm({
       notes: notes || null,
     };
     startTransition(async () => {
-      const result = editing
-        ? await updateObligationAction(obligationId, input)
-        : await createObligationAction(input);
+      const result = await callAction(async () =>
+        editing
+          ? await updateObligationAction(obligationId, input)
+          : await createObligationAction(input),
+      );
       if (!result.ok) {
         const field = FIELD_OF[result.error] ?? "form";
         show({ [field]: errorText(result.error) }, ORDER);

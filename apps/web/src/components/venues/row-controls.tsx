@@ -7,6 +7,7 @@ import { deleteRowAction, restoreRowAction } from "@/app/(app)/orte/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { RowActions } from "@/components/ui/table";
+import { callAction } from "@/lib/call-action";
 import { RowDialog, type RowValues, type ZoneRef } from "./row-dialog";
 import { useErrorText } from "./shared";
 
@@ -21,7 +22,7 @@ export function RowControls({ row, zone }: { row: RowValues; zone: ZoneRef }) {
 
   function remove() {
     startTransition(async () => {
-      const result = await deleteRowAction(row.id);
+      const result = await callAction(() => deleteRowAction(row.id));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -30,7 +31,7 @@ export function RowControls({ row, zone }: { row: RowValues; zone: ZoneRef }) {
         message: t("row.deleted", { row: result.data.label }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await restoreRowAction(row.id);
+          const undone = await callAction(() => restoreRowAction(row.id));
           if (undone.ok) showToast({ message: t("row.restored", { row: undone.data.label }) });
           else showError(errorText(undone.error));
         },

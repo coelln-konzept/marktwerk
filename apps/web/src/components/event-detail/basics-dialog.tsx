@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { VenuePicker } from "@/components/venues/venue-picker";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateWithWeekday } from "@/lib/format";
 import type { VenueOption } from "@/server/queries/venues";
 import type { EventBasics, EventSchedulePreview } from "@/server/services/event-details";
@@ -57,8 +58,13 @@ export function BasicsDialog({
   const [pending, startTransition] = useTransition();
   const latest = useRef("");
 
+  const tErrors = useTranslations("errors");
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
   const venueName = (id: string) => venues.find((v) => v.id === id)?.name ?? "?";
   const typeName = (id: string) => types.find((x) => x.id === id)?.name ?? "?";
 
@@ -85,7 +91,9 @@ export function BasicsDialog({
       setPreview(null);
       return;
     }
-    const result = await previewBasics(eventId, { durationDays, venueId: nextVenue });
+    const result = await callAction(() =>
+      previewBasics(eventId, { durationDays, venueId: nextVenue }),
+    );
     if (latest.current !== key) return;
     setPreview(result.ok ? result.data : null);
   }
@@ -133,7 +141,7 @@ export function BasicsDialog({
     });
     if (!ok) return;
     startTransition(async () => {
-      const result = await saveBasics(eventId, next);
+      const result = await callAction(() => saveBasics(eventId, next));
       if (!result.ok) {
         setError(errorText(result.error));
         return;
@@ -148,7 +156,7 @@ export function BasicsDialog({
             : ""),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoBasics(eventId, previous, next);
+          const undone = await callAction(() => undoBasics(eventId, previous, next));
           if (undone.ok) showToast({ message: t("reverted") });
           else showError(errorText(undone.error));
         },

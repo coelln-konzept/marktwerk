@@ -31,6 +31,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label, OptionalMark } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateWithWeekday } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
@@ -230,6 +231,7 @@ export function ItemDrawer({
 }) {
   const t = useTranslations("taskTemplates");
   const tPermitTypes = useTranslations("permitTypes");
+  const tNet = useTranslations("errors");
   const offsetText = useOffsetText();
   const locale = useLocale();
   const router = useRouter();
@@ -255,7 +257,11 @@ export function ItemDrawer({
   const rowHref = (key: string) => `${closeHref}&zeile=${encodeURIComponent(key)}`;
 
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tNet("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
   const close = () => router.replace(closeHref as never, { scroll: false });
   const toggle = (list: string[], value: string) =>
     list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
@@ -325,7 +331,7 @@ export function ItemDrawer({
     }
     const afterKey = children.at(-1)?.key ?? item.key;
     startChildTransition(async () => {
-      const result = await addItemAction(versionId, childFields, afterKey);
+      const result = await callAction(() => addItemAction(versionId, childFields, afterKey));
       if (!result.ok) {
         setChildError(errorText(result.error));
         return;
@@ -339,7 +345,7 @@ export function ItemDrawer({
   function moveChild(child: ItemView, direction: "up" | "down") {
     setChildError(null);
     startChildTransition(async () => {
-      const result = await moveItemAction(versionId, child.key, direction);
+      const result = await callAction(() => moveItemAction(versionId, child.key, direction));
       if (!result.ok) setChildError(errorText(result.error));
     });
   }
@@ -354,7 +360,7 @@ export function ItemDrawer({
     const beforeKey = items[index + 1]?.key ?? null;
     const afterKey = items[index - 1]?.key ?? null;
     startChildTransition(async () => {
-      const result = await deleteItemAction(versionId, child.key);
+      const result = await callAction(() => deleteItemAction(versionId, child.key));
       if (!result.ok) {
         setChildError(errorText(result.error));
         return;
@@ -363,7 +369,9 @@ export function ItemDrawer({
         message: t("drawer.children.removed", { title: child.title }),
         actionLabel: t("drawer.children.undo"),
         onAction: async () => {
-          const back = await restoreItemsAction(versionId, [child], afterKey, beforeKey);
+          const back = await callAction(() =>
+            restoreItemsAction(versionId, [child], afterKey, beforeKey),
+          );
           if (!back.ok) showErrorToast(errorText(back.error));
         },
       });
@@ -394,10 +402,13 @@ export function ItemDrawer({
     }
     startTransition(async () => {
       const result = item
-        ? await updateItemAction(versionId, item.key, fields)
-        : await addItemAction(versionId, fields, point.afterKey, point.beforeKey);
+        ? await callAction(() => updateItemAction(versionId, item.key, fields))
+        : await callAction(() => addItemAction(versionId, fields, point.afterKey, point.beforeKey));
       if (!result.ok) {
-        setError({ text: errorText(result.error), field: result.field });
+        setError({
+          text: errorText(result.error),
+          field: "field" in result ? result.field : undefined,
+        });
         return;
       }
       close();

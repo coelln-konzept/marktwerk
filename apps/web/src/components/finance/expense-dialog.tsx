@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateShort, formatMoney } from "@/lib/format";
 import type { FinanceOptions } from "@/server/queries/finance";
 
@@ -50,6 +51,7 @@ export function ExpenseDialog({
   const tCategories = useTranslations("finance.categories");
   const tMethods = useTranslations("finance.methods");
   const tErrors = useTranslations("finance.errors");
+  const tConnection = useTranslations("errors");
   const locale = useLocale();
   const { showToast } = useShell();
   const [open, setOpen] = useState(false);
@@ -68,7 +70,11 @@ export function ExpenseDialog({
   const set = (field: keyof typeof values, value: string) =>
     setValues((prev) => ({ ...prev, [field]: value }));
   const errorText = (code: string) =>
-    tErrors.has(code as never) ? tErrors(code as never) : tErrors("generic");
+    code === NETWORK_ERROR
+      ? tConnection("network")
+      : tErrors.has(code as never)
+        ? tErrors(code as never)
+        : tErrors("generic");
 
   function openDialog() {
     setValues({
@@ -95,16 +101,18 @@ export function ExpenseDialog({
       return setError({ field: "spentOn", code: "invalid_date" });
     setError(null);
     startTransition(async () => {
-      const result = await createExpenseAction({
-        spentOn: values.spentOn,
-        amountCents,
-        category: values.category,
-        description: values.description,
-        merchant: values.merchant,
-        eventId: values.eventId || null,
-        vehicleId: values.vehicleId || null,
-        method: values.method,
-      });
+      const result = await callAction(() =>
+        createExpenseAction({
+          spentOn: values.spentOn,
+          amountCents,
+          category: values.category,
+          description: values.description,
+          merchant: values.merchant,
+          eventId: values.eventId || null,
+          vehicleId: values.vehicleId || null,
+          method: values.method,
+        }),
+      );
       if (!result.ok) return setError({ field: "form", code: result.error });
       setOpen(false);
       showToast({

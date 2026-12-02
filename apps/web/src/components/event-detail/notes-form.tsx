@@ -7,6 +7,7 @@ import { saveNotes } from "@/app/(app)/veranstaltungen/[id]/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { TEXTAREA_CLASS } from "./textarea-class";
 
 const MAX = 20_000;
@@ -39,6 +40,7 @@ function writeDraft(eventId: string, text: string | null) {
  */
 export function NotesForm({ eventId, notes }: { eventId: string; notes: string }) {
   const t = useTranslations("eventDetail.notes");
+  const tErrors = useTranslations("errors");
   const { showToast } = useShell();
   const [value, setValue] = useState(notes);
   const [saved, setSaved] = useState(notes);
@@ -87,20 +89,22 @@ export function NotesForm({ eventId, notes }: { eventId: string; notes: string }
     if (!dirty) return;
     setError(null);
     startTransition(async () => {
-      try {
-        const result = await saveNotes(eventId, value);
-        if (!result.ok) {
-          setError(result.error === "notes_too_long" ? t("tooLong", { max: MAX }) : t("failed"));
-          return;
-        }
-        setSaved(value);
-        setRestored(false);
-        writeDraft(eventId, null);
-        setJustSaved(true);
-        showToast({ message: t("saved") });
-      } catch {
-        setError(t("failed"));
+      const result = await callAction(() => saveNotes(eventId, value));
+      if (!result.ok) {
+        setError(
+          result.error === "notes_too_long"
+            ? t("tooLong", { max: MAX })
+            : result.error === NETWORK_ERROR
+              ? tErrors("network")
+              : t("failed"),
+        );
+        return;
       }
+      setSaved(value);
+      setRestored(false);
+      writeDraft(eventId, null);
+      setJustSaved(true);
+      showToast({ message: t("saved") });
     });
   }
 

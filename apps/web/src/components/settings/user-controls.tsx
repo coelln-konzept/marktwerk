@@ -13,14 +13,20 @@ import {
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 
 type Result = { ok: true; data: unknown } | { ok: false; error: string };
 
 /** Shared by the three controls: error code → German text, with a generic fallback. */
 function useErrorText() {
   const t = useTranslations("settings.users");
+  const tErrors = useTranslations("errors");
   return (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 }
 
 /**
@@ -71,7 +77,7 @@ export function RoleSelect({
       }
     }
     startTransition(async () => {
-      const result = (await setUserRole(userId, to)) as Result;
+      const result = (await callAction(() => setUserRole(userId, to))) as Result;
       if (!result.ok) {
         select.value = from;
         showError(errorText(result.error));
@@ -89,7 +95,7 @@ export function RoleSelect({
             : t("toasts.role", { name, role: tRoles(to as never) }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = (await setUserRole(userId, from)) as Result;
+          const undone = (await callAction(() => setUserRole(userId, from))) as Result;
           if (undone.ok)
             showToast({ message: t("toasts.roleReverted", { name, role: tRoles(from as never) }) });
           else showError(errorText(undone.error));
@@ -144,7 +150,7 @@ export function StaffLinkSelect({
     const from = staffId;
     if (to === from) return;
     startTransition(async () => {
-      const result = (await setUserStaffLink(userId, to)) as Result;
+      const result = (await callAction(() => setUserStaffLink(userId, to))) as Result;
       if (!result.ok) {
         select.value = from ?? "";
         showError(errorText(result.error));
@@ -156,7 +162,7 @@ export function StaffLinkSelect({
           : t("toasts.unlinked", { name }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = (await setUserStaffLink(userId, from)) as Result;
+          const undone = (await callAction(() => setUserStaffLink(userId, from))) as Result;
           if (undone.ok) showToast({ message: t("toasts.relinkReverted", { name }) });
           else showError(errorText(undone.error));
         },
@@ -205,7 +211,9 @@ export function ActiveToggle({
 
   function toggle() {
     startTransition(async () => {
-      const result = (await (banned ? reactivateUser(userId) : deactivateUser(userId))) as Result;
+      const result = (await callAction(() =>
+        banned ? reactivateUser(userId) : deactivateUser(userId),
+      )) as Result;
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -214,9 +222,9 @@ export function ActiveToggle({
         message: banned ? t("toasts.reactivated", { name }) : t("toasts.deactivated", { name }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = (await (banned
-            ? deactivateUser(userId)
-            : reactivateUser(userId))) as Result;
+          const undone = (await callAction(() =>
+            banned ? deactivateUser(userId) : reactivateUser(userId),
+          )) as Result;
           if (undone.ok)
             showToast({
               message: banned

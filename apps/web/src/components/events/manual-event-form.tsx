@@ -59,6 +59,7 @@ export function ManualEventForm({
   const t = useTranslations("generate.single");
   const tStart = useTranslations("generate.single.startWith");
   const tForm = useTranslations("events.manualForm");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast, showError } = useShell();
@@ -163,8 +164,9 @@ export function ManualEventForm({
         message: t("created", { name }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoCreateEvents([id]);
+          const undone = await callAction(() => undoCreateEvents([id]));
           if (undone.ok && undone.data > 0) showToast({ message: t("undone") });
+          else if (!undone.ok && undone.error === NETWORK_ERROR) showError(tErrors("network"));
           else showError(t("undoTooLate"));
           if (undone.ok && undone.data > 0) router.push("/veranstaltungen" as never);
         },

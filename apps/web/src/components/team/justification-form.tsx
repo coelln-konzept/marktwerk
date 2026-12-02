@@ -6,6 +6,7 @@ import { useState, useTransition } from "react";
 import { saveJustificationAction } from "@/app/(app)/team/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { TEXTAREA_CLASS } from "../event-detail/textarea-class";
 
 /**
@@ -29,6 +30,7 @@ export function JustificationForm({
 }) {
   const t = useTranslations("hours.justification");
   const tErr = useTranslations("hours.errors");
+  const tErrors = useTranslations("errors");
   const { showToast } = useShell();
   const [text, setText] = useState(saved?.reason ?? "");
   const [editing, setEditing] = useState(false);
@@ -38,7 +40,7 @@ export function JustificationForm({
   function submit() {
     setError(null);
     startTransition(async () => {
-      const result = await saveJustificationAction(staffMemberId, month, text);
+      const result = await callAction(() => saveJustificationAction(staffMemberId, month, text));
       if (!result.ok) {
         setError(result.error);
         return;
@@ -91,7 +93,11 @@ export function JustificationForm({
       <span className="text-faint-foreground text-tiny">{t("hint")}</span>
       {error && (
         <p role="alert" className="m-0 text-small text-status-critical">
-          {tErr.has(error as never) ? tErr(error as never) : tErr("generic")}
+          {error === NETWORK_ERROR
+            ? tErrors("network")
+            : tErr.has(error as never)
+              ? tErr(error as never)
+              : tErr("generic")}
         </p>
       )}
       <div className="flex justify-end gap-2">

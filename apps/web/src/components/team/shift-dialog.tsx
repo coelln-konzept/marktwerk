@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { cn } from "@/lib/utils";
 import { type LiveWarning, liveWarnings } from "./live-warnings";
 import type { ShiftEnvironment, ShiftView } from "./shift-types";
@@ -69,6 +70,7 @@ export function ShiftDialog({
 }) {
   const t = useTranslations("hours.shift");
   const tErr = useTranslations("hours.errors");
+  const tErrors = useTranslations("errors");
   const { showToast } = useShell();
   const [pending, startTransition] = useTransition();
   const [form, setForm] = useState<Form>(() =>
@@ -94,7 +96,11 @@ export function ShiftDialog({
   });
 
   const errorText = (code: string) =>
-    tErr.has(code as never) ? tErr(code as never) : tErr("generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : tErr.has(code as never)
+        ? tErr(code as never)
+        : tErr("generic");
 
   function submit() {
     const times = {
@@ -120,9 +126,11 @@ export function ShiftDialog({
     };
     setError(null);
     startTransition(async () => {
-      const result = shift
-        ? await updateShiftAction(shift.id, fields, reason, shift.version)
-        : await createShiftAction(fields);
+      const result = await callAction(() =>
+        shift
+          ? updateShiftAction(shift.id, fields, reason, shift.version)
+          : createShiftAction(fields),
+      );
       if (!result.ok) {
         setError(result.error);
         return;

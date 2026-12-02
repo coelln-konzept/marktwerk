@@ -16,6 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 
 type TypeChoice = { id: string; nameDe: string; nameEn: string };
 
@@ -115,8 +116,13 @@ function TemplateForm({
 
 function useErrorText() {
   const t = useTranslations("taskTemplates");
+  const tNet = useTranslations("errors");
   return (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tNet("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 }
 
 /** "Neue Ablaufvorlage": a modal (three fields); the editor opens with an empty draft. */
@@ -152,13 +158,18 @@ export function NewTemplateButton({ types }: { types: TypeChoice[] }) {
           onSubmit={(values) => {
             setError(null);
             startTransition(async () => {
-              const result = await createTemplateAction({
-                name: values.name,
-                description: values.description,
-                eventTypeId: values.eventTypeId || null,
-              });
+              const result = await callAction(() =>
+                createTemplateAction({
+                  name: values.name,
+                  description: values.description,
+                  eventTypeId: values.eventTypeId || null,
+                }),
+              );
               if (!result.ok) {
-                setError({ text: errorText(result.error), field: result.field });
+                setError({
+                  text: errorText(result.error),
+                  field: "field" in result ? result.field : undefined,
+                });
                 return;
               }
               setOpen(false);
@@ -190,7 +201,7 @@ export function TemplateSettingsButton({
 
   function archive() {
     startTransition(async () => {
-      const result = await archiveTemplateAction(template.id, true);
+      const result = await callAction(() => archiveTemplateAction(template.id, true));
       if (!result.ok) {
         setError({ text: errorText(result.error) });
         return;
@@ -201,7 +212,7 @@ export function TemplateSettingsButton({
         message: t("form.archived", { name: template.name }),
         actionLabel: t("form.undo"),
         onAction: async () => {
-          const undone = await archiveTemplateAction(template.id, false);
+          const undone = await callAction(() => archiveTemplateAction(template.id, false));
           if (undone.ok) showToast({ message: t("form.restored", { name: template.name }) });
           else showError(errorText(undone.error));
         },
@@ -235,13 +246,18 @@ export function TemplateSettingsButton({
           onSubmit={(values) => {
             setError(null);
             startTransition(async () => {
-              const result = await updateTemplateAction(template.id, {
-                name: values.name,
-                description: values.description,
-                eventTypeId: values.eventTypeId || null,
-              });
+              const result = await callAction(() =>
+                updateTemplateAction(template.id, {
+                  name: values.name,
+                  description: values.description,
+                  eventTypeId: values.eventTypeId || null,
+                }),
+              );
               if (!result.ok) {
-                setError({ text: errorText(result.error), field: result.field });
+                setError({
+                  text: errorText(result.error),
+                  field: "field" in result ? result.field : undefined,
+                });
                 return;
               }
               setOpen(false);

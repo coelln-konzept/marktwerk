@@ -9,6 +9,7 @@ import {
 } from "@/app/(app)/benachrichtigungen/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 
 /** "Alle als gelesen" for the open items in the current filter; the undo toast makes them unread again. */
 export function MarkAllCompanyButton({
@@ -26,22 +27,28 @@ export function MarkAllCompanyButton({
   iconOnlyOnPhone?: boolean;
 }) {
   const t = useTranslations("notificationCenter");
+  const tErrors = useTranslations("errors");
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 
   function run() {
     startTransition(async () => {
-      const result = await markAllCompanyReadAction(art, markt);
-      if (!result.ok) return showError(t("errors.generic"));
+      const result = await callAction(() => markAllCompanyReadAction(art, markt));
+      if (!result.ok)
+        return showError(result.error === NETWORK_ERROR ? tErrors("network") : t("errors.generic"));
       const { ids } = result.data;
       if (ids.length === 0) return showToast({ message: t("toast.nothingToMark") });
       showToast({
         message: t("toast.markedAll", { count: ids.length }),
         actionLabel: t("actions.undo"),
         onAction: async () => {
-          const undone = await markCompanyUnreadAction(ids);
+          const undone = await callAction(() => markCompanyUnreadAction(ids));
           if (undone.ok) showToast({ message: t("toast.restored") });
           else showError(errorText(undone.error));
         },

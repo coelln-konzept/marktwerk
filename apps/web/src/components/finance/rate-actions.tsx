@@ -10,6 +10,7 @@ import {
 } from "@/app/(app)/finanzen/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { type PayableRate, PayDialog } from "./pay-dialog";
 
 /**
@@ -31,21 +32,26 @@ export function RateActions({
 }) {
   const t = useTranslations("finance.rate");
   const tErrors = useTranslations("finance.errors");
+  const tConnection = useTranslations("errors");
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
 
   const errorText = (code: string) =>
-    tErrors.has(code as never) ? tErrors(code as never) : tErrors("generic");
+    code === NETWORK_ERROR
+      ? tConnection("network")
+      : tErrors.has(code as never)
+        ? tErrors(code as never)
+        : tErrors("generic");
 
   function cancel() {
     startTransition(async () => {
-      const result = await cancelInstallmentAction(rate.id);
+      const result = await callAction(() => cancelInstallmentAction(rate.id));
       if (!result.ok) return showError(errorText(result.error));
       showToast({
         message: t("cancelled", { position: rate.position }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await reopenInstallmentsAction([rate.id]);
+          const undone = await callAction(() => reopenInstallmentsAction([rate.id]));
           if (undone.ok) showToast({ message: t("reopened", { position: rate.position }) });
           else showError(errorText(undone.error));
         },
@@ -55,7 +61,7 @@ export function RateActions({
 
   function reopen() {
     startTransition(async () => {
-      const result = await reopenInstallmentsAction([rate.id]);
+      const result = await callAction(() => reopenInstallmentsAction([rate.id]));
       if (result.ok) showToast({ message: t("reopened", { position: rate.position }) });
       else showError(errorText(result.error));
     });
@@ -88,15 +94,20 @@ export function RateActions({
 export function CancelPayableButton({ payableId, title }: { payableId: string; title: string }) {
   const t = useTranslations("finance.detail");
   const tErrors = useTranslations("finance.errors");
+  const tConnection = useTranslations("errors");
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
 
   function cancel() {
     startTransition(async () => {
-      const result = await cancelPayableAction(payableId);
+      const result = await callAction(() => cancelPayableAction(payableId));
       if (!result.ok) {
         showError(
-          tErrors.has(result.error as never) ? tErrors(result.error as never) : tErrors("generic"),
+          result.error === NETWORK_ERROR
+            ? tConnection("network")
+            : tErrors.has(result.error as never)
+              ? tErrors(result.error as never)
+              : tErrors("generic"),
         );
         return;
       }
@@ -105,9 +116,10 @@ export function CancelPayableButton({ payableId, title }: { payableId: string; t
         message: t("cancelledToast", { title: result.data.title, count: ids.length }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await reopenInstallmentsAction(ids);
+          const undone = await callAction(() => reopenInstallmentsAction(ids));
           if (undone.ok) showToast({ message: t("reopenedToast", { title }) });
-          else showError(tErrors("generic"));
+          else
+            showError(undone.error === NETWORK_ERROR ? tConnection("network") : tErrors("generic"));
         },
       });
     });

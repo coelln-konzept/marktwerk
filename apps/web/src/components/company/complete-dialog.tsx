@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { callAction } from "@/lib/call-action";
 import { formatDate, formatNumber } from "@/lib/format";
 import { FieldError, FormErrorSummary, useFieldErrors } from "./field-errors";
 import { useErrorText } from "./shared";
@@ -134,13 +135,15 @@ export function CompleteButton({
     if (Object.keys(found).length > 0) return show(found, ORDER);
 
     startTransition(async () => {
-      const result = await completeObligationAction(target.id, {
-        doneOn,
-        doneKm: target.onVehicle ? doneKm : null,
-        costCents,
-        checkerName: checker || null,
-        notes: notes || null,
-      });
+      const result = await callAction(() =>
+        completeObligationAction(target.id, {
+          doneOn,
+          doneKm: target.onVehicle ? doneKm : null,
+          costCents,
+          checkerName: checker || null,
+          notes: notes || null,
+        }),
+      );
       if (!result.ok) return fail(result.error);
       setOpen(false);
       const { next, completionId, previous, odometer, payableId } = result.data;
@@ -161,7 +164,9 @@ export function CompleteButton({
           : tc("savedNoNext"),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoCompletionAction(completionId, previous, odometer, payableId);
+          const undone = await callAction(() =>
+            undoCompletionAction(completionId, previous, odometer, payableId),
+          );
           if (undone.ok) showToast({ message: tc("reverted") });
           else showError(errorText(undone.error));
         },

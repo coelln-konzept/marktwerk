@@ -57,6 +57,7 @@ import { Button } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { Kbd } from "@/components/ui/kbd";
 import { MarketMarker } from "@/components/ui/market-marker";
+import { callAction, NETWORK_ERROR, SERVER_ERROR } from "@/lib/call-action";
 import { formatDate, formatDateWithWeekday, formatMonth, formatWeek } from "@/lib/format";
 import { quietHoursValues } from "@/lib/holidays";
 import { cn } from "@/lib/utils";
@@ -186,6 +187,7 @@ export function GenerateSheet({
 }) {
   const t = useTranslations("generate");
   const tNotes = useTranslations("holidayNotes");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast, showError } = useShell();
@@ -388,7 +390,7 @@ export function GenerateSheet({
     }
     let cancelled = false;
     setPreview({ state: "loading" });
-    previewGeneratedEvents(presetId, createKey.split(","), merge).then(
+    callAction(() => previewGeneratedEvents(presetId, createKey.split(","), merge)).then(
       (result) => {
         if (!cancelled)
           setPreview(result.ok ? { state: "ready", data: result.data } : { state: "error" });
@@ -550,9 +552,16 @@ export function GenerateSheet({
   function submit() {
     setError(null);
     startTransition(async () => {
-      const result = await createEvents(presetId, toCreate, merge, carry);
+      const result = await callAction(() => createEvents(presetId, toCreate, merge, carry));
       if (!result.ok) {
-        setError(t(`errors.${result.error}` as "errors.no_dates"));
+        // Offline or a 500: the selection stays, the person can try again (AU23).
+        setError(
+          result.error === NETWORK_ERROR
+            ? tErrors("network")
+            : result.error === SERVER_ERROR
+              ? tErrors("server")
+              : t(`errors.${result.error}` as "errors.no_dates"),
+        );
         return;
       }
       const ids = result.data;
@@ -565,12 +574,14 @@ export function GenerateSheet({
         message: t("created", { count: ids.length }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoCreateEvents(ids);
+          const undone = await callAction(() => undoCreateEvents(ids));
           if (!undone.ok) {
             showError(
-              t.has(`errors.${undone.error}` as never)
-                ? t(`errors.${undone.error}` as never)
-                : t("single.errors.generic"),
+              undone.error === NETWORK_ERROR
+                ? tErrors("network")
+                : t.has(`errors.${undone.error}` as never)
+                  ? t(`errors.${undone.error}` as never)
+                  : t("single.errors.generic"),
             );
             return;
           }

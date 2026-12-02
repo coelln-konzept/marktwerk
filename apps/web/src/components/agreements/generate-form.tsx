@@ -20,6 +20,7 @@ import { useScheduleContext } from "@/components/events/schedule-hints";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateWithWeekday } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { EventTypeOption } from "@/server/queries/event-form";
@@ -52,6 +53,7 @@ export function AgreementGenerateForm({
   const t = useTranslations("agreements.generateForm");
   const tSingle = useTranslations("generate.single");
   const tGen = useTranslations("generate");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast, showError } = useShell();
@@ -86,13 +88,15 @@ export function AgreementGenerateForm({
   }, [selected, existing, venueId, durationDays]);
 
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never)
-      ? t(`errors.${code}` as never)
-      : tSingle.has(`errors.${code}` as never)
-        ? tSingle(`errors.${code}` as never)
-        : tGen.has(`errors.${code}` as never)
-          ? tGen(`errors.${code}` as never)
-          : tSingle("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : tSingle.has(`errors.${code}` as never)
+          ? tSingle(`errors.${code}` as never)
+          : tGen.has(`errors.${code}` as never)
+            ? tGen(`errors.${code}` as never)
+            : tSingle("errors.generic");
 
   function toggle(date: string) {
     setSelected((current) =>
@@ -113,7 +117,7 @@ export function AgreementGenerateForm({
     }
     if (selected.length === 0) return setProblem({ field: "form", code: "no_dates" });
     startTransition(async () => {
-      const result = await generateFromAgreement(agreementId, plan, selected);
+      const result = await callAction(() => generateFromAgreement(agreementId, plan, selected));
       if (!result.ok) {
         setProblem({ field: fieldOfCode(result.error), code: result.error });
         return;
@@ -124,7 +128,7 @@ export function AgreementGenerateForm({
         message: tGen("created", { count: ids.length }),
         actionLabel: tGen("undo"),
         onAction: async () => {
-          const undone = await undoCreateEvents(ids);
+          const undone = await callAction(() => undoCreateEvents(ids));
           if (!undone.ok) showError(errorText(undone.error));
         },
       });

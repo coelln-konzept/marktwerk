@@ -1,6 +1,6 @@
 "use client";
 
-import { PERMIT_CADENCES } from "@marktwerk/core";
+import { MAX_MONEY_CENTS, PERMIT_CADENCES, parseMoneyCents } from "@marktwerk/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -18,7 +18,8 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody } from "@/components/ui/panel";
-import { centsToInput, parseMoneyToCents } from "@/lib/format";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
+import { centsToInput } from "@/lib/format";
 import { dayMonthInput, parseDayMonth } from "@/lib/month-day";
 import { PERMIT_TYPE_KEYS } from "@/lib/permit-status";
 import type { RequirementInput } from "@/server/services/permit-requirements";
@@ -98,6 +99,7 @@ export function RequirementForm({
   const tTypes = useTranslations("permitTypes");
   const tCat = useTranslations("permitCategories");
   const tCad = useTranslations("permitCadences");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast, showError } = useShell();
@@ -135,7 +137,11 @@ export function RequirementForm({
   );
   const fid = (name: string) => `${uid}-${name}`;
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
   const invalid = (field: Field) =>
     error?.field === field
       ? { "aria-invalid": true as const, "aria-describedby": fid("error") }
@@ -157,8 +163,9 @@ export function RequirementForm({
     // An Antragsfenster has both ends or none (UX-008).
     if (start === null && end !== null) return fail("windowStart", "incomplete_window_start");
     if (start !== null && end === null) return fail("windowEnd", "incomplete_window_end");
-    const cents = parseMoneyToCents(fee);
-    if (Number.isNaN(cents)) return fail("fee", "invalid_fee");
+    // One parser for every money field ("1.500" = 1500 €), with the server's fee limit (decided 2026-12-02).
+    const cents = fee.trim() === "" ? null : parseMoneyCents(fee, MAX_MONEY_CENTS);
+    if (fee.trim() !== "" && cents === null) return fail("fee", "invalid_fee");
     const count = stickers.trim() === "" ? 0 : Number(stickers);
     const input: RequirementInput = {
       category,
@@ -178,14 +185,14 @@ export function RequirementForm({
     setError(null);
     startTransition(async () => {
       if (!requirementId) {
-        const result = await createRequirementAction(venueId, input);
+        const result = await callAction(() => createRequirementAction(venueId, input));
         if (!result.ok) return fail(ERROR_FIELD[result.error] ?? "form", result.error);
         const { id } = result.data;
         showToast({
           message: t("toast.created"),
           actionLabel: t("toast.undo"),
           onAction: async () => {
-            const undone = await archiveRequirementAction(id);
+            const undone = await callAction(() => archiveRequirementAction(id));
             if (undone.ok) showToast({ message: t("toast.createdUndone") });
             else showError(errorText(undone.error));
           },
@@ -193,7 +200,7 @@ export function RequirementForm({
         router.push(back as never);
         return;
       }
-      const result = await updateRequirementAction(requirementId, input);
+      const result = await callAction(() => updateRequirementAction(requirementId, input));
       if (!result.ok) return fail(ERROR_FIELD[result.error] ?? "form", result.error);
       if (!result.data.changed) {
         showToast({ message: t("toast.unchanged") });
@@ -203,7 +210,9 @@ export function RequirementForm({
           message: t("toast.saved"),
           actionLabel: t("toast.undo"),
           onAction: async () => {
-            const undone = await updateRequirementAction(requirementId, previous, true);
+            const undone = await callAction(() =>
+              updateRequirementAction(requirementId, previous, true),
+            );
             if (undone.ok) showToast({ message: t("toast.reverted") });
             else showError(errorText(undone.error));
           },

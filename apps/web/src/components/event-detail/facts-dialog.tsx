@@ -18,6 +18,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import type { EventFacts } from "@/server/services/event-details";
 
 /** 1250 → "12,50" (de) / "12.50" (en), the way it's typed back in. */
@@ -65,8 +66,13 @@ export function FactsDialog({
   const [fee, setFee] = useState("");
   const [error, setError] = useState<{ field: string; text: string } | null>(null);
 
+  const tErrors = useTranslations("errors");
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
   const fieldOf = (code: string) =>
     code === "invalid_schedule" ? "schedule" : code === "invalid_price" ? "price" : "form";
 
@@ -96,7 +102,7 @@ export function FactsDialog({
     setError(null);
     if (!(await confirmed())) return;
     startTransition(async () => {
-      const result = await saveFacts(eventId, next);
+      const result = await callAction(() => saveFacts(eventId, next));
       if (!result.ok) {
         setError({ field: fieldOf(result.error), text: errorText(result.error) });
         return;
@@ -111,7 +117,7 @@ export function FactsDialog({
         message: t("saved"),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoFacts(eventId, previous, next);
+          const undone = await callAction(() => undoFacts(eventId, previous, next));
           if (undone.ok) showToast({ message: t("reverted") });
           else showError(errorText(undone.error));
         },

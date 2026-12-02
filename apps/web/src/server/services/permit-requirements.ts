@@ -4,6 +4,7 @@ import {
   can,
   isMonthDay,
   isVenueNeedType,
+  MAX_MONEY_CENTS,
   type PermitCadence,
   planVenueNeeds,
   VENUE_NEED_DEFAULTS,
@@ -32,7 +33,8 @@ type RequirementRow = typeof permitRequirement.$inferSelect;
 const MAX_TITLE = 200;
 const MAX_NOTES = 4000;
 const MAX_LEAD_TIME_DAYS = 730;
-const MAX_FEE_CENTS = 100_000_000;
+/** The same limit the form parses the typische Gebühr with (`parseMoneyCents`). */
+const MAX_FEE_CENTS = MAX_MONEY_CENTS;
 
 export type RequirementInput = {
   category: (typeof permitCategory.enumValues)[number];

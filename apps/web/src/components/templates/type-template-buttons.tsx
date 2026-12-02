@@ -10,11 +10,17 @@ import {
 } from "@/app/(app)/vorlagen/ablauf/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 
 function useErrorText() {
   const tErrors = useTranslations("taskTemplates.errors");
+  const tNet = useTranslations("errors");
   return (code: string) =>
-    tErrors.has(code as never) ? tErrors(code as never) : tErrors("generic");
+    code === NETWORK_ERROR
+      ? tNet("network")
+      : tErrors.has(code as never)
+        ? tErrors(code as never)
+        : tErrors("generic");
 }
 
 /**
@@ -37,7 +43,7 @@ export function CreateTypeTemplateButton({
   function create() {
     setError(null);
     startTransition(async () => {
-      const result = await createTypeTemplateAction(eventTypeId);
+      const result = await callAction(() => createTypeTemplateAction(eventTypeId));
       if (!result.ok) return setError(errorText(result.error));
       router.push(`/vorlagen/ablauf/${result.data.id}` as never);
     });
@@ -79,7 +85,7 @@ export function PromoteTypeTemplateButton({
 
   function promote() {
     startTransition(async () => {
-      const result = await promoteTypeTemplateAction(templateId);
+      const result = await callAction(() => promoteTypeTemplateAction(templateId));
       if (!result.ok) return showError(errorText(result.error));
       showToast({ message: t("promoted", { name }) });
     });

@@ -17,8 +17,8 @@ import { Input } from "@/components/ui/input";
 import { Label, OptionalMark } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { APPOINTMENT_PARAM } from "./appointment-params";
-import { guardedCall } from "./guarded-call";
 
 type FormData = Awaited<ReturnType<typeof loadAppointmentFormAction>>;
 type ContactOption = FormData["contacts"][number];
@@ -132,6 +132,7 @@ function AppointmentForm({
 }) {
   const t = useTranslations("appointments");
   const tKind = useTranslations("appointments.contactKind");
+  const tErrors = useTranslations("errors");
   const { showToast, showError } = useShell();
   const uid = useId();
   const existing = data.appointment;
@@ -198,7 +199,11 @@ function AppointmentForm({
   }, [data.contacts, query]);
 
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
   const invalid = (field: Field) => error?.field === field || undefined;
   const hint = (field: Field) => (error?.field === field ? `${uid}-error` : undefined);
 
@@ -225,18 +230,13 @@ function AppointmentForm({
       saveContact: typed && saveContact,
     };
     startTransition(async () => {
-      let result: Awaited<ReturnType<typeof createAppointmentAction>>;
-      try {
-        result = editId
-          ? await updateAppointmentAction(editId, draft)
-          : await createAppointmentAction(draft);
-      } catch {
-        setError({ code: "generic" });
-        return;
-      }
+      const result = await callAction(() =>
+        editId ? updateAppointmentAction(editId, draft) : createAppointmentAction(draft),
+      );
       if (!result.ok) {
-        setError({ code: result.error, field: result.field as Field | undefined });
-        setFocusField((result.field as Field | undefined) ?? null);
+        const field = "field" in result ? (result.field as Field | undefined) : undefined;
+        setError({ code: result.error, field });
+        setFocusField(field ?? null);
         return;
       }
       onDone();
@@ -251,7 +251,7 @@ function AppointmentForm({
         message: t("toast.created", named),
         actionLabel: t("toast.undo"),
         onAction: async () => {
-          const undone = await guardedCall(() => archiveAppointmentAction(id));
+          const undone = await callAction(() => archiveAppointmentAction(id));
           if (!undone.ok) {
             showError(errorText(undone.error));
             return;
@@ -260,7 +260,7 @@ function AppointmentForm({
             message: t("toast.createdUndone", named),
             actionLabel: t("toast.undo"),
             onAction: async () => {
-              const restored = await guardedCall(() => restoreAppointmentAction(id));
+              const restored = await callAction(() => restoreAppointmentAction(id));
               if (!restored.ok) showError(errorText(restored.error));
             },
           });

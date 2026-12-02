@@ -147,15 +147,6 @@ export function formatAgo(then: Date, now: Date, locale: string): string | null 
   return formatDate(businessDate(then), locale);
 }
 
-/** "120" or "1.234,56" (German) or "1234.56" → integer cents; null if empty, NaN if not an amount. */
-export function parseMoneyToCents(input: string): number | null {
-  const text = input.trim().replace(/\s|€/g, "");
-  if (text === "") return null;
-  const normalized = text.includes(",") ? text.replace(/\./g, "").replace(",", ".") : text;
-  if (!/^\d+(\.\d{1,2})?$/.test(normalized)) return Number.NaN;
-  return Math.round(Number(normalized) * 100);
-}
-
 /** Cents → "120" / "120,50" for an input field (no currency sign, no thousands separator). */
 export function centsToInput(cents: number | null, locale: string): string {
   if (cents === null) return "";

@@ -14,6 +14,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { VenuePicker } from "@/components/venues/venue-picker";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { PERMIT_TYPE_KEYS } from "@/lib/permit-status";
 
 type Field = "venue" | "title" | "season" | "apply";
@@ -47,6 +48,7 @@ export function NewPermitDialog({
   const t = useTranslations("logbook");
   const tTypes = useTranslations("permitTypes");
   const tCat = useTranslations("permitCategories");
+  const tErrors = useTranslations("errors");
   const router = useRouter();
   const { showToast, showError } = useShell();
   const uid = useId();
@@ -68,7 +70,11 @@ export function NewPermitDialog({
   };
 
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 
   // The submit button is disabled while the server works, which drops the focus to the page: put it on
   // the invalid field once the button is back.
@@ -104,15 +110,17 @@ export function NewPermitDialog({
     setError(null);
     if (venueId === "") return fail("invalid_venue");
     startTransition(async () => {
-      const result = await createPermitAction({
-        venueId,
-        category,
-        permitType,
-        title: title.trim() === "" ? tTypes(permitType) : title,
-        season: season.trim() === "" ? null : Number(season),
-        applyBy: applyBy === "" ? null : applyBy,
-        eventId: forEvent?.id ?? null,
-      });
+      const result = await callAction(() =>
+        createPermitAction({
+          venueId,
+          category,
+          permitType,
+          title: title.trim() === "" ? tTypes(permitType) : title,
+          season: season.trim() === "" ? null : Number(season),
+          applyBy: applyBy === "" ? null : applyBy,
+          eventId: forEvent?.id ?? null,
+        }),
+      );
       if (!result.ok) return fail(result.error);
       setOpen(false);
       const { id } = result.data;
@@ -120,7 +128,7 @@ export function NewPermitDialog({
         message: t("toast.created"),
         actionLabel: t("toast.undo"),
         onAction: async () => {
-          const undone = await archivePermitAction(id);
+          const undone = await callAction(() => archivePermitAction(id));
           if (undone.ok) showToast({ message: t("toast.createdUndone") });
           else showError(errorText(undone.error));
         },

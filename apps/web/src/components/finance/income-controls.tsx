@@ -13,12 +13,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatMoney } from "@/lib/format";
 
 /** "Einnahme erfassen": income of the event that is not a stall fee (sponsoring, bar). Four fields, a modal. */
 export function IncomeDialog({ eventId }: { eventId: string }) {
   const t = useTranslations("eventMoney.income");
   const tErrors = useTranslations("finance.errors");
+  const tConnection = useTranslations("errors");
   const locale = useLocale();
   const { showToast } = useShell();
   const [open, setOpen] = useState(false);
@@ -29,7 +31,11 @@ export function IncomeDialog({ eventId }: { eventId: string }) {
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<{ field: string; code: string } | null>(null);
   const errorText = (code: string) =>
-    tErrors.has(code as never) ? tErrors(code as never) : tErrors("generic");
+    code === NETWORK_ERROR
+      ? tConnection("network")
+      : tErrors.has(code as never)
+        ? tErrors(code as never)
+        : tErrors("generic");
 
   function openDialog() {
     setLabel("");
@@ -49,7 +55,9 @@ export function IncomeDialog({ eventId }: { eventId: string }) {
       return setError({ field: "receivedOn", code: "invalid_date" });
     setError(null);
     startTransition(async () => {
-      const result = await addIncomeAction(eventId, { label, amountCents, receivedOn, notes });
+      const result = await callAction(() =>
+        addIncomeAction(eventId, { label, amountCents, receivedOn, notes }),
+      );
       if (!result.ok) return setError({ field: "form", code: result.error });
       setOpen(false);
       showToast({
@@ -158,20 +166,22 @@ export function IncomeDialog({ eventId }: { eventId: string }) {
 /** "Entfernen" on an income line: soft delete with an undo toast. */
 export function ArchiveIncomeButton({ id, label }: { id: string; label: string }) {
   const t = useTranslations("eventMoney.income");
+  const tConnection = useTranslations("errors");
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
 
   function archive() {
     startTransition(async () => {
-      const result = await archiveIncomeAction(id);
-      if (!result.ok) return showError(t("failed"));
+      const result = await callAction(() => archiveIncomeAction(id));
+      if (!result.ok)
+        return showError(result.error === NETWORK_ERROR ? tConnection("network") : t("failed"));
       showToast({
         message: t("removed", { label: result.data.label }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await archiveIncomeAction(id, true);
+          const undone = await callAction(() => archiveIncomeAction(id, true));
           if (undone.ok) showToast({ message: t("restored", { label: undone.data.label }) });
-          else showError(t("failed"));
+          else showError(undone.error === NETWORK_ERROR ? tConnection("network") : t("failed"));
         },
       });
     });

@@ -9,6 +9,7 @@ import { pushTemplateAction } from "@/app/(app)/vorlagen/ablauf/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { cn } from "@/lib/utils";
 import type { PushPreview, PushTargetPlan } from "@/server/services/template-push";
 
@@ -30,6 +31,7 @@ function blockedBy(target: PushTargetPlan): "upToDate" | "draft" | "nothing" | n
  */
 export function PushSheet({ preview, closeHref }: { preview: PushPreview; closeHref: string }) {
   const t = useTranslations("taskTemplates.push");
+  const tErrors = useTranslations("errors");
   const router = useRouter();
   const { showToast } = useShell();
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
@@ -65,19 +67,23 @@ export function PushSheet({ preview, closeHref }: { preview: PushPreview; closeH
     if (chosen.length === 0) return;
     setError(null);
     startTransition(async () => {
-      const result = await pushTemplateAction(
-        preview.templateId,
-        chosen.map((x) => ({
-          templateId: x.templateId,
-          removeKeys: [...(removals.get(x.templateId) ?? [])],
-        })),
-        applyToDates && chosenMarkets > 0,
+      const result = await callAction(() =>
+        pushTemplateAction(
+          preview.templateId,
+          chosen.map((x) => ({
+            templateId: x.templateId,
+            removeKeys: [...(removals.get(x.templateId) ?? [])],
+          })),
+          applyToDates && chosenMarkets > 0,
+        ),
       );
       if (!result.ok) {
         setError(
-          t.has(`errors.${result.error}` as never)
-            ? t(`errors.${result.error}` as never)
-            : t("errors.generic"),
+          result.error === NETWORK_ERROR
+            ? tErrors("network")
+            : t.has(`errors.${result.error}` as never)
+              ? t(`errors.${result.error}` as never)
+              : t("errors.generic"),
         );
         return;
       }

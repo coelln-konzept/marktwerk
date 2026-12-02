@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { callAction, NETWORK_ERROR, SERVER_ERROR } from "@/lib/call-action";
 import { formatDate } from "@/lib/format";
 import type { ContactOption } from "@/server/queries/agreements";
 import type { AgreementInput } from "@/server/services/agreements";
@@ -42,6 +43,7 @@ export function AgreementDialog({
   agreement?: Existing;
 }) {
   const t = useTranslations("agreements");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const { showToast, showError } = useShell();
   const errorId = useId();
@@ -60,17 +62,24 @@ export function AgreementDialog({
   const [error, setError] = useState<{ field: string; code: string } | null>(null);
 
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
+  // A failed request (offline, 5xx) belongs to no field.
   const fieldOf = (code: string) =>
-    code === "invalid_contact"
-      ? "contact"
-      : code === "invalid_period"
-        ? "until"
-        : code === "invalid_terms"
-          ? "terms"
-          : code === "date_outside_period" || code === "too_many_dates"
-            ? "dates"
-            : "from";
+    code === NETWORK_ERROR || code === SERVER_ERROR
+      ? "form"
+      : code === "invalid_contact"
+        ? "contact"
+        : code === "invalid_period"
+          ? "until"
+          : code === "invalid_terms"
+            ? "terms"
+            : code === "date_outside_period" || code === "too_many_dates"
+              ? "dates"
+              : "from";
 
   function openDialog() {
     setContactId(agreement?.counterpartyContactId ?? "");
@@ -104,7 +113,7 @@ export function AgreementDialog({
     setError(null);
     startTransition(async () => {
       if (!agreement) {
-        const result = await addAgreement(venueId, input);
+        const result = await callAction(() => addAgreement(venueId, input));
         if (!result.ok) return setError({ field: fieldOf(result.error), code: result.error });
         setOpen(false);
         const { id } = result.data;
@@ -112,14 +121,14 @@ export function AgreementDialog({
           message: t("created"),
           actionLabel: t("undo"),
           onAction: async () => {
-            const undone = await removeAgreement(id);
+            const undone = await callAction(() => removeAgreement(id));
             if (undone.ok) showToast({ message: t("createdUndone") });
             else showError(errorText(undone.error));
           },
         });
         return;
       }
-      const result = await saveAgreement(agreement.id, input);
+      const result = await callAction(() => saveAgreement(agreement.id, input));
       if (!result.ok) return setError({ field: fieldOf(result.error), code: result.error });
       setOpen(false);
       if (!result.data.changed) return showToast({ message: t("unchanged") });
@@ -128,7 +137,7 @@ export function AgreementDialog({
         message: t("saved"),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await saveAgreement(agreement.id, previous, true);
+          const undone = await callAction(() => saveAgreement(agreement.id, previous, true));
           if (undone.ok) showToast({ message: t("reverted") });
           else showError(errorText(undone.error));
         },

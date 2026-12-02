@@ -8,6 +8,7 @@ import { setBookingFlag } from "@/app/(app)/veranstaltungen/[id]/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 
 const item =
   "flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-small outline-hidden data-[highlighted]:bg-hover";
@@ -26,6 +27,7 @@ export function BookingMenu({
   happening: boolean;
 }) {
   const t = useTranslations("eventDetail.booking");
+  const tErrors = useTranslations("errors");
   const { showToast, showError } = useShell();
   const tHappening = useTranslations("eventDetail.happening");
   const { confirm, dialog } = useConfirm();
@@ -43,9 +45,9 @@ export function BookingMenu({
   async function toggle(flag: (typeof FLAGS)[number], value: boolean) {
     if (!(await confirmed())) return;
     startTransition(async () => {
-      const result = await setBookingFlag(eventId, flag, value);
+      const result = await callAction(() => setBookingFlag(eventId, flag, value));
       if (!result.ok) {
-        showError(t("failed"));
+        showError(result.error === NETWORK_ERROR ? tErrors("network") : t("failed"));
         return;
       }
       if (!result.data.changed) return;
@@ -53,9 +55,9 @@ export function BookingMenu({
         message: t(`${value ? "on" : "off"}.${flag}`),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await setBookingFlag(eventId, flag, !value);
+          const undone = await callAction(() => setBookingFlag(eventId, flag, !value));
           if (undone.ok) showToast({ message: t(`${value ? "off" : "on"}.${flag}`) });
-          else showError(t("failed"));
+          else showError(undone.error === NETWORK_ERROR ? tErrors("network") : t("failed"));
         },
       });
     });

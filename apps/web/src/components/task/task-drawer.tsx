@@ -252,7 +252,7 @@ export function TaskDrawer({
 
   /** Saves the notify setting; the editor stays open until this resolves without an error text. */
   async function saveNotify(next: NotifyInput): Promise<string | null> {
-    const result = await editTask(task.id, { notify: next });
+    const result = await callAction(() => editTask(task.id, { notify: next }));
     if (!result.ok) return actions.errorText(result.error);
     const undo = { notify: task.notify };
     if (!result.data.changed) {
@@ -485,7 +485,7 @@ export function TaskDrawer({
   function feedback(value: (typeof FEEDBACK)[number]) {
     startTransition(async () => {
       const next = task.effortFeedback === value ? null : value;
-      const result = await giveEffortFeedback(task.id, next);
+      const result = await callAction(() => giveEffortFeedback(task.id, next));
       if (result.ok) showToast({ message: t("feedback.saved") });
       else showError(actions.errorText(result.error));
     });

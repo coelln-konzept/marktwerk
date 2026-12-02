@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateRange, formatDateWithWeekday, formatWeek } from "@/lib/format";
 import type { SeasonPlanMarket } from "@/server/queries/season-plan";
 import type { ScheduleContextEvent } from "@/server/services/events";
@@ -63,6 +64,7 @@ export function SeasonPlanForm({
   const t = useTranslations("seasonPlan");
   const tGen = useTranslations("generate");
   const router = useRouter();
+  const tErrors = useTranslations("errors");
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
@@ -89,14 +91,16 @@ export function SeasonPlanForm({
       }))
       .filter((m) => m.days.length > 0);
     startTransition(async () => {
-      const result = await createSeasonDates(season, selection);
+      const result = await callAction(() => createSeasonDates(season, selection));
       if (!result.ok) {
         setError(
-          t.has(`errors.${result.error}` as never)
-            ? t(`errors.${result.error}` as never)
-            : tGen.has(`errors.${result.error}` as never)
-              ? tGen(`errors.${result.error}` as never)
-              : t("errors.generic"),
+          result.error === NETWORK_ERROR
+            ? tErrors("network")
+            : t.has(`errors.${result.error}` as never)
+              ? t(`errors.${result.error}` as never)
+              : tGen.has(`errors.${result.error}` as never)
+                ? tGen(`errors.${result.error}` as never)
+                : t("errors.generic"),
         );
         return;
       }
@@ -111,7 +115,7 @@ export function SeasonPlanForm({
           ? {
               actionLabel: tGen("undo"),
               onAction: async () => {
-                const undone = await undoCreateEvents(ids);
+                const undone = await callAction(() => undoCreateEvents(ids));
                 if (!undone.ok) {
                   showError(t("errors.generic"));
                   return;
