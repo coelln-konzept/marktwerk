@@ -39,14 +39,7 @@ const isFinished = (task: BoardTask) => task.status === "done" || task.status ==
  * Enter opens the drawer. Memoized: a change to one card (optimistic patch) re-renders that card, not
  * the whole column (the board context value is kept stable for this, see board-view.tsx).
  */
-export const TaskCard = memo(function TaskCard({
-  task,
-  hideEvent = false,
-}: {
-  task: BoardTask;
-  /** The card sits under its event's heading (grouped by event), so the event line would repeat it. */
-  hideEvent?: boolean;
-}) {
+export const TaskCard = memo(function TaskCard({ task }: { task: BoardTask }) {
   const t = useTranslations("board");
   const board = useBoard();
   const { actions, lift, canWrite } = board;
@@ -142,7 +135,6 @@ export const TaskCard = memo(function TaskCard({
       <CardContent
         task={task}
         menu={<CardMenu task={task} open={menuOpen} onOpenChange={setMenuOpen} />}
-        hideEvent={hideEvent}
         below={subtasks.length > 0 ? <SubtaskList parent={task} subtasks={subtasks} /> : null}
       />
     </li>
@@ -261,12 +253,10 @@ export function CardPreview({ task }: { task: BoardTask }) {
 function CardContent({
   task,
   menu,
-  hideEvent = false,
   below = null,
 }: {
   task: BoardTask;
   menu: ReactNode;
-  hideEvent?: boolean;
   /** Under the card's last line: its subtasks (event board). */
   below?: ReactNode;
 }) {
@@ -310,7 +300,7 @@ function CardContent({
         {task.title}
       </Link>
 
-      {board.showEvent && !hideEvent && task.eventName && (
+      {board.showEvent && task.eventName && (
         <Link
           href={`/veranstaltungen/${task.eventId}` as never}
           draggable={false}

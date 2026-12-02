@@ -64,14 +64,11 @@ export function focusNeighbourRow(from: HTMLElement | null): boolean {
   return true;
 }
 
-/** Marks the tick of a row (an open task's "Erledigt" button): E on the focused row presses it. */
-export const ROW_TICK = "data-row-tick";
-
 /**
  * Keyboard support for list rows (UX concept §6): J/K or ↑/↓ move, Space opens the Vorschau (the record
  * when the row has none, so Space never scrolls the page away from a row), Enter opens the record (the
- * Vorschau when the row has no `data-href`), E presses the row's tick (`data-row-tick`, when it has one and
- * no handler of its own took E). Rows opt in with `data-row`, `data-href` and `data-peek`.
+ * Vorschau when the row has no `data-href`). Rows that tick off with E handle that key themselves. Rows opt
+ * in with `data-row`, `data-href` and `data-peek`.
  * A mouse click anywhere in an element with `data-href` opens it, too (no `data-row` needed).
  *
  * The rows of one list are ONE tab stop (roving tabindex): only the active row (the one focused last,
@@ -191,13 +188,6 @@ export function KeyboardRows({
       // No Vorschau for this row: Space opens it like Enter instead of scrolling the page.
       event.preventDefault();
       open(row.dataset.href);
-    } else if (key === "e" && !event.ctrlKey && !event.metaKey && !event.altKey) {
-      const tick = [...row.querySelectorAll<HTMLButtonElement>(`[${ROW_TICK}]`)].find(
-        (el) => el.closest(ROW) === row && !el.disabled,
-      );
-      if (!tick) return;
-      event.preventDefault();
-      tick.click();
     } else if (key === "Enter" && row.dataset.href) {
       event.preventDefault();
       open(row.dataset.href);

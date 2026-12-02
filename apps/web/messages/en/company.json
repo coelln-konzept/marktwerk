@@ -323,7 +323,6 @@
         "resolved": "fixed"
       },
       "reportedBy": "by {name}",
-      "reportedOn": "on {date}",
       "resolvedOn": "Fixed on {date}",
       "resolvedBy": "by {name}",
       "act": {

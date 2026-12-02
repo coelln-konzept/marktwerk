@@ -1,12 +1,5 @@
-import { isIsoDate } from "../dates/calendar";
 import { isInEventDateRange } from "./date-range";
 import type { EventStatus } from "./lifecycle";
-
-/**
- * The old four times of an event day ("HH:mm", Europe/Berlin), replaced by the Zeitplan (ADR 0022).
- * Only the conversion `scheduleFromTimes` (synthetic data, migration check) still takes them.
- */
-export type EventTimesInput = { setup: string; open: string; close: string; teardown: string };
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 

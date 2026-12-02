@@ -30,11 +30,9 @@ export type HealthCounts = {
 export function HealthSummary({
   health: rawHealth,
   counts,
-  compact,
 }: {
   health: HealthDimensions;
   counts: HealthCounts;
-  compact?: boolean;
 }) {
   const t = useTranslations("health");
   const health = maskHealth(rawHealth);
@@ -58,18 +56,16 @@ export function HealthSummary({
   return (
     <span className="inline-flex items-center gap-2">
       <Health level={overall ?? "none"} label={label} />
-      {!compact && (
-        <span className="inline-flex items-center">
-          {HEALTH_DIMS.map((dim) => (
-            <span key={dim} title={`${t(`dims.${dim}`)}: ${t(health[dim] ?? "none")}`}>
-              <HealthShape level={health[dim] ?? "none"} className="size-3" />
-              <span className="sr-only">
-                {t(`dims.${dim}`)}: {t(health[dim] ?? "none")}
-              </span>
+      <span className="inline-flex items-center">
+        {HEALTH_DIMS.map((dim) => (
+          <span key={dim} title={`${t(`dims.${dim}`)}: ${t(health[dim] ?? "none")}`}>
+            <HealthShape level={health[dim] ?? "none"} className="size-3" />
+            <span className="sr-only">
+              {t(`dims.${dim}`)}: {t(health[dim] ?? "none")}
             </span>
-          ))}
-        </span>
-      )}
+          </span>
+        ))}
+      </span>
     </span>
   );
 }

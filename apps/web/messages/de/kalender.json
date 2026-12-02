@@ -56,7 +56,6 @@
       "markets": "Märkte",
       "marketsHint": "Gilt auch für die Jahresansicht. Wird nicht gespeichert."
     },
-    "gridCaption": "Kalender {month}",
     "listCaption": "Veranstaltungen, Fristen und Feiertage, {from} bis {to}",
     "cols": {
       "date": "Datum",

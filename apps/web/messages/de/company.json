@@ -323,7 +323,6 @@
         "resolved": "behoben"
       },
       "reportedBy": "von {name}",
-      "reportedOn": "am {date}",
       "resolvedOn": "Behoben am {date}",
       "resolvedBy": "von {name}",
       "act": {

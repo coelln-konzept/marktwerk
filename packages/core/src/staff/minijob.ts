@@ -16,16 +16,6 @@ export type MinijobParameters = {
   maxOverrunMonths: number;
 };
 
-export type MinijobMonthInput = {
-  hourlyRateCents: number;
-  workedMinutes: number;
-  plannedMinutes: number;
-  /** Overrun months in the 11 months before this one. */
-  previousOverrunMonths: number;
-  /** Earnings of the 11 months before this one, in cents. */
-  previousElevenMonthsCents: number;
-};
-
 export type MinijobLevel = "ok" | "amber" | "red";
 
 export type MinijobMonthStatus = {
@@ -37,24 +27,6 @@ export type MinijobMonthStatus = {
     "over_monthly_limit" | "over_overrun_ceiling" | "too_many_overrun_months" | "over_annual_limit"
   >;
 };
-
-export function minijobMonthStatus(
-  input: MinijobMonthInput,
-  params: MinijobParameters,
-): MinijobMonthStatus {
-  if (input.hourlyRateCents <= 0) throw new Error("hourlyRateCents must be positive");
-  const minutes = input.workedMinutes + input.plannedMinutes;
-  const earnedCents = Math.round((minutes * input.hourlyRateCents) / 60);
-  return minijobEarningsStatus(
-    {
-      earnedCents,
-      hourlyRateCents: input.hourlyRateCents,
-      previousOverrunMonths: input.previousOverrunMonths,
-      previousElevenMonthsCents: input.previousElevenMonthsCents,
-    },
-    params,
-  );
-}
 
 /**
  * The same rules for earnings that are already known in cents (several rates in one month, or a fixed

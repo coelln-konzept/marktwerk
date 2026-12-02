@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatOffset, resolveRelativeDue } from "./relative";
+import { resolveRelativeDue } from "./relative";
 
 describe("resolveRelativeDue", () => {
   it("resolves a negative offset to Berlin wall-clock time", () => {
@@ -30,15 +30,5 @@ describe("resolveRelativeDue", () => {
     expect(() => resolveRelativeDue("08.11.2026", 0, "09:00")).toThrow();
     expect(() => resolveRelativeDue("2026-11-08", 0, "9am")).toThrow();
     expect(() => resolveRelativeDue("2026-11-08", 1.5, "09:00")).toThrow();
-  });
-});
-
-describe("formatOffset", () => {
-  it.each([
-    [-30, "T-30"],
-    [0, "T"],
-    [2, "T+2"],
-  ])("%i → %s", (offset, label) => {
-    expect(formatOffset(offset)).toBe(label);
   });
 });

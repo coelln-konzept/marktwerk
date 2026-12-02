@@ -13,7 +13,6 @@ import { MarketMarker } from "@/components/ui/market-marker";
 import { LinkRow } from "@/components/ui/row-link";
 import { RowActions, rowFocus, TD, TGroup } from "@/components/ui/table";
 import { formatDateRangeYear, formatMonth } from "@/lib/format";
-import { isModuleVisible } from "@/lib/modules";
 import type { EventStatus } from "@/lib/status";
 import { hrefWith } from "@/lib/url";
 import { cn } from "@/lib/utils";
@@ -63,8 +62,7 @@ export function EventRows({
 }) {
   const t = useTranslations("events");
   const locale = useLocale();
-  const estimates = isModuleVisible("estimates");
-  const columns = estimates ? 8 : 7;
+  const columns = 7;
   let openMonth = "";
 
   return rows.map((r) => {
@@ -134,9 +132,6 @@ export function EventRows({
           <TD className="max-sm:col-start-4 max-sm:row-start-1 max-sm:h-auto max-sm:p-0">
             <EventStatusBadge status={r.status} />
           </TD>
-          {estimates && (
-            <TD className="tabular text-right text-muted-foreground max-sm:hidden">–</TD>
-          )}
           <TD className="w-24 max-sm:hidden">
             <RowActions>
               <Link

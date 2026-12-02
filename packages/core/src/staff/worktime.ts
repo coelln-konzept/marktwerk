@@ -23,12 +23,6 @@ export function clockToMinutes(value: string | null | undefined): number | null 
   return Number(match[1]) * 60 + Number(match[2]);
 }
 
-/** 510 → "08:30". */
-export function minutesToClock(minutes: number): string {
-  const m = ((Math.round(minutes) % 1440) + 1440) % 1440;
-  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
-}
-
 /** The instant (ms since epoch) of a Berlin wall-clock time; a skipped spring hour moves forward. */
 function berlinInstantMs(date: string, minutesOfDay: number): number {
   const [y = 0, mo = 1, d = 1] = date.split("-").map(Number);

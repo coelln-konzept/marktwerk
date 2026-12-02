@@ -4,9 +4,7 @@ import {
   matrixCellState,
   pickCellTask,
   type ReadinessTask,
-  readinessAttention,
   selectMatrixColumns,
-  shortLabel,
   summarizeReadiness,
 } from "./readiness";
 
@@ -156,22 +154,6 @@ describe("countMissingPermits", () => {
   });
 });
 
-describe("readinessAttention", () => {
-  const base = { total: 1, done: 0, overdue: 0, missingPermits: 0, openKey: 0, next: null };
-  it("is ok without problems", () => {
-    expect(readinessAttention(base, "2026-11-14", TODAY)).toBe("ok");
-  });
-  it("overdue is critical", () => {
-    expect(readinessAttention({ ...base, overdue: 1 }, "2026-12-14", TODAY)).toBe("critical");
-  });
-  it("a missing permit warns, and is critical within 14 days of the first day", () => {
-    expect(readinessAttention({ ...base, missingPermits: 1 }, "2026-11-06", TODAY)).toBe("warn");
-    expect(readinessAttention({ ...base, missingPermits: 1 }, "2026-11-05", TODAY)).toBe(
-      "critical",
-    );
-  });
-});
-
 describe("matrixCellState", () => {
   const t = (over: Partial<Parameters<typeof matrixCellState>[0] & object> = {}) => ({
     status: "todo" as const,
@@ -262,14 +244,6 @@ describe("selectMatrixColumns", () => {
       src("e1", "y", "Y", "2026-11-01"),
     ]);
     expect(cols.map((c) => c.key)).toEqual(["k:y", "k:x"]);
-  });
-});
-
-describe("shortLabel", () => {
-  it("keeps short titles and cuts long ones at a word", () => {
-    expect(shortLabel("Plakate")).toBe("Plakate");
-    expect(shortLabel("Genehmigung beim Ordnungsamt beantragen")).toBe("Genehmigung beim…");
-    expect(shortLabel("Donaudampfschifffahrtsgesellschaft")).toBe("Donaudampfschifffa…");
   });
 });
 

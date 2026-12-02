@@ -19,11 +19,9 @@ export const ARCHIVE_PATHS: Record<ArchiveSection, string> = {
  */
 export async function ArchiveFrame({
   section,
-  actions,
   children,
 }: {
   section: ArchiveSection;
-  actions?: React.ReactNode;
   children: React.ReactNode;
 }) {
   const t = await getTranslations("archive");
@@ -34,7 +32,7 @@ export async function ArchiveFrame({
         { label: t(`sections.${section}`) },
       ]}
     >
-      <PageHeader title={t("title")} subtitle={t("subtitle")} actions={actions} />
+      <PageHeader title={t("title")} subtitle={t("subtitle")} />
       <SegmentedLinks
         label={t("sections.label")}
         items={ARCHIVE_SECTIONS.map((key) => ({

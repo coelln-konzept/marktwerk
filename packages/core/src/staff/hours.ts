@@ -2,7 +2,7 @@
  * Contracts, monthly hours and pay, Minijob history and the payroll month (M4). Pure functions:
  * rates and limits come from the contract rows and `legal_parameter` values passed in.
  */
-import { addDays, daysInMonth, isIsoDate, isoDate } from "../dates/calendar";
+import { daysInMonth, isIsoDate, isoDate } from "../dates/calendar";
 import { type MinijobMonthStatus, type MinijobParameters, minijobEarningsStatus } from "./minijob";
 import { type ShiftTimesInput, shiftWork } from "./worktime";
 
@@ -314,11 +314,6 @@ export function payrollReminderStage(today: string): PayrollReminderStage {
   if (day < PAYROLL_REMIND_DAY) return "none";
   if (day < PAYROLL_DEADLINE_DAY) return "remind";
   return day === PAYROLL_DEADLINE_DAY ? "due" : "overdue";
-}
-
-/** First day on which a reminder for `month` goes out (the 12th of the following month). */
-export function payrollRemindFrom(month: string): string {
-  return addDays(payrollDeadline(month), PAYROLL_REMIND_DAY - PAYROLL_DEADLINE_DAY);
 }
 
 // ---------------------------------------------------------------------------------------------

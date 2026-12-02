@@ -35,7 +35,6 @@
     },
     "due": {
       "overdue": "Überfällig · {days} T",
-      "waitingSince": "Wartet seit {date}",
       "today": "Heute",
       "soon": "Fällig in {days} T",
       "none": "Kein Datum",
@@ -43,7 +42,6 @@
       "finished": "Abgeschlossen"
     },
     "estimate": "Schätzung",
-    "checks": "Unteraufgaben",
     "evidence": {
       "title": "Nachweis",
       "photo": "Foto",

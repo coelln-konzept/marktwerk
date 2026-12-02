@@ -33,13 +33,11 @@ export function PayDialog({
   today,
   staff,
   defaultStaffId,
-  size = "sm",
 }: {
   rate: PayableRate;
   today: string;
   staff: { id: string; name: string }[];
   defaultStaffId: string | null;
-  size?: "sm" | "default";
 }) {
   const t = useTranslations("finance.pay");
   const tMethods = useTranslations("finance.methods");
@@ -115,7 +113,7 @@ export function PayDialog({
 
   return (
     <>
-      <Button size={size} variant="default" onClick={openDialog}>
+      <Button size="sm" variant="default" onClick={openDialog}>
         <Check aria-hidden />
         {t("trigger")}
         <span className="sr-only">

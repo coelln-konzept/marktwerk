@@ -46,7 +46,6 @@ export function ContractButton({
   openEnded,
   today,
   minimumWageCents,
-  variant = "ghost",
 }: {
   staffMemberId: string;
   /** The contract to edit; null starts a new one. */
@@ -55,7 +54,6 @@ export function ContractButton({
   openEnded: ContractView | null;
   today: string;
   minimumWageCents: number | null;
-  variant?: "ghost" | "outline";
 }) {
   const t = useTranslations("hours.contract");
   const tErr = useTranslations("hours.contract.errors");
@@ -148,7 +146,7 @@ export function ContractButton({
 
   return (
     <>
-      <Button size="sm" variant={variant} onClick={openDialog}>
+      <Button size="sm" variant="ghost" onClick={openDialog}>
         {contract ? <Pencil aria-hidden /> : <Plus aria-hidden />}
         {contract ? t("edit") : t("new")}
       </Button>

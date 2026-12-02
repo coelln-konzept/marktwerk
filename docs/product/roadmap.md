@@ -167,7 +167,7 @@ office tracks field crew tasks and hours on their behalf (staff messaging comes 
 - **Shift records** per event entered **by the office** (from today's paper/WhatsApp info): planned/actual times,
   breaks; **§17 MiLoG** day-5 alert / day-7 deadline; versioned changes with reason; kept ≥ 2 years
 - **Team page** *(UI hidden for now)*: hours & pay this month, **remaining allowance**, YTD, overrun months; amber/red warnings
-  (`minijobMonthStatus` in `@marktwerk/core`); ArbZG warnings for heavy weekends
+  (`minijobEarningsStatus` in `@marktwerk/core`); ArbZG warnings for heavy weekends
 - **Month close:** lock → approve → **CSV export** (DATEV LODAS once agreed) → reminder 12th, deadline 15th
 - **Exit:** the monthly hours document is retired.
 

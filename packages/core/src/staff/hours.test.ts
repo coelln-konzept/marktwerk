@@ -14,7 +14,6 @@ import {
   payrollDeadline,
   payrollMonthToClose,
   payrollReminderStage,
-  payrollRemindFrom,
   personMonth,
   UTF8_BOM,
   yearToDateCents,
@@ -330,7 +329,6 @@ describe("month close dates", () => {
     expect(payrollMonthToClose("2026-01-03")).toBe("2025-12-01");
     expect(payrollDeadline("2026-05-01")).toBe("2026-06-15");
     expect(payrollDeadline("2026-12-01")).toBe("2027-01-15");
-    expect(payrollRemindFrom("2026-05-01")).toBe("2026-06-12");
   });
 
   it("reminds from the 12th, is due on the 15th and overdue after", () => {

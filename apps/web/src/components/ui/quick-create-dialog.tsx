@@ -18,7 +18,6 @@ export function QuickCreateDialog({
   description,
   pending = false,
   error,
-  submitLabel,
   onSubmit,
   children,
 }: {
@@ -29,8 +28,6 @@ export function QuickCreateDialog({
   pending?: boolean;
   /** Message under the fields (e.g. a server error); announced as an alert. */
   error?: string | null;
-  /** Defaults to "Anlegen". */
-  submitLabel?: string;
   onSubmit: () => void;
   children: React.ReactNode;
 }) {
@@ -63,7 +60,7 @@ export function QuickCreateDialog({
               {t("cancel")}
             </Button>
             <Button type="submit" variant="default" aria-busy={pending} disabled={pending}>
-              {submitLabel ?? t("submit")}
+              {t("submit")}
             </Button>
           </div>
         </div>

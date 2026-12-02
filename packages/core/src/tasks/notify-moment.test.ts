@@ -1,12 +1,6 @@
 import { describe, expect, it } from "vitest";
-import {
-  checkNotifySetting,
-  type NotifySetting,
-  type NotifyTiming,
-  notifyMoment,
-} from "./notify-moment";
+import { checkNotifySetting } from "./notify-moment";
 
-const due = new Date("2026-03-30T07:00:00Z"); // Mo 30.03.2026 09:00 Berlin (CEST, day after DST switch)
 const created = new Date("2026-03-01T10:00:00Z");
 
 describe("checkNotifySetting", () => {
@@ -48,51 +42,4 @@ describe("checkNotifySetting", () => {
     expect(
       checkNotifySetting({ channels: ["email"], timing: "custom", at: created }, false),
     ).toBeNull());
-});
-
-describe("notifyMoment", () => {
-  const s = (timing: NotifyTiming, at: Date | null = null): NotifySetting => ({
-    channels: ["email"],
-    timing,
-    at,
-  });
-  it("on_create is the creation instant", () =>
-    expect(notifyMoment(s("on_create"), due, created)).toEqual(created));
-  it("due_day is 08:00 Berlin on the due day (CEST)", () =>
-    expect(notifyMoment(s("due_day"), due, created)).toEqual(new Date("2026-03-30T06:00:00Z")));
-  it("before_1d lands on the DST switch day and is 08:00 CEST (06:00Z)", () =>
-    expect(notifyMoment(s("before_1d"), due, created)).toEqual(new Date("2026-03-29T06:00:00Z")));
-  it("before_7d is 08:00 Berlin seven days earlier (CET)", () =>
-    expect(notifyMoment(s("before_7d"), due, created)).toEqual(new Date("2026-03-23T07:00:00Z")));
-  it("custom returns the stored instant", () => {
-    const at = new Date("2026-03-20T15:30:00Z");
-    expect(notifyMoment(s("custom", at), due, created)).toEqual(at);
-  });
-  it("relative timing without due is null", () =>
-    expect(notifyMoment(s("due_day"), null, created)).toBeNull());
-  it("no channels → null", () =>
-    expect(notifyMoment({ channels: [], timing: null, at: null }, due, created)).toBeNull());
-  it("before_3d is 08:00 Berlin three days earlier (CET, 27.03 before the 29.03 switch)", () =>
-    expect(notifyMoment(s("before_3d"), due, created)).toEqual(new Date("2026-03-27T07:00:00Z")));
-  it("autumn fall-back: before_1d on 25.10 (switch day) is 08:00 CET (07:00Z)", () => {
-    const autumnDue = new Date("2026-10-26T08:00:00Z"); // Mo 26.10.2026 09:00 CET
-    expect(notifyMoment(s("before_1d"), autumnDue, created)).toEqual(
-      new Date("2026-10-25T07:00:00Z"),
-    );
-  });
-  it("autumn fall-back: before_3d on 23.10 (still CEST) is 08:00 CEST (06:00Z)", () => {
-    const autumnDue = new Date("2026-10-26T08:00:00Z");
-    expect(notifyMoment(s("before_3d"), autumnDue, created)).toEqual(
-      new Date("2026-10-23T06:00:00Z"),
-    );
-  });
-  it("due near Berlin midnight uses the Berlin day, not the UTC day (due_day → 15.06)", () => {
-    const lateDue = new Date("2026-06-14T22:30:00Z"); // Mo 15.06.2026 00:30 CEST
-    expect(notifyMoment(s("due_day"), lateDue, created)).toEqual(new Date("2026-06-15T06:00:00Z"));
-  });
-  it("custom and on_create with empty channels → null", () => {
-    const at = new Date("2026-03-20T15:30:00Z");
-    expect(notifyMoment({ channels: [], timing: "custom", at }, due, created)).toBeNull();
-    expect(notifyMoment({ channels: [], timing: "on_create", at: null }, due, created)).toBeNull();
-  });
 });

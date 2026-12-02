@@ -12,6 +12,11 @@
       "openItem": "Öffnen: {title}",
       "assignee": "zuständig: {name}",
       "companyWide": "Ganze Firma",
+      "permitStep": {
+        "apply": "Antrag",
+        "decision": "Entscheidung erwartet",
+        "endsBefore": "Endet vor dem Termin"
+      },
       "kind": {
         "task": "Aufgabe",
         "permit": "Genehmigung",

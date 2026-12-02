@@ -142,13 +142,6 @@ export function obligationStatus(input: StatusInput): StatusResult {
   };
 }
 
-export const OBLIGATION_STATUS_ORDER: readonly ObligationStatus[] = [
-  "overdue",
-  "due",
-  "soon",
-  "ok",
-];
-
 /**
  * An active obligation without any target: no due date and no km target, so `obligationStatus` says "ok"
  * forever and no reminder ever runs (UX-022). Shown as "Fälligkeit fehlt" (warn) instead of "in Ordnung"

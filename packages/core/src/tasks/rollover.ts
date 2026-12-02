@@ -1,7 +1,7 @@
 import { daysBetween } from "../dates/calendar";
 import { BACKLOG_AFTER_DAYS } from "../deadlines/reminders";
 import { isPastMarketLeftover } from "../events/past";
-import { berlinDay, type TaskStatusKey } from "./board";
+import { berlinDay } from "./board";
 import { isSnoozed } from "./snooze";
 
 /*
@@ -19,23 +19,6 @@ export const ESCALATION_ROLLOVERS = 3;
  * (`waiting_external`) is not carried over (decision 2026-12-01): its date passing is not the team's delay.
  */
 export const ROLLOVER_STATUSES = ["todo", "in_progress", "blocked"] as const;
-
-export type RolloverCandidate = {
-  status: TaskStatusKey;
-  dueAt: Date | null;
-  lastRolledAt: Date | null;
-};
-
-/**
- * Overdue and unfinished (todo, in progress, blocked; not waiting for somebody else) and not yet counted
- * today. Counting once per Berlin calendar day makes the job idempotent: a second run on the same day does
- * nothing, and a day the job missed is counted once, not twice.
- */
-export function isRolloverCandidate(task: RolloverCandidate, today: string): boolean {
-  if (!(ROLLOVER_STATUSES as readonly string[]).includes(task.status) || !task.dueAt) return false;
-  if (berlinDay(task.dueAt) >= today) return false;
-  return !task.lastRolledAt || berlinDay(task.lastRolledAt) < today;
-}
 
 /** The assignee is told once, on the first carry-over (not every night after that). */
 export function shouldNotifyRollover(newCount: number): boolean {

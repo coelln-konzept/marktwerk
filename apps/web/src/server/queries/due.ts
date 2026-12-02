@@ -19,6 +19,9 @@ export type DueKind = (typeof DUE_KINDS)[number];
 export const DUE_URGENCIES = ["overdue", "today", "soon", "upcoming", "waiting"] as const;
 export type DueUrgency = (typeof DUE_URGENCIES)[number];
 
+/** What a permit row is due for: filing, the authority's decision, or a validity ending before a date. */
+export type DuePermitStep = "apply" | "decision" | "endsBefore";
+
 export type DueItem = {
   kind: DueKind;
   id: string;
@@ -29,6 +32,8 @@ export type DueItem = {
   urgency: DueUrgency;
   href: string;
   meta?: string;
+  /** Permits: the step that is due, shown before `meta` (the Ort) as `overview.due.permitStep.*`. */
+  permitStep?: DuePermitStep;
   /** Where the meta text links to (e.g. the task's event board). */
   metaHref?: string;
   eventId?: string | null;

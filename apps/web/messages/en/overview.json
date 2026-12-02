@@ -12,6 +12,11 @@
       "openItem": "Open: {title}",
       "assignee": "responsible: {name}",
       "companyWide": "Whole company",
+      "permitStep": {
+        "apply": "Application",
+        "decision": "Decision expected",
+        "endsBefore": "Ends before the date"
+      },
       "kind": {
         "task": "Task",
         "permit": "Permit",

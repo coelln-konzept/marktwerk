@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   companyDedupeKey,
-  compareByUrgency,
   dueBucket,
   parseCompanyDedupeKey,
   permitApplyKind,
@@ -85,33 +84,6 @@ describe("permit rules", () => {
     expect(permitExpiryKind("2026-11-14", "2026-11-14", "2026-10-22", 30)).toBeNull();
     // market far away: not yet
     expect(permitExpiryKind("2026-11-01", "2027-03-14", "2026-10-22", 30)).toBeNull();
-  });
-});
-
-describe("compareByUrgency", () => {
-  const at = "2026-10-20T08:00:00.000Z";
-  const items = [
-    { id: "info-soon", severity: "info" as const, dueOn: "2026-10-23", createdAt: at },
-    { id: "warn-old", severity: "warning" as const, dueOn: "2026-10-15", createdAt: at },
-    { id: "crit-late", severity: "critical" as const, dueOn: "2026-10-21", createdAt: at },
-    { id: "crit-early", severity: "critical" as const, dueOn: "2026-10-10", createdAt: at },
-    { id: "warn-none", severity: "warning" as const, dueOn: null, createdAt: at },
-  ];
-
-  it("critical first, then warning, inside a level the earliest date; undated last", () => {
-    expect([...items].sort(compareByUrgency).map((i) => i.id)).toEqual([
-      "crit-early",
-      "crit-late",
-      "warn-old",
-      "warn-none",
-      "info-soon",
-    ]);
-  });
-
-  it("breaks ties with the newest notification", () => {
-    const a = { severity: "info" as const, dueOn: "2026-10-23", createdAt: "2026-10-20T08:00:00Z" };
-    const b = { ...a, createdAt: "2026-10-21T08:00:00Z" };
-    expect([a, b].sort(compareByUrgency)[0]).toBe(b);
   });
 });
 

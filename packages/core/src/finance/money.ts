@@ -22,11 +22,3 @@ export function centsToInput(cents: number, decimalComma = true): string {
   const text = (cents / 100).toFixed(2);
   return decimalComma ? text.replace(".", ",") : text;
 }
-
-/** VAT rate typed as percent ("19", "7", "19,5") → basis points (1900); null if not between 0 and 100. */
-export function parseVatRateBp(input: string): number | null {
-  const s = input.replace(/\s|%/g, "").replace(",", ".");
-  if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) return null;
-  const bp = Math.round(Number(s) * 100);
-  return bp >= 0 && bp <= 10_000 ? bp : null;
-}

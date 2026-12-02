@@ -33,10 +33,8 @@
     "preset": {
       "title": "Als Vorlage speichern",
       "hint": "Aus „{name}“: Name, Art, Ort, Dauer, Zeiten und Preise sind übernommen, die Aufgaben kommen vom Markt dieser Veranstaltung. Die Veranstaltung selbst bleibt, wie sie ist.",
-      "nameSuggestion": "{name}",
       "created": "Markt „{name}“ angelegt{tasks, plural, =0 {} one { mit # Aufgabe} other { mit # Aufgaben}}.",
-      "open": "In der Bibliothek öffnen",
-      "notFound": "Diese Veranstaltung gibt es nicht mehr."
+      "open": "In der Bibliothek öffnen"
     },
     "documents": {
       "search": "Datei, Markt, Ort …",

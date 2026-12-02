@@ -35,7 +35,6 @@
     },
     "due": {
       "overdue": "Overdue · {days} d",
-      "waitingSince": "Waiting since {date}",
       "today": "Today",
       "soon": "Due in {days} d",
       "none": "No date",
@@ -43,7 +42,6 @@
       "finished": "Finished"
     },
     "estimate": "Estimate",
-    "checks": "Subtasks",
     "evidence": {
       "title": "Evidence",
       "photo": "Photo",

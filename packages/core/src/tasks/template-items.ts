@@ -256,7 +256,7 @@ export function uniqueItemKey(title: string, taken: ReadonlySet<string>): string
   }
 }
 
-/** "T-30" / "T" / "T+2" for an offset (matches `formatOffset` in dates/relative). */
+/** "T-30" / "T" / "T+2" for an offset. */
 export function offsetLabel(offsetDays: number): string {
   if (offsetDays === 0) return "T";
   return offsetDays < 0 ? `T${offsetDays}` : `T+${offsetDays}`;

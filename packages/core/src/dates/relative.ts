@@ -38,9 +38,3 @@ export function resolveRelativeDue(
   const local = addDays(new TZDate(y, m - 1, d, hh, mm, 0, timeZone), offsetDays);
   return new Date(local.getTime());
 }
-
-/** Formats an offset for humans: -30 → "T-30", 0 → "T", 2 → "T+2". */
-export function formatOffset(offsetDays: number): string {
-  if (offsetDays === 0) return "T";
-  return offsetDays < 0 ? `T${offsetDays}` : `T+${offsetDays}`;
-}

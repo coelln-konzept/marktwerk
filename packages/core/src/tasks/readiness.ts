@@ -109,20 +109,6 @@ export function summarizeReadiness(
   };
 }
 
-export type ReadinessAttention = "ok" | "warn" | "critical";
-
-/** Worst first: overdue tasks or a missing permit close to the date are critical, any missing permit warns. */
-export function readinessAttention(
-  r: Readiness,
-  eventStartsOn: string,
-  today: string,
-): ReadinessAttention {
-  const close = daysBetween(today, eventStartsOn) <= PERMIT_CLOSE_DAYS;
-  if (r.overdue > 0 || (r.missingPermits > 0 && close)) return "critical";
-  if (r.missingPermits > 0) return "warn";
-  return "ok";
-}
-
 // ---------------------------------------------------------------------------------------------
 // Matrix
 
@@ -221,15 +207,6 @@ export function selectMatrixColumns(
       ? [...all].sort((a, b) => b.events - a.events || byDue(a, b)).slice(0, max)
       : all;
   return kept.sort(byDue).map(({ key, title, events }) => ({ key, title, events }));
-}
-
-/** Short header label: the title cut at a word boundary near `max` characters, with an ellipsis. */
-export function shortLabel(title: string, max = 18): string {
-  const clean = title.trim().replace(/\s+/g, " ");
-  if (clean.length <= max) return clean;
-  const cut = clean.slice(0, max);
-  const space = cut.lastIndexOf(" ");
-  return `${(space >= max / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, "")}…`;
 }
 
 const CELL_RANK: Record<MatrixCellState, number> = {
