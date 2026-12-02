@@ -24,6 +24,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import {
   formatDateShort,
   formatDateShortYear,
@@ -69,12 +70,15 @@ export function MoveDialog({
   const latest = useRef("");
   const range = eventDateRange(businessDate());
 
+  const tErrors = useTranslations("errors");
   const errorText = (code: string) =>
-    code === "out_of_range"
-      ? t("errors.out_of_range", { from: range.min.slice(0, 4), to: range.max.slice(0, 4) })
-      : t.has(`errors.${code}` as never)
-        ? t(`errors.${code}` as never)
-        : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : code === "out_of_range"
+        ? t("errors.out_of_range", { from: range.min.slice(0, 4), to: range.max.slice(0, 4) })
+        : t.has(`errors.${code}` as never)
+          ? t(`errors.${code}` as never)
+          : t("errors.generic");
   const fail = (code: string) => setError({ code, text: errorText(code) });
   /** Only a wrong date marks the field invalid; a failed request or a stale preview does not. */
   const dateInvalid = error?.code === "out_of_range" || error?.code === "invalid_date";
@@ -113,7 +117,7 @@ export function MoveDialog({
       return;
     }
     startLoading(async () => {
-      const result = await previewMove(eventId, next);
+      const result = await callAction(() => previewMove(eventId, next));
       if (latest.current !== next) return; // a newer date was picked meanwhile
       if (!result.ok) {
         setPreview(null);
@@ -132,7 +136,7 @@ export function MoveDialog({
     if (!preview) return;
     const to = preview.to.startsOn;
     startTransition(async () => {
-      const result = await moveToDate(eventId, to, startsOn);
+      const result = await callAction(() => moveToDate(eventId, to, startsOn));
       if (!result.ok) {
         // A concurrent move: the old preview must not be confirmed again (the page refreshes and the
         // preview loads again from the new first day, with this note kept).
@@ -152,7 +156,7 @@ export function MoveDialog({
         ].join(" · "),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoMove(eventId, to, startsOn);
+          const undone = await callAction(() => undoMove(eventId, to, startsOn));
           if (undone.ok)
             showToast({ message: t("reverted", { date: formatDateShort(startsOn, locale) }) });
           else showError(errorText(undone.error));
