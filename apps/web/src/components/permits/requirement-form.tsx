@@ -1,6 +1,6 @@
 "use client";
 
-import { PERMIT_CADENCES } from "@marktwerk/core";
+import { MAX_MONEY_CENTS, PERMIT_CADENCES, parseMoneyCents } from "@marktwerk/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
-import { centsToInput, parseMoneyToCents } from "@/lib/format";
+import { centsToInput } from "@/lib/format";
 import { dayMonthInput, parseDayMonth } from "@/lib/month-day";
 import { PERMIT_TYPE_KEYS } from "@/lib/permit-status";
 import type { RequirementInput } from "@/server/services/permit-requirements";
@@ -163,8 +163,9 @@ export function RequirementForm({
     // An Antragsfenster has both ends or none (UX-008).
     if (start === null && end !== null) return fail("windowStart", "incomplete_window_start");
     if (start !== null && end === null) return fail("windowEnd", "incomplete_window_end");
-    const cents = parseMoneyToCents(fee);
-    if (Number.isNaN(cents)) return fail("fee", "invalid_fee");
+    // One parser for every money field ("1.500" = 1500 €), with the server's fee limit (decided 2026-12-02).
+    const cents = fee.trim() === "" ? null : parseMoneyCents(fee, MAX_MONEY_CENTS);
+    if (fee.trim() !== "" && cents === null) return fail("fee", "invalid_fee");
     const count = stickers.trim() === "" ? 0 : Number(stickers);
     const input: RequirementInput = {
       category,

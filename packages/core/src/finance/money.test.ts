@@ -38,6 +38,11 @@ describe("parseMoneyCents", () => {
     expect(parseMoneyCents("2.000.000,00", MAX_MONEY_CENTS)).toBeNull();
   });
 
+  it("reads a permit requirement's typische Gebühr with German thousands dots (decided 2026-12-02)", () => {
+    expect(parseMoneyCents("1.500", MAX_MONEY_CENTS)).toBe(150_000);
+    expect(parseMoneyCents("1.500,50 €", MAX_MONEY_CENTS)).toBe(150_050);
+  });
+
   it("defaults to the payable limit", () => {
     expect(parseMoneyCents("25.000,00")).toBe(2_500_000);
     expect(parseMoneyCents("1.000.001")).toBeNull();
