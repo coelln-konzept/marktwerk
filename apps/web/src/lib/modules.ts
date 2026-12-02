@@ -20,7 +20,8 @@ export const HIDDEN_MODULES = {
   notifications: false,
   /**
    * Only the bell in the top bar (user test 2026-11: "I don't even need the notification"). The
-   * Benachrichtigungen page stays reachable via Strg+K and the Übersicht's link.
+   * Benachrichtigungen page is folded into the Übersicht (UX-D11): `/benachrichtigungen` redirects to `/`
+   * (`next.config.ts`) and nothing links to it; notifications are still recorded for the digest and e-mail.
    */
   notificationBell: true,
   /** The Aufgaben layer of the Kalender (user test 2026-11): the Kalender shows markets and deadlines only. */

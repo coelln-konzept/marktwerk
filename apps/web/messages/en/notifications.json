@@ -86,8 +86,6 @@
     "label": "Notifications",
     "labelUnread": "Notifications, {count, plural, one {# unread} other {# unread}}",
     "title": "Notifications",
-    "viewAll": "View all",
-    "viewAllCount": "View all {count}",
     "empty": "No new notifications.",
     "unread": "unread",
     "ago": "{when} ago",
