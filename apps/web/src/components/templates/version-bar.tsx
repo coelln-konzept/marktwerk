@@ -17,6 +17,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -49,6 +50,7 @@ export function VersionBar({
   canPush?: boolean;
 }) {
   const t = useTranslations("taskTemplates");
+  const tNet = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast, showError } = useShell();
@@ -62,11 +64,15 @@ export function VersionBar({
   const hasDraft = versions.some((v) => v.status === "draft");
   const published = versions.find((v) => v.status === "published");
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tNet("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 
   function createDraft() {
     startTransition(async () => {
-      const result = await createDraftAction(templateId);
+      const result = await callAction(() => createDraftAction(templateId));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -85,7 +91,7 @@ export function VersionBar({
     });
     if (!ok) return;
     startTransition(async () => {
-      const result = await discardDraftAction(selected.id);
+      const result = await callAction(() => discardDraftAction(selected.id));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -98,7 +104,9 @@ export function VersionBar({
   function publish() {
     setError(null);
     startTransition(async () => {
-      const result = await publishDraftAction(selected.id, note.trim() === "" ? null : note);
+      const result = await callAction(() =>
+        publishDraftAction(selected.id, note.trim() === "" ? null : note),
+      );
       if (!result.ok) {
         setError(errorText(result.error));
         return;

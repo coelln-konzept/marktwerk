@@ -32,6 +32,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { rowFocus, Table, TD, TGroup, TH, THead, TR } from "@/components/ui/table";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { PHASES } from "./labels";
@@ -100,6 +101,7 @@ export function ItemGrid({
 }) {
   const t = useTranslations("taskTemplates");
   const tPermitTypes = useTranslations("permitTypes");
+  const tNet = useTranslations("errors");
   const offsetText = useOffsetText();
   const roleName = new Map(roles.map((r) => [r.id, r.name]));
   const titleOf = new Map(items.map((i) => [i.key, i.title]));
@@ -114,7 +116,11 @@ export function ItemGrid({
   const anchorName = (key: string) =>
     t.has(`anchors.${key}` as never) ? t(`anchors.${key}` as never) : key;
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tNet("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 
   function minutes(n: number) {
     if (n <= 0) return "–";
@@ -129,7 +135,7 @@ export function ItemGrid({
   /** Runs a row action; a failure is an error toast, a success calls `done` (which shows the undo toast). */
   function run<T>(work: () => Promise<Result<T>>, done?: (data: T) => void) {
     startTransition(async () => {
-      const result = await work();
+      const result = await callAction(work);
       if (!result.ok) showError(errorText(result.error));
       else done?.(result.data);
     });
@@ -139,7 +145,7 @@ export function ItemGrid({
   const undo =
     <T,>(work: () => Promise<Result<T>>) =>
     async () => {
-      const result = await work();
+      const result = await callAction(work);
       if (!result.ok) showError(errorText(result.error));
     };
 
@@ -200,7 +206,7 @@ export function ItemGrid({
     const index = list.indexOf(item);
     const beforeKey = list.slice(index + 1).find((i) => !gone.has(i.key))?.key ?? null;
     const afterKey = list.slice(0, index).findLast((i) => !gone.has(i.key))?.key ?? null;
-    const result = await deleteItemAction(versionId, item.key);
+    const result = await callAction(() => deleteItemAction(versionId, item.key));
     if (!result.ok) {
       showError(errorText(result.error));
       return;

@@ -25,6 +25,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateRangeYear, formatDateShortYear, formatWeek } from "@/lib/format";
 import type { EventStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
@@ -78,6 +79,7 @@ export function ApplySheet({
 }) {
   const t = useTranslations("taskTemplates.apply");
   const tChange = useTranslations("taskTemplates.apply.changes");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast } = useShell();
@@ -174,14 +176,16 @@ export function ApplySheet({
     if (chosen.length === 0) return;
     setError(null);
     startTransition(async () => {
-      const result = await applyVersionAction(templateId, chosenEvents);
+      const result = await callAction(() => applyVersionAction(templateId, chosenEvents));
       if (!result.ok) {
         // A target stopped qualifying: back to the list (refreshed by the action) to check the selection.
         if (result.error === "not_applicable") setStep(1);
         setError(
-          t.has(`errors.${result.error}` as never)
-            ? t(`errors.${result.error}` as never)
-            : t("errors.generic"),
+          result.error === NETWORK_ERROR
+            ? tErrors("network")
+            : t.has(`errors.${result.error}` as never)
+              ? t(`errors.${result.error}` as never)
+              : t("errors.generic"),
         );
         return;
       }
