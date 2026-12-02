@@ -1,5 +1,6 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
+import { lockedAreaRewrites } from "./src/lib/modules";
 
 // The monorepo keeps one .env at the root; Next.js only loads env files from apps/web.
 // In production the platform provides real environment variables instead.
@@ -35,6 +36,10 @@ const nextConfig: NextConfig = {
       { source: "/logbuch", destination: "/genehmigungen", permanent: true },
       { source: "/logbuch/:path*", destination: "/genehmigungen/:path*", permanent: true },
     ];
+  },
+  // Routes of hidden modules show the "noch nicht freigeschaltet" page, the address stays (UX-D7, lib/modules.ts).
+  async rewrites() {
+    return { beforeFiles: lockedAreaRewrites(), afterFiles: [], fallback: [] };
   },
   turbopack: {
     rules: {
