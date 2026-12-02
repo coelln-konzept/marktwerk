@@ -82,6 +82,11 @@
       "decision": "Decision expected",
       "expires": "Expires"
     },
+    "permitTitle": {
+      "apply": "Application: {title}",
+      "decision": "Decision expected: {title}",
+      "expires": "Expires: {title}"
+    },
     "group": {
       "permits": "{count, plural, one {# permit} other {# permits}}: {kind}",
       "permitsAny": "{count, plural, one {# permit} other {# permits}}",

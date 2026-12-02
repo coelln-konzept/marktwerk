@@ -226,6 +226,13 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
             { ...layers, deadlines: available },
             today,
             HIDDEN_MODULES,
+            // A permit entry sorts as "Antrag: Genehmigung · Ort", among the other layers' titles.
+            (item) =>
+              item.permitStep
+                ? t(`permitTitle.${item.permitStep}`, {
+                    title: [item.title, item.meta].filter(Boolean).join(" · "),
+                  })
+                : item.title,
           ),
       listVenueOptions(actor),
       appointmentsAllowed ? listAppointmentsBetween(from, to) : Promise.resolve([]),

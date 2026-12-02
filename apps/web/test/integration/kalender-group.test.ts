@@ -7,16 +7,23 @@ import {
   groupDeadlines,
 } from "@/components/kalender/group-deadlines";
 import { DEFAULT_LAYERS, layersChangedCount } from "@/components/kalender/layers";
-import type { CalendarItem } from "@/server/queries/due";
+import type { CalendarItem, CalendarPermitStep } from "@/server/queries/due";
 
 /** Pure Kalender helpers: same-day summaries, object-first texts, the "N geändert" count. */
 
-const permit = (n: number, kind: string, date = "2026-12-07", tone?: CalendarItem["tone"]) =>
+const permit = (
+  n: number,
+  kind: CalendarPermitStep,
+  date = "2026-12-07",
+  tone?: CalendarItem["tone"],
+) =>
   ({
     layer: "permits",
     id: `p${n}:${kind}`,
     date,
-    title: `Entscheidung erwartet: Halteverbot – 2027-03-13 · Leverkusen`,
+    title: "Halteverbot – 2027-03-13",
+    permitStep: kind,
+    meta: "Leverkusen",
     href: `/genehmigungen?genehmigung=p${n}`,
     tone: tone ?? "neutral",
   }) satisfies CalendarItem;
@@ -73,6 +80,12 @@ describe("deadlineText", () => {
     expect(deadlineKind(item)).toBe("decision");
     expect(deadlineText(item)).toBe("Leverkusen · Halteverbot – 13.03.2027");
   });
+
+  it("shows only the permit's title when it has no Ort", () => {
+    expect(deadlineText({ ...permit(1, "apply"), meta: undefined })).toBe(
+      "Halteverbot – 13.03.2027",
+    );
+  });
 });
 
 describe("deadlineShortText", () => {
@@ -81,7 +94,9 @@ describe("deadlineShortText", () => {
       layer: "permits" as const,
       id: "p1:apply",
       date: "2026-12-04",
-      title: "Antrag: Marktgenehmigung · Bergisch Gladbach – Konrad-Adenauer-Platz",
+      title: "Marktgenehmigung",
+      permitStep: "apply" as const,
+      meta: "Bergisch Gladbach – Konrad-Adenauer-Platz",
       href: "/genehmigungen?genehmigung=p1",
     } satisfies CalendarItem;
     expect(deadlineText(item)).toBe("Bergisch Gladbach – Konrad-Adenauer-Platz · Marktgenehmigung");

@@ -79,6 +79,9 @@ export const CALENDAR_LAYERS = [
 ] as const;
 export type CalendarLayer = (typeof CALENDAR_LAYERS)[number];
 
+/** What a permit entry of the Kalender is about: filing, the authority's decision, or the validity ending. */
+export type CalendarPermitStep = "apply" | "decision" | "expires";
+
 export type CalendarItem = {
   layer: CalendarLayer;
   id: string;
@@ -89,4 +92,11 @@ export type CalendarItem = {
   tone?: "ok" | "warn" | "critical" | "neutral";
   /** Permits layer: the permit's state as the logbook shows it (badge in the Kalender's Liste). */
   permitState?: PermitDisplayState;
+  /**
+   * Permits layer: the step the entry is about. `title` is then the permit's own title; the Kalender shows the
+   * step as `kalenderPage.permitKind.*` and orders by `kalenderPage.permitTitle.*`.
+   */
+  permitStep?: CalendarPermitStep;
+  /** Permits layer: the Ort, shown before the title ("Ort · Genehmigung"). */
+  meta?: string;
 };

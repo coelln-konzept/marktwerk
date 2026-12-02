@@ -150,13 +150,15 @@ describe("listCalendarDeadlines", () => {
       selection({ deadlines: ["permits"] }),
       TODAY,
     );
-    const states = Object.fromEntries(items.map((i) => [i.title.split(" · ")[0], i.permitState]));
+    const states = Object.fromEntries(
+      items.map((i) => [`${i.permitStep}: ${i.title}`, i.permitState]),
+    );
     expect(states).toMatchObject({
       // Not started, apply-by passed: "Fehlt".
-      "Antrag: Wasser": "missing",
+      "apply: Wasser": "missing",
       // Filed, the expected decision date has passed: "Antwort überfällig".
-      "Entscheidung erwartet: Schilder": "answer_overdue",
-      "Antrag: Toiletten": "missing",
+      "decision: Schilder": "answer_overdue",
+      "apply: Toiletten": "missing",
     });
     expect(items).toHaveLength(3);
   });

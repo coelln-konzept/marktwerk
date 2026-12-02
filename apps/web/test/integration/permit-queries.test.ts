@@ -532,10 +532,10 @@ describe("feeds for Übersicht and Kalender", () => {
     await makePermit({ title: "C", status: "granted", validUntil: "2026-11-20" });
     await makePermit({ title: "D", status: "not_started", applyBy: "2026-12-24" });
     const items = await calendarItems(owner, "2026-11-01", "2026-11-30", TODAY);
-    expect(items.map((i) => [i.date, i.layer, i.title, i.tone])).toEqual([
-      ["2026-11-05", "permits", "Antrag: A · Messeplatz Test", "neutral"],
-      ["2026-11-10", "permits", "Entscheidung erwartet: B · Messeplatz Test", "neutral"],
-      ["2026-11-20", "permits", "Läuft ab: C · Messeplatz Test", "warn"],
+    expect(items.map((i) => [i.date, i.layer, i.permitStep, i.title, i.meta, i.tone])).toEqual([
+      ["2026-11-05", "permits", "apply", "A", "Messeplatz Test", "neutral"],
+      ["2026-11-10", "permits", "decision", "B", "Messeplatz Test", "neutral"],
+      ["2026-11-20", "permits", "expires", "C", "Messeplatz Test", "warn"],
     ]);
     expect(await calendarItems(field, "2026-11-01", "2026-11-30")).toEqual([]);
   });
@@ -585,7 +585,9 @@ describe("a permit judged for its event (UX pass 2026-10-22)", () => {
     expect(summary.rows[0]?.state).toBe("expiring");
     expect(summary.health).toBe("warn");
     const items = await calendarItems(owner, "2026-11-01", "2026-11-30", TODAY);
-    expect(items.map((i) => i.title)).toEqual(["Läuft ab: Wasser · Messeplatz Test"]);
+    expect(items.map((i) => [i.permitStep, i.title, i.meta])).toEqual([
+      ["expires", "Wasser", "Messeplatz Test"],
+    ]);
   });
 
   it("a past one-day permit whose events are over is history, not an 'Abgelaufen' warning", async () => {
