@@ -191,7 +191,8 @@ set, so later edits and the catch-up list match it.
   ticked and unticked; Einzeltermin "Starten mit: Markt …"; import from another date; reject a permit and apply
   again.
 
-**As built** (all in `apps/web/e2e/smoke.spec.ts`, each safe to run again on the same database, TV15):
+**As built** (in `apps/web/e2e/10-templates.spec.ts`, the permit flow in `06-permits.spec.ts`; until 2026-12-02 all
+in `smoke.spec.ts`; each safe to run again on the same database, TV15):
 
 | Flow | e2e test |
 |---|---|
