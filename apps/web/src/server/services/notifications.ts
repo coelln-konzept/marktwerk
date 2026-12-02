@@ -1,5 +1,6 @@
 import "server-only";
 import { mondayOf, resolveRelativeDue } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { notification } from "@marktwerk/db/schema";
 import { and, eq, inArray, isNull, lte, or } from "drizzle-orm";
 import { todayIn } from "@/lib/format";
@@ -23,15 +24,13 @@ export class NotificationInputError extends Error {
 type NotificationReason = (typeof notification.reason.enumValues)[number];
 export type NotificationState = (typeof notification.state.enumValues)[number];
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * Notifications belong to a staff member (ADR 0012). The actor acts on their own inbox only; a login
  * without a staff record has none, so every id is "not found". State changes are personal bookkeeping and
  * not business data, so they are not written to the audit log (like the UI preferences).
  */
 function ownedBy(actor: Actor, id: string) {
-  if (!actor.staffMemberId || !UUID.test(id)) throw new NotificationInputError("not_found");
+  if (!actor.staffMemberId || !isUuid(id)) throw new NotificationInputError("not_found");
   return and(eq(notification.id, id), eq(notification.recipientStaffMemberId, actor.staffMemberId));
 }
 
@@ -165,7 +164,7 @@ export async function markUnread(actor: Actor, ids: string[]): Promise<{ count: 
         eq(notification.recipientStaffMemberId, actor.staffMemberId),
         inArray(
           notification.id,
-          ids.filter((i) => UUID.test(i)),
+          ids.filter((i) => isUuid(i)),
         ),
         eq(notification.state, "read"),
       ),

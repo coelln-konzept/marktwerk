@@ -1,5 +1,6 @@
 import "server-only";
 import { type HealthDimensions, type HealthLevel, teamHealth } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   dutyRole,
   event,
@@ -288,7 +289,7 @@ export async function listSeasons(actor: Actor): Promise<number[]> {
 
 /** One event with everything the header and the Überblick tab need. Null if not visible. */
 export const getEvent = cache(async (actor: Actor, id: string) => {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!isUuid(id)) return null;
   // Not `db.query.event.findFirst`: the relational API aliases the table as "event", and the
   // `exists (…)` of visibleEvents() for field users references "app"."event", which then fails to resolve.
   const [found] = await db
@@ -350,7 +351,7 @@ export type EventDetail = NonNullable<Awaited<ReturnType<typeof getEvent>>>;
  * length, Zeitplan and prices. Null when the event is gone or not visible to the person.
  */
 export async function getPresetSource(actor: Actor, id: string) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [row] = await db
     .select({
       id: event.id,

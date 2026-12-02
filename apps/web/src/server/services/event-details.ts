@@ -20,6 +20,7 @@ import {
   validateSchedule,
 } from "@marktwerk/core";
 import type { EventStatus } from "@marktwerk/core/events/lifecycle";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   auditLog,
   event,
@@ -78,10 +79,8 @@ export class EventDetailsInputError extends Error {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-const UUID = /^[0-9a-f-]{36}$/i;
-
 async function lockEvent(tx: Tx, id: string) {
-  if (!UUID.test(id)) throw new EventDetailsInputError("not_found");
+  if (!isUuid(id)) throw new EventDetailsInputError("not_found");
   const [row] = await tx
     .select()
     .from(event)
@@ -332,8 +331,8 @@ export async function previewEventSchedule(
   change: ScheduleChange,
 ): Promise<EventSchedulePreview> {
   if (!can(actor.role, "event", "write")) forbidden();
-  if (!UUID.test(id)) throw new EventDetailsInputError("not_found");
-  if (change.venueId !== undefined && !UUID.test(change.venueId))
+  if (!isUuid(id)) throw new EventDetailsInputError("not_found");
+  if (change.venueId !== undefined && !isUuid(change.venueId))
     throw new EventDetailsInputError("invalid_venue");
   const current = await db.query.event.findFirst({
     where: and(eq(event.id, id), isNull(event.archivedAt)),
@@ -619,8 +618,8 @@ export async function updateEventBasics(
   const name = next.name.trim().replace(/\s+/g, " ");
   if (name === "" || name.length > MAX_NAME_LENGTH)
     throw new EventDetailsInputError("invalid_name");
-  if (!UUID.test(next.venueId)) throw new EventDetailsInputError("invalid_venue");
-  if (!UUID.test(next.eventTypeId)) throw new EventDetailsInputError("invalid_type");
+  if (!isUuid(next.venueId)) throw new EventDetailsInputError("invalid_venue");
+  if (!isUuid(next.eventTypeId)) throw new EventDetailsInputError("invalid_type");
 
   return db.transaction(async (tx) => {
     const current = await lockEvent(tx, id);

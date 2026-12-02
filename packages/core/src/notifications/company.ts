@@ -1,5 +1,6 @@
 import { daysBetween } from "../dates/calendar";
 import { permitHorizonEnd, SOON_DAYS } from "../deadlines/permit-horizon";
+import { UUID_PATTERN } from "../text/uuid";
 
 /*
  * Company-wide notifications (decision 2026-10-22): the notification center of the owner and managers.
@@ -37,13 +38,15 @@ export function companyDedupeKey(kind: CompanyKind, subjectId: string, dueOn: st
   return `company:${kindSubjectType(kind)}:${subjectId}:${kind}:${dueOn}`;
 }
 
+const COMPANY_DEDUPE_KEY = new RegExp(
+  `^company:(?:task|permit):(${UUID_PATTERN}):([a-z_]+):(\\d{4}-\\d{2}-\\d{2})$`,
+);
+
 /** Inverse of `companyDedupeKey`; null for any other key (personal reminders never match). */
 export function parseCompanyDedupeKey(
   key: string | null,
 ): { kind: CompanyKind; subjectId: string; dueOn: string } | null {
-  const m = /^company:(?:task|permit):([0-9a-f-]{36}):([a-z_]+):(\d{4}-\d{2}-\d{2})$/.exec(
-    key ?? "",
-  );
+  const m = COMPANY_DEDUPE_KEY.exec(key ?? "");
   if (!m) return null;
   const kind = m[2] as CompanyKind;
   if (!(COMPANY_KINDS as readonly string[]).includes(kind)) return null;

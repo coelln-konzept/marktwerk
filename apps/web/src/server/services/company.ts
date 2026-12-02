@@ -7,6 +7,7 @@ import {
   type ObligationKind,
   rollForward,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   document,
   obligation,
@@ -66,8 +67,6 @@ export class CompanyInputError extends Error {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export const MAX_NAME_LENGTH = 120;
 export const MAX_TEXT_LENGTH = 2000;
 export const MAX_KM = 5_000_000;
@@ -101,7 +100,7 @@ const intOrNull = (value: number | null | undefined, max: number, code: CompanyE
   return value;
 };
 const uuidOrThrow = (value: string | null | undefined, code: CompanyErrorCode) => {
-  if (!value || !UUID.test(value)) throw new CompanyInputError(code);
+  if (!value || !isUuid(value)) throw new CompanyInputError(code);
   return value;
 };
 
@@ -245,7 +244,7 @@ function rethrowUnique(error: unknown): never {
 }
 
 async function lockVehicle(tx: Tx, id: string, { archived = false } = {}) {
-  if (!UUID.test(id)) throw new CompanyInputError("not_found");
+  if (!isUuid(id)) throw new CompanyInputError("not_found");
   const [row] = await tx
     .select()
     .from(vehicle)
@@ -549,7 +548,7 @@ async function checkObligationRefs(
 }
 
 async function lockObligation(tx: Tx, id: string, { archived = false } = {}) {
-  if (!UUID.test(id)) throw new CompanyInputError("not_found");
+  if (!isUuid(id)) throw new CompanyInputError("not_found");
   const [row] = await tx
     .select()
     .from(obligation)
@@ -861,7 +860,7 @@ export async function undoObligationCompletion(
   payableId: string | null = null,
 ): Promise<void> {
   if (!can(actor.role, "company", "write")) forbidden();
-  if (!UUID.test(completionId)) throw new CompanyInputError("not_found");
+  if (!isUuid(completionId)) throw new CompanyInputError("not_found");
   const prev: ObligationSchedule = {
     lastDoneOn: dateOrNull(previous?.lastDoneOn),
     nextDueOn: dateOrNull(previous?.nextDueOn),
@@ -972,7 +971,7 @@ export async function reportVehicleIssue(actor: Actor, input: IssueInput): Promi
       throw error instanceof CompanyInputError ? new CompanyInputError("invalid_vehicle") : error;
     }
     if (reporter) {
-      if (!UUID.test(reporter)) throw new CompanyInputError("invalid_staff");
+      if (!isUuid(reporter)) throw new CompanyInputError("invalid_staff");
       const [person] = await tx
         .select({ id: staffMember.id })
         .from(staffMember)
@@ -1010,7 +1009,7 @@ export async function reportVehicleIssue(actor: Actor, input: IssueInput): Promi
  */
 export async function withdrawVehicleIssue(actor: Actor, issueId: string): Promise<void> {
   if (!can(actor.role, "company", "write")) forbidden();
-  if (!UUID.test(issueId)) throw new CompanyInputError("not_found");
+  if (!isUuid(issueId)) throw new CompanyInputError("not_found");
   await db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -1058,7 +1057,7 @@ export async function setVehicleIssueStatus(
     throw new CompanyInputError("invalid_status");
   const to = status as IssueStatus;
   const note = longText(options.resolutionNote);
-  if (!UUID.test(issueId)) throw new CompanyInputError("not_found");
+  if (!isUuid(issueId)) throw new CompanyInputError("not_found");
   return db.transaction(async (tx) => {
     const [current] = await tx
       .select()

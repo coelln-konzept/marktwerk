@@ -160,7 +160,9 @@ describe("uploading documents", () => {
       sizeBytes: data.length,
       sha256: sha256Hex(data),
     });
-    expect(row?.storageKey).toMatch(/^[0-9a-f]{2}\/[0-9a-f]{64}-[0-9a-f-]{36}\.pdf$/);
+    expect(row?.storageKey).toMatch(
+      /^[0-9a-f]{2}\/[0-9a-f]{64}-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.pdf$/,
+    );
     const { bytes: stored } = await readDocument(owner, created.id);
     expect(Buffer.from(stored).equals(Buffer.from(data))).toBe(true);
     const [entry] = await audits("document.upload");

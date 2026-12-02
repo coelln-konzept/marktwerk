@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
+import { UUID_PATTERN } from "@marktwerk/core/text/uuid";
 import {
   CalendarClock,
   CalendarPlus,
@@ -59,10 +60,10 @@ function UndoButton() {
 
 const MENU_ITEM =
   "flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-small outline-hidden data-[highlighted]:bg-hover";
-const VENUE_PAGE = /^\/orte\/([0-9a-f-]{36})(?:\/|$)/i;
-const EVENT_PAGE = /^\/veranstaltungen\/([0-9a-f-]{36})(?:\/|$)/i;
+const VENUE_PAGE = new RegExp(`^/orte/(${UUID_PATTERN})(?:/|$)`, "i");
+const EVENT_PAGE = new RegExp(`^/veranstaltungen/(${UUID_PATTERN})(?:/|$)`, "i");
 /** The boards (all events or one event) bring their own "C = Aufgabe anlegen". */
-const BOARD_PAGE = /^(?:\/veranstaltungen\/[0-9a-f-]{36})?\/board(?:\/|$)/i;
+const BOARD_PAGE = new RegExp(`^(?:/veranstaltungen/${UUID_PATTERN})?/board(?:/|$)`, "i");
 
 /** What "+ Neu" offers first on this page: the thing people most likely came here to add. */
 function leadFor(pathname: string, eventId: string | undefined): "event" | Creatable {

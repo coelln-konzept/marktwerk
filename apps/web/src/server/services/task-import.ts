@@ -8,6 +8,7 @@ import {
   type TemplateItemFields,
   taskToTemplateItem,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   auditLog,
   checklist,
@@ -44,8 +45,6 @@ import {
 import { marketTemplateOf, masterTemplateWithVersion } from "./task-sources";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** At most this many tasks in one import (a long template has ~80 items). */
 export const MAX_IMPORT_KEYS = 300;
@@ -100,16 +99,16 @@ function need(actor: Actor) {
 export function parseImportSource(value: unknown): ImportSource | null {
   if (!value || typeof value !== "object") return null;
   const v = value as { kind?: unknown; templateId?: unknown; eventId?: unknown };
-  if (v.kind === "template" && typeof v.templateId === "string" && UUID.test(v.templateId))
+  if (v.kind === "template" && typeof v.templateId === "string" && isUuid(v.templateId))
     return { kind: "template", templateId: v.templateId };
-  if (v.kind === "event" && typeof v.eventId === "string" && UUID.test(v.eventId))
+  if (v.kind === "event" && typeof v.eventId === "string" && isUuid(v.eventId))
     return { kind: "event", eventId: v.eventId };
   return null;
 }
 
 /** The target date (visible to the person, not archived) with its anchors and duties. */
 async function targetOf(tx: Tx, actor: Actor, eventId: string): Promise<EventContext> {
-  if (!UUID.test(eventId)) throw new TaskImportError("not_found");
+  if (!isUuid(eventId)) throw new TaskImportError("not_found");
   const [row] = await tx
     .select({ id: event.id })
     .from(event)
@@ -633,7 +632,7 @@ async function importFromDate(
  */
 export async function undoTaskImport(actor: Actor, auditId: string): Promise<number> {
   need(actor);
-  if (!UUID.test(auditId)) throw new TaskImportError("not_found");
+  if (!isUuid(auditId)) throw new TaskImportError("not_found");
   return db.transaction(async (tx) => {
     const [entry] = await tx
       .select()
@@ -642,7 +641,7 @@ export async function undoTaskImport(actor: Actor, auditId: string): Promise<num
     if (!entry?.entityId) throw new TaskImportError("not_found");
     await targetOf(tx, actor, entry.entityId);
     const ids = ((entry.diff as { taskIds?: unknown } | null)?.taskIds ?? []) as string[];
-    const valid = ids.filter((id) => typeof id === "string" && UUID.test(id));
+    const valid = ids.filter((id) => typeof id === "string" && isUuid(id));
     if (valid.length === 0) return 0;
     const rows = await tx
       .select({ id: task.id })
@@ -742,7 +741,7 @@ export async function listImportSources(actor: Actor, eventId: string): Promise<
     .where(
       and(
         visibleEvents(actor),
-        UUID.test(eventId) ? ne(event.id, eventId) : undefined,
+        isUuid(eventId) ? ne(event.id, eventId) : undefined,
         inArray(event.id, withTasks),
       ),
     )

@@ -1,4 +1,5 @@
 import { can, type Role } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { EVENT_TYPE_KEYS } from "@/components/ui/event-type-tag";
 import type { ModuleHide } from "@/lib/modules";
 import { CALENDAR_LAYERS, type CalendarLayer } from "@/server/queries/due";
@@ -84,8 +85,6 @@ export function availableLayers(
   return CALENDAR_LAYERS.filter((layer) => allowed[layer]);
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Validates untrusted input (URL or saved JSON) into a Layers value. */
 export function sanitizeLayers(raw: unknown): Layers {
   const o = (typeof raw === "object" && raw !== null ? raw : {}) as Record<string, unknown>;
@@ -102,7 +101,7 @@ export function sanitizeLayers(raw: unknown): Layers {
     holidays: typeof o.holidays === "boolean" ? o.holidays : DEFAULT_LAYERS.holidays,
     critical: o.critical === true,
     mine: o.mine === true,
-    venue: typeof o.venue === "string" && UUID.test(o.venue) ? o.venue : null,
+    venue: typeof o.venue === "string" && isUuid(o.venue) ? o.venue : null,
   };
 }
 

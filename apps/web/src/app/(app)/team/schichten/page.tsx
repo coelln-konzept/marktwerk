@@ -1,4 +1,5 @@
 import { isIsoDate, monthEnd } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -38,7 +39,9 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/team/schi
     dayParam && isIsoDate(dayParam) && dayParam.startsWith(month.slice(0, 7))
       ? dayParam
       : undefined;
-  const personId = param(sp.person);
+  const personParam = param(sp.person);
+  // An id that is not a UUID behaves like no filter (the query would otherwise fail on it).
+  const personId = isUuid(personParam) ? personParam : undefined;
   const range = { from: day ?? month, to: day ?? monthEnd(month) };
 
   const { list, env } = await loadShiftScreen(

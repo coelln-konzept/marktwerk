@@ -1,5 +1,6 @@
 import "server-only";
 import { can, isClockTime, isIsoDate, type ShiftStatus, shiftLength } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { dutyRole, event, shift, shiftRevision, staffMember } from "@marktwerk/db/schema";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -32,8 +33,6 @@ export class ShiftInputError extends Error {
     super(code);
   }
 }
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /** All times "HH:mm" (Europe/Berlin wall clock); a pair is both set or both empty. */
 export type ShiftInput = {
@@ -134,10 +133,10 @@ async function checkReferences(tx: Tx, fields: Fields) {
 }
 
 function checkIds(fields: Fields) {
-  if (!UUID.test(fields.staffMemberId)) throw new ShiftInputError("invalid_person");
-  if (fields.eventId !== null && !UUID.test(fields.eventId))
+  if (!isUuid(fields.staffMemberId)) throw new ShiftInputError("invalid_person");
+  if (fields.eventId !== null && !isUuid(fields.eventId))
     throw new ShiftInputError("invalid_event");
-  if (fields.dutyRoleId !== null && !UUID.test(fields.dutyRoleId))
+  if (fields.dutyRoleId !== null && !isUuid(fields.dutyRoleId))
     throw new ShiftInputError("invalid_role");
 }
 
@@ -280,7 +279,7 @@ export async function updateShift(
   opts: { today?: string } = {},
 ): Promise<{ id: string; version: number; changed: boolean }> {
   assertManage(actor);
-  if (!UUID.test(shiftId)) throw new ShiftInputError("not_found");
+  if (!isUuid(shiftId)) throw new ShiftInputError("not_found");
   const why = reason.trim();
   if (why.length < 3) throw new ShiftInputError("reason_required");
   const today = opts.today ?? berlinToday();
@@ -363,7 +362,7 @@ export async function recordShiftTimes(
   opts: { today?: string } = {},
 ): Promise<{ id: string; version: number; changed: boolean }> {
   assertManage(actor);
-  if (!UUID.test(shiftId)) throw new ShiftInputError("not_found");
+  if (!isUuid(shiftId)) throw new ShiftInputError("not_found");
   const today = opts.today ?? berlinToday();
 
   const first = await db.transaction(async (tx) => {

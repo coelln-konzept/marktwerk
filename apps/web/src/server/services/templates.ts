@@ -10,6 +10,7 @@ import {
   type TemplateItemFields,
   uniqueItemKey,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   checklistTemplate,
   dutyRole,
@@ -62,7 +63,6 @@ export class TemplateInputError extends Error {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-const UUID = /^[0-9a-f-]{36}$/i;
 export const TEMPLATE_NAME_MAX = 120;
 export const MASTER_TEMPLATE_NAME = "Grundvorlage";
 export const TEMPLATE_DESCRIPTION_MAX = 1000;
@@ -152,7 +152,7 @@ function checkFields(input: TemplateItemFields, key?: string) {
 async function checkRoles(tx: Tx, ids: (string | null)[]) {
   const wanted = [...new Set(ids.filter((id): id is string => id !== null))];
   if (wanted.length === 0) return;
-  if (!wanted.every((id) => UUID.test(id))) throw new TemplateInputError("invalid_role");
+  if (!wanted.every((id) => isUuid(id))) throw new TemplateInputError("invalid_role");
   const found = await tx
     .select({ id: dutyRole.id })
     .from(dutyRole)
@@ -201,7 +201,7 @@ async function checkTemplateInput(tx: Tx, input: TemplateInput, currentTypeId?: 
     throw new TemplateInputError("invalid_description", "description");
   let eventTypeId: string | null = null;
   if (input.eventTypeId) {
-    const [type] = UUID.test(input.eventTypeId)
+    const [type] = isUuid(input.eventTypeId)
       ? await tx
           .select({ id: eventType.id, archivedAt: eventType.archivedAt })
           .from(eventType)
@@ -215,7 +215,7 @@ async function checkTemplateInput(tx: Tx, input: TemplateInput, currentTypeId?: 
 }
 
 async function lockTemplate(tx: Tx, id: string, options: { archived?: boolean } = {}) {
-  if (!UUID.test(id)) throw new TemplateInputError("not_found");
+  if (!isUuid(id)) throw new TemplateInputError("not_found");
   const [row] = await tx
     .select()
     .from(checklistTemplate)
@@ -324,7 +324,7 @@ export async function setTemplateArchived(
 
 /** The draft of a version id, locked; everything that edits items goes through this. */
 async function lockDraft(tx: Tx, versionId: string) {
-  if (!UUID.test(versionId)) throw new TemplateInputError("version_not_found");
+  if (!isUuid(versionId)) throw new TemplateInputError("version_not_found");
   const [version] = await tx
     .select()
     .from(templateVersion)
@@ -596,7 +596,7 @@ export async function createTypeTemplate(
 ): Promise<{ id: string; versionId: string; items: number }> {
   if (!can(actor.role, "template", "write")) forbidden();
   return db.transaction(async (tx) => {
-    const [type] = UUID.test(eventTypeId)
+    const [type] = isUuid(eventTypeId)
       ? await tx
           .select({ id: eventType.id, nameDe: eventType.nameDe })
           .from(eventType)
@@ -1254,7 +1254,7 @@ export async function setTemplatePresets(
   if (!Array.isArray(presetIds) || presetIds.length > MAX_PRESET_LINKS)
     throw new TemplateInputError("invalid_preset");
   const wanted = [...new Set(presetIds)];
-  if (!wanted.every((id) => typeof id === "string" && UUID.test(id)))
+  if (!wanted.every((id) => typeof id === "string" && isUuid(id)))
     throw new TemplateInputError("invalid_preset");
 
   return db.transaction(async (tx) => {

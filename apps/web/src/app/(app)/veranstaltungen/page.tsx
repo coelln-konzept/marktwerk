@@ -1,4 +1,5 @@
 import { can } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { CalendarPlus, CalendarRange, History, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -48,7 +49,6 @@ const CancelledIcon = EVENT_STATUS.cancelled.icon;
 /** Sortable columns (`?sortierung=`; Datum is the default and the only one with month headers). */
 const SORT_KEYS = ["datum", "name", "art", "ort", "status"] as const;
 type SortKey = (typeof SORT_KEYS)[number];
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Rows per page (`?anzahl=` shows more): a season with its row menus made the page 1.8 MB of HTML
  * (UX-069). Counts, chips and month headers still cover every match.
@@ -96,7 +96,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   const typeKey = param(sp.art);
   // "Ort" chip in a row: only the events at that venue (handwritten notes HN-07).
   const venueParam = param(sp.ort);
-  const venueId = venueParam && UUID.test(venueParam) ? venueParam : undefined;
+  const venueId = venueParam && isUuid(venueParam) ? venueParam : undefined;
   const sortParam = param(sp.sortierung);
   const sortKey: SortKey = (SORT_KEYS as readonly string[]).includes(sortParam ?? "")
     ? (sortParam as SortKey)
@@ -113,7 +113,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   // other filters say. New dates are in the future, so one query from today finds them.
   const createdIds = (param(sp.angelegt) ?? "")
     .split(",")
-    .filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+    .filter((id) => isUuid(id))
     .slice(0, 60);
   const justCreated = createdIds.length > 0;
   // "Aktuell & kommend" and "Alle außer abgesagt" leave cancelled events out; the "N abgesagt" chip

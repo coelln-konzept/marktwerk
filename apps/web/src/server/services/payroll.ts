@@ -1,5 +1,6 @@
 import "server-only";
 import { can, isMonthStart, monthEnd, payrollCsv } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { overrunJustification, payrollPeriod, shift } from "@marktwerk/db/schema";
 import { and, eq, gte, lte } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -36,8 +37,6 @@ export class PayrollInputError extends Error {
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /** Today in Berlin, overridable in tests. */
 function berlinToday(): string {
@@ -237,7 +236,7 @@ export async function saveOverrunJustification(
 ): Promise<{ created: boolean }> {
   assertManage(actor);
   assertMonth(month);
-  if (!UUID.test(staffMemberId)) throw new PayrollInputError("invalid_person");
+  if (!isUuid(staffMemberId)) throw new PayrollInputError("invalid_person");
   const text = reason.trim();
   if (text.length < 5) throw new PayrollInputError("reason_too_short");
   const today = opts.today ?? berlinToday();

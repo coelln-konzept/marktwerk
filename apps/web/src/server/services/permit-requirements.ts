@@ -7,6 +7,7 @@ import {
   planVenueNeeds,
   VENUE_NEED_DEFAULTS,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   contact,
   event,
@@ -28,7 +29,6 @@ import { checkedDeliverables, fillLogbookForEvents, PermitInputError, type Tx } 
 
 type RequirementRow = typeof permitRequirement.$inferSelect;
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_TITLE = 200;
 const MAX_NOTES = 4000;
 const MAX_LEAD_TIME_DAYS = 730;
@@ -108,7 +108,7 @@ async function checked(tx: Tx, input: RequirementInput): Promise<RequirementInpu
 
   let eventTypeId: string | null = null;
   if (input.eventTypeId) {
-    const [type] = UUID.test(input.eventTypeId)
+    const [type] = isUuid(input.eventTypeId)
       ? await tx
           .select({ id: eventType.id })
           .from(eventType)
@@ -119,7 +119,7 @@ async function checked(tx: Tx, input: RequirementInput): Promise<RequirementInpu
   }
   let authorityContactId: string | null = null;
   if (input.authorityContactId) {
-    const [found] = UUID.test(input.authorityContactId)
+    const [found] = isUuid(input.authorityContactId)
       ? await tx
           .select({ id: contact.id })
           .from(contact)
@@ -146,7 +146,7 @@ async function checked(tx: Tx, input: RequirementInput): Promise<RequirementInpu
 }
 
 async function lockRequirement(tx: Tx, id: string, includeArchived = false) {
-  if (!UUID.test(id)) throw new PermitInputError("not_found");
+  if (!isUuid(id)) throw new PermitInputError("not_found");
   const [row] = await tx
     .select()
     .from(permitRequirement)
@@ -172,7 +172,7 @@ export async function createRequirement(
 ): Promise<{ id: string }> {
   if (!can(actor.role, "permit", "write")) forbidden();
   return db.transaction(async (tx) => {
-    const [place] = UUID.test(venueId)
+    const [place] = isUuid(venueId)
       ? await tx
           .select({ id: venue.id })
           .from(venue)
@@ -283,7 +283,7 @@ export async function applyRequirementsToUpcomingEvents(
   venueId: string,
 ): Promise<{ events: number; permits: number; linked: number; tasks: number }> {
   if (!can(actor.role, "permit", "write")) forbidden();
-  if (!UUID.test(venueId)) throw new PermitInputError("invalid_venue");
+  if (!isUuid(venueId)) throw new PermitInputError("invalid_venue");
   return db.transaction(async (tx) => {
     const upcoming = await tx
       .select({ id: event.id })
@@ -317,7 +317,7 @@ export async function applyRequirementsToUpcomingEvents(
 export type VenueNeedsChange = { created: string[]; archived: string[] };
 
 async function lockLiveVenue(tx: Tx, venueId: string) {
-  const [place] = UUID.test(venueId)
+  const [place] = isUuid(venueId)
     ? await tx
         .select({ id: venue.id })
         .from(venue)
@@ -405,7 +405,7 @@ export async function undoVenueNeeds(
   if (!can(actor.role, "permit", "write") || !can(actor.role, "permit", "delete")) forbidden();
   const ids = (list: unknown) =>
     Array.isArray(list)
-      ? list.filter((id): id is string => typeof id === "string" && UUID.test(id))
+      ? list.filter((id): id is string => typeof id === "string" && isUuid(id))
       : [];
   const created = ids(change?.created);
   const archived = ids(change?.archived);

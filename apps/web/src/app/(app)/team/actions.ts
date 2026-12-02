@@ -1,5 +1,6 @@
 "use server";
 
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { refresh } from "next/cache";
 import { getActor } from "@/server/actor";
 import { type ContractInput, ContractInputError, saveContract } from "@/server/services/contracts";
@@ -98,7 +99,7 @@ export async function recordTimesAction(
 /** Revisions of one shift (read only, no refresh). */
 export async function shiftHistoryAction(shiftId: string) {
   await requirePermission("team", "read");
-  if (!/^[0-9a-f-]{36}$/i.test(shiftId)) return [];
+  if (!isUuid(shiftId)) return [];
   const rows = await listShiftRevisions(shiftId);
   return rows.map((r) => ({
     version: r.version,

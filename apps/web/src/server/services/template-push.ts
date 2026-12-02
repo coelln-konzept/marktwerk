@@ -9,6 +9,7 @@ import {
   type ItemDiff,
   itemDiffSize,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   checklistTemplate,
   eventPreset,
@@ -49,7 +50,6 @@ export class TemplatePushError extends Error {
   }
 }
 
-const UUID = /^[0-9a-f-]{36}$/i;
 /** At most this many targets in one push (there are ~30 markets). */
 export const MAX_PUSH_TARGETS = 150;
 
@@ -119,7 +119,7 @@ async function itemsOfVersions(tx: Tx, versionIds: string[]) {
 
 /** The Grundvorlage or a Typvorlage with its published version; anything else is not a push source. */
 async function loadSource(tx: Tx, templateId: string): Promise<Source> {
-  if (!UUID.test(templateId)) throw new TemplatePushError("not_found");
+  if (!isUuid(templateId)) throw new TemplatePushError("not_found");
   const [row] = await tx
     .select({
       id: checklistTemplate.id,
@@ -334,7 +334,7 @@ export async function pushTemplate(
       pick === null ||
       typeof pick !== "object" ||
       typeof pick.templateId !== "string" ||
-      !UUID.test(pick.templateId) ||
+      !isUuid(pick.templateId) ||
       !Array.isArray(pick.removeKeys) ||
       !pick.removeKeys.every((k) => typeof k === "string") ||
       removeOf.has(pick.templateId)

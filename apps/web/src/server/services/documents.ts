@@ -9,6 +9,7 @@ import {
   safeFileName,
   sniffDocumentType,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { document, documentKind, event, task } from "@marktwerk/db/schema";
 import { type AnyColumn, and, eq, exists, isNull, type SQL, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -69,16 +70,13 @@ export class DocumentInputError extends Error {
   }
 }
 
-const UUID = /^[0-9a-f-]{36}$/i;
-
 /** Keeps only the known link columns with a valid id; throws when there is none or one is malformed. */
 export function parseDocumentLink(link: Record<string, unknown>): DocumentLink {
   const clean: DocumentLink = {};
   for (const key of DOCUMENT_LINK_KEYS) {
     const value = link[key];
     if (value === undefined || value === null || value === "") continue;
-    if (typeof value !== "string" || !UUID.test(value))
-      throw new DocumentInputError("invalid_link");
+    if (typeof value !== "string" || !isUuid(value)) throw new DocumentInputError("invalid_link");
     clean[key] = value;
   }
   if (Object.keys(clean).length === 0) throw new DocumentInputError("no_link");
@@ -253,7 +251,7 @@ export async function readDocument(
   actor: Actor,
   id: string,
 ): Promise<{ row: DocumentRow; bytes: Uint8Array }> {
-  if (!UUID.test(id)) throw new DocumentInputError("not_found");
+  if (!isUuid(id)) throw new DocumentInputError("not_found");
   const [row] = await db
     .select()
     .from(document)
@@ -272,7 +270,7 @@ export async function archiveDocument(
   id: string,
   reason?: string | null,
 ): Promise<{ fileName: string }> {
-  if (!UUID.test(id)) throw new DocumentInputError("not_found");
+  if (!isUuid(id)) throw new DocumentInputError("not_found");
   const why = (reason ?? "").trim() === "" ? null : (reason as string).trim();
   if (why !== null && why.length > 500) throw new DocumentInputError("too_long");
   return db.transaction(async (tx) => {
@@ -336,7 +334,7 @@ export async function updateDocument(
   id: string,
   input: DocumentUpdate,
 ): Promise<{ fileName: string }> {
-  if (!UUID.test(id)) throw new DocumentInputError("not_found");
+  if (!isUuid(id)) throw new DocumentInputError("not_found");
   return db.transaction(async (tx) => {
     const [row] = await tx
       .select()
@@ -387,7 +385,7 @@ export async function updateDocument(
  * same record again in the meantime (removed, uploaded anew, then restored), like `createDocument`.
  */
 export async function restoreDocument(actor: Actor, id: string): Promise<{ fileName: string }> {
-  if (!UUID.test(id)) throw new DocumentInputError("not_found");
+  if (!isUuid(id)) throw new DocumentInputError("not_found");
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(document).where(eq(document.id, id)).for("update");
     if (!row?.archivedAt) throw new DocumentInputError("not_found");

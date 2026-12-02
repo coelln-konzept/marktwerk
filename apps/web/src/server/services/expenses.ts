@@ -1,5 +1,6 @@
 import "server-only";
 import { can, isIsoDate, MAX_MONEY_CENTS } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { event, expense, staffMember, vehicle } from "@marktwerk/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -35,8 +36,6 @@ export class ExpenseInputError extends Error {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-const UUID = /^[0-9a-f-]{36}$/i;
-
 /** Quick entry of something that was already paid (fuel, cable ties). Amounts are cents. */
 export type ExpenseInput = {
   spentOn: string;
@@ -70,7 +69,7 @@ const blankToNull = (value: string | null | undefined) => {
 function idOrNull(value: string | null | undefined, code: ExpenseError) {
   const v = blankToNull(value);
   if (v === null) return null;
-  if (!UUID.test(v)) throw new ExpenseInputError(code);
+  if (!isUuid(v)) throw new ExpenseInputError(code);
   return v;
 }
 
@@ -158,7 +157,7 @@ export async function createExpense(
 }
 
 async function lockExpense(tx: Tx, id: string, archived = false) {
-  if (!UUID.test(id)) throw new ExpenseInputError("not_found");
+  if (!isUuid(id)) throw new ExpenseInputError("not_found");
   const [row] = await tx
     .select()
     .from(expense)

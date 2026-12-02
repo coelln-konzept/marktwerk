@@ -1,4 +1,5 @@
 import "server-only";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   checklistTemplate,
   dutyRole,
@@ -10,8 +11,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, asc, count, desc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
 import { db } from "../db";
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 export type TemplateVersionInfo = {
   id: string;
@@ -225,7 +224,7 @@ export async function getMasterTemplate() {
 
 /** One template with all its versions (newest first) and the presets it is linked to. */
 export async function getTemplateForEditor(id: string) {
-  if (!UUID.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [template] = await db
     .select({
       id: checklistTemplate.id,

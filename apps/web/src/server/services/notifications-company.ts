@@ -1,5 +1,6 @@
 import "server-only";
 import { can, isValidSnoozeDate, resolveRelativeDue } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { notification } from "@marktwerk/db/schema";
 import { and, eq, inArray, isNull, like } from "drizzle-orm";
 import { todayIn } from "@/lib/format";
@@ -23,8 +24,6 @@ import {
  * undo toasts write the previous snapshot back (`restoreCompanyNotification`).
  */
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /** Time of day a snoozed notification comes back. */
 const SNOOZE_WAKE_TIME = "08:00";
 
@@ -35,7 +34,7 @@ function need(actor: Actor) {
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function loadOwn(tx: Tx, id: string) {
-  if (!UUID.test(id)) throw new NotificationInputError("not_found");
+  if (!isUuid(id)) throw new NotificationInputError("not_found");
   const [row] = await tx
     .select()
     .from(notification)
@@ -204,7 +203,7 @@ export async function markAllCompanyRead(
 /** Undo of "Alle als gelesen". */
 export async function markCompanyUnread(actor: Actor, ids: string[]): Promise<{ count: number }> {
   need(actor);
-  const valid = ids.filter((i) => UUID.test(i));
+  const valid = ids.filter((i) => isUuid(i));
   if (valid.length === 0) return { count: 0 };
   return db.transaction(async (tx) => {
     const rows = await tx
