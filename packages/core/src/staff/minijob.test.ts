@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { type MinijobParameters, minijobMonthStatus } from "./minijob";
+import { type MinijobParameters, minijobEarningsStatus } from "./minijob";
 
 // 2026 values; in the app they come from the legal_parameter table.
 const params2026: MinijobParameters = {
@@ -9,12 +9,24 @@ const params2026: MinijobParameters = {
 };
 const base = { hourlyRateCents: 1390, previousOverrunMonths: 0, previousElevenMonthsCents: 0 };
 
-describe("minijobMonthStatus", () => {
+/** Earnings of worked + planned minutes at the base rate, checked against the rules. */
+const monthStatus = (
+  input: typeof base & { workedMinutes: number; plannedMinutes: number },
+  params: MinijobParameters,
+) =>
+  minijobEarningsStatus(
+    {
+      ...input,
+      earnedCents: Math.round(
+        ((input.workedMinutes + input.plannedMinutes) * input.hourlyRateCents) / 60,
+      ),
+    },
+    params,
+  );
+
+describe("minijobEarningsStatus", () => {
   it("computes earnings and remaining hours under the limit", () => {
-    const s = minijobMonthStatus(
-      { ...base, workedMinutes: 20 * 60, plannedMinutes: 6 * 60 },
-      params2026,
-    );
+    const s = monthStatus({ ...base, workedMinutes: 20 * 60, plannedMinutes: 6 * 60 }, params2026);
     expect(s.earnedCents).toBe(36_140); // 26 h × 13,90 €
     expect(s.level).toBe("ok");
     // (603 − 361,40) € / 13,90 € ≈ 17,38 h → 1042 min
@@ -22,10 +34,7 @@ describe("minijobMonthStatus", () => {
   });
 
   it("is amber for an occasional overrun within the ceiling", () => {
-    const s = minijobMonthStatus(
-      { ...base, workedMinutes: 50 * 60, plannedMinutes: 0 },
-      params2026,
-    );
+    const s = monthStatus({ ...base, workedMinutes: 50 * 60, plannedMinutes: 0 }, params2026);
     expect(s.earnedCents).toBe(69_500);
     expect(s.level).toBe("amber");
     expect(s.remainingMinutes).toBe(0);
@@ -33,16 +42,13 @@ describe("minijobMonthStatus", () => {
   });
 
   it("is red above twice the limit", () => {
-    const s = minijobMonthStatus(
-      { ...base, workedMinutes: 90 * 60, plannedMinutes: 0 },
-      params2026,
-    );
+    const s = monthStatus({ ...base, workedMinutes: 90 * 60, plannedMinutes: 0 }, params2026);
     expect(s.level).toBe("red");
     expect(s.reasons).toContain("over_overrun_ceiling");
   });
 
   it("is red for a third overrun month within 12 months", () => {
-    const s = minijobMonthStatus(
+    const s = monthStatus(
       { ...base, workedMinutes: 50 * 60, plannedMinutes: 0, previousOverrunMonths: 2 },
       params2026,
     );
@@ -51,7 +57,7 @@ describe("minijobMonthStatus", () => {
   });
 
   it("is red when the 12-month total exceeds 12 × limit", () => {
-    const s = minijobMonthStatus(
+    const s = monthStatus(
       {
         ...base,
         workedMinutes: 40 * 60,
@@ -62,7 +68,7 @@ describe("minijobMonthStatus", () => {
     );
     expect(s.level).toBe("ok");
     expect(s.reasons).toEqual([]); // 40 h × 13,90 = 556 € keeps the year at 7.189 €
-    const over = minijobMonthStatus(
+    const over = monthStatus(
       {
         ...base,
         workedMinutes: 44 * 60,

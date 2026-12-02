@@ -1,4 +1,3 @@
-import { scheduleFromTimes } from "@marktwerk/core";
 import {
   auditLog,
   contact,
@@ -21,7 +20,7 @@ import {
   updateAgreement,
 } from "@/server/services/agreements";
 import { EventInputError, undoGeneratedEvents } from "@/server/services/events";
-import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
+import { createActor, marketSchedule, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
 let owner: Awaited<ReturnType<typeof createActor>>;
@@ -59,12 +58,7 @@ const manualPlan = () => ({
     name: "Gemeindefest",
     eventTypeId: cat.type.id,
     durationDays: 1,
-    schedule: scheduleFromTimes({
-      setup: "06:00",
-      open: "09:00",
-      close: "17:00",
-      teardown: "19:00",
-    }),
+    schedule: marketSchedule("06:00", "09:00", "17:00", "19:00"),
     pricePerMCents: 1000,
     bookingFeeCents: 0,
   },

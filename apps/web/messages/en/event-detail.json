@@ -1,6 +1,5 @@
 {
   "eventDetail": {
-    "kicker": "Event",
     "header": {
       "dateLine": "{date} · {hours} · {week}",
       "dateLineRange": "{from} – {to} · {hours} · {week}",
@@ -24,8 +23,6 @@
       "documents": "Documents",
       "notes": "Notes",
       "history": "History",
-      "milestone": "from {milestone}",
-      "milestoneHint": "Arrives with milestone {milestone}",
       "more": "More"
     },
     "status": {

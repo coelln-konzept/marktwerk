@@ -26,8 +26,6 @@ export type ContactContext = {
   requirements: readonly { permitType: string; authorityId: string | null }[];
 };
 
-export const NO_CONTACT_CONTEXT: ContactContext = { venueOwner: null, requirements: [] };
-
 /**
  * The contact a role points to at an Ort, or null.
  *

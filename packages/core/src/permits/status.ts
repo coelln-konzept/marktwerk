@@ -155,11 +155,6 @@ export function isUnfiled(status: PermitStatus): boolean {
   return (UNFILED_PERMIT_STATUSES as readonly PermitStatus[]).includes(livePermitStatus(status));
 }
 
-/** Not final yet: the office still has to do something or wait for the authority. */
-export function isOpenPermit(status: PermitStatus): boolean {
-  return (OPEN_PERMIT_STATUSES as readonly PermitStatus[]).includes(livePermitStatus(status));
-}
-
 export const PERMIT_EXPIRY_WARNING_DAYS = 60;
 
 export type PermitDisplayState =

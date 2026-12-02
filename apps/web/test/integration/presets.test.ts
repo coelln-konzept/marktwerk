@@ -1,9 +1,4 @@
-import {
-  defaultSchedule,
-  type ScheduleRow,
-  scheduleFromTimes,
-  suggestPlanRule,
-} from "@marktwerk/core";
+import { defaultSchedule, type ScheduleRow, suggestPlanRule } from "@marktwerk/core";
 import {
   auditLog,
   event,
@@ -26,7 +21,7 @@ import {
   PresetInputError,
   updatePreset,
 } from "@/server/services/presets";
-import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
+import { createActor, marketSchedule, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
 let owner: Awaited<ReturnType<typeof createActor>>;
@@ -472,12 +467,7 @@ describe("updatePreset", () => {
         pricePerMCents: before.pricePerMCents,
         bookingFeeCents: before.bookingFeeCents,
         defaultDuties: { market_lead: cat.staff.ben.id, setup: cat.staff.anna.id },
-        schedule: scheduleFromTimes({
-          setup: "07:30",
-          open: "10:00",
-          close: "22:00",
-          teardown: "23:30",
-        }),
+        schedule: marketSchedule("07:30", "10:00", "22:00", "23:30"),
         active: false,
       }),
       before.updatedAt,
@@ -638,12 +628,7 @@ describe("existing events", () => {
         durationDays: 5,
         pricePerMCents: 9900,
         bookingFeeCents: 900,
-        schedule: scheduleFromTimes({
-          setup: "04:00",
-          open: "09:00",
-          close: "20:00",
-          teardown: "22:00",
-        }),
+        schedule: marketSchedule("04:00", "09:00", "20:00", "22:00"),
         defaultDuties: {},
       }),
       preset.updatedAt,

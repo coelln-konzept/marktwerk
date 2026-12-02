@@ -4,7 +4,6 @@ import {
   checkWorkingTime,
   clockToMinutes,
   effectiveSpan,
-  minutesToClock,
   recordingAlertDate,
   recordingDeadline,
   recordingState,
@@ -28,11 +27,6 @@ describe("clock helpers", () => {
     expect(clockToMinutes("24:00")).toBeNull();
     expect(clockToMinutes("8:30")).toBeNull();
     expect(clockToMinutes(null)).toBeNull();
-  });
-
-  it("formats minutes as HH:mm", () => {
-    expect(minutesToClock(510)).toBe("08:30");
-    expect(minutesToClock(1450)).toBe("00:10");
   });
 });
 

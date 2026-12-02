@@ -168,42 +168,6 @@ async function lockExpense(tx: Tx, id: string, archived = false) {
   return row;
 }
 
-/** Edits an expense; `expectedUpdatedAt` is the optimistic lock. Audited as `expense.update`. */
-export async function updateExpense(
-  actor: Actor,
-  id: string,
-  input: ExpenseInput,
-  expectedUpdatedAt: string,
-  options: { today?: string } = {},
-): Promise<{ changed: boolean; updatedAt: string }> {
-  if (!can(actor.role, "finance", "write")) forbidden();
-  return db.transaction(async (tx) => {
-    const current = await lockExpense(tx, id);
-    if (current.updatedAt.toISOString() !== expectedUpdatedAt)
-      throw new ExpenseInputError("conflict");
-    const next = parseExpenseInput(input, {
-      paidBy: current.paidByStaffMemberId,
-      today: options.today ?? todayIn(),
-    });
-    await assertTargets(tx, next);
-    const changes: Record<string, { from: unknown; to: unknown }> = {};
-    for (const key of Object.keys(next) as (keyof ExpenseFields)[]) {
-      if (current[key] !== next[key]) changes[key] = { from: current[key], to: next[key] };
-    }
-    if (Object.keys(changes).length === 0)
-      return { changed: false, updatedAt: current.updatedAt.toISOString() };
-    const [saved] = await tx
-      .update(expense)
-      .set(next)
-      .where(eq(expense.id, id))
-      .returning({ updatedAt: expense.updatedAt });
-    await audit(tx, actor.id, [
-      { action: "expense.update", entityType: "expense", entityId: id, diff: { changes } },
-    ]);
-    return { changed: true, updatedAt: (saved?.updatedAt ?? new Date()).toISOString() };
-  });
-}
-
 /** Removes an expense from the lists (soft delete, undo toast brings it back). Receipts stay attached. */
 export async function archiveExpense(
   actor: Actor,

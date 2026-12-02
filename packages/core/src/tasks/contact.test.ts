@@ -3,9 +3,10 @@ import {
   type ContactContext,
   contactForRole,
   isTaskContactRole,
-  NO_CONTACT_CONTEXT,
   suggestTaskContact,
 } from "./contact";
+
+const NO_CONTACT_CONTEXT: ContactContext = { venueOwner: null, requirements: [] };
 
 const city: ContactContext = {
   venueOwner: { id: "stadt", kind: "authority" },

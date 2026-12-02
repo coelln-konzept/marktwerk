@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isValidEmail } from "./email";
-import { formatPhone, isGermanE164, normalizePhone } from "./phone";
+import { formatPhone, normalizePhone } from "./phone";
 
 describe("normalizePhone", () => {
   it("turns national numbers into E.164", () => {
@@ -54,14 +54,6 @@ describe("formatPhone", () => {
   it("shows anything else as stored", () => {
     expect(formatPhone("+43 1 5336000")).toBe("+43 1 5336000");
     expect(formatPhone("0221 12")).toBe("0221 12");
-  });
-});
-
-describe("isGermanE164", () => {
-  it("recognises normalised numbers only", () => {
-    expect(isGermanE164("+49221123456")).toBe(true);
-    expect(isGermanE164("0221 123456")).toBe(false);
-    expect(isGermanE164("+43 1 5336000")).toBe(false);
   });
 });
 

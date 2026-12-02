@@ -1,4 +1,4 @@
-import { isMarketColor, isMarketShortCode, validateSchedule } from "@marktwerk/core";
+import { isMarketColor, isMarketShortCode, parseRRule, validateSchedule } from "@marktwerk/core";
 import { beforeAll, describe, expect, it } from "vitest";
 import { MAX_EVENTS_PER_DAY, minijobLimitCents, REFERENCE_DATE } from "./constants";
 import { generateDataset } from "./dataset";
@@ -8,7 +8,6 @@ import { scheduleSeason } from "./generators/events";
 import { DECISION_OVERDUE, linkedPermit } from "./generators/permits";
 import { clientMarketByPresetKey, OVERDUE_CURRENT, OVERDUE_LEFTOVERS } from "./generators/tasks";
 import { EXAMPLE_DOMAINS, FICTION_PHONE_PATTERN } from "./lib/fiction";
-import { parseRRule } from "./lib/rrule";
 import type {
   Dataset,
   EmploymentContract,

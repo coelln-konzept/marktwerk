@@ -23,15 +23,14 @@ const dayOf = (iso: string) => todayIn("Europe/Berlin", new Date(iso));
  * The notes of a market (Fahrplan R25): open ones as rows with the shared tick (a click marks the note done,
  * undo toast), the done ones folded into "› Erledigt (n)" where a click on the filled tick reopens. Optimistic:
  * a ticked note moves at once and goes back if the server refuses. Without `done` (Zusammenfassung, "Markt
- * planen") there is no fold: a ticked note leaves the list and only the toast brings it back. `showOrigin` = the
- * meta line names the date (and task) a note was written at.
+ * planen") there is no fold: a ticked note leaves the list and only the toast brings it back. The meta line
+ * names the date (and task) a note was written at.
  */
 export function NextTimeNoteList({
   open,
   done: doneProp,
   doneCount: doneCountProp,
   canWrite,
-  showOrigin = true,
   emptyText,
   className,
 }: {
@@ -39,7 +38,6 @@ export function NextTimeNoteList({
   done?: NextTimeNoteRow[];
   doneCount?: number;
   canWrite: boolean;
-  showOrigin?: boolean;
   /** Text when nothing is open; null renders nothing then. */
   emptyText?: string | null;
   className?: string;
@@ -110,7 +108,6 @@ export function NextTimeNoteList({
               done={false}
               canWrite={canWrite}
               busy={busy.has(n.id)}
-              showOrigin={showOrigin}
               onToggle={() => toggle(n, true)}
             />
           ))}
@@ -133,7 +130,6 @@ export function NextTimeNoteList({
                 done
                 canWrite={canWrite}
                 busy={busy.has(n.id)}
-                showOrigin={showOrigin}
                 onToggle={() => toggle(n, false)}
               />
             ))}
@@ -154,14 +150,12 @@ function NoteRow({
   done,
   canWrite,
   busy,
-  showOrigin,
   onToggle,
 }: {
   note: NextTimeNoteRow;
   done: boolean;
   canWrite: boolean;
   busy: boolean;
-  showOrigin: boolean;
   onToggle: () => void;
 }) {
   const t = useTranslations("nextTimeNotes");
@@ -171,26 +165,24 @@ function NoteRow({
     author,
     t("meta.written", { date: formatDate(dayOf(note.createdAt), locale) }),
   ];
-  if (showOrigin) {
-    if (note.event) {
-      const label = t("meta.atDate", {
-        date: formatDateWithWeekday(note.event.startsOn, locale),
-      });
-      parts.push(
-        note.event.archived ? (
-          label
-        ) : (
-          <Link
-            key="event"
-            href={`/veranstaltungen/${note.event.id}` as never}
-            className="text-accent-soft-foreground hover:underline"
-          >
-            {label}
-          </Link>
-        ),
-      );
-    } else parts.push(t("meta.marketPage"));
-  }
+  if (note.event) {
+    const label = t("meta.atDate", {
+      date: formatDateWithWeekday(note.event.startsOn, locale),
+    });
+    parts.push(
+      note.event.archived ? (
+        label
+      ) : (
+        <Link
+          key="event"
+          href={`/veranstaltungen/${note.event.id}` as never}
+          className="text-accent-soft-foreground hover:underline"
+        >
+          {label}
+        </Link>
+      ),
+    );
+  } else parts.push(t("meta.marketPage"));
   if (note.taskTitle) parts.push(t("meta.task", { title: note.taskTitle }));
   if (done && note.doneAt) {
     const date = formatDate(dayOf(note.doneAt), locale);

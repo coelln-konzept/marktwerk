@@ -56,7 +56,6 @@
       "markets": "Markets",
       "marketsHint": "Also applies to the year view. Not saved."
     },
-    "gridCaption": "Calendar {month}",
     "listCaption": "Events, deadlines and public holidays, {from} to {to}",
     "cols": {
       "date": "Date",

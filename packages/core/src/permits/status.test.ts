@@ -6,7 +6,6 @@ import {
   eventPermitHealth,
   isAnswerOverdue,
   isAnswerUnwatched,
-  isOpenPermit,
   isRetiredPermitStatus,
   isUnfiled,
   livePermitStatus,
@@ -85,9 +84,6 @@ describe("permit transitions", () => {
   it("knows which statuses are still to be filed or open", () => {
     expect(isUnfiled("not_started")).toBe(true);
     expect(isUnfiled("applied")).toBe(false);
-    expect(isOpenPermit("applied")).toBe(true);
-    expect(isOpenPermit("granted")).toBe(false);
-    expect(isOpenPermit("not_required")).toBe(false);
     expect(UNFILED_PERMIT_STATUSES).toEqual(["not_started"]);
     expect(WATCHED_PERMIT_STATUSES).toEqual(["not_started", "applied", "granted"]);
   });

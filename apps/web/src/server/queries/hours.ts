@@ -163,14 +163,6 @@ export async function getPeriod(month: string, reader: Reader = db): Promise<Per
   };
 }
 
-/** Status of each month that has a period row (for the month picker). */
-export async function listPeriodStatuses(reader: Reader = db): Promise<Map<string, PeriodStatus>> {
-  const rows = await reader
-    .select({ month: payrollPeriod.month, status: payrollPeriod.status })
-    .from(payrollPeriod);
-  return new Map(rows.map((r) => [r.month.slice(0, 7), r.status]));
-}
-
 // ---------------------------------------------------------------------------------------------
 // Month figures
 

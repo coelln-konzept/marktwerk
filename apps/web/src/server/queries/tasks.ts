@@ -1216,23 +1216,6 @@ export async function pastEventCleanup(
   return { events, total: events.reduce((sum, e) => sum + e.openTasks, 0) };
 }
 
-/** Estimated minutes of the open tasks per event (column "Aufwand" of the weekend table). */
-export async function openEffortByEvent(
-  actor: Actor,
-  eventIds: string[],
-): Promise<Map<string, number>> {
-  if (eventIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      eventId: task.eventId,
-      minutes: sql<number>`coalesce(sum(${task.estimateMinutes}), 0)::int`,
-    })
-    .from(task)
-    .where(and(visibleTasks(actor), inArray(task.eventId, eventIds), inArray(task.status, OPEN)))
-    .groupBy(task.eventId);
-  return new Map(rows.flatMap((r) => (r.eventId ? [[r.eventId, r.minutes] as const] : [])));
-}
-
 /**
  * Open tasks that are overdue, due today or within the next 7 days (Übersicht "Heute fällig"), plus tasks with
  * an overdue subtask (flagged as overdue through their parent, ADR 0021; an undated one shows that subtask's

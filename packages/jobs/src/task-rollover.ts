@@ -49,7 +49,7 @@ const OPEN_NOT_ROLLED = OPEN_STATUSES.filter(
  * same day, or a late one, changes nothing. Tasks of cancelled or archived events are left alone.
  * Subtasks (ADR 0021) roll over too while their parent is open, but only somebody's own items notify: a subtask
  * tells its assignee only when the parent is somebody else's, and never escalates (that goes through the parent).
- * The rules themselves (`isRolloverCandidate`, `shouldNotifyRollover`, `shouldEscalate`,
+ * The rules themselves (`ROLLOVER_STATUSES`, `shouldNotifyRollover`, `shouldEscalate`,
  * `isRolloverNoticeSuppressed`) are in @marktwerk/core.
  */
 export async function taskRollover(

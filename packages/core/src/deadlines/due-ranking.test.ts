@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  countByDueFilter,
-  dueFilterOf,
-  isDueFilter,
-  type Rankable,
-  rankDue,
-  splitByRows,
-} from "./due-ranking";
+import { type Rankable, rankDue, splitByRows } from "./due-ranking";
 
 const item = (
   kind: Rankable["kind"],
@@ -157,23 +150,6 @@ describe("rankDue", () => {
     const input = [item("task", "soon", "2026-10-25"), item("permit", "overdue", "2026-10-01")];
     rankDue(input, TODAY);
     expect(input[0]?.kind).toBe("task");
-  });
-});
-
-describe("filters", () => {
-  it("maps kinds to chips and counts them", () => {
-    expect(dueFilterOf("installment")).toBe("money");
-    expect(dueFilterOf("obligation")).toBe("company");
-    expect(dueFilterOf("issue")).toBe("company");
-    expect(
-      countByDueFilter([{ kind: "task" }, { kind: "task" }, { kind: "permit" }, { kind: "hours" }]),
-    ).toEqual({ all: 4, money: 0, permits: 1, hours: 1, tasks: 2, company: 0 });
-  });
-
-  it("recognises chip keys", () => {
-    expect(isDueFilter("money")).toBe(true);
-    expect(isDueFilter("nope")).toBe(false);
-    expect(isDueFilter(undefined)).toBe(false);
   });
 });
 

@@ -422,7 +422,8 @@ describe("feeds for Übersicht and Kalender", () => {
     expect(items[0]).toMatchObject({
       dueOn: "2026-10-18",
       assigneeName: "Anna Test",
-      meta: "Antrag · Messeplatz Test",
+      permitStep: "apply",
+      meta: "Messeplatz Test",
     });
     expect(items[0]?.href).toBe(`/genehmigungen?genehmigung=${items[0]?.id}`);
     expect(await dueItems(field, TODAY)).toEqual([]);
@@ -673,7 +674,7 @@ describe("AU14: a granted permit that ends before a date starts is missing for t
       dueOn: "2027-09-05",
       urgency: "upcoming",
     });
-    expect(item?.meta).toContain("Endet vor dem Termin");
+    expect(item?.permitStep).toBe("endsBefore");
 
     // Valid through the late-summer date: nothing is missing anywhere.
     await db.update(permit).set({ validUntil: "2027-09-05" }).where(eq(permit.id, p.id));

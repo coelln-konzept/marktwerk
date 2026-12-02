@@ -189,7 +189,6 @@ export function EventFields({
   problem,
   errorId,
   idPrefix = "ef",
-  canCreateVenue = true,
   messageFor,
   dateRange,
   validateScheduleOnLeave = false,
@@ -203,11 +202,6 @@ export function EventFields({
   problem: FieldProblem | null;
   errorId: string;
   idPrefix?: string;
-  /**
-   * "+ Neu" in the Ort picker (UT2-01). On by default: these forms need event:write (owner, manager), who
-   * may write venues too.
-   */
-  canCreateVenue?: boolean;
   /** The text of a problem, shown at its field. */
   messageFor?: (problem: FieldProblem) => string;
   /** Limits the date picker of "Erster Tag" (the plannable years, UX-041). */
@@ -270,7 +264,8 @@ export function EventFields({
               venues={venues}
               value={value.venueId}
               onChange={(venueId) => set({ venueId })}
-              canCreate={canCreateVenue}
+              // "+ Neu" (UT2-01): these forms need event:write (owner, manager), who may write venues too.
+              canCreate
               placeholder={t("venuePlaceholder")}
               invalid={problem?.field === "venue"}
               describedBy={problem?.field === "venue" ? errorId : undefined}

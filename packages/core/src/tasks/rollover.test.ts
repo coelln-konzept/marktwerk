@@ -2,68 +2,13 @@ import { describe, expect, it } from "vitest";
 import {
   ESCALATION_ROLLOVERS,
   escalationDedupeKey,
-  isRolloverCandidate,
   isRolloverNoticeSuppressed,
-  ROLLOVER_STATUSES,
   rolloverDedupeKey,
   shouldEscalate,
   shouldNotifyRollover,
 } from "./rollover";
 
 const TODAY = "2026-10-21";
-const base = {
-  status: "todo" as const,
-  dueAt: new Date("2026-10-20T07:00:00Z"),
-  lastRolledAt: null,
-};
-
-describe("isRolloverCandidate", () => {
-  it("carries over open tasks whose due day has passed", () => {
-    expect(isRolloverCandidate(base, TODAY)).toBe(true);
-    for (const status of ["in_progress", "blocked"] as const)
-      expect(isRolloverCandidate({ ...base, status }, TODAY)).toBe(true);
-  });
-
-  it("does not carry over a task waiting for somebody else (decision 2026-12-01)", () => {
-    expect(ROLLOVER_STATUSES).not.toContain("waiting_external");
-    expect(isRolloverCandidate({ ...base, status: "waiting_external" }, TODAY)).toBe(false);
-  });
-
-  it("leaves tasks due today or later alone", () => {
-    expect(isRolloverCandidate({ ...base, dueAt: new Date("2026-10-21T07:00:00Z") }, TODAY)).toBe(
-      false,
-    );
-    expect(isRolloverCandidate({ ...base, dueAt: new Date("2026-10-30T07:00:00Z") }, TODAY)).toBe(
-      false,
-    );
-  });
-
-  it("uses the Berlin day: due 00:30 today Berlin is not yet overdue", () => {
-    expect(isRolloverCandidate({ ...base, dueAt: new Date("2026-10-20T22:30:00Z") }, TODAY)).toBe(
-      false,
-    );
-    expect(isRolloverCandidate({ ...base, dueAt: new Date("2026-10-19T22:30:00Z") }, TODAY)).toBe(
-      true,
-    );
-  });
-
-  it("ignores finished tasks and tasks without a due date", () => {
-    for (const status of ["done", "skipped", "cancelled"] as const)
-      expect(isRolloverCandidate({ ...base, status }, TODAY)).toBe(false);
-    expect(isRolloverCandidate({ ...base, dueAt: null }, TODAY)).toBe(false);
-  });
-
-  it("counts once per Berlin day, so a second run changes nothing", () => {
-    // rolled at 00:05 Berlin today (= 22:05Z yesterday)
-    expect(
-      isRolloverCandidate({ ...base, lastRolledAt: new Date("2026-10-20T22:05:00Z") }, TODAY),
-    ).toBe(false);
-    // rolled yesterday → counts again today
-    expect(
-      isRolloverCandidate({ ...base, lastRolledAt: new Date("2026-10-19T22:05:00Z") }, TODAY),
-    ).toBe(true);
-  });
-});
 
 describe("notices", () => {
   it("tells the assignee once, on the first carry-over", () => {

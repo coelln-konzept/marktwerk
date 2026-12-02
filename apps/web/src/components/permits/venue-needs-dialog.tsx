@@ -51,7 +51,6 @@ export function VenueNeedsDialog({
   kind,
   current,
   reason,
-  onSaved,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -61,7 +60,6 @@ export function VenueNeedsDialog({
   /** Permit types of the Ort's live requirements. */
   current: readonly string[];
   reason: VenueNeedsReason;
-  onSaved?: () => void;
 }) {
   const t = useTranslations("venueNeeds");
   const tKinds = useTranslations("venues.kinds");
@@ -96,7 +94,6 @@ export function VenueNeedsDialog({
         return;
       }
       onOpenChange(false);
-      onSaved?.();
       const change = result.data;
       if (change.created.length === 0 && change.archived.length === 0) {
         showToast({ message: t("unchanged") });

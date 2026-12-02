@@ -20,7 +20,7 @@ import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TH, THead } from "@/components/ui/table";
 import { todayIn } from "@/lib/format";
-import { isModuleHidden, isModuleVisible } from "@/lib/modules";
+import { isModuleHidden } from "@/lib/modules";
 import { EVENT_STATUS, EVENT_STATUSES } from "@/lib/status";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
@@ -500,9 +500,6 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
                   <TH sort={sortBy("art")}>{t("cols.type")}</TH>
                   <TH sort={sortBy("ort")}>{t("cols.venue")}</TH>
                   <TH sort={sortBy("status")}>{t("cols.status")}</TH>
-                  {isModuleVisible("estimates") && (
-                    <TH className="text-right">{t("cols.effort")}</TH>
-                  )}
                   <TH>
                     <span className="sr-only">{t("cols.actions")}</span>
                   </TH>

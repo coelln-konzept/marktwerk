@@ -22,8 +22,6 @@ export type StartWith =
   | { kind: "master" }
   | { kind: "empty" };
 
-export const START_KINDS = ["market", "type", "master", "empty"] as const;
-
 /** A template that can be copied: it is live and has a published version. */
 export type SourceTemplate = { templateId: string; name: string; versionId: string };
 

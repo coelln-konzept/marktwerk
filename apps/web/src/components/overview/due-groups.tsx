@@ -143,8 +143,12 @@ function DueRow({
   const href = itemHref(item);
   const Icon = KIND_ICONS[item.kind];
   const editable = item.kind === "task" && canSnooze;
-  // A company-wide Pflicht has no vehicle or Ort to name: "Ganze Firma" instead.
-  const meta = nested ? null : (item.meta ?? (item.companyWide ? t("companyWide") : undefined));
+  // A permit names its step first ("Antrag · Messeplatz"); a company-wide Pflicht has no vehicle or Ort to
+  // name: "Ganze Firma" instead.
+  const named = item.permitStep
+    ? [t(`permitStep.${item.permitStep}`), item.meta].filter(Boolean).join(" · ")
+    : item.meta;
+  const meta = nested ? null : (named ?? (item.companyWide ? t("companyWide") : undefined));
   // A Pflicht or a Mangel has no market around it, so the row names its kind in words (research 10).
   const kindLabel =
     item.kind === "obligation" || item.kind === "issue" ? t(`kind.${item.kind}`) : null;
@@ -404,8 +408,7 @@ async function MarketDate({ date, today }: { date: string; today: string }) {
 /**
  * Due items by urgency group (Überfällig · Heute · Nächste Tage · Demnächst · Wartet), each
  * group bundled per market in ranking order. A market shows its first three items and a group about
- * {@link GROUP_ROWS} rows; "+ N weitere" opens the rest in place. `bandless` groups skip their band (the
- * section heading already names them). On phones (below 768 px) `phoneFirst` moves to the top and the
+ * {@link GROUP_ROWS} rows; "+ N weitere" opens the rest in place. On phones (below 768 px) `phoneFirst` moves to the top and the
  * `phoneCollapsed` groups shrink to one line with their count (UX-006).
  */
 export async function DueGroups({
@@ -413,7 +416,6 @@ export async function DueGroups({
   groups,
   today,
   canSnooze,
-  bandless = [],
   phoneFirst,
   phoneCollapsed = [],
 }: {
@@ -421,7 +423,6 @@ export async function DueGroups({
   groups: DueUrgency[];
   today: string;
   canSnooze: boolean;
-  bandless?: DueUrgency[];
   phoneFirst?: DueUrgency;
   phoneCollapsed?: DueUrgency[];
 }) {
@@ -462,28 +463,25 @@ export async function DueGroups({
         const Band = BAND[urgency].icon;
         const collapsed = phoneCollapsed.includes(urgency);
         const section = (
-          // A group without its own band is named by the panel around it (no second landmark of that name).
           <section
             key={urgency}
-            aria-label={bandless.includes(urgency) ? undefined : t(`groups.${urgency}`)}
+            aria-label={t(`groups.${urgency}`)}
             className={cn(!collapsed && phoneFirst === urgency && "max-md:order-first")}
           >
-            {!bandless.includes(urgency) && (
-              <h3
-                className={cn(
-                  "m-0 flex items-center gap-2 border-y px-4 py-2 font-semibold text-body",
-                  BAND[urgency].className,
-                  // On phones the one-line button of PhoneCollapse stands in for the band.
-                  collapsed && "max-md:hidden",
-                )}
-              >
-                <Band aria-hidden className="size-4 shrink-0" />
-                {t(`groups.${urgency}`)}
-                <span className="tabular inline-grid h-5 min-w-6 place-items-center rounded-full bg-card/80 px-1.5 font-semibold text-tiny">
-                  {rows.length}
-                </span>
-              </h3>
-            )}
+            <h3
+              className={cn(
+                "m-0 flex items-center gap-2 border-y px-4 py-2 font-semibold text-body",
+                BAND[urgency].className,
+                // On phones the one-line button of PhoneCollapse stands in for the band.
+                collapsed && "max-md:hidden",
+              )}
+            >
+              <Band aria-hidden className="size-4 shrink-0" />
+              {t(`groups.${urgency}`)}
+              <span className="tabular inline-grid h-5 min-w-6 place-items-center rounded-full bg-card/80 px-1.5 font-semibold text-tiny">
+                {rows.length}
+              </span>
+            </h3>
             <ul className="m-0 flex list-none flex-col p-0">
               {shown.map(render)}
               {hidden.length > 0 && (

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aggregateBudget, eventMoneyHealth, seasonShareCents } from "./budget";
-import { centsToInput, parseMoneyCents, parseVatRateBp } from "./money";
+import { centsToInput, parseMoneyCents } from "./money";
 
 const ORDER = ["location", "security", "toilets", "other"];
 
@@ -144,16 +144,5 @@ describe("parseMoneyCents", () => {
   it("formats cents for an input field", () => {
     expect(centsToInput(123_456)).toBe("1234,56");
     expect(centsToInput(5, false)).toBe("0.05");
-  });
-});
-
-describe("parseVatRateBp", () => {
-  it("reads percent into basis points", () => {
-    expect(parseVatRateBp("19")).toBe(1900);
-    expect(parseVatRateBp("7 %")).toBe(700);
-    expect(parseVatRateBp("5,5")).toBe(550);
-    expect(parseVatRateBp("0")).toBe(0);
-    expect(parseVatRateBp("101")).toBeNull();
-    expect(parseVatRateBp("x")).toBeNull();
   });
 });

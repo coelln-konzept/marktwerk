@@ -108,32 +108,6 @@ export function permitExpiryKind(
   return { severity: daysBetween(today, marketStartsOn) <= SOON_DAYS ? "critical" : "warning" };
 }
 
-export type CompanyUrgencyInput = {
-  severity: CompanySeverity;
-  /** The date the item is about (due, apply-by, decision, validity end). */
-  dueOn: string | null;
-  /** ISO instant the notification was created. */
-  createdAt: string;
-};
-
-const SEVERITY_RANK: Record<CompanySeverity, number> = { critical: 0, warning: 1, info: 2 };
-
-/**
- * "Dringlichkeit": critical first (overdue Kernaufgaben, unfiled permits past their date), then warning
- * (other overdue, Kernaufgaben due soon), then info; inside a level the earliest date first, then the
- * newest notification.
- */
-export function compareByUrgency(a: CompanyUrgencyInput, b: CompanyUrgencyInput): number {
-  const bySeverity = SEVERITY_RANK[a.severity] - SEVERITY_RANK[b.severity];
-  if (bySeverity !== 0) return bySeverity;
-  if (a.dueOn !== b.dueOn) {
-    if (a.dueOn === null) return 1;
-    if (b.dueOn === null) return -1;
-    return a.dueOn < b.dueOn ? -1 : 1;
-  }
-  return compareByNewest(a, b);
-}
-
 /** "Neueste": newest notification first. */
 export function compareByNewest(a: { createdAt: string }, b: { createdAt: string }): number {
   return a.createdAt < b.createdAt ? 1 : a.createdAt > b.createdAt ? -1 : 0;
