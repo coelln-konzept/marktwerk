@@ -9,7 +9,6 @@ import { EventRows } from "@/components/events/event-rows";
 import { EventVorschau } from "@/components/events/event-vorschau";
 import { FilterToggle } from "@/components/events/filter-toggle";
 import { GenerateSheet } from "@/components/events/generate-sheet";
-import { LiveSearchInput } from "@/components/events/live-search-input";
 import { PagingMore } from "@/components/events/paging-more";
 import { SearchHotkey } from "@/components/events/search-hotkey";
 import { Page, PageHeader } from "@/components/shell/page";
@@ -17,6 +16,7 @@ import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { FilterBar, FilterChip, FilterChips, FilterGroup } from "@/components/ui/filter-bar";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
+import { LiveSearch } from "@/components/ui/live-search";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TH, THead } from "@/components/ui/table";
@@ -308,7 +308,8 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
         <label className="sr-only" htmlFor="q">
           {t("search")}
         </label>
-        <LiveSearchInput
+        <LiveSearch
+          submitForm
           id="q"
           name="q"
           defaultValue={q}

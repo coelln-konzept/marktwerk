@@ -66,7 +66,12 @@ export default async function VenuesPage({ searchParams }: PageProps<"/orte">) {
       />
 
       {/* Searches while typing and keeps ?q= in the URL (UX-038). */}
-      <LiveSearch label={t("search")} placeholder={t("searchPlaceholder")} />
+      <LiveSearch
+        standalone={{ label: t("search") }}
+        placeholder={t("searchPlaceholder")}
+        resetKeys={["vorschau"]}
+        maxQueryLength={100}
+      />
 
       <Panel className="overflow-hidden">
         {rows.length === 0 ? (
