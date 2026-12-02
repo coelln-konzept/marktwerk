@@ -4,6 +4,7 @@ import {
   eventPermit,
   notification,
   notificationPreference,
+  obligation,
   outboundMessage,
   permit,
   settings,
@@ -633,6 +634,66 @@ describe("daily digest", () => {
     expect(mail?.subject).toBe("marktwerk · 21.10.2026: 1 diese Woche");
     expect(mail?.renderedText).not.toContain("Wartet aufs Amt");
     expect(mail?.renderedText).toContain("Wartet, morgen");
+  });
+
+  it("SAI9: lists Pflichten from their 'Erinnerung ab' day on, to the responsible person, else the managers", async () => {
+    await db.insert(obligation).values([
+      // reminder runs from 30 days before 20.11. = today (21.10.)
+      {
+        kind: "insurance",
+        title: "Betriebshaftpflicht",
+        scope: "company",
+        nextDueOn: "2026-11-20",
+        leadDays: 30,
+        responsibleStaffMemberId: annaId,
+      },
+      // reminder starts 17.11.: not yet
+      {
+        kind: "other",
+        title: "Marketing planen",
+        scope: "company",
+        nextDueOn: "2026-12-01",
+        leadDays: 14,
+        responsibleStaffMemberId: annaId,
+      },
+      // archived: never
+      {
+        kind: "other",
+        title: "Alte Pflicht",
+        scope: "company",
+        nextDueOn: "2026-10-20",
+        leadDays: 14,
+        responsibleStaffMemberId: annaId,
+        archivedAt: NOW,
+      },
+      // overdue, at an Ort, responsible is field crew (no digest): the manager gets it
+      {
+        kind: "other",
+        title: "Toiletten bestellen",
+        scope: "venue",
+        venueId: cat.venue.id,
+        nextDueOn: "2026-10-19",
+        leadDays: 14,
+        responsibleStaffMemberId: fieldId,
+      },
+    ]);
+    expect((await dailyDigest(db, NOW)).queued).toBe(2);
+    const mails = await db
+      .select()
+      .from(outboundMessage)
+      .orderBy(asc(outboundMessage.recipientAddress));
+    expect(mails.map((m) => m.recipientAddress)).toEqual(["anna@test.local", "ben@test.local"]);
+    const anna = mails[0]?.renderedText ?? "";
+    expect(mails[0]?.subject).toBe("marktwerk · 21.10.2026: 1 heute fällig");
+    expect(anna).toContain("- Pflicht: Betriebshaftpflicht · Ganze Firma (fällig 20.11.2026)");
+    expect(anna).toContain("http://localhost:3000/firma/pflichten/");
+    expect(anna).not.toContain("Marketing planen");
+    expect(anna).not.toContain("Alte Pflicht");
+    expect(anna).not.toContain("Toiletten");
+    const ben = mails[1]?.renderedText ?? "";
+    expect(mails[1]?.subject).toBe("marktwerk · 21.10.2026: 1 überfällig");
+    expect(ben).toContain("- Pflicht: Toiletten bestellen · Messeplatz Test (fällig 19.10.2026)");
+    expect(ben).not.toContain("Betriebshaftpflicht");
   });
 
   it("sends nothing when there is nothing, and honours the opt-out", async () => {

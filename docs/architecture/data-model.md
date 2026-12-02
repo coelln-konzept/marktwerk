@@ -634,6 +634,9 @@ duty-role-specific escalation later). Covers tasks, permit apply-by/decision dat
 obligations, missing time records (day 5 → staff + manager, day 7 = legal deadline). "Overdue" goes by the Berlin
 calendar day like the lists (AU17): from the day after the due day on, never for a task that waits for somebody
 else (`waiting_external`; it neither reminds as overdue nor escalates, the digest leaves it out of "Überfällig").
+The 07:00 daily digest also lists Pflichten (SAI9) by the Übersicht's rule (from "Erinnerung ab" on, overdue ones too,
+with vehicle/Ort or "Ganze Firma") to the responsible person, or to the managers (owners without a manager) when the
+responsible person gets no digest.
 
 ### Minijob allowance (pure function in `@marktwerk/core`)
 ```
