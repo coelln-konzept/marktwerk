@@ -288,6 +288,20 @@ describe("setTaskStatus", () => {
     });
   });
 
+  it("marking a done task done again changes nothing: who and when stay (AU18)", async () => {
+    const t = await insertTask({ title: "A", eventId });
+    await setTaskStatus(office, t.id, "done", {}, clock);
+    const done = await getTask(t.id);
+    const entries = (await audits("task.status")).length;
+    const later = { ...clock, now: new Date("2026-10-21T15:00:00Z") };
+    const again = await setTaskStatus(owner, t.id, "done", { note: "nochmal" }, later);
+    expect(again).toMatchObject({ changed: false, auditId: null, from: "done" });
+    const row = await getTask(t.id);
+    expect(row.completedAt).toEqual(done.completedAt);
+    expect(row.completedByStaffMemberId).toBe(cat.staff.anna.id);
+    expect((await audits("task.status")).length).toBe(entries);
+  });
+
   it("an owner without a staff record completes with no 'completed by'", async () => {
     const t = await insertTask({ title: "A", eventId });
     await setTaskStatus(owner, t.id, "done", {}, clock);
