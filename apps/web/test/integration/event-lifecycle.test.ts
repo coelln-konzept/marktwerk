@@ -101,7 +101,7 @@ describe("cancelling an event", () => {
 
 describe("reopening", () => {
   it("undo restores the exact previous statuses; a task changed meanwhile stays", async () => {
-    const res = await changeEventStatus(owner, eventId, "cancelled", "Sturm");
+    await changeEventStatus(owner, eventId, "cancelled", "Sturm");
     await db
       .update(task)
       .set({ status: "skipped" })
@@ -143,7 +143,7 @@ describe("reopening", () => {
       .update(task)
       .set({ status: "in_progress" })
       .where(eq(task.id, t.todo as string));
-    const second = await changeEventStatus(owner, eventId, "cancelled", "Nochmal");
+    await changeEventStatus(owner, eventId, "cancelled", "Nochmal");
     expect(await status(t.todo as string)).toBe("cancelled");
     await revertEventStatus(owner, eventId, "cancelled");
     // undo of the second cancel restores the second cancel's snapshot ("in_progress", not "todo")
@@ -163,7 +163,7 @@ describe("reopening", () => {
 
   it("undo of a leave re-cancels the reopened tasks", async () => {
     await changeEventStatus(owner, eventId, "cancelled", "Sturm");
-    const left = await changeEventStatus(owner, eventId, "draft");
+    await changeEventStatus(owner, eventId, "draft");
     expect(await status(t.block as string)).toBe("blocked");
     await revertEventStatus(owner, eventId, "draft");
     for (const k of ["todo", "prog", "wait", "block"])

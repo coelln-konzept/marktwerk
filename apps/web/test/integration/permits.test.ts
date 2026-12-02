@@ -422,7 +422,7 @@ describe("permit status flow", () => {
     [row] = await db.select().from(permit).where(eq(permit.id, p.id));
     expect(row).toMatchObject({ appliedAt: today, expectedDecisionOn: null });
 
-    const granted = await setPermitStatus(owner, p.id, "granted", {
+    await setPermitStatus(owner, p.id, "granted", {
       referenceNo: "  OA-77  ",
       grantedAt: today,
       validFrom: "2027-01-01",

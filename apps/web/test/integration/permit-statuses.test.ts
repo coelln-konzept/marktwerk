@@ -253,7 +253,7 @@ describe("AU20: nicht nötig, unlink, archive", () => {
     const [other] = await db.select().from(permit).where(ne(permit.id, p.id));
     await setPermitStatus(owner, other?.id as string, "granted");
     expect(await statusOf(eventId)).toBe("planned");
-    const moved = await setPermitStatus(owner, p.id, "not_required");
+    await setPermitStatus(owner, p.id, "not_required");
     expect(await statusOf(eventId)).toBe("confirmed");
     const [auto] = (await db.select().from(auditLog).where(eq(auditLog.action, "event.status")))
       .map((a) => a.diff as { auto?: boolean; source?: string })

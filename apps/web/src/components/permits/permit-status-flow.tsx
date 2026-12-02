@@ -159,7 +159,7 @@ export function PermitStatusFlow({
     code === NETWORK_ERROR ? "offline" : code === SERVER_ERROR ? "server" : null;
   const watchFollowUp = status === "applied" && (answerOverdue || !dates.expectedDecisionOn);
 
-  function undoToast(message: string, to: PermitStatus, data: StatusResult) {
+  function undoToast(message: string, to: PermitStatus) {
     showToast({
       message,
       actionLabel: t("undo"),
@@ -188,7 +188,7 @@ export function PermitStatusFlow({
       if (!result.ok) return showError(errorText(result.error));
       if (!result.data.changed)
         return showToast({ message: t("statusUnchanged", { status: label(to) }) });
-      undoToast(statusMessage(to, result.data), to, result.data);
+      undoToast(statusMessage(to, result.data), to);
     });
   }
 
@@ -321,7 +321,7 @@ export function PermitStatusFlow({
       if (!result.data.changed)
         return showToast({ message: t("statusUnchanged", { status: label(which) }) });
       const unwatched = which === "applied" && details.expectedDecisionOn === null;
-      undoToast(statusMessage(which, result.data, unwatched), which, result.data);
+      undoToast(statusMessage(which, result.data, unwatched), which);
     });
   }
 
