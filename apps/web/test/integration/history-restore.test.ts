@@ -2,7 +2,7 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
 import { listEventHistory } from "@/server/queries/event-detail";
-import { setTaskStatus } from "@/server/services/tasks";
+import { setTaskStatus } from "@/server/services/task-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { insertEvent, insertTask } from "../helpers/tasks";
 

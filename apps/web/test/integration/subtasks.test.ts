@@ -28,18 +28,17 @@ import {
   openTaskCounts,
 } from "@/server/queries/tasks";
 import { createEventsFromPreset } from "@/server/services/events";
+import { assignTask } from "@/server/services/task-board";
+import { createTask } from "@/server/services/task-edit";
+import { setTaskStatus, skipPastEventTasks } from "@/server/services/task-status";
+import { setTaskParent } from "@/server/services/task-subtasks";
 import {
-  assignTask,
-  createTask,
   deleteTask,
   restoreTask,
-  setTaskParent,
-  setTaskStatus,
-  skipPastEventTasks,
-  TaskInputError,
   undoTaskChange,
   undoTaskChanges,
-} from "@/server/services/tasks";
+} from "@/server/services/task-undo";
+import { TaskInputError } from "@/server/services/tasks";
 import {
   applyTemplateVersion,
   previewTemplateApplication,

@@ -6,24 +6,24 @@ import { getActor } from "@/server/actor";
 import { listContactOptions } from "@/server/queries/contacts";
 import {
   assignTask,
-  createTask,
-  deleteTask,
-  type EffortFeedback,
   type MovePosition,
   type MoveScope,
   moveTask,
-  type NewTask,
-  restoreTask,
-  setEffortFeedback,
-  setTaskParent,
-  setTaskStatus,
   snoozeTask,
-  TaskInputError,
-  type TaskPatch,
-  undoTaskChange,
   unsnoozeTask,
+} from "@/server/services/task-board";
+import {
+  createTask,
+  type EffortFeedback,
+  type NewTask,
+  setEffortFeedback,
+  type TaskPatch,
   updateTask,
-} from "@/server/services/tasks";
+} from "@/server/services/task-edit";
+import { setTaskStatus } from "@/server/services/task-status";
+import { setTaskParent } from "@/server/services/task-subtasks";
+import { deleteTask, restoreTask, undoTaskChange } from "@/server/services/task-undo";
+import { TaskInputError } from "@/server/services/tasks";
 import { requirePermission } from "@/server/session";
 
 export type ActionResult<T> =

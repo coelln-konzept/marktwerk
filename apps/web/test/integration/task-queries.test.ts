@@ -16,14 +16,9 @@ import {
   openTaskCounts,
   seasonWorkload,
 } from "@/server/queries/tasks";
-import {
-  assignTask,
-  createTask,
-  moveTask,
-  setTaskStatus,
-  snoozeTask,
-  unsnoozeTask,
-} from "@/server/services/tasks";
+import { assignTask, moveTask, snoozeTask, unsnoozeTask } from "@/server/services/task-board";
+import { createTask } from "@/server/services/task-edit";
+import { setTaskStatus } from "@/server/services/task-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { asStaff, dueOn, insertEvent, insertStaff, insertTask, TODAY } from "../helpers/tasks";
 

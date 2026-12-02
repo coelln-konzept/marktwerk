@@ -15,7 +15,7 @@ import {
 import { and, asc, eq, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import type { Actor } from "../actor";
 import type { Tx } from "./permits";
-import { completeTasksForPermit } from "./tasks";
+import { completeTasksForPermit } from "./task-status";
 
 /**
  * The permit type a task applies for: its template item's, else its own `task.permit_type` (a task without an item

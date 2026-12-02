@@ -49,7 +49,7 @@ import { isModuleVisible } from "@/lib/modules";
 import { formatEstimate, REASON_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 import type { StaffOption, SubtaskRow, TaskDetail } from "@/server/queries/tasks";
-import type { NotifyInput } from "@/server/services/tasks";
+import type { NotifyInput } from "@/server/services/task-edit";
 import { CarryForwardCheckbox, useCarryForward } from "./carry-forward";
 import { keptSubtasks, notifyNeedsDue, pendingSubtasks, type QueuedSubtask } from "./drawer-logic";
 import { DueDateInput } from "./due-input";

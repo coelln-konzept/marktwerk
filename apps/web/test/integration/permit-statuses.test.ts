@@ -22,7 +22,7 @@ import {
   restorePermitStatus,
   setPermitStatus,
 } from "@/server/services/permit-status";
-import { setTaskStatus } from "@/server/services/tasks";
+import { setTaskStatus } from "@/server/services/task-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;

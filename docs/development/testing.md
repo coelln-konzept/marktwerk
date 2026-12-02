@@ -31,9 +31,36 @@ Vitest, node environment, config in `apps/web/vitest.config.ts`.
 
 ## Browser smoke test (Playwright)
 `@playwright/test` is pinned to the same version as the Chromium in the sandbox image. Tests log in as the seeded
-owner (`e2e/auth.setup.ts`), then `e2e/smoke.spec.ts` walks the main pages and flows: Übersicht, Veranstaltungen,
+owner (`e2e/auth.setup.ts`), then the spec files walk the main pages and flows: Übersicht, Veranstaltungen,
 the event page and its Checkliste, task drawer, Kalender, Genehmigungen, Archiv, Markt planen, Besprechungen,
 Kontakte, Benachrichtigungen, the hidden modules and the command palette. The app is **not** started by Playwright.
+
+One spec file per area, numbered so the run order is explicit (`workers: 1`, files in name order, tests in file order):
+
+| File | Area |
+|---|---|
+| `00-offline-actions.spec.ts` | failed server actions keep the dialog and its input (AU23) |
+| `01-overview.spec.ts` | Übersicht |
+| `02-navigation.spec.ts` | module pages, hidden modules, sidebar, + Neu, command palette, back arrow |
+| `03-events.spec.ts` | Veranstaltungen, event page, Markt planen, Saison planen, Löschen, Verschieben |
+| `04-tasks-board.spec.ts` | task drawer, Board, Checkliste, Verlauf |
+| `05-kalender.spec.ts` | Kalender views and popover, Besprechungen |
+| `06-permits.spec.ts` | Genehmigungen, permit drawer, the event's Genehmigungen tab, `/logbuch` |
+| `07-notifications.spec.ts` | Benachrichtigungen |
+| `08-archive.spec.ts` | Archiv |
+| `09-orte-kontakte.spec.ts` | Ort page, Kontakte |
+| `10-templates.spec.ts` | Märkte & Vorlagen, Typvorlage, carry-forward flows (TV10–TV14) |
+
+Helpers used by more than one file live in `e2e/helpers.ts`. All files share one seeded database, and some tests
+change data that others read, so keep these rules when adding tests:
+- Every test leaves the data as it found it (undo, delete the throwaway record, or put a setting back), so a second
+  run on the same database passes too (TV15).
+- Tests that depend on each other stay in one file, in order: the Checkliste ticks in `04-tasks-board` (Event
+  Checkliste → Erledigt toggle → Verlauf → Unteraufgabe), the Kalender layers saved per person in `05-kalender`.
+- `10-templates` runs after `03-events`: the Typvorlage test creates two Flohmärkte for good, which the Markt planen
+  tests (they pick the first Flohmarkt) would then also see. A template draft left open by a failed run blocks "Neuer Entwurf aus vN" in the
+  Typvorlage test, so no test may leave a draft of the Flohmarkt Typvorlage behind (`00-offline-actions` creates
+  none on purpose).
 
 ```bash
 pnpm db:up && pnpm db:migrate && pnpm db:seed   # once (the seed also runs one deadline sweep: the notification center needs its notifications)

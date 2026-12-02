@@ -21,7 +21,7 @@ import { createEventsFromPreset } from "@/server/services/events";
 import { restorePermit } from "@/server/services/permit-archive";
 import { updatePermit } from "@/server/services/permit-edit";
 import { setPermitStatus } from "@/server/services/permit-status";
-import { setTaskStatus } from "@/server/services/tasks";
+import { setTaskStatus } from "@/server/services/task-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { insertEvent, insertTask } from "../helpers/tasks";
 

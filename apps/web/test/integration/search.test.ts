@@ -7,7 +7,7 @@ import { searchAs } from "@/server/search-core";
 import { createVehicle } from "@/server/services/company";
 import { createPayable } from "@/server/services/payables";
 import { archivePermit } from "@/server/services/permit-archive";
-import { deleteTask } from "@/server/services/tasks";
+import { deleteTask } from "@/server/services/task-undo";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { asStaff, insertEvent, insertTask } from "../helpers/tasks";
 

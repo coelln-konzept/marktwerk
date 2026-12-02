@@ -29,7 +29,7 @@ import {
   PermitInputError,
   type Tx,
 } from "./permits";
-import { completeTasksForPermit } from "./tasks";
+import { completeTasksForPermit } from "./task-status";
 
 // ---------------------------------------------------------------------------------------------
 // Status flow
