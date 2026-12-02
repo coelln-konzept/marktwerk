@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { permitDrawer, toastUndo } from "./helpers";
+import { deleteEvent, permitDrawer, toastUndo } from "./helpers";
 
 /**
  * Veranstaltungen: the list, the event page, Markt planen, Saison planen, Löschen and Verschieben.
@@ -220,6 +220,7 @@ test("Saison planen: nothing pre-ticked, one market's date is created and shows 
   await expect(page.getByRole("heading", { level: 1, name: "Saison planen" })).toBeVisible();
   await page.getByLabel("Saison", { exact: true }).selectOption(String(season));
   await expect(page).toHaveURL(new RegExp(`ziel=${season}`));
+  const planUrl = page.url(); // with the source season the page picked
   await page.waitForLoadState("networkidle");
 
   // Nothing is pre-ticked; "Erzeugen" waits for a tick.
@@ -260,7 +261,16 @@ test("Saison planen: nothing pre-ticked, one market's date is created and shows 
   await page.goto(
     `/kalender?ansicht=liste&ebenen=1&typ=flea,antique,city_festival,food_wine&ab=${date}`,
   );
-  await expect(page.locator("tr[data-event-row]").filter({ hasText: name }).first()).toBeVisible();
+  const created = page.locator("tr[data-event-row]").filter({ hasText: name }).first();
+  await expect(created).toBeVisible();
+
+  // Leave the data as found (TV15): the date goes again, so the next run proposes it again.
+  const href = (await created
+    .locator("a[href^='/veranstaltungen/']:not([data-event-trigger])")
+    .getAttribute("href")) as string;
+  await deleteEvent(page, href);
+  await page.goto(planUrl);
+  await expect(market.locator(`tr[data-season-date='${date}']`)).toHaveCount(1);
 });
 
 test("Veranstaltungen: Space previews a row, Enter opens it, back returns to the list", async ({

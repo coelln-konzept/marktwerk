@@ -1,4 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
+import { deleteEvent } from "./helpers";
 
 /**
  * Märkte & Vorlagen: the market page, the Typvorlage and the carry-forward flows (TV10-TV14).
@@ -117,25 +118,6 @@ async function firstTwoDates(page: Page): Promise<[string, string]> {
   const first = (await rows.nth(0).getAttribute("data-href")) as string;
   const second = (await rows.nth(1).getAttribute("data-href")) as string;
   return [first, second];
-}
-
-/**
- * "Veranstaltung löschen" for a date a test created, so the next run on the same database starts from the same
- * state (TV15). The name is read from the page's "…" menu (a market's date carries the market's name).
- */
-async function deleteEvent(page: Page, eventPath: string) {
-  await page.goto(eventPath);
-  const menu = page.getByRole("button", { name: /^Weitere Aktionen für / }).first();
-  const name = ((await menu.getAttribute("aria-label")) as string).replace(
-    /^Weitere Aktionen für /,
-    "",
-  );
-  await menu.click();
-  await page.getByRole("menuitem", { name: "Veranstaltung löschen" }).click();
-  const remove = page.getByRole("alertdialog");
-  await remove.getByLabel(/Zum Bestätigen den Namen/).fill(name);
-  await remove.getByRole("button", { name: "Endgültig löschen" }).click();
-  await expect(page).toHaveURL(/\/veranstaltungen$/);
 }
 
 /** "+ Aufgabe" on a date's Checkliste: a manual task (the carry-forward box ticked or not); its drawer opens. */
