@@ -1,8 +1,10 @@
+import { addDays, businessDate, resolveRelativeDue } from "@marktwerk/core";
 import { auditLog, checklist, event, task } from "@marktwerk/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { createEventsFromPreset } from "@/server/services/events";
+import { loadDueDefaults } from "@/server/services/task-instantiation";
 import {
   applyTemplateVersion,
   previewTemplateApplication,
@@ -398,5 +400,75 @@ describe("child items (ADR 0021)", () => {
     ).toContain("parent");
     await applyTemplateVersion(owner, templateId, [e1]);
     expect((await taskOf(e1, "plakate_aufhaengen"))?.parentTaskId).toBeNull();
+  });
+});
+
+describe("new tasks whose date has passed (UX-D17)", () => {
+  it("are created due today with the item's or the default due time; the preview counts them", async () => {
+    const today = businessDate();
+    const [soon] = await createEventsFromPreset(owner, cat.presets.flea.id, [addDays(today, 5)]);
+    const soonId = soon?.id as string;
+    const draft = await createDraft(owner, templateId);
+    const standplan = await addTemplateItem(
+      owner,
+      draft.versionId,
+      baseItem({ title: "Standplan pruefen", offsetDays: -10, dueTime: "14:30" }),
+    );
+    const kasse = await addTemplateItem(
+      owner,
+      draft.versionId,
+      baseItem({ title: "Kasse vorbereiten", offsetDays: -6 }),
+    );
+    const schild = await addTemplateItem(
+      owner,
+      draft.versionId,
+      baseItem({ title: "Schild aufhaengen", offsetDays: 1 }),
+    );
+    await publishDraft(owner, draft.versionId, "Version 2");
+
+    const preview = await previewTemplateApplication(owner, templateId);
+    const plan = preview.events.find((e) => e.eventId === soonId);
+    expect(plan?.add.filter((a) => a.dueNow).map((a) => a.key)).toEqual(
+      expect.arrayContaining([standplan.key, kasse.key]),
+    );
+    expect(plan?.add.filter((a) => a.dueNow)).toHaveLength(2);
+    expect(plan?.add.find((a) => a.key === schild.key)?.dueNow).toBe(false);
+    // Dates far ahead get theirs on the normal day.
+    expect(preview.events.find((e) => e.eventId === e1)?.add.some((a) => a.dueNow)).toBe(false);
+
+    // Existing overdue tasks of the date (made with the event) are not moved: they are not new.
+    const permitBefore = await taskOf(soonId, "marktgenehmigung_beantragen");
+    const result = await applyTemplateVersion(owner, templateId, [soonId]);
+    expect(result.added).toBe(3);
+    expect((await taskOf(soonId, "marktgenehmigung_beantragen"))?.dueAt).toEqual(
+      permitBefore?.dueAt,
+    );
+
+    const defaults = await loadDueDefaults(db);
+    const standplanTask = await taskOf(soonId, standplan.key);
+    expect(standplanTask?.dueAt).toEqual(resolveRelativeDue(today, 0, "14:30"));
+    const kasseTask = await taskOf(soonId, kasse.key);
+    expect(kasseTask?.dueAt).toEqual(resolveRelativeDue(today, 0, defaults.defaultDueTime));
+    // The schedule stays on the task (anchor and offset); only the date is today.
+    expect(kasseTask).toMatchObject({
+      anchorKey: "event_day",
+      offsetDays: -6,
+      dueOverridden: false,
+    });
+    const schildTask = await taskOf(soonId, schild.key);
+    expect(businessDate(schildTask?.dueAt as Date)).toBe(addDays(today, 6));
+
+    // A later version leaves the date of such a task alone unless the item's schedule changes.
+    const draft3 = await createDraft(owner, templateId);
+    await updateTemplateItem(owner, draft3.versionId, kasse.key, {
+      ...baseItem({ title: "Kasse vorbereiten und zaehlen", offsetDays: -6 }),
+    });
+    await publishDraft(owner, draft3.versionId, "Version 3");
+    const preview3 = await previewTemplateApplication(owner, templateId);
+    const plan3 = preview3.events.find((e) => e.eventId === soonId);
+    expect(plan3?.update.map((u) => u.key)).toEqual([kasse.key]);
+    expect(plan3?.update[0]?.changes).toEqual(["title"]);
+    await applyTemplateVersion(owner, templateId, [soonId]);
+    expect((await taskOf(soonId, kasse.key))?.dueAt).toEqual(kasseTask?.dueAt);
   });
 });
