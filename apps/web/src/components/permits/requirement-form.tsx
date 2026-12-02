@@ -18,6 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody } from "@/components/ui/panel";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { centsToInput, parseMoneyToCents } from "@/lib/format";
 import { dayMonthInput, parseDayMonth } from "@/lib/month-day";
 import { PERMIT_TYPE_KEYS } from "@/lib/permit-status";
@@ -98,6 +99,7 @@ export function RequirementForm({
   const tTypes = useTranslations("permitTypes");
   const tCat = useTranslations("permitCategories");
   const tCad = useTranslations("permitCadences");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast, showError } = useShell();
@@ -135,7 +137,11 @@ export function RequirementForm({
   );
   const fid = (name: string) => `${uid}-${name}`;
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
   const invalid = (field: Field) =>
     error?.field === field
       ? { "aria-invalid": true as const, "aria-describedby": fid("error") }
@@ -178,14 +184,14 @@ export function RequirementForm({
     setError(null);
     startTransition(async () => {
       if (!requirementId) {
-        const result = await createRequirementAction(venueId, input);
+        const result = await callAction(() => createRequirementAction(venueId, input));
         if (!result.ok) return fail(ERROR_FIELD[result.error] ?? "form", result.error);
         const { id } = result.data;
         showToast({
           message: t("toast.created"),
           actionLabel: t("toast.undo"),
           onAction: async () => {
-            const undone = await archiveRequirementAction(id);
+            const undone = await callAction(() => archiveRequirementAction(id));
             if (undone.ok) showToast({ message: t("toast.createdUndone") });
             else showError(errorText(undone.error));
           },
@@ -193,7 +199,7 @@ export function RequirementForm({
         router.push(back as never);
         return;
       }
-      const result = await updateRequirementAction(requirementId, input);
+      const result = await callAction(() => updateRequirementAction(requirementId, input));
       if (!result.ok) return fail(ERROR_FIELD[result.error] ?? "form", result.error);
       if (!result.data.changed) {
         showToast({ message: t("toast.unchanged") });
@@ -203,7 +209,9 @@ export function RequirementForm({
           message: t("toast.saved"),
           actionLabel: t("toast.undo"),
           onAction: async () => {
-            const undone = await updateRequirementAction(requirementId, previous, true);
+            const undone = await callAction(() =>
+              updateRequirementAction(requirementId, previous, true),
+            );
             if (undone.ok) showToast({ message: t("toast.reverted") });
             else showError(errorText(undone.error));
           },

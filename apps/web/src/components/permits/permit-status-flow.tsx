@@ -12,7 +12,6 @@ import {
   splitPermitTransitions,
 } from "@marktwerk/core";
 import { Check, Circle, CircleDot, Ellipsis, X } from "lucide-react";
-import { unstable_rethrow } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState, useTransition } from "react";
 import {
@@ -26,7 +25,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { callAction, NETWORK_ERROR } from "@/lib/call-action";
+import { callAction, NETWORK_ERROR, SERVER_ERROR } from "@/lib/call-action";
 import { formatDate, formatDateShortYear } from "@/lib/format";
 import { dayMonthInput } from "@/lib/month-day";
 import { permitStatusLabelKey } from "@/lib/permit-status";
@@ -155,11 +154,9 @@ export function PermitStatusFlow({
       : t.has(`errors.${code}` as never)
         ? t(`errors.${code}` as never)
         : t("errors.generic");
-  // Only the step form keeps what was typed.
-  const formFailedText = () =>
-    typeof navigator !== "undefined" && !navigator.onLine
-      ? t("errors.offline")
-      : t("errors.server");
+  // Only the step form keeps what was typed: its failed request reads "deine Eingaben sind noch da".
+  const formFailure = (code: string) =>
+    code === NETWORK_ERROR ? "offline" : code === SERVER_ERROR ? "server" : null;
   const watchFollowUp = status === "applied" && (answerOverdue || !dates.expectedDecisionOn);
 
   function undoToast(message: string, to: PermitStatus, data: StatusResult) {
@@ -282,54 +279,51 @@ export function PermitStatusFlow({
     setError(null);
     const nullable = (key: FieldName) => (values[key].trim() === "" ? null : values[key]);
     startTransition(async () => {
-      try {
-        if (which === "followUp") {
-          const expectedDecisionOn = nullable("expectedDecisionOn");
-          const result = await savePermitAction(permitId, { expectedDecisionOn });
-          if (!result.ok)
-            return fail({ field: ERROR_FIELD[result.error] ?? null, code: result.error });
-          setForm(null);
-          if (!result.data.changed) return showToast({ message: t("unchanged") });
-          const { previous } = result.data;
-          showToast({
-            message: expectedDecisionOn
-              ? t("followUp.saved", { date: formatDate(expectedDecisionOn, locale) })
-              : `${t("saved")} ${t("decisionUnwatched")}.`,
-            actionLabel: t("undo"),
-            onAction: async () => {
-              const undone = await callAction(() => savePermitAction(permitId, previous, true));
-              if (undone.ok) showToast({ message: t("savedUndone") });
-              else showError(errorText(undone.error));
-            },
-          });
-          return;
-        }
-        const details =
-          which === "applied"
-            ? {
-                appliedAt: nullable("appliedAt"),
-                expectedDecisionOn: nullable("expectedDecisionOn"),
-              }
-            : {
-                referenceNo: nullable("referenceNo"),
-                grantedAt: nullable("grantedAt"),
-                validFrom: nullable("validFrom"),
-                validUntil: nullable("validUntil"),
-              };
-        const result = await changePermitStatus(permitId, which, details);
-        if (!result.ok)
-          return fail({ field: ERROR_FIELD[result.error] ?? null, code: result.error });
+      // No connection or a server error: the form stays open with what was typed (UX-007).
+      const failed = (code: string) => {
+        const request = formFailure(code);
+        if (request) setError({ field: null, code: request });
+        else fail({ field: ERROR_FIELD[code] ?? null, code });
+      };
+      if (which === "followUp") {
+        const expectedDecisionOn = nullable("expectedDecisionOn");
+        const result = await callAction(() => savePermitAction(permitId, { expectedDecisionOn }));
+        if (!result.ok) return failed(result.error);
         setForm(null);
-        if (!result.data.changed)
-          return showToast({ message: t("statusUnchanged", { status: label(which) }) });
-        const unwatched = which === "applied" && details.expectedDecisionOn === null;
-        undoToast(statusMessage(which, result.data, unwatched), which, result.data);
-      } catch (err) {
-        // A redirect to /login (session expired) is not a failure.
-        unstable_rethrow(err);
-        // No connection or a server error: the form stays open with what was typed.
-        setError({ field: null, code: "failed" });
+        if (!result.data.changed) return showToast({ message: t("unchanged") });
+        const { previous } = result.data;
+        showToast({
+          message: expectedDecisionOn
+            ? t("followUp.saved", { date: formatDate(expectedDecisionOn, locale) })
+            : `${t("saved")} ${t("decisionUnwatched")}.`,
+          actionLabel: t("undo"),
+          onAction: async () => {
+            const undone = await callAction(() => savePermitAction(permitId, previous, true));
+            if (undone.ok) showToast({ message: t("savedUndone") });
+            else showError(errorText(undone.error));
+          },
+        });
+        return;
       }
+      const details =
+        which === "applied"
+          ? {
+              appliedAt: nullable("appliedAt"),
+              expectedDecisionOn: nullable("expectedDecisionOn"),
+            }
+          : {
+              referenceNo: nullable("referenceNo"),
+              grantedAt: nullable("grantedAt"),
+              validFrom: nullable("validFrom"),
+              validUntil: nullable("validUntil"),
+            };
+      const result = await callAction(() => changePermitStatus(permitId, which, details));
+      if (!result.ok) return failed(result.error);
+      setForm(null);
+      if (!result.data.changed)
+        return showToast({ message: t("statusUnchanged", { status: label(which) }) });
+      const unwatched = which === "applied" && details.expectedDecisionOn === null;
+      undoToast(statusMessage(which, result.data, unwatched), which, result.data);
     });
   }
 
@@ -467,7 +461,7 @@ export function PermitStatusFlow({
         field("expectedDecisionOn", t("followUp.label"), { hint: t("step.decisionEmpty") })}
       {error && error.field === null && (
         <p role="alert" className="text-small text-status-critical">
-          {error.code === "failed" ? formFailedText() : errorText(error.code)}
+          {errorText(error.code)}
         </p>
       )}
       <div className="flex flex-wrap justify-end gap-2">

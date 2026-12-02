@@ -17,6 +17,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR, SERVER_ERROR } from "@/lib/call-action";
 import type { PermitPatch } from "@/server/services/permits";
 
 const DATE_FIELDS: readonly PermitDateField[] = [
@@ -108,13 +109,13 @@ export function PermitEditForm({
   const invalid = (field: keyof PermitFormValues) =>
     error?.field === field ? { "aria-invalid": true as const, "aria-describedby": errorId } : {};
   const errorText = (code: string) =>
-    code === "failed"
-      ? typeof navigator !== "undefined" && !navigator.onLine
-        ? t("errors.offline")
-        : t("errors.server")
-      : t.has(`errors.${code}` as never)
-        ? t(`errors.${code}` as never)
-        : t("errors.generic");
+    code === NETWORK_ERROR
+      ? t("errors.offline")
+      : code === SERVER_ERROR
+        ? t("errors.server")
+        : t.has(`errors.${code}` as never)
+          ? t(`errors.${code}` as never)
+          : t("errors.generic");
   /** The error sits under its field (UX-047); one without a field above the buttons. */
   const fieldError = (field: keyof PermitFormValues) =>
     error?.field === field ? (
@@ -156,13 +157,8 @@ export function PermitEditForm({
     if (issue) return fail({ field: issue.field, code: issue.code });
     setError(null);
     startTransition(async () => {
-      let result: Awaited<ReturnType<typeof savePermitAction>>;
-      try {
-        result = await savePermitAction(permitId, patch);
-      } catch {
-        // No connection or a server error: the form stays open with everything typed (UX-007).
-        return setError({ field: null, code: "failed" });
-      }
+      // No connection or a server error: the form stays open with everything typed (UX-007).
+      const result = await callAction(() => savePermitAction(permitId, patch));
       if (!result.ok) return fail({ field: ERROR_FIELD[result.error] ?? null, code: result.error });
       setOpen(false);
       if (!result.data.changed) return showToast({ message: t("unchanged") });
@@ -171,13 +167,9 @@ export function PermitEditForm({
         message: t("saved"),
         actionLabel: t("undo"),
         onAction: async () => {
-          try {
-            const undone = await savePermitAction(permitId, previous, true);
-            if (undone.ok) showToast({ message: t("savedUndone") });
-            else showError(errorText(undone.error));
-          } catch {
-            showError(errorText("failed"));
-          }
+          const undone = await callAction(() => savePermitAction(permitId, previous, true));
+          if (undone.ok) showToast({ message: t("savedUndone") });
+          else showError(errorText(undone.error));
         },
       });
     });

@@ -12,6 +12,7 @@ import {
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateShort } from "@/lib/format";
 
 type Row = { id: string; name: string; startsOn: string; required: boolean };
@@ -35,29 +36,38 @@ export function PermitEvents({
   canOpenEvents: boolean;
 }) {
   const t = useTranslations("permitDrawer");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
   const [choice, setChoice] = useState("");
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 
   function toggle(row: Row) {
     startTransition(async () => {
-      const result = await setEventRequiredAction(permitId, row.id, !row.required);
+      const result = await callAction(() =>
+        setEventRequiredAction(permitId, row.id, !row.required),
+      );
       if (!result.ok) showError(errorText(result.error));
     });
   }
 
   function remove(row: Row) {
     startTransition(async () => {
-      const result = await unlinkEventAction(permitId, row.id);
+      const result = await callAction(() => unlinkEventAction(permitId, row.id));
       if (!result.ok) return showError(errorText(result.error));
       showToast({
         message: t("eventRemoved"),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await linkEventsAction(permitId, [row.id], result.data.unlinkedTaskIds);
+          const undone = await callAction(() =>
+            linkEventsAction(permitId, [row.id], result.data.unlinkedTaskIds),
+          );
           if (!undone.ok) showError(errorText(undone.error));
         },
       });
@@ -67,7 +77,7 @@ export function PermitEvents({
   function add() {
     if (!choice) return;
     startTransition(async () => {
-      const result = await linkEventsAction(permitId, [choice]);
+      const result = await callAction(() => linkEventsAction(permitId, [choice]));
       if (!result.ok) return showError(errorText(result.error));
       setChoice("");
       showToast({ message: t("eventsAdded", { count: result.data.added }) });
