@@ -86,7 +86,10 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
       }
     >
       {/* A superseded permit is read-only, except that "Ersetzt" can be taken back in the flow. */}
+      {/* Every client island is keyed by the permit: when another permit opens in the drawer, nothing typed or
+          opened for the previous one stays (AU12). */}
       <PermitStatusFlow
+        key={permit.id}
         permitId={permit.id}
         status={permit.status}
         canWrite={can(actor.role, "permit", "write")}
@@ -111,6 +114,7 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
           </h3>
           {canWrite && (
             <PermitEditForm
+              key={permit.id}
               permitId={permit.id}
               status={permit.status}
               today={today}
@@ -276,6 +280,7 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
       </section>
 
       <PermitEvents
+        key={permit.id}
         permitId={permit.id}
         events={permit.events.map((e) => ({
           id: e.id,
@@ -360,13 +365,23 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
         )}
         <DocumentList documents={documents} canWrite={canWrite} />
         {canWrite && (
-          <DocumentUpload link={{ permitId: permit.id }} kind="permit" label={t("addDocument")} />
+          <DocumentUpload
+            key={permit.id}
+            link={{ permitId: permit.id }}
+            kind="permit"
+            label={t("addDocument")}
+          />
         )}
       </section>
 
       {canDelete && (
         <div className="border-border-subtle border-t pt-3">
-          <ArchivePermitButton permitId={permit.id} title={title} closeHref={closeHref} />
+          <ArchivePermitButton
+            key={permit.id}
+            permitId={permit.id}
+            title={title}
+            closeHref={closeHref}
+          />
         </div>
       )}
     </DrawerFrame>
