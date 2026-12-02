@@ -91,6 +91,7 @@
     "creating": "Wird angelegt …",
     "created": "{count, plural, one {# Veranstaltung angelegt} other {# Veranstaltungen angelegt}}",
     "undo": "Rückgängig",
+    "undoTooLate": "Nicht mehr rückgängig zu machen: die Veranstaltungen wurden schon bearbeitet.",
     "errors": {
       "no_dates": "Bitte mindestens einen Termin wählen.",
       "too_many_dates": "Zu viele Termine auf einmal (höchstens 60).",
