@@ -4,16 +4,24 @@
 |---|---|---|---|
 | Domain rules (pure) | `packages/core/src/**/*.test.ts` | `pnpm --filter @marktwerk/core test` | nothing |
 | Message parity (de/en) | `apps/web/scripts/check-messages.ts` | part of `pnpm test` | nothing |
+| Web unit (pure web code) | `apps/web/test/unit/*.test.ts` | part of `pnpm test` | nothing |
 | Service integration | `apps/web/test/integration/*.test.ts` | `pnpm test:integration` | Postgres |
 | Browser smoke | `apps/web/e2e/*.spec.ts` | `pnpm test:e2e` | running, seeded app |
 
 `pnpm test` (and `pnpm check`) never touch a database. Integration and e2e tests are separate commands.
 
+## Web unit tests
+Vitest project `unit` in `apps/web/vitest.config.ts`: web code that needs no database (formatters, URL and search
+parsing, permission views, Kalender grouping, the mail transport against a fake SMTP server, the proxy's login
+redirect). No global setup, no `DATABASE_URL`; `pnpm test` runs them (`vitest run --project unit`). A test that
+needs Postgres belongs in `test/integration/`.
+
 ## Service integration tests
-Vitest, node environment, config in `apps/web/vitest.config.ts`.
+Vitest project `integration`, node environment, config in `apps/web/vitest.config.ts`.
 
 - Runs against its **own database `marktwerk_test`** on the local Postgres
-  (`postgres://marktwerk:marktwerk@localhost:5432/marktwerk_test`; override with `TEST_DATABASE_URL`).
+  (`postgres://marktwerk:marktwerk@localhost:5432/marktwerk_test`; override with `TEST_DATABASE_URL`, in the
+  environment or in the root `.env`; nothing else is read from that file).
   The name must end in `_test`: the helpers refuse to truncate anything else.
 - `test/global-setup.ts` creates the database if it is missing and applies `packages/db/drizzle` (same journal as
   `drizzle-kit migrate`). So the first run is just `pnpm db:up && pnpm test:integration`. To migrate by hand:
