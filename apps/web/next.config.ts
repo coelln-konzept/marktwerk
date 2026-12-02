@@ -35,6 +35,9 @@ const nextConfig: NextConfig = {
       // "Logbuch" became "Genehmigungen" (UX pass 2026-10-22); query strings (?genehmigung=<id>) pass through.
       { source: "/logbuch", destination: "/genehmigungen", permanent: true },
       { source: "/logbuch/:path*", destination: "/genehmigungen/:path*", permanent: true },
+      // Benachrichtigungen is folded into the Übersicht (UX-D11); `?aufgabe=<id>` passes through and opens the task.
+      { source: "/benachrichtigungen", destination: "/", permanent: false },
+      { source: "/benachrichtigungen/:path*", destination: "/", permanent: false },
     ];
   },
   // Routes of hidden modules show the "noch nicht freigeschaltet" page, the address stays (UX-D7, lib/modules.ts).
