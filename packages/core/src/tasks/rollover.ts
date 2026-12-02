@@ -1,7 +1,7 @@
+import { businessDate } from "../dates/business-date";
 import { daysBetween } from "../dates/calendar";
 import { BACKLOG_AFTER_DAYS } from "../deadlines/reminders";
 import { isPastMarketLeftover } from "../events/past";
-import { berlinDay } from "./board";
 import { isSnoozed } from "./snooze";
 
 /*
@@ -50,7 +50,7 @@ export type RolloverNoticeSubject = {
 export function isRolloverNoticeSuppressed(t: RolloverNoticeSubject, today: string): boolean {
   if (t.source === "permit") return true;
   if (isSnoozed(t, today)) return true;
-  const dueOn = berlinDay(t.dueAt);
+  const dueOn = businessDate(t.dueAt);
   if (isPastMarketLeftover(t.eventEndsOn, dueOn, today)) return true;
   return daysBetween(dueOn, today) > BACKLOG_AFTER_DAYS;
 }

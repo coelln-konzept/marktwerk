@@ -1,10 +1,9 @@
 import "server-only";
-import { can, isIsoDate, MAX_MONEY_CENTS } from "@marktwerk/core";
+import { businessDate, can, isIsoDate, MAX_MONEY_CENTS } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { event, expense, staffMember, vehicle } from "@marktwerk/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -143,7 +142,7 @@ export async function createExpense(
   if (!can(actor.role, "finance", "write")) forbidden();
   const fields = parseExpenseInput(input, {
     paidBy: actor.staffMemberId,
-    today: options.today ?? todayIn(),
+    today: options.today ?? businessDate(),
   });
   return db.transaction(async (tx) => {
     await assertTargets(tx, fields);

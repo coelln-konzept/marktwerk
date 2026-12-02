@@ -4,6 +4,7 @@ import {
   aggregateBudget,
   type BudgetRow,
   type BudgetTotals,
+  businessDate,
   can,
   daysBetween,
   derivePayableStatus,
@@ -53,7 +54,7 @@ import {
   sql,
 } from "drizzle-orm";
 import { cache } from "react";
-import { formatMoney, todayIn } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { RECEIPT_KINDS } from "../services/documents";
@@ -130,7 +131,7 @@ export async function calendarItems(
   to: string,
 ): Promise<CalendarItem[]> {
   if (!canRead(actor)) return [];
-  const today = todayIn();
+  const today = businessDate();
   const rows = await db
     .select({
       id: installment.id,

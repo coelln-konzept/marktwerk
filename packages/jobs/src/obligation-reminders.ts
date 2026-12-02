@@ -1,4 +1,4 @@
-import { obligationDedupeKey, obligationReminderPlan } from "@marktwerk/core";
+import { businessDate, obligationDedupeKey, obligationReminderPlan } from "@marktwerk/core";
 import {
   type Database,
   escalationLog,
@@ -10,18 +10,6 @@ import {
   vehicle,
 } from "@marktwerk/db";
 import { and, eq, isNull } from "drizzle-orm";
-
-const TIME_ZONE = "Europe/Berlin";
-
-/** "2026-10-21" in the company's time zone. */
-function berlinDate(now: Date): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone: TIME_ZONE,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
-}
 
 /** "2026-03-31" -> "31.03.2026". */
 const germanDate = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
@@ -39,7 +27,7 @@ export async function obligationReminders(
   db: Database,
   now: Date = new Date(),
 ): Promise<{ reminded: number; escalated: number }> {
-  const today = berlinDate(now);
+  const today = businessDate(now);
 
   const rows = await db
     .select({

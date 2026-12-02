@@ -1,4 +1,4 @@
-import { addDays, can, weekday } from "@marktwerk/core";
+import { addDays, businessDate, can, weekday } from "@marktwerk/core";
 import { Info, Layers, Shapes } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,7 +8,7 @@ import { Page, PageHeader } from "@/components/shell/page";
 import { ApplySheet } from "@/components/templates/apply-sheet";
 import { ItemDrawer } from "@/components/templates/item-drawer";
 import { ItemGrid } from "@/components/templates/item-grid";
-import { dateOfInstant, PHASES } from "@/components/templates/labels";
+import { PHASES } from "@/components/templates/labels";
 import { PresetLinks } from "@/components/templates/preset-links";
 import { PushSheet } from "@/components/templates/push-sheet";
 import { TemplateSettingsButton } from "@/components/templates/template-dialogs";
@@ -18,7 +18,6 @@ import { VersionBar } from "@/components/templates/version-bar";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { todayIn } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { param } from "@/lib/url";
 import { getActor } from "@/server/actor";
@@ -240,14 +239,14 @@ export default async function TemplateEditorPage({
           id: v.id,
           version: v.version,
           status: v.status,
-          publishedOn: v.publishedAt ? dateOfInstant(v.publishedAt) : null,
+          publishedOn: v.publishedAt ? businessDate(v.publishedAt) : null,
           itemCount: v.itemCount,
         }))}
         selected={{
           id: selected.id,
           version: selected.version,
           status: selected.status,
-          publishedOn: selected.publishedAt ? dateOfInstant(selected.publishedAt) : null,
+          publishedOn: selected.publishedAt ? businessDate(selected.publishedAt) : null,
           itemCount: selected.itemCount,
         }}
         canWrite={canWrite}
@@ -347,7 +346,7 @@ export default async function TemplateEditorPage({
           eventTypes={eventTypes}
           extraAnchors={[...new Set(items.map((i) => i.anchorKey))]}
           defaultDueTime={defaults.defaultDueTime}
-          exampleDay={sampleEventDay(todayIn())}
+          exampleDay={sampleEventDay(businessDate())}
           closeHref={baseHref}
         />
       )}

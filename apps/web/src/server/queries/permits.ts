@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   countMissingPermits,
   DISPLAY_STATE_SEVERITY,
@@ -1101,9 +1102,7 @@ export async function calendarItems(
   actor: Actor,
   from: string,
   to: string,
-  today: string = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(
-    new Date(),
-  ),
+  today: string = businessDate(),
 ): Promise<CalendarItem[]> {
   if (!can(actor.role, "permit", "read")) return [];
   const rows = await db

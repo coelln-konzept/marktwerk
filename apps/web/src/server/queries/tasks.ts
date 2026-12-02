@@ -2,8 +2,8 @@ import "server-only";
 import {
   addDays,
   type BoardColumn,
-  berlinDay,
   boardColumnFor,
+  businessDate,
   type CapacityContract,
   can,
   compareCards,
@@ -221,7 +221,7 @@ function toBoardTask(r: BoardRow, today: string): BoardTask {
     eventColor: r.eventColor,
     isKey: r.isKey,
     parentId: r.parentId,
-    dueOn: r.dueAt ? berlinDay(r.dueAt) : null,
+    dueOn: r.dueAt ? businessDate(r.dueAt) : null,
     estimateMinutes: r.estimateMinutes,
     assigneeId: r.assigneeId,
     assigneeName: r.assigneeName,
@@ -234,7 +234,7 @@ function toBoardTask(r: BoardRow, today: string): BoardTask {
     subtasksDone: r.subtasksDone,
     subtasksOverdue: r.subtasksOverdue,
     openSubtasks: r.subtasksOpen,
-    completedOn: r.completedAt ? berlinDay(r.completedAt) : null,
+    completedOn: r.completedAt ? businessDate(r.completedAt) : null,
     requiresNote: r.requiresNote,
     requiresPhoto: r.requiresPhoto,
     requiresAttachment: r.requiresAttachment,
@@ -596,7 +596,7 @@ export async function getWorkload(actor: Actor, today: string, count = 8): Promi
     return list;
   };
   for (const t of tasks) {
-    const week = loadWeekStart(t.dueAt ? berlinDay(t.dueAt) : null, today);
+    const week = loadWeekStart(t.dueAt ? businessDate(t.dueAt) : null, today);
     const at = week ? weeks.indexOf(week) : -1;
     if (at >= 0) (slot(t.assigneeId)[at] as number) += t.minutes;
   }
@@ -940,7 +940,7 @@ export async function carryForwardMarketOf(actor: Actor, eventId: string): Promi
 export async function getTaskDetail(
   actor: Actor,
   taskId: string,
-  today: string = berlinDay(new Date()),
+  today: string = businessDate(new Date()),
 ): Promise<TaskDetail | null> {
   if (!isUuid(taskId)) return null;
   const assignee = db
@@ -1059,7 +1059,7 @@ export async function getTaskDetail(
         ? { market: row.eventPresetName, linked: t.templateStableKey !== null }
         : null,
     isKey: t.isKey,
-    dueOn: t.dueAt ? berlinDay(t.dueAt) : null,
+    dueOn: t.dueAt ? businessDate(t.dueAt) : null,
     dueOverridden: t.dueOverridden,
     customized: t.customized,
     estimateMinutes: t.estimateMinutes,
@@ -1122,7 +1122,7 @@ export async function listSubtasks(parentId: string, today: string): Promise<Sub
       asc(task.id),
     );
   return rows.map((r) => {
-    const dueOn = r.dueAt ? berlinDay(r.dueAt) : null;
+    const dueOn = r.dueAt ? businessDate(r.dueAt) : null;
     return {
       id: r.id,
       title: r.title,
@@ -1265,7 +1265,9 @@ export async function dueItems(actor: Actor, today: string): Promise<DueItem[]> 
     .limit(DUE_LIMIT);
   return rows.map((r) => {
     const overdueSubtask = r.subtasksOverdue > 0;
-    const dueOn = berlinDay((r.dueAt ?? new Date(r.firstOverdueSubtask as Date | string)) as Date);
+    const dueOn = businessDate(
+      (r.dueAt ?? new Date(r.firstOverdueSubtask as Date | string)) as Date,
+    );
     return {
       kind: "task" as const,
       id: r.id,
@@ -1310,7 +1312,7 @@ export async function calendarItems(
   actor: Actor,
   from: string,
   to: string,
-  today: string = berlinDay(new Date()),
+  today: string = businessDate(new Date()),
   /** "Nur meine Zuständigkeit": only the actor's own tasks, even for owners and managers. */
   mineOnly = false,
 ): Promise<CalendarItem[]> {
@@ -1341,7 +1343,7 @@ export async function calendarItems(
     .orderBy(asc(task.dueAt), asc(task.title))
     .limit(CALENDAR_LIMIT);
   return rows.map((r) => {
-    const date = berlinDay(r.dueAt as Date);
+    const date = businessDate(r.dueAt as Date);
     return {
       layer: "tasks" as const,
       id: r.id,

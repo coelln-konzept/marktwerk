@@ -1,8 +1,8 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { Bell } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { formatAgo, todayIn } from "@/lib/format";
+import { formatAgo } from "@/lib/format";
 import { HIDDEN_MODULES } from "@/lib/modules";
 import { getActor } from "@/server/actor";
 import { companyBell, latestNotifications, unreadCount } from "@/server/queries/notifications";
@@ -22,7 +22,7 @@ export async function NotificationBell() {
         unread={bell.unread}
         open={bell.open}
         items={bell.items}
-        today={todayIn("Europe/Berlin", now)}
+        today={businessDate(now)}
       />
     );
   }

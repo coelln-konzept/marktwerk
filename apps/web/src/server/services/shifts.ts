@@ -1,5 +1,12 @@
 import "server-only";
-import { can, isClockTime, isIsoDate, type ShiftStatus, shiftLength } from "@marktwerk/core";
+import {
+  businessDate,
+  can,
+  isClockTime,
+  isIsoDate,
+  type ShiftStatus,
+  shiftLength,
+} from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { dutyRole, event, shift, shiftRevision, staffMember } from "@marktwerk/db/schema";
 import { and, eq, isNull, ne, sql } from "drizzle-orm";
@@ -55,9 +62,6 @@ type Fields = Omit<ShiftInput, "status"> & { status: ShiftStatus };
 /** Longest shift accepted (typo guard: 08:00-07:00 is not a 23 hour shift). */
 const MAX_SHIFT_MINUTES = 16 * 60;
 const MAX_BREAK_MINUTES = 12 * 60;
-
-const berlinToday = () =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date());
 
 function derivedStatus(f: Pick<ShiftInput, "actualStart" | "actualEnd">): ShiftStatus {
   return f.actualStart && f.actualEnd ? "worked" : "confirmed";
@@ -212,7 +216,7 @@ export async function createShift(
     status: input.status ?? derivedStatus(input),
   };
   checkIds(fields);
-  validate(fields, opts.today ?? berlinToday());
+  validate(fields, opts.today ?? businessDate());
 
   return db.transaction(async (tx) => {
     await inOpenMonth(tx, fields.workDate);
@@ -282,7 +286,7 @@ export async function updateShift(
   if (!isUuid(shiftId)) throw new ShiftInputError("not_found");
   const why = reason.trim();
   if (why.length < 3) throw new ShiftInputError("reason_required");
-  const today = opts.today ?? berlinToday();
+  const today = opts.today ?? businessDate();
 
   return db.transaction(async (tx) => {
     const current = await loadForUpdate(tx, shiftId, expectedVersion);
@@ -363,7 +367,7 @@ export async function recordShiftTimes(
 ): Promise<{ id: string; version: number; changed: boolean }> {
   assertManage(actor);
   if (!isUuid(shiftId)) throw new ShiftInputError("not_found");
-  const today = opts.today ?? berlinToday();
+  const today = opts.today ?? businessDate();
 
   const first = await db.transaction(async (tx) => {
     const current = await loadForUpdate(tx, shiftId, expectedVersion);

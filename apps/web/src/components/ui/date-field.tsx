@@ -1,10 +1,11 @@
 "use client";
 
+import { businessDate } from "@marktwerk/core";
 import { CalendarDays, TriangleAlert } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useRef, useState } from "react";
 import { checkDateInput, type DateInputError } from "@/lib/date-input";
-import { formatDateWithWeekday, formatWeek, todayIn } from "@/lib/format";
+import { formatDateWithWeekday, formatWeek } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { Input } from "./input";
 
@@ -86,7 +87,7 @@ export function DateField({
     setTouched(false);
   }, [value]);
 
-  const today = todayIn();
+  const today = businessDate();
   const check = checkDateInput(text, { today, min, max, required });
   const errorText = check.error ? errorMessage(check.error) : null;
 

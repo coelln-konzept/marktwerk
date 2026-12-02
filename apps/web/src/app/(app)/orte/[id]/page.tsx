@@ -1,4 +1,4 @@
-import { can, formatCoordinate, mapsRouteUrl } from "@marktwerk/core";
+import { businessDate, can, formatCoordinate, mapsRouteUrl } from "@marktwerk/core";
 import { ArrowRight, Check, FileCheck2, Navigation, Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -25,7 +25,7 @@ import { Facts } from "@/components/ui/vorschau";
 import { ArchiveVenueButton } from "@/components/venues/archive-button";
 import { RowControls } from "@/components/venues/row-controls";
 import { AddZoneButton, ZoneControls } from "@/components/venues/zone-controls";
-import { formatDateRange, formatLength, todayIn } from "@/lib/format";
+import { formatDateRange, formatLength } from "@/lib/format";
 import { rruleText } from "@/lib/rrule-text";
 import { getActor } from "@/server/actor";
 import { listPresets } from "@/server/queries/presets";
@@ -48,7 +48,7 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
   const tm = await getTranslations("venues.manage");
   const tp = await getTranslations("requirements");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const canWrite = can(actor.role, "venue", "write");
   const canDelete = can(actor.role, "venue", "delete");
   const showEvents = can(actor.role, "event", "read");

@@ -1,7 +1,7 @@
 import "server-only";
 import {
   addDays,
-  berlinDay,
+  businessDate,
   can,
   type EventPermitLine,
   OPEN_STATUSES,
@@ -285,7 +285,7 @@ export async function listOtherTasks(
   return rows.map((r) => ({
     id: r.id,
     title: r.title,
-    dueOn: r.dueAt ? berlinDay(r.dueAt) : null,
+    dueOn: r.dueAt ? businessDate(r.dueAt) : null,
     isKey: hide.keyTasks ? false : r.isKey,
     assigneeName: r.assigneeName,
     waiting: r.status === "waiting_external" ? { reason: r.waitingReason?.trim() || null } : null,
@@ -334,7 +334,7 @@ export async function pastEventTasks(
     list.push({
       id: r.id,
       title: r.title,
-      dueOn: r.dueAt ? berlinDay(r.dueAt) : null,
+      dueOn: r.dueAt ? businessDate(r.dueAt) : null,
       isKey: r.isKey,
     });
     byEvent.set(r.eventId, list);

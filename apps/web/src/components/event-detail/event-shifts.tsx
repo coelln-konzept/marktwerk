@@ -1,8 +1,9 @@
+import { businessDate } from "@marktwerk/core";
 import { getLocale, getTranslations } from "next-intl/server";
 import { loadShiftScreen } from "@/components/team/shift-env";
 import { toShiftView } from "@/components/team/shift-types";
 import { ShiftsPanel } from "@/components/team/shifts-panel";
-import { formatDateRange, todayIn } from "@/lib/format";
+import { formatDateRange } from "@/lib/format";
 import type { Actor } from "@/server/actor";
 import type { EventDetail } from "@/server/queries/events";
 
@@ -12,7 +13,7 @@ import type { EventDetail } from "@/server/queries/events";
  */
 export async function EventShifts({ event, actor }: { event: EventDetail; actor: Actor }) {
   const [t, locale] = await Promise.all([getTranslations("hours.shift"), getLocale()]);
-  const today = todayIn();
+  const today = businessDate();
   const { list, env } = await loadShiftScreen(actor, { eventId: event.id }, today, locale, {
     months: [event.startsOn, event.endsOn],
     range: { from: event.startsOn, to: event.endsOn },

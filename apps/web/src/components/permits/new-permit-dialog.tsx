@@ -1,5 +1,6 @@
 "use client";
 
+import { businessDate } from "@marktwerk/core";
 import { Plus } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -13,7 +14,6 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { VenuePicker } from "@/components/venues/venue-picker";
-import { todayIn } from "@/lib/format";
 import { PERMIT_TYPE_KEYS } from "@/lib/permit-status";
 
 type Field = "venue" | "title" | "season" | "apply";
@@ -98,7 +98,7 @@ export function NewPermitDialog({
   // "+ Neu › Genehmigung" in the top bar links here with ?neu=1.
   useOpenOnNew(openDialog);
 
-  const applyByPast = applyBy !== "" && applyBy < todayIn();
+  const applyByPast = applyBy !== "" && applyBy < businessDate();
 
   function submit() {
     setError(null);

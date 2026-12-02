@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { Eye, Plus, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -11,7 +11,6 @@ import { LiveSearch } from "@/components/ui/live-search";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { RowActions, rowFocus, Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { todayIn } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listVenues } from "@/server/queries/venues";
@@ -31,7 +30,7 @@ export default async function VenuesPage({ searchParams }: PageProps<"/orte">) {
   const tm = await getTranslations("venues.manage");
   const q = param(sp.q)?.slice(0, 100);
   const vorschauId = param(sp.vorschau);
-  const rows = await listVenues(actor, todayIn(), q);
+  const rows = await listVenues(actor, businessDate(), q);
   const showUpcoming = rows.some((r) => r.upcoming !== null);
 
   return (

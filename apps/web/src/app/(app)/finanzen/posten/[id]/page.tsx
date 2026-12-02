@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -14,7 +14,7 @@ import { Page, PageHeader } from "@/components/shell/page";
 import { buttonVariants } from "@/components/ui/button";
 import { Panel, PanelBody, PanelHeader, PanelTitle } from "@/components/ui/panel";
 import { Facts } from "@/components/ui/vorschau";
-import { formatDate, formatMoney, todayIn } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { getPayable, listFinanceOptions } from "@/server/queries/finance";
 import { requirePermission } from "@/server/session";
@@ -24,7 +24,7 @@ export async function generateMetadata({
 }: PageProps<"/finanzen/posten/[id]">): Promise<Metadata> {
   await requirePermission("finance", "read");
   const { id } = await params;
-  const payable = await getPayable(await getActor(), id, todayIn());
+  const payable = await getPayable(await getActor(), id, businessDate());
   return { title: payable?.title };
 }
 
@@ -33,7 +33,7 @@ export default async function PayablePage({ params }: PageProps<"/finanzen/poste
   await requirePermission("finance", "read");
   const { id } = await params;
   const actor = await getActor();
-  const today = todayIn();
+  const today = businessDate();
   const payable = await getPayable(actor, id, today);
   if (!payable) notFound();
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { parseWholeNumber } from "@marktwerk/core";
+import { businessDate, parseWholeNumber } from "@marktwerk/core";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -13,7 +13,6 @@ import { FORM_SECTION, FORM_SECTION_TITLE } from "@/components/ui/form-section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
-import { todayIn } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { FieldError, FormErrorSummary, useFieldErrors } from "./field-errors";
 import { useErrorText } from "./shared";
@@ -130,7 +129,7 @@ export function VehicleForm({
   function submit() {
     clear();
     // Every wrong field is answered on the spot, at the field (no round trip); the first one gets the focus.
-    const today = todayIn();
+    const today = businessDate();
     const found: Record<string, string> = {};
     if (name.trim() === "") found.name = errorText("invalid_name");
     if (plate.trim() === "") found.plate = errorText("plate_required");

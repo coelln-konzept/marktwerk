@@ -8,6 +8,7 @@
  * database that already holds synthetic data is only seeded again with an explicit date (the one it was first
  * seeded with); otherwise reset it first.
  */
+import { businessDate } from "@marktwerk/core";
 import { createDb } from "@marktwerk/db";
 import { sql } from "drizzle-orm";
 
@@ -26,9 +27,7 @@ if (!process.env.SYNTHETIC_REFERENCE_DATE) {
     );
     process.exit(1);
   }
-  process.env.SYNTHETIC_REFERENCE_DATE = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Europe/Berlin",
-  }).format(new Date());
+  process.env.SYNTHETIC_REFERENCE_DATE = businessDate();
 }
 console.log(`synthetic data as of ${process.env.SYNTHETIC_REFERENCE_DATE}`);
 

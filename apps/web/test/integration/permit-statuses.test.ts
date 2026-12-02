@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { businessDate } from "@marktwerk/core";
 import {
   auditLog,
   dutyRole,
@@ -11,7 +12,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { todayIn } from "@/lib/format";
 import { db } from "@/server/db";
 import { createEventsFromPreset } from "@/server/services/events";
 import {
@@ -182,7 +182,7 @@ describe("Abgelehnt", () => {
     expect(rejected.previous).toMatchObject({ status: "applied", rejectedOn: null });
     expect(await permitRow(p.id)).toMatchObject({
       status: "not_started",
-      rejectedOn: todayIn(),
+      rejectedOn: businessDate(),
       appliedAt: null,
       expectedDecisionOn: null,
     });
@@ -193,7 +193,7 @@ describe("Abgelehnt", () => {
     expect(entry?.diff).toMatchObject({
       from: "applied",
       to: "not_started",
-      rejectedOn: todayIn(),
+      rejectedOn: businessDate(),
       expectedDecisionOn: "2027-01-15",
     });
 
@@ -202,17 +202,20 @@ describe("Abgelehnt", () => {
     expect(await permitRow(p.id)).toMatchObject({
       status: "applied",
       rejectedOn: null,
-      appliedAt: todayIn(),
+      appliedAt: businessDate(),
       expectedDecisionOn: "2027-01-15",
     });
 
     // Rejected again, then applied for again: the hint is gone; undo of that brings it back.
     await rejectPermit(owner, p.id);
     const again = await setPermitStatus(owner, p.id, "applied");
-    expect(again.previous.rejectedOn).toBe(todayIn());
+    expect(again.previous.rejectedOn).toBe(businessDate());
     expect(await permitRow(p.id)).toMatchObject({ status: "applied", rejectedOn: null });
     await restorePermitStatus(owner, p.id, "applied", again.previous, again.closedTaskIds);
-    expect(await permitRow(p.id)).toMatchObject({ status: "not_started", rejectedOn: todayIn() });
+    expect(await permitRow(p.id)).toMatchObject({
+      status: "not_started",
+      rejectedOn: businessDate(),
+    });
   });
 
   it("ticking the permit's own task files it again and clears rejected_on", async () => {

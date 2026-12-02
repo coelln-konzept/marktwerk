@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   type CompanyKind,
   type CompanySeverity,
   can,
@@ -24,7 +25,6 @@ import {
   task,
 } from "@marktwerk/db/schema";
 import { and, desc, eq, inArray, isNull, like, ne } from "drizzle-orm";
-import { todayIn } from "@/lib/format";
 import type { ModuleHide } from "@/lib/modules";
 import type { Actor } from "../actor";
 import { db } from "../db";
@@ -150,7 +150,7 @@ const marketOf = (e: MarketSource): CompanyMarket | null =>
 async function loadCompanyRows(
   now: Date,
 ): Promise<{ rows: CompanyNotificationRow[]; today: string }> {
-  const today = todayIn("Europe/Berlin", now);
+  const today = businessDate(now);
   const base = and(
     isNull(notification.recipientStaffMemberId),
     like(notification.dedupeKey, "company:%"),
@@ -269,7 +269,7 @@ async function loadCompanyRows(
         isKey = t.isKey;
         taskStatus = t.status;
         openSubtasks = t.openSubtasks;
-        const currentDue = t.dueAt ? todayIn("Europe/Berlin", t.dueAt) : null;
+        const currentDue = t.dueAt ? businessDate(t.dueAt) : null;
         dueOn = currentDue ?? key.dueOn;
         const eventOk =
           !t.eventId ||
@@ -385,7 +385,7 @@ export async function listCompanyNotifications(
     artCounts: { tasks: 0, permits: 0 },
     markets: [],
     unread: 0,
-    today: todayIn("Europe/Berlin", now),
+    today: businessDate(now),
   };
   if (!can(actor.role, "notification", "read")) return empty;
   const { rows: all, today } = await loadCompanyRows(now);

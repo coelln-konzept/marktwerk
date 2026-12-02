@@ -1,3 +1,4 @@
+import { businessDate } from "@marktwerk/core";
 import { SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -12,7 +13,7 @@ import { PAGE_SIZE, Pager, pageOf } from "@/components/ui/pager";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { rowFocus, Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { formatDate, todayIn } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listOldPermits } from "@/server/queries/archive";
@@ -37,7 +38,7 @@ export default async function ArchivePermitsPage({
   const t = await getTranslations("archive.permits");
   const tTypes = await getTranslations("permitTypes");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const q = param(sp.q)?.slice(0, 100);
   const first = await listOldPermits(actor, today, { q, page: 1, size: PAGE_SIZE });
   const page = pageOf(param(sp.seite), first.total);

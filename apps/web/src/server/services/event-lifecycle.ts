@@ -1,5 +1,5 @@
 import "server-only";
-import { can, shouldAutoConfirm } from "@marktwerk/core";
+import { businessDate, can, shouldAutoConfirm } from "@marktwerk/core";
 import {
   allowedTransitions,
   canTransition,
@@ -28,7 +28,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -267,7 +266,7 @@ export async function autoConfirmEvents(
         isNull(permit.archivedAt),
       ),
     );
-  const today = todayIn();
+  const today = businessDate();
   const confirmed = planned.filter(
     (e) =>
       canTransition(e.status, "confirmed") &&

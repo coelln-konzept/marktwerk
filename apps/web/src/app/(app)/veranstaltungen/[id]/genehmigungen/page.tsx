@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { FileCheck2 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -14,7 +14,7 @@ import { KeyboardRows } from "@/components/ui/keyboard-rows";
 import { Panel, panelActionLink } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { rowFocus, Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { formatDate, todayIn } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { isModuleHidden } from "@/lib/modules";
 import { hrefWith, param } from "@/lib/url";
 import { cn } from "@/lib/utils";
@@ -47,14 +47,14 @@ export default async function EventPermitsPage({
   const tHealth = await getTranslations("health");
   const tTypes = await getTranslations("permitTypes");
   const locale = await getLocale();
-  const permits = await listEventPermits(actor, event, todayIn());
+  const permits = await listEventPermits(actor, event, businessDate());
   const level = permits.health ?? "none";
   const none = <span className="text-faint-foreground">–</span>;
   const path = `/veranstaltungen/${event.id}/genehmigungen`;
   const canWritePermits = can(actor.role, "permit", "write");
   const canWriteTasks = can(actor.role, "task", "write");
   const staff = canWriteTasks ? await listStaffOptions() : [];
-  const today = todayIn();
+  const today = businessDate();
   const adders =
     canWritePermits || canWriteTasks ? (
       <span className="flex flex-wrap items-center gap-2">

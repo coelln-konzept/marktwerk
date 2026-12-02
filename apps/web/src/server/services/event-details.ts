@@ -2,7 +2,7 @@ import "server-only";
 import {
   type AnchorKey,
   addDays,
-  berlinDay,
+  businessDate,
   type CandidateCheck,
   CLOSED_TASK_STATUSES,
   can,
@@ -32,7 +32,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "../../lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -276,7 +275,8 @@ function target(current: EventRow, change: ScheduleChange) {
 /** A new first day picked in "Verschieben" must lie in the plausible range (UX-041; the undo may go back). */
 function checkNewFirstDay(startsOn: string) {
   if (!isIsoDate(startsOn)) throw new EventDetailsInputError("invalid_date");
-  if (!isEventDateInRange(startsOn, todayIn())) throw new EventDetailsInputError("out_of_range");
+  if (!isEventDateInRange(startsOn, businessDate()))
+    throw new EventDetailsInputError("out_of_range");
 }
 
 /** Open, dated tasks of the event that a change of dates leaves where they are (not in `shifted`). */
@@ -303,7 +303,7 @@ async function keptTasks(eventId: string, shifted: ShiftedTask[], endsOn: string
     if (r.dueOverridden) kept.manual++;
     else if (r.anchorKey === null || r.offsetDays === null) kept.noRule++;
     else continue; // follows its anchor, the date just stays the same
-    if (r.dueAt && berlinDay(r.dueAt) > endsOn) kept.afterEnd++;
+    if (r.dueAt && businessDate(r.dueAt) > endsOn) kept.afterEnd++;
   }
   return kept;
 }
@@ -366,15 +366,15 @@ export async function previewEventSchedule(
   const shifted = unchanged
     ? []
     : await planTaskShift(db, { eventId: id }, new Map([...old, ...Object.entries(anchors)]));
-  const today = todayIn();
+  const today = businessDate();
   const toRows = (list: ShiftedTask[]) =>
     list
       .map((s) => {
-        const to = berlinDay(s.to);
+        const to = businessDate(s.to);
         return {
           id: s.id,
           title: s.title,
-          from: s.from ? berlinDay(s.from) : null,
+          from: s.from ? businessDate(s.from) : null,
           to,
           overdue: to < today,
         };
@@ -548,7 +548,7 @@ export async function moveEvent(
           tx,
           id,
           { startsOn: next.startsOn, season: seasonOf(next.startsOn) },
-          todayIn(),
+          businessDate(),
         );
     const { anchors, shifted } = await applySchedule(tx, current, next);
     const permits = plan ? await applyApplyByShift(tx, plan.moving) : [];

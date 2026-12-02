@@ -1,4 +1,5 @@
 import {
+  businessDate,
   daysBetween,
   isHappening,
   type OverviewPermit,
@@ -27,13 +28,7 @@ import { KeyTaskMark } from "@/components/ui/key-task-mark";
 import { Panel, PanelBody, panelActionLink } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { rowFocus } from "@/components/ui/table";
-import {
-  formatDateShort,
-  formatDateWithWeekday,
-  formatMoney,
-  formatNumber,
-  todayIn,
-} from "@/lib/format";
+import { formatDateShort, formatDateWithWeekday, formatMoney, formatNumber } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import type { EventOverview } from "@/server/queries/event-overview";
@@ -490,7 +485,7 @@ export async function FactsPanel({ event, canWrite }: { event: EventDetail; canW
             <FactsDialog
               eventId={event.id}
               durationDays={daysBetween(event.startsOn, event.endsOn) + 1}
-              happening={isHappening(event, todayIn())}
+              happening={isHappening(event, businessDate())}
               facts={{
                 schedule: event.schedule,
                 pricePerMCents: event.pricePerMCents,

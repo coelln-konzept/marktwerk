@@ -1,4 +1,4 @@
-import { isoWeek } from "@marktwerk/core";
+import { businessDate, isoWeek } from "@marktwerk/core";
 
 /*
  * German-first formats (UX concept §8): 16.05.2026 · Sa 16.05. · 14:30 Uhr · 1.234,56 € · 4,50 m · KW 20.
@@ -83,7 +83,7 @@ const yearSuffix = (year: string, locale: string) => (locale === "en" ? `/${year
  * "Sa 16.05." in the current year, "Sa 16.05.2027" in any other: lists where 2026 and 2027 mix need the
  * year, lists of the running year stay short. `today` is the business date to compare with.
  */
-export function formatDateShortYear(date: string, locale: string, today: string = todayIn()) {
+export function formatDateShortYear(date: string, locale: string, today: string = businessDate()) {
   const short = formatDateShort(date, locale);
   return date.slice(0, 4) === today.slice(0, 4)
     ? short
@@ -95,7 +95,7 @@ export function formatDateRangeYear(
   startsOn: string,
   endsOn: string,
   locale: string,
-  today: string = todayIn(),
+  today: string = businessDate(),
 ): string {
   const year = today.slice(0, 4);
   const startYear = startsOn.slice(0, 4);
@@ -144,7 +144,7 @@ export function formatAgo(then: Date, now: Date, locale: string): string | null 
   const days = Math.floor(hours / 24);
   if (days < 14)
     return `${days} ${en ? (days === 1 ? "day" : "days") : days === 1 ? "Tag" : "Tagen"}`;
-  return formatDate(todayIn("Europe/Berlin", then), locale);
+  return formatDate(businessDate(then), locale);
 }
 
 /** "120" or "1.234,56" (German) or "1234.56" → integer cents; null if empty, NaN if not an amount. */
@@ -164,16 +164,6 @@ export function centsToInput(cents: number | null, locale: string): string {
     maximumFractionDigits: 2,
     useGrouping: false,
   }).format(cents / 100);
-}
-
-/** Today's business date in the company's time zone. */
-export function todayIn(timeZone = "Europe/Berlin", now: Date = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(now);
 }
 
 /** 7,5 Std. / 7.5 h (minutes in). */

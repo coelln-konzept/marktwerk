@@ -1,5 +1,6 @@
 "use client";
 
+import { businessDate } from "@marktwerk/core";
 import { ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -8,7 +9,7 @@ import { setNextTimeNoteDoneAction } from "@/app/(app)/next-time-notes-actions";
 import { useShell } from "@/components/shell/shell-context";
 import { TickMark } from "@/components/task/task-tick";
 import { callAction } from "@/lib/call-action";
-import { formatDate, formatDateWithWeekday, todayIn } from "@/lib/format";
+import { formatDate, formatDateWithWeekday } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { NextTimeNoteRow } from "@/server/queries/next-time-notes";
 import { useNoteErrorText } from "./next-time-note-form";
@@ -17,7 +18,7 @@ import { useNoteErrorText } from "./next-time-note-form";
 const short = (text: string) => (text.length > 60 ? `${text.slice(0, 60).trimEnd()} …` : text);
 
 /** The Berlin calendar day of an ISO instant. */
-const dayOf = (iso: string) => todayIn("Europe/Berlin", new Date(iso));
+const dayOf = (iso: string) => businessDate(new Date(iso));
 
 /**
  * The notes of a market (Fahrplan R25): open ones as rows with the shared tick (a click marks the note done,

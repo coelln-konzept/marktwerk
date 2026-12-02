@@ -1,4 +1,9 @@
-import { can, OBLIGATION_DISPLAY_ORDER, type ObligationDisplayStatus } from "@marktwerk/core";
+import {
+  businessDate,
+  can,
+  OBLIGATION_DISPLAY_ORDER,
+  type ObligationDisplayStatus,
+} from "@marktwerk/core";
 import { ClipboardList, Plus, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -16,7 +21,7 @@ import { FilterChip } from "@/components/ui/chip";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { formatDate, todayIn } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listObligations } from "@/server/queries/company";
@@ -37,7 +42,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
   const t = await getTranslations("company");
   const to = await getTranslations("company.obligations");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const canWrite = can(actor.role, "company", "write");
 
   const statusParam = param(sp.status);

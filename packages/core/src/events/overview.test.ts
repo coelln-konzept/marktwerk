@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { businessDate } from "../dates/business-date";
 import type { EventPermitInput } from "../permits/status";
-import { berlinDay } from "../tasks/board";
 import {
   eventCountdown,
   eventPermitLine,
@@ -247,10 +247,10 @@ describe("missingReason", () => {
 
   it("uses Berlin days of due instants, also around daylight saving time", () => {
     // 25 Oct 2026, 02:00 CEST -> 02:00 CET: 00:30 CEST on the 25th is still the 25th
-    const lateOn24th = berlinDay(new Date("2026-10-24T21:59:00Z")); // 23:59 CEST on the 24th
-    const earlyOn25th = berlinDay(new Date("2026-10-24T22:30:00Z")); // 00:30 CEST on the 25th
-    const lateOn25th = berlinDay(new Date("2026-10-25T22:59:00Z")); // 23:59 CET on the 25th
-    const earlyOn26th = berlinDay(new Date("2026-10-25T23:30:00Z")); // 00:30 CET on the 26th
+    const lateOn24th = businessDate(new Date("2026-10-24T21:59:00Z")); // 23:59 CEST on the 24th
+    const earlyOn25th = businessDate(new Date("2026-10-24T22:30:00Z")); // 00:30 CEST on the 25th
+    const lateOn25th = businessDate(new Date("2026-10-25T22:59:00Z")); // 23:59 CET on the 25th
+    const earlyOn26th = businessDate(new Date("2026-10-25T23:30:00Z")); // 00:30 CET on the 26th
     expect([lateOn24th, earlyOn25th, lateOn25th, earlyOn26th]).toEqual([
       "2026-10-24",
       "2026-10-25",

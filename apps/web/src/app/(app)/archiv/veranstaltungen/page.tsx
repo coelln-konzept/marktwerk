@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { Eye, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -18,7 +18,7 @@ import { Panel } from "@/components/ui/panel";
 import { LinkRow } from "@/components/ui/row-link";
 import { EmptyState } from "@/components/ui/states";
 import { RowActions, rowFocus, Table, TD, TH, THead } from "@/components/ui/table";
-import { formatDateRangeYear, todayIn } from "@/lib/format";
+import { formatDateRangeYear } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listEventTypeOptions } from "@/server/queries/event-form";
@@ -47,7 +47,7 @@ export default async function ArchiveEventsPage({
   const t = await getTranslations("archive.events");
   const tEvents = await getTranslations("events");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
 
   const seasons = (await listSeasons(actor)).filter((s) => s <= Number(today.slice(0, 4)));
   const yearParam = Number(param(sp.jahr));

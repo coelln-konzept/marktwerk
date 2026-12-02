@@ -1,4 +1,5 @@
 import {
+  businessDate,
   type DigestItem,
   digestUrgency,
   flaggedDueAt,
@@ -23,7 +24,6 @@ import {
 import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import {
   appUrl,
-  berlinDate,
   emailSettings,
   isEmailDisabled,
   notOfPastEvent,
@@ -47,7 +47,7 @@ export async function dailyDigest(db: Database, now: Date = new Date()): Promise
   // Master switch and digest switch: while either is off nothing is queued (no backlog builds up).
   const config = await emailSettings(db);
   if (!config.emailEnabled || !config.dailyDigestEnabled) return { people: 0, queued: 0 };
-  const today = berlinDate(now);
+  const today = businessDate(now);
   const people = await db
     .select({
       id: staffMember.id,
@@ -133,7 +133,7 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
   for (const t of tasks) {
     const { dueAt } = flaggedDueAt(t.dueAt, subDues.get(t.id) ?? [], todayStart);
     if (!dueAt) continue;
-    const dueOn = berlinDate(dueAt);
+    const dueOn = businessDate(dueAt);
     const urgency = digestUrgency(dueOn, today);
     if (!urgency) continue;
     items.push({

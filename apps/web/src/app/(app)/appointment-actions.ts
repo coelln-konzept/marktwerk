@@ -1,5 +1,6 @@
 "use server";
 
+import { businessDate } from "@marktwerk/core";
 import { refresh } from "next/cache";
 import { getActor } from "@/server/actor";
 import { getAppointment } from "@/server/queries/appointments";
@@ -61,7 +62,7 @@ export async function loadAppointmentFormAction(id: string | null) {
     listContactOptions(),
     id ? getAppointment(id) : Promise.resolve(null),
   ]);
-  const today = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin" }).format(new Date());
+  const today = businessDate();
   return {
     today,
     venues: venues.map((v) => ({ id: v.id, name: v.name, city: v.city })),

@@ -1,11 +1,11 @@
 "use client";
 
-import { addDays } from "@marktwerk/core";
+import { addDays, businessDate } from "@marktwerk/core";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { OptionalMark } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
-import { formatDateRange, formatWeek, todayIn } from "@/lib/format";
+import { formatDateRange, formatWeek } from "@/lib/format";
 import { rruleText } from "@/lib/rrule-text";
 import { cn } from "@/lib/utils";
 import { type Rhythm, rhythmToRule, SET_POSITIONS, upcomingDates, WEEKDAY_ORDER } from "./rhythm";
@@ -87,7 +87,7 @@ export function RhythmBuilder({
   const locale = useLocale();
   const names = useCalendarNames(locale);
   const rule = rhythmToRule(rhythm, storedRule) ?? null;
-  const dates = useMemo(() => upcomingDates(rule, todayIn()), [rule]);
+  const dates = useMemo(() => upcomingDates(rule, businessDate()), [rule]);
   const days = Number.isInteger(durationDays) && durationDays >= 1 ? durationDays : 1;
   const toggle = (list: number[], value: number, on: boolean) =>
     on ? [...new Set([...list, value])] : list.filter((v) => v !== value);

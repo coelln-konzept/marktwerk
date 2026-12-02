@@ -1,5 +1,5 @@
 import "server-only";
-import { type HealthDimensions, type HealthLevel, teamHealth } from "@marktwerk/core";
+import { businessDate, type HealthDimensions, type HealthLevel, teamHealth } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   dutyRole,
@@ -12,7 +12,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, asc, count, eq, gte, lt, lte, ne, type SQL, sql } from "drizzle-orm";
 import { cache } from "react";
-import { todayIn } from "@/lib/format";
 import {
   escapeLike,
   escapeRegex,
@@ -163,7 +162,7 @@ export async function listEvents(actor: Actor, filters: EventFilters) {
     .leftJoin(eventPreset, eq(eventPreset.id, event.presetId))
     .where(where(actor, filters))
     .orderBy(asc(event.startsOn), asc(event.name));
-  const dims = await dimensionHealth(actor, rows, todayIn());
+  const dims = await dimensionHealth(actor, rows, businessDate());
   return rows.map((r) => ({
     ...r,
     health: healthOf(r.status, r.duties, required, dims.get(r.id)),
@@ -329,7 +328,7 @@ export const getEvent = cache(async (actor: Actor, id: string) => {
     await dimensionHealth(
       actor,
       [{ id, startsOn: found.startsOn, endsOn: found.endsOn }],
-      todayIn(),
+      businessDate(),
     )
   ).get(id);
   return {

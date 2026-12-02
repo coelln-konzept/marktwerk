@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { CalendarPlus, CalendarRange, History, SearchX } from "lucide-react";
 import type { Metadata } from "next";
@@ -20,7 +20,6 @@ import { LiveSearch } from "@/components/ui/live-search";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TH, THead } from "@/components/ui/table";
-import { todayIn } from "@/lib/format";
 import { isModuleHidden } from "@/lib/modules";
 import { EVENT_STATUS, EVENT_STATUSES } from "@/lib/status";
 import { hrefWith, param } from "@/lib/url";
@@ -65,7 +64,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   const tNav = await getTranslations("nav");
   const tStatus = await getTranslations("status.event");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const canWriteEvents = can(actor.role, "event", "write");
 
   // The Kalender page covers the month view; old `?ansicht=kalender` links go there.

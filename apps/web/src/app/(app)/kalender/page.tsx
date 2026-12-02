@@ -1,5 +1,6 @@
 import {
   addDays,
+  businessDate,
   CALENDAR_YEAR_MAX,
   CALENDAR_YEAR_MIN,
   can,
@@ -79,7 +80,6 @@ import {
   formatMonth,
   formatMonthName,
   formatWeekdayDayMonth,
-  todayIn,
 } from "@/lib/format";
 import { type CalendarHoliday, quietHoursValues } from "@/lib/holidays";
 import { HIDDEN_MODULES, isModuleVisible } from "@/lib/modules";
@@ -151,7 +151,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   const tStatus = await getTranslations("status.event");
   const tNotes = await getTranslations("holidayNotes");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
 
   // Layers: explicit in the URL, else the person's saved selection, else everything on.
   const canMine = actor.staffMemberId !== null && isModuleVisible("team");

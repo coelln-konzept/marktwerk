@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   defaultAnchors,
   defaultSchedule,
@@ -27,7 +28,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -334,7 +334,7 @@ export async function createManualEvent(
   if (!can(actor.role, "event", "write")) forbidden();
   const days = validateDates([input.startsOn]);
   // A typo like 9999 or 0001 would create an event nobody finds again (UX-041).
-  if (!isInEventDateRange(input.startsOn, todayIn()))
+  if (!isInEventDateRange(input.startsOn, businessDate()))
     throw new EventInputError("date_out_of_range");
   const startWith =
     input.startWith === undefined ? { kind: "empty" as const } : parseStartWith(input.startWith);

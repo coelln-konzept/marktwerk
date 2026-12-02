@@ -1,5 +1,6 @@
 import {
   addDays,
+  businessDate,
   clampToLookupRange,
   defaultSchedule,
   eventDateRange,
@@ -8,7 +9,6 @@ import {
 import { auditLog, event, eventAnchor, eventDuty } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { todayIn } from "@/lib/format";
 import { db } from "@/server/db";
 import {
   createManualEvent,
@@ -167,12 +167,12 @@ describe("createManualEvent (Einzeltermin)", () => {
       ["a typo far in the past (UX-041)", { startsOn: "0001-01-01" }, "date_out_of_range"],
       [
         "the day after the last plannable year",
-        { startsOn: addDays(eventDateRange(todayIn()).max, 1) },
+        { startsOn: addDays(eventDateRange(businessDate()).max, 1) },
         "date_out_of_range",
       ],
       [
         "the day before the first plannable year",
-        { startsOn: addDays(eventDateRange(todayIn()).min, -1) },
+        { startsOn: addDays(eventDateRange(businessDate()).min, -1) },
         "date_out_of_range",
       ],
       ["a time that isn't one", { schedule: [visitors("8", "25:00")] }, "invalid_schedule"],
@@ -216,7 +216,7 @@ describe("createManualEvent (Einzeltermin)", () => {
   });
 
   it("accepts the first and the last day of the plannable years", async () => {
-    const { min, max } = eventDateRange(todayIn());
+    const { min, max } = eventDateRange(businessDate());
     await expect(createManualEvent(owner, { ...input(), startsOn: min })).resolves.toMatchObject({
       startsOn: min,
     });

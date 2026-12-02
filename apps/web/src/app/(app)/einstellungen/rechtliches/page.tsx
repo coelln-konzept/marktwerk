@@ -1,3 +1,4 @@
+import { businessDate } from "@marktwerk/core";
 import { CircleCheck, CircleDashed, Hourglass, Info, Scale } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -8,7 +9,7 @@ import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TD, TGroup, TH, THead, TR } from "@/components/ui/table";
-import { formatDate, todayIn } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import { formatLegalAmount, legalUnit } from "@/lib/legal";
 import { isModuleHidden } from "@/lib/modules";
 import { listLegalParameters } from "@/server/queries/settings";
@@ -28,7 +29,7 @@ export default async function LegalSettingsPage() {
     getTranslations("nav"),
     getLocale(),
   ]);
-  const rows = await listLegalParameters(todayIn());
+  const rows = await listLegalParameters(businessDate());
 
   const keyLabel = (key: string) =>
     t.has(`legal.keyLabels.${key}` as never) ? t(`legal.keyLabels.${key}` as never) : key;

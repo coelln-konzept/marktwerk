@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   type BoardTaskInput,
-  berlinDay,
   boardColumnFor,
   compareCards,
   derivedColumn,
@@ -25,17 +24,6 @@ const task = (over: Partial<BoardTaskInput>): BoardTaskInput => ({
 
 // Wednesday 2026-10-21 (KW 43; Sunday of that week is 2026-10-25).
 const TODAY = "2026-10-21";
-
-describe("berlinDay", () => {
-  it("uses the Berlin calendar day, not the UTC one", () => {
-    expect(berlinDay(due("2026-06-30T22:30:00Z"))).toBe("2026-07-01");
-    expect(berlinDay(due("2026-12-31T23:30:00Z"))).toBe("2027-01-01");
-    // DST switch night 2026-03-29 (02:00 → 03:00 Berlin)
-    expect(berlinDay(due("2026-03-28T23:30:00Z"))).toBe("2026-03-29");
-    expect(berlinDay(due("2026-03-29T21:59:00Z"))).toBe("2026-03-29");
-    expect(berlinDay(due("2026-03-29T22:00:00Z"))).toBe("2026-03-30");
-  });
-});
 
 describe("boardColumnFor", () => {
   it("puts tasks due today or overdue into Heute", () => {

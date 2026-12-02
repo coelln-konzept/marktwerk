@@ -3,9 +3,9 @@
  * one date turned back into a template item, and the changes of a date that are not in its market's template yet.
  * Pure; the service reads the rows and writes the result.
  */
+import { businessDate } from "../dates/business-date";
 import { addDays, daysBetween } from "../dates/calendar";
 import { DEFAULT_TIME_ZONE } from "../dates/relative";
-import { berlinDay } from "./board";
 import { type DayMode, dueDateFor, type HolidayDates, MAX_OFFSET_DAYS } from "./due";
 import type { TaskCategory, TaskPhase, TaskPriority, TemplateItemFields } from "./template-items";
 
@@ -83,7 +83,7 @@ export function carriedDue(task: CarryTask, origin: CarryOrigin | null, ctx: Car
       : null;
   if (own && !task.dueOverridden) return own;
   if (task.dueAt) {
-    const dueOn = berlinDay(task.dueAt, ctx.timeZone ?? DEFAULT_TIME_ZONE);
+    const dueOn = businessDate(task.dueAt, ctx.timeZone ?? DEFAULT_TIME_ZONE);
     if (own) {
       const anchorDate = ctx.anchors.get(own.anchorKey);
       if (

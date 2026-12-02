@@ -2,6 +2,7 @@
 
 import { Menu } from "@base-ui/react/menu";
 import type { TaskStatusKey } from "@marktwerk/core";
+import { businessDate } from "@marktwerk/core";
 import {
   AlarmClockOff,
   Camera,
@@ -43,7 +44,7 @@ import { OptionalMark } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { callAction } from "@/lib/call-action";
-import { formatDate, formatDateWeekdayDay, todayIn } from "@/lib/format";
+import { formatDate, formatDateWeekdayDay } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { formatEstimate, REASON_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
@@ -954,7 +955,7 @@ export function TaskDrawer({
             <>
               <dt className="text-muted-foreground text-small">{t("fields.completed")}</dt>
               <dd className="m-0 text-small">
-                {formatDate(todayIn("Europe/Berlin", new Date(task.completedAt)), locale)}
+                {formatDate(businessDate(new Date(task.completedAt)), locale)}
                 {task.completedByName && ` · ${task.completedByName}`}
               </dd>
             </>

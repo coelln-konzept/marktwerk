@@ -1,4 +1,5 @@
 import {
+  businessDate,
   type CompanyKind,
   type CompanySeverity,
   companyDedupeKey,
@@ -27,7 +28,7 @@ import {
   task,
 } from "@marktwerk/db";
 import { and, eq, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
-import { berlinDate, notOfPastEvent, OPEN_TASK_STATUSES, openSubtaskDues } from "./shared";
+import { notOfPastEvent, OPEN_TASK_STATUSES, openSubtaskDues } from "./shared";
 
 export type CompanySweepResult = {
   /** New company-wide notifications. */
@@ -129,7 +130,7 @@ async function wantTasks(db: Database, today: string, out: Wanted[]) {
   for (const t of rows) {
     const { dueAt } = flaggedDueAt(t.dueAt, subDues.get(t.id) ?? [], todayStart);
     if (!dueAt) continue;
-    const dueOn = berlinDate(dueAt);
+    const dueOn = businessDate(dueAt);
     const kind = taskKind(dueOn, today, t.isKey);
     if (!kind) continue;
     // A task that waits for somebody else is never overdue (it shows "wartet seit …", UX pass 2026-10-22).

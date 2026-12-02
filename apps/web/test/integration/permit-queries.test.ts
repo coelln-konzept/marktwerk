@@ -1,3 +1,4 @@
+import { businessDate } from "@marktwerk/core";
 import {
   contact,
   event,
@@ -10,7 +11,6 @@ import {
 } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
 import { listEvents } from "@/server/queries/events";
@@ -371,7 +371,10 @@ describe("event permits and health", () => {
     // The events list carries it as the permit dimension. The list judges by the real today (not TODAY), so it
     // is compared with the same query for that day: a fixed date here turns critical once the event is near.
     const rows = await listEvents(owner, {});
-    const asOfNow = await permitHealthByEvent([{ id: ev.id, startsOn: ev.startsOn }], todayIn());
+    const asOfNow = await permitHealthByEvent(
+      [{ id: ev.id, startsOn: ev.startsOn }],
+      businessDate(),
+    );
     expect(rows.find((r) => r.id === ev.id)?.health.permits).toBe(asOfNow.get(ev.id));
 
     // Nothing applied for and close to the event: critical. An event without permits: not tracked.

@@ -1,7 +1,7 @@
+import { businessDate } from "@marktwerk/core";
 import { FilePen, GitBranch, ListChecks, Pencil } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { dateOfInstant } from "@/components/templates/labels";
 import { PromoteTypeTemplateButton } from "@/components/templates/type-template-buttons";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { Panel } from "@/components/ui/panel";
@@ -87,7 +87,7 @@ export async function TimelineTable({
                           {t("list.published", {
                             version: tpl.published.version,
                             date: tpl.published.publishedAt
-                              ? formatDate(dateOfInstant(tpl.published.publishedAt), locale)
+                              ? formatDate(businessDate(tpl.published.publishedAt), locale)
                               : "",
                           })}
                         </StatusBadge>
