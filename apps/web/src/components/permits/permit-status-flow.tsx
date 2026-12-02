@@ -164,9 +164,7 @@ export function PermitStatusFlow({
       message,
       actionLabel: t("undo"),
       onAction: async () => {
-        const undone = await callAction(() =>
-          undoPermitStatus(permitId, to, data.previous, data.closedTaskIds),
-        );
+        const undone = await callAction(() => undoPermitStatus(permitId, to));
         if (undone.ok) showToast({ message: t("reverted") });
         else showError(errorText(undone.error));
       },
@@ -336,9 +334,7 @@ export function PermitStatusFlow({
         message: t("rejectedToast", { date: formatDateShortYear(today, locale, today) }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await callAction(() =>
-            undoPermitStatus(permitId, "not_started", result.data.previous, []),
-          );
+          const undone = await callAction(() => undoPermitStatus(permitId, "not_started"));
           if (undone.ok) showToast({ message: t("reverted") });
           else showError(errorText(undone.error));
         },

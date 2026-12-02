@@ -196,7 +196,7 @@ describe("Abgelehnt", () => {
     });
 
     // Undo writes the filed state back, with its dates.
-    await restorePermitStatus(owner, p.id, "not_started", rejected.previous, []);
+    await restorePermitStatus(owner, p.id, "not_started");
     expect(await permitRow(p.id)).toMatchObject({
       status: "applied",
       rejectedOn: null,
@@ -209,7 +209,7 @@ describe("Abgelehnt", () => {
     const again = await setPermitStatus(owner, p.id, "applied");
     expect(again.previous.rejectedOn).toBe(businessDate());
     expect(await permitRow(p.id)).toMatchObject({ status: "applied", rejectedOn: null });
-    await restorePermitStatus(owner, p.id, "applied", again.previous, again.closedTaskIds);
+    await restorePermitStatus(owner, p.id, "applied");
     expect(await permitRow(p.id)).toMatchObject({
       status: "not_started",
       rejectedOn: businessDate(),
@@ -228,13 +228,20 @@ describe("Abgelehnt", () => {
   it("never writes a retired value back, not even from an old undo toast", async () => {
     const { permit: p } = await newPermit();
     await setPermitStatus(owner, p.id, "applied");
-    await restorePermitStatus(
-      owner,
-      p.id,
-      "applied",
-      { status: "preparing", appliedAt: null, grantedAt: null },
-      [],
-    );
+    // An entry written before 2026-12-01 may name a retired value as the status to go back to.
+    await db.insert(auditLog).values({
+      actorId: owner.id,
+      action: "permit.status",
+      entityType: "permit",
+      entityId: p.id,
+      diff: {
+        from: "preparing",
+        to: "applied",
+        closedTaskIds: [],
+        previous: { status: "preparing", appliedAt: null, grantedAt: null },
+      },
+    });
+    await restorePermitStatus(owner, p.id, "applied");
     expect((await permitRow(p.id))?.status).toBe("not_started");
   });
 });
@@ -253,7 +260,7 @@ describe("AU20: nicht nötig, unlink, archive", () => {
       .filter((d) => d.auto);
     expect(auto).toMatchObject({ source: "permit_status" });
     // "Doch nötig" leaves the confirmed date as it is (never moved back automatically).
-    await restorePermitStatus(owner, p.id, "not_required", moved.previous, moved.closedTaskIds);
+    await restorePermitStatus(owner, p.id, "not_required");
     expect(await statusOf(eventId)).toBe("confirmed");
   });
 
