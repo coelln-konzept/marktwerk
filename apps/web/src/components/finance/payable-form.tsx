@@ -19,10 +19,11 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody, PanelHeader, PanelTitle } from "@/components/ui/panel";
 import { formatDateShort, formatMoney } from "@/lib/format";
 import type { FinanceOptions } from "@/server/queries/finance";
-import { SELECT_CLASS, TEXTAREA_CLASS } from "./form-classes";
+import { TEXTAREA_CLASS } from "./form-classes";
 import { FinanceStatusBadge } from "./status";
 
 const SCOPES = ["event", "company", "vehicle", "venue_season"] as const;

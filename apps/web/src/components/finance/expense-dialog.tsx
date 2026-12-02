@@ -10,9 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { formatDateShort, formatMoney } from "@/lib/format";
 import type { FinanceOptions } from "@/server/queries/finance";
-import { SELECT_CLASS } from "./form-classes";
 
 const CATEGORIES = [
   "transport_fuel",

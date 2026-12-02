@@ -6,9 +6,9 @@ import { useState, useTransition } from "react";
 import { setBudgetLineAction } from "@/app/(app)/veranstaltungen/[id]/geld/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Input } from "@/components/ui/input";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { SELECT_CLASS } from "./form-classes";
 
 export type BudgetTableRow = {
   category: string;

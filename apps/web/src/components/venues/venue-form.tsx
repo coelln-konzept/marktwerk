@@ -35,12 +35,13 @@ import { FORM_SECTION, FORM_SECTION_TITLE } from "@/components/ui/form-section";
 import { Input } from "@/components/ui/input";
 import { Label, OptionalMark } from "@/components/ui/label";
 import { DiscardBar, useBeforeUnload } from "@/components/ui/leave-guard";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
 import { RecordPicker } from "@/components/ui/record-picker";
 import { formatLength } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { VenueFormValues } from "./defaults";
-import { fieldOfVenueError, SELECT_CLASS, useErrorText } from "./shared";
+import { fieldOfVenueError, useErrorText } from "./shared";
 
 const KINDS = VENUE_KINDS;
 

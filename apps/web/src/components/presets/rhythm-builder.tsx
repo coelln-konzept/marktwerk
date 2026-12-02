@@ -4,13 +4,11 @@ import { addDays } from "@marktwerk/core";
 import { useLocale, useTranslations } from "next-intl";
 import { useMemo } from "react";
 import { OptionalMark } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { formatDateRange, formatWeek, todayIn } from "@/lib/format";
 import { rruleText } from "@/lib/rrule-text";
 import { cn } from "@/lib/utils";
 import { type Rhythm, rhythmToRule, SET_POSITIONS, upcomingDates, WEEKDAY_ORDER } from "./rhythm";
-
-const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 disabled:cursor-not-allowed disabled:opacity-50";
 
 /** Mo–So and Jan–Dez in the current locale. */
 function useCalendarNames(locale: string) {

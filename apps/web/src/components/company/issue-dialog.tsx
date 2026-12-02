@@ -12,8 +12,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { FieldError, FormErrorSummary, useFieldErrors } from "./field-errors";
-import { SELECT_CLASS, useErrorText } from "./shared";
+import { useErrorText } from "./shared";
 
 const SEVERITIES = ["minor", "major", "critical"] as const;
 

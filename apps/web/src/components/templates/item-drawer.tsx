@@ -30,15 +30,13 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label, OptionalMark } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { formatDateWithWeekday } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { PHASES, VENUE_KINDS } from "./labels";
 import { useOffsetText } from "./offset-text";
 import type { ItemView, RoleChoice, TypeChoice } from "./types";
-
-const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive";
 
 const CATEGORIES = [
   "general",

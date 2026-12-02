@@ -16,8 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { formatDate, formatMoney } from "@/lib/format";
-import { SELECT_CLASS } from "../settings/select-class";
 
 export type ContractView = {
   id: string;

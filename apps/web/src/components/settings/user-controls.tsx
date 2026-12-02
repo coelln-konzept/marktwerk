@@ -12,7 +12,7 @@ import {
 } from "@/app/(app)/einstellungen/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
-import { SELECT_CLASS } from "./select-class";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 
 type Result = { ok: true; data: unknown } | { ok: false; error: string };
 

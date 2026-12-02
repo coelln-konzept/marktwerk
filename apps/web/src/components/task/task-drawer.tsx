@@ -35,12 +35,12 @@ import { ArchiveDocumentButton } from "@/components/documents/archive-document-b
 import { DocumentUpload } from "@/components/documents/upload";
 import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
 import { TaskNextTimeNote } from "@/components/next-time-notes/task-next-time-note";
-import { SELECT_CLASS } from "@/components/settings/select-class";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
 import { OptionalMark } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { callAction } from "@/lib/call-action";
 import { formatDate, formatDateWeekdayDay, todayIn } from "@/lib/format";

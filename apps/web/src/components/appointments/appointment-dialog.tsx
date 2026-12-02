@@ -11,12 +11,12 @@ import {
   restoreAppointmentAction,
   updateAppointmentAction,
 } from "@/app/(app)/appointment-actions";
-import { SELECT_CLASS } from "@/components/settings/select-class";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label, OptionalMark } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { APPOINTMENT_PARAM } from "./appointment-params";
 import { guardedCall } from "./guarded-call";
 
