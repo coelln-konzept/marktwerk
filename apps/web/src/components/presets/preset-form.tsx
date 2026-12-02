@@ -26,6 +26,7 @@ import { Label } from "@/components/ui/label";
 import { MarketColorPicker } from "@/components/ui/market-color-picker";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody } from "@/components/ui/panel";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import type { PresetFormOptions } from "@/server/queries/presets";
 import type { PresetInput } from "@/server/services/presets";
 import { NO_RHYTHM, type Rhythm, rhythmFromRule, rhythmToRule } from "./rhythm";
@@ -83,6 +84,7 @@ export function PresetForm({
   otherMarkets?: { id: string; name: string; shortCode: string | null; active: boolean }[];
 }) {
   const t = useTranslations("templates.form");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast } = useShell();
@@ -124,7 +126,11 @@ export function PresetForm({
     ]).get(selfId) ?? "";
 
   const message = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 
   function chooseType(id: string) {
     setTypeId(id);
@@ -217,15 +223,15 @@ export function PresetForm({
     startTransition(async () => {
       const expected = (overwrite ? latestUpdatedAt.current : loadedUpdatedAt.current) ?? "";
       const result = edit
-        ? await updatePresetAction(edit.id, built.input, expected)
-        : await createPresetAction(built.input);
+        ? await callAction(() => updatePresetAction(edit.id, built.input, expected))
+        : await callAction(() => createPresetAction(built.input));
       if (!result.ok) {
         if (result.error === "conflict") {
           setConflict(true);
           return;
         }
         setConflict(false);
-        if (result.field && result.field !== "form") {
+        if ("field" in result && result.field && result.field !== "form") {
           setErrors({ [result.field]: result.error });
           focusFirst([result.field]);
         } else {

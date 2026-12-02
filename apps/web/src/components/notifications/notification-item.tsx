@@ -24,6 +24,7 @@ import {
 import { formatInstant } from "@/components/event-detail/format-instant";
 import { useShell } from "@/components/shell/shell-context";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { SNOOZE_CHOICES } from "@/lib/notification-reasons";
 import { cn } from "@/lib/utils";
 import type { NotificationRow } from "@/server/queries/notifications";
@@ -54,16 +55,21 @@ export function NotificationItem({
   const t = useTranslations("notificationsPage");
   const tBell = useTranslations("bell");
   const locale = useLocale();
+  const tErrors = useTranslations("errors");
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
   const unread = row.state === "unread";
   const severity = SEVERITY[row.severity];
 
   function change(state: NotificationRow["state"], message: string) {
     startTransition(async () => {
-      const result = await setNotificationStateAction(row.id, state);
+      const result = await callAction(() => setNotificationStateAction(row.id, state));
       if (!result.ok) return showError(errorText(result.error));
       const { previous, changed } = result.data;
       if (!changed) return;
@@ -71,7 +77,7 @@ export function NotificationItem({
         message,
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await restoreNotificationAction(row.id, previous);
+          const undone = await callAction(() => restoreNotificationAction(row.id, previous));
           if (undone.ok) showToast({ message: t("toast.restored") });
           else showError(errorText(undone.error));
         },
@@ -81,14 +87,15 @@ export function NotificationItem({
 
   function snooze(choice: string) {
     startTransition(async () => {
-      const result = await snoozeNotificationAction(row.id, choice);
-      if (!result.ok) return showError(t("errors.generic"));
+      const result = await callAction(() => snoozeNotificationAction(row.id, choice));
+      if (!result.ok)
+        return showError(result.error === NETWORK_ERROR ? tErrors("network") : t("errors.generic"));
       const { until, previous } = result.data;
       showToast({
         message: t("toast.snoozed", { when: formatInstant(new Date(until), locale) }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await restoreNotificationAction(row.id, previous);
+          const undone = await callAction(() => restoreNotificationAction(row.id, previous));
           if (undone.ok) showToast({ message: t("toast.restored") });
           else showError(errorText(undone.error));
         },
@@ -135,7 +142,7 @@ export function NotificationItem({
           <Link
             href={row.link as never}
             onClick={() => {
-              if (unread) void setNotificationStateAction(row.id, "read");
+              if (unread) void callAction(() => setNotificationStateAction(row.id, "read"));
             }}
             className="rounded-sm hover:text-accent-soft-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >

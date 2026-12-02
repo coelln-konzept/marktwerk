@@ -9,6 +9,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { callAction } from "@/lib/call-action";
 import { cn } from "@/lib/utils";
 import { useErrorText } from "./shared";
 
@@ -50,9 +51,9 @@ export function IssueActions({
 
   function change(to: Status, resolutionNote?: string) {
     startTransition(async () => {
-      const result = await setIssueStatusAction(issueId, to, {
-        resolutionNote: resolutionNote || null,
-      });
+      const result = await callAction(() =>
+        setIssueStatusAction(issueId, to, { resolutionNote: resolutionNote || null }),
+      );
       if (!result.ok) {
         if (resolving) setError(errorText(result.error));
         else showError(errorText(result.error));
@@ -65,7 +66,9 @@ export function IssueActions({
         message: ti("changed", { title, status: ti(`status.${to}`) }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await setIssueStatusAction(issueId, from, { expected: to });
+          const undone = await callAction(() =>
+            setIssueStatusAction(issueId, from, { expected: to }),
+          );
           if (undone.ok) showToast({ message: ti("reverted") });
           else showError(errorText(undone.error));
         },

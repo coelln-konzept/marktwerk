@@ -9,6 +9,7 @@ import {
 } from "@/app/(app)/benachrichtigungen/actions";
 import { useTaskActions } from "@/components/board/use-task-actions";
 import { useShell } from "@/components/shell/shell-context";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateWeekdayDay } from "@/lib/format";
 import type { CompanyNotificationRow } from "@/server/queries/notifications";
 
@@ -39,6 +40,7 @@ const taskRef = (row: CompanyActionRow) => ({
  */
 export function useCompanyActions() {
   const t = useTranslations("notificationCenter");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
@@ -49,8 +51,12 @@ export function useCompanyActions() {
 
   const errorText = useCallback(
     (code: string) =>
-      t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic"),
-    [t],
+      code === NETWORK_ERROR
+        ? tErrors("network")
+        : t.has(`errors.${code}` as never)
+          ? t(`errors.${code}` as never)
+          : t("errors.generic"),
+    [t, tErrors],
   );
 
   const undoable = useCallback(
@@ -59,7 +65,7 @@ export function useCompanyActions() {
         message,
         actionLabel: t("actions.undo"),
         onAction: async () => {
-          const result = await restoreCompanyAction(id, previous);
+          const result = await callAction(() => restoreCompanyAction(id, previous));
           if (result.ok) showToast({ message: t("toast.restored") });
           else showError(errorText(result.error));
         },
@@ -74,7 +80,7 @@ export function useCompanyActions() {
         return;
       }
       startTransition(async () => {
-        const result = await setCompanyStateAction(row.id, "done");
+        const result = await callAction(() => setCompanyStateAction(row.id, "done"));
         if (!result.ok) return showError(errorText(result.error));
         if (result.data.changed)
           undoable(row.id, t("toast.done", { title: row.title }), result.data.previous);
@@ -95,12 +101,13 @@ export function useCompanyActions() {
           if (finished) taskActions.setStatus(taskRef(row), "todo");
           else taskActions.unsnooze(taskRef(row));
           // A snooze set on the notification itself (before the task snooze existed) ends with it.
-          if (!finished && row.notificationSnoozed) void setCompanyStateAction(row.id, "unread");
+          if (!finished && row.notificationSnoozed)
+            void callAction(() => setCompanyStateAction(row.id, "unread"));
           return;
         }
       }
       startTransition(async () => {
-        const result = await setCompanyStateAction(row.id, "unread");
+        const result = await callAction(() => setCompanyStateAction(row.id, "unread"));
         if (!result.ok) return showError(errorText(result.error));
         if (result.data.changed)
           undoable(row.id, t("toast.reopened", { title: row.title }), result.data.previous);
@@ -117,7 +124,7 @@ export function useCompanyActions() {
         return;
       }
       startTransition(async () => {
-        const result = await snoozeCompanyAction(row.id, until);
+        const result = await callAction(() => snoozeCompanyAction(row.id, until));
         if (!result.ok) return showError(errorText(result.error));
         undoable(
           row.id,
@@ -131,7 +138,7 @@ export function useCompanyActions() {
 
   /** Opening an item marks it read (quietly, no toast). */
   const markRead = useCallback((id: string) => {
-    void setCompanyStateAction(id, "read");
+    void callAction(() => setCompanyStateAction(id, "read"));
   }, []);
 
   return { done, reopen, snooze, markRead, pending: pending || taskActions.pending };

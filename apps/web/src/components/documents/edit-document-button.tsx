@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { NativeSelect } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { updateDocumentAction } from "./actions";
 
 /** The kinds a person can choose for a file (an e-invoice stays XML and is not offered). */
@@ -38,6 +39,7 @@ export function EditDocumentButton({
   kind: string;
 }) {
   const t = useTranslations("documents");
+  const tErrors = useTranslations("errors");
   const { showToast, showError } = useShell();
   const uid = useId();
   const [open, setOpen] = useState(false);
@@ -50,12 +52,19 @@ export function EditDocumentButton({
     const form = new FormData(event.currentTarget);
     setError(null);
     startTransition(async () => {
-      const result = await updateDocumentAction(id, {
-        fileName: String(form.get("fileName") ?? ""),
-        caption: String(form.get("caption") ?? ""),
-        ...(kindEditable ? { kind: String(form.get("kind") ?? kind) } : {}),
-      });
+      const result = await callAction(() =>
+        updateDocumentAction(id, {
+          fileName: String(form.get("fileName") ?? ""),
+          caption: String(form.get("caption") ?? ""),
+          ...(kindEditable ? { kind: String(form.get("kind") ?? kind) } : {}),
+        }),
+      );
       if (!result.ok) {
+        if (result.error === NETWORK_ERROR) {
+          // The dialog stays open with what was typed.
+          setError(tErrors("network"));
+          return;
+        }
         const text = t.has(`errors.${result.error}` as never)
           ? t(`errors.${result.error}` as never)
           : t("toast.failed");

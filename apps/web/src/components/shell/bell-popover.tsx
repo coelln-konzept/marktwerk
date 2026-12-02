@@ -8,6 +8,7 @@ import { useState } from "react";
 import { setNotificationStateAction } from "@/app/(app)/benachrichtigungen/actions";
 import { MarkAllReadButton } from "@/components/notifications/mark-all-read-button";
 import { rowFocus } from "@/components/ui/table";
+import { callAction } from "@/lib/call-action";
 import { cn } from "@/lib/utils";
 
 type Item = {
@@ -92,7 +93,8 @@ export function BellPopover({ count, items }: { count: number; items: Item[] }) 
                           className={cls}
                           onClick={() => {
                             setOpen(false);
-                            if (item.unread) void setNotificationStateAction(item.id, "read");
+                            if (item.unread)
+                              void callAction(() => setNotificationStateAction(item.id, "read"));
                           }}
                         >
                           {content}

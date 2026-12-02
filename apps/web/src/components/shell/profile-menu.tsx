@@ -14,6 +14,7 @@ import { authClient } from "@/lib/auth-client";
 import { DEV_AUTO_LOGIN_OPT_OUT } from "@/server/dev-auto-login";
 import { useShell } from "./shell-context";
 import { SHORTCUTS_EVENT } from "./shortcuts-dialog";
+import { useSafeAction } from "./use-safe-action";
 
 const item =
   "flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-small outline-hidden data-[highlighted]:bg-hover";
@@ -40,6 +41,7 @@ export function ProfileMenu({
   const locale = useLocale();
   const router = useRouter();
   const [, startTransition] = useTransition();
+  const safe = useSafeAction();
   const { singleKeys, setSingleKeys } = useShell();
 
   const themeLabel = (value: string) => t(`theme.${value as "system" | "light" | "dark"}`);
@@ -75,7 +77,9 @@ export function ProfileMenu({
                 defaultValue={theme}
                 onValueChange={(value) => {
                   document.documentElement.dataset.theme = String(value);
-                  startTransition(() => setDisplayPreference({ theme: String(value) }));
+                  startTransition(async () => {
+                    await safe(() => setDisplayPreference({ theme: String(value) }));
+                  });
                 }}
               >
                 {(["system", "light", "dark"] as const).map((value) => (
@@ -97,7 +101,9 @@ export function ProfileMenu({
                 defaultValue={density}
                 onValueChange={(value) => {
                   document.documentElement.dataset.density = String(value);
-                  startTransition(() => setDisplayPreference({ density: String(value) }));
+                  startTransition(async () => {
+                    await safe(() => setDisplayPreference({ density: String(value) }));
+                  });
                 }}
               >
                 {(["standard", "compact"] as const).map((value) => (
@@ -117,7 +123,11 @@ export function ProfileMenu({
               <Menu.GroupLabel className={label}>{tLang("label")}</Menu.GroupLabel>
               <Menu.RadioGroup
                 value={locale}
-                onValueChange={(value) => startTransition(() => setLocale(String(value)))}
+                onValueChange={(value) =>
+                  startTransition(async () => {
+                    await safe(() => setLocale(String(value)));
+                  })
+                }
               >
                 {LOCALES.map((value) => (
                   <Menu.RadioItem key={value} value={value} className={item}>

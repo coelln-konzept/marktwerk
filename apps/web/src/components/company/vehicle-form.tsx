@@ -13,6 +13,7 @@ import { FORM_SECTION, FORM_SECTION_TITLE } from "@/components/ui/form-section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
+import { callAction } from "@/lib/call-action";
 import { cn } from "@/lib/utils";
 import { FieldError, FormErrorSummary, useFieldErrors } from "./field-errors";
 import { useErrorText } from "./shared";
@@ -161,9 +162,9 @@ export function VehicleForm({
       notes: notes || null,
     };
     startTransition(async () => {
-      const result = editing
-        ? await updateVehicleAction(vehicleId, input)
-        : await createVehicleAction(input);
+      const result = await callAction(async () =>
+        editing ? await updateVehicleAction(vehicleId, input) : await createVehicleAction(input),
+      );
       if (!result.ok) {
         const field = FIELD_OF[result.error] ?? "form";
         show({ [field]: errorText(result.error) }, ORDER);

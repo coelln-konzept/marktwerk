@@ -10,6 +10,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { DueBadge } from "@/components/ui/due-badge";
 import { KeyTaskMark } from "@/components/ui/key-task-mark";
 import { MarketMarker } from "@/components/ui/market-marker";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateRange } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CleanupTask } from "@/server/queries/overview";
@@ -28,15 +29,16 @@ export function CleanupList({ events }: { events: CleanupEvent[] }) {
   const t = useTranslations("overview.cleanup");
   const locale = useLocale();
   const tDue = useTranslations("due");
+  const tErrors = useTranslations("errors");
   const { showToast, showError } = useShell();
   const today = businessDate();
   const [pending, startTransition] = useTransition();
 
   function skip(eventIds?: string[]) {
     startTransition(async () => {
-      const result = await skipPastMarkets(eventIds);
+      const result = await callAction(() => skipPastMarkets(eventIds));
       if (!result.ok) {
-        showError(t("error"));
+        showError(result.error === NETWORK_ERROR ? tErrors("network") : t("error"));
         return;
       }
       const { skipped, auditIds } = result.data;
@@ -57,9 +59,9 @@ export function CleanupList({ events }: { events: CleanupEvent[] }) {
           : t("skipped", { count: skipped }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoPastMarketCleanup(auditIds);
+          const undone = await callAction(() => undoPastMarketCleanup(auditIds));
           if (undone.ok) showToast({ message: t("reverted") });
-          else showError(t("undoFailed"));
+          else showError(undone.error === NETWORK_ERROR ? tErrors("network") : t("undoFailed"));
         },
       });
     });

@@ -17,6 +17,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDate, formatMoney } from "@/lib/format";
 
 export type ContractView = {
@@ -63,6 +64,7 @@ export function ContractButton({
 }) {
   const t = useTranslations("hours.contract");
   const tErr = useTranslations("hours.contract.errors");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const { showToast } = useShell();
   const [open, setOpen] = useState(false);
@@ -99,6 +101,7 @@ export function ContractButton({
   }
 
   const errorText = (e: { code: string; detail?: string }) => {
+    if (e.code === NETWORK_ERROR) return tErrors("network");
     if (e.code === "overlap") {
       const date = e.detail && isIsoDate(e.detail) ? formatDate(e.detail, locale) : "";
       return tErr("overlap", { date });
@@ -122,23 +125,25 @@ export function ContractButton({
     if (!isIsoDate(validFrom)) return setError({ code: "invalid_dates" });
     setError(null);
     startTransition(async () => {
-      const result = await saveContractAction(
-        staffMemberId,
-        {
-          type,
-          hourlyRateCents,
-          contractedHoursPerWeek,
-          fixedMonthlyPayCents,
-          workingTimeAccount: account,
-          otherMinijobDeclared: other,
-          validFrom,
-          validUntil: validUntil === "" ? null : validUntil,
-        },
-        contract?.id,
-        !contract && endPrevious,
+      const result = await callAction(() =>
+        saveContractAction(
+          staffMemberId,
+          {
+            type,
+            hourlyRateCents,
+            contractedHoursPerWeek,
+            fixedMonthlyPayCents,
+            workingTimeAccount: account,
+            otherMinijobDeclared: other,
+            validFrom,
+            validUntil: validUntil === "" ? null : validUntil,
+          },
+          contract?.id,
+          !contract && endPrevious,
+        ),
       );
       if (!result.ok) {
-        setError({ code: result.error, detail: result.detail });
+        setError({ code: result.error, detail: "detail" in result ? result.detail : undefined });
         return;
       }
       setOpen(false);

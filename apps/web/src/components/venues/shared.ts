@@ -1,11 +1,18 @@
 "use client";
 
 import { useTranslations } from "next-intl";
+import { NETWORK_ERROR } from "@/lib/call-action";
 
 /** Text for an error code from the venue services (or a client-side check). */
 export function useErrorText() {
   const t = useTranslations("venues.manage.errors");
-  return (code: string) => (t.has(code as never) ? t(code as never) : t("generic"));
+  const tErrors = useTranslations("errors");
+  return (code: string) =>
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(code as never)
+        ? t(code as never)
+        : t("generic");
 }
 
 /** The form field an error code belongs to, so it can be marked and focused. */

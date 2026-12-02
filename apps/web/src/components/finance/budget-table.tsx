@@ -7,6 +7,7 @@ import { setBudgetLineAction } from "@/app/(app)/veranstaltungen/[id]/geld/actio
 import { useShell } from "@/components/shell/shell-context";
 import { Input } from "@/components/ui/input";
 import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -46,6 +47,7 @@ export function BudgetTable({
 }) {
   const t = useTranslations("eventMoney.table");
   const tErrors = useTranslations("finance.errors");
+  const tConnection = useTranslations("errors");
   const locale = useLocale();
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
@@ -80,7 +82,7 @@ export function BudgetTable({
     }
     setError(null);
     startTransition(async () => {
-      const result = await setBudgetLineAction(eventId, row.category, cents);
+      const result = await callAction(() => setBudgetLineAction(eventId, row.category, cents));
       if (!result.ok) {
         setError({ category: row.category, code: result.error });
         return;
@@ -90,9 +92,12 @@ export function BudgetTable({
         message: t("saved", { category: labelOf.get(row.category) ?? row.category }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await setBudgetLineAction(eventId, row.category, previousCents);
+          const undone = await callAction(() =>
+            setBudgetLineAction(eventId, row.category, previousCents),
+          );
           if (undone.ok) showToast({ message: t("reverted") });
-          else showError(tErrors("generic"));
+          else
+            showError(undone.error === NETWORK_ERROR ? tConnection("network") : tErrors("generic"));
         },
       });
     });
@@ -230,7 +235,11 @@ export function BudgetTable({
       </div>
       {error && (
         <p role="alert" className="text-small text-status-critical">
-          {tErrors.has(error.code as never) ? tErrors(error.code as never) : tErrors("generic")}
+          {error.code === NETWORK_ERROR
+            ? tConnection("network")
+            : tErrors.has(error.code as never)
+              ? tErrors(error.code as never)
+              : tErrors("generic")}
         </p>
       )}
       {canWrite && available.length > 0 && (
