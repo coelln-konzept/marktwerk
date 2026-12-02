@@ -45,6 +45,17 @@ async function seed(extra: Partial<typeof vendor.$inferInsert> = {}, list = name
   );
 }
 
+describe("vendor search (AU24)", () => {
+  it("folds like the palette: umlaut, ASCII spelling and ß/ss all find each other", async () => {
+    await seed({}, ["Müller Antik", "Straßenkunst", "Messebau Schmitz", "Anna"]);
+    const found = async (q: string) => (await listVendors({ q }, 1)).rows.map((r) => r.displayName);
+    expect(await found("muller")).toEqual(["Müller Antik"]);
+    expect(await found("Mueller")).toEqual(["Müller Antik"]);
+    expect(await found("strasse")).toEqual(["Straßenkunst"]);
+    expect(await found("Messe")).toEqual(["Messebau Schmitz"]);
+  });
+});
+
 describe("vendor A–Z selector (CF9-7)", () => {
   it("files names under the same letter as core's initialLetter", async () => {
     await seed();
