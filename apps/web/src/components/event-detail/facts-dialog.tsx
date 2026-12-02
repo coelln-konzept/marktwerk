@@ -1,6 +1,6 @@
 "use client";
 
-import { parseEuroCents } from "@marktwerk/core";
+import { MAX_PRICE_CENTS, parseMoneyCents } from "@marktwerk/core";
 import { Pencil } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
@@ -81,10 +81,10 @@ export function FactsDialog({
   async function submit() {
     if (scheduleDraftIssues(schedule, durationDays).length > 0)
       return setError({ field: "schedule", text: errorText("invalid_schedule") });
-    const pricePerMCents = parseEuroCents(price);
+    const pricePerMCents = parseMoneyCents(price, MAX_PRICE_CENTS);
     if (pricePerMCents === null)
       return setError({ field: "price", text: t("errors.invalid_price") });
-    const bookingFeeCents = parseEuroCents(fee);
+    const bookingFeeCents = parseMoneyCents(fee, MAX_PRICE_CENTS);
     if (bookingFeeCents === null)
       return setError({ field: "fee", text: t("errors.invalid_price") });
 

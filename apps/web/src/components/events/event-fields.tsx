@@ -1,6 +1,12 @@
 "use client";
 
-import { defaultSchedule, isIsoDate, parseEuroCents, type ScheduleRow } from "@marktwerk/core";
+import {
+  defaultSchedule,
+  isIsoDate,
+  MAX_PRICE_CENTS,
+  parseMoneyCents,
+  type ScheduleRow,
+} from "@marktwerk/core";
 import { useLocale, useTranslations } from "next-intl";
 import {
   fromScheduleDraft,
@@ -152,9 +158,9 @@ export function parseFields(
     return fail("days", "invalid_duration");
   if (scheduleDraftIssues(value.schedule, durationDays).length > 0)
     return fail("schedule", "invalid_schedule");
-  const pricePerMCents = parseEuroCents(value.price);
+  const pricePerMCents = parseMoneyCents(value.price, MAX_PRICE_CENTS);
   if (pricePerMCents === null) return fail("price", "invalid_price");
-  const bookingFeeCents = parseEuroCents(value.fee);
+  const bookingFeeCents = parseMoneyCents(value.fee, MAX_PRICE_CENTS);
   if (bookingFeeCents === null) return fail("fee", "invalid_price");
   return {
     ok: true,

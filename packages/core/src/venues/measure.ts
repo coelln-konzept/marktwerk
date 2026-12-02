@@ -3,7 +3,7 @@ export const MAX_LENGTH_CM = 1_000_000;
 
 /**
  * Metres as people type them ("4,5", "4.5", "4,50 m", "12") to integer centimetres, or null for
- * anything that isn't a plain non-negative length with at most two decimals. Like `parseEuroCents`, a
+ * anything that isn't a plain non-negative length with at most two decimals. Like `parseMoneyCents`, a
  * single dot followed by exactly three figures is a thousands separator ("1.250" = 1250 m).
  */
 export function parseMetresToCm(input: string): number | null {

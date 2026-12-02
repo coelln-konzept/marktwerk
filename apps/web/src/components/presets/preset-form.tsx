@@ -2,9 +2,10 @@
 
 import {
   checkPresetFields,
+  MAX_PRICE_CENTS,
   marketShortCodes,
   normalizeMarketShortCode,
-  parseEuroCents,
+  parseMoneyCents,
 } from "@marktwerk/core";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -141,9 +142,9 @@ export function PresetForm({
   /** Form state → service input, or the errors that keep it from being one. */
   function build(): { input: PresetInput } | { errors: Errors } {
     const found: Errors = {};
-    const pricePerMCents = parseEuroCents(price);
+    const pricePerMCents = parseMoneyCents(price, MAX_PRICE_CENTS);
     if (pricePerMCents === null) found.price = "invalid_price";
-    const bookingFeeCents = parseEuroCents(fee);
+    const bookingFeeCents = parseMoneyCents(fee, MAX_PRICE_CENTS);
     if (bookingFeeCents === null) found.fee = "invalid_fee";
     const durationDays = /^\d{1,2}$/.test(duration.trim()) ? Number(duration) : Number.NaN;
     if (!Number.isInteger(durationDays)) found.duration = "invalid_duration";
