@@ -3,18 +3,11 @@ import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
-import {
-  assignTask,
-  createTask,
-  moveTask,
-  setEffortFeedback,
-  setTaskStatus,
-  snoozeTask,
-  TaskInputError,
-  undoTaskChange,
-  unsnoozeTask,
-  updateTask,
-} from "@/server/services/tasks";
+import { assignTask, moveTask, snoozeTask, unsnoozeTask } from "@/server/services/task-board";
+import { createTask, setEffortFeedback, updateTask } from "@/server/services/task-edit";
+import { setTaskStatus } from "@/server/services/task-status";
+import { undoTaskChange } from "@/server/services/task-undo";
+import { TaskInputError } from "@/server/services/tasks";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import {
   asStaff,

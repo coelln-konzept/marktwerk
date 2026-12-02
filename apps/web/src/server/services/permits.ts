@@ -65,7 +65,7 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { type AutoConfirmSource, autoConfirmEvents } from "./event-lifecycle";
-import { completeTasksForPermit } from "./tasks";
+import { completeTasksForPermit } from "./task-status";
 
 export type PermitErrorCode =
   | "not_found"

@@ -5,7 +5,8 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { instantOf, notifyFormOf, notifyInputOf, wallClockOf } from "@/components/task/notify-form";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
-import { createTask, TaskInputError, updateTask } from "@/server/services/tasks";
+import { createTask, updateTask } from "@/server/services/task-edit";
+import { TaskInputError } from "@/server/services/tasks";
 import { createActor, resetDatabase } from "../helpers/fixtures";
 import { getTask } from "../helpers/tasks";
 
