@@ -29,6 +29,7 @@ import {
   PermitInputError,
   type Tx,
 } from "./permits";
+import { auditTaskEffects, statusEffects } from "./task-effects";
 import { completeTasksForPermit } from "./task-status";
 
 // ---------------------------------------------------------------------------------------------
@@ -180,17 +181,9 @@ export async function setPermitStatus(
     }
     if (to === "applied" || to === "granted" || to === "not_required" || to === "superseded") {
       const done = to === "applied" || to === "granted";
-      const closed = await tx
-        .update(task)
-        .set(
-          done
-            ? {
-                status: "done",
-                completedAt: new Date(),
-                completedByStaffMemberId: actor.staffMemberId,
-              }
-            : { status: "cancelled" },
-        )
+      const own = await tx
+        .select({ id: task.id, from: task.status })
+        .from(task)
         .where(
           and(
             eq(task.permitId, id),
@@ -198,8 +191,35 @@ export async function setPermitStatus(
             inArray(task.status, [...OPEN_TASK]),
           ),
         )
-        .returning({ id: task.id });
-      closedTaskIds = [...closedTaskIds, ...closed.map((t) => t.id)];
+        .orderBy(task.id)
+        .for("update");
+      if (own.length > 0)
+        await tx
+          .update(task)
+          .set(
+            done
+              ? {
+                  status: "done",
+                  completedAt: new Date(),
+                  completedByStaffMemberId: actor.staffMemberId,
+                }
+              : { status: "cancelled" },
+          )
+          .where(
+            inArray(
+              task.id,
+              own.map((t) => t.id),
+            ),
+          );
+      // The permit's own tasks say in their Verlauf why they closed (AU27).
+      await auditTaskEffects(
+        tx,
+        actor.id,
+        "permit_status",
+        statusEffects(own, done ? "done" : "cancelled"),
+        { permitId: id },
+      );
+      closedTaskIds = [...closedTaskIds, ...own.map((t) => t.id)];
     }
     await audit(tx, actor.id, [
       {
@@ -304,8 +324,8 @@ async function writeRestore(
   let reopened: string[] = [];
   if (ids.length > 0) {
     const rows = await tx
-      .update(task)
-      .set({ status: "todo", completedAt: null, completedByStaffMemberId: null })
+      .select({ id: task.id, from: task.status })
+      .from(task)
       .where(
         and(
           inArray(task.id, ids),
@@ -321,8 +341,17 @@ async function writeRestore(
           ),
         ),
       )
-      .returning({ id: task.id });
+      .orderBy(task.id)
+      .for("update");
     reopened = rows.map((r) => r.id);
+    if (reopened.length > 0)
+      await tx
+        .update(task)
+        .set({ status: "todo", completedAt: null, completedByStaffMemberId: null })
+        .where(inArray(task.id, reopened));
+    await auditTaskEffects(tx, actor.id, "permit_status", statusEffects(rows, "todo"), {
+      permitId: id,
+    });
   }
   await audit(tx, actor.id, [
     {
