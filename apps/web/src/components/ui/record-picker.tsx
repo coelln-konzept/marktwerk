@@ -23,7 +23,7 @@ type Entry =
 const NONE_VALUE = "\u0000none";
 const CREATE_VALUE = "\u0000create";
 
-/** Same box as `Input` / `SELECT_CLASS`, with room for the chevron. */
+/** Same box as `Input` / `SELECT_CLASS` (ui/native-select), with room for the chevron. */
 const inputClass =
   "flex min-h-(--control-h) w-full min-w-0 rounded-lg border border-input bg-card py-1 pr-9 pl-3 text-foreground placeholder:text-faint-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive aria-invalid:shadow-[inset_0_0_0_1px_var(--destructive)]";
 const itemClass =

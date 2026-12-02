@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import {
   Archive,
   BookOpen,
@@ -17,7 +17,6 @@ import {
   Users,
 } from "lucide-react";
 import { getTranslations } from "next-intl/server";
-import { todayIn } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { getActor } from "@/server/actor";
 import { missingPermitCount } from "@/server/queries/permits";
@@ -51,7 +50,7 @@ export async function AppSidebar({
   const r = user.role;
   const actor = await getActor();
   const [needsAction, masterDataOpen] = await Promise.all([
-    missingPermitCount(actor, todayIn()),
+    missingPermitCount(actor, businessDate()),
     getUiState("navMasterData"),
   ]);
   const daily: Item[] = [

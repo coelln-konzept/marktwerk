@@ -1,4 +1,4 @@
-import { can, isPermitSort, type PermitDisplayState } from "@marktwerk/core";
+import { businessDate, can, isPermitSort, type PermitDisplayState } from "@marktwerk/core";
 import { Building2, CircleHelp, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import { headers } from "next/headers";
@@ -18,7 +18,7 @@ import { Panel, PanelBody } from "@/components/ui/panel";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatDateShortYear, todayIn } from "@/lib/format";
+import { formatDateShortYear } from "@/lib/format";
 import { PERMIT_STATE_ORDER } from "@/lib/permit-status";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
@@ -64,7 +64,7 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
   const tState = await getTranslations("permitStatus");
   const tCat = await getTranslations("permitCategories");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const canWrite = can(actor.role, "permit", "write");
   // Every Ort, not only those with permits already: a first permit for a new Ort starts here (UT2-01).
   const venueOptions = canWrite ? await listVenueOptions() : [];

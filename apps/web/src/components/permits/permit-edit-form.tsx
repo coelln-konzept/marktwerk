@@ -12,11 +12,11 @@ import { useId, useMemo, useState, useTransition } from "react";
 import { savePermitAction } from "@/app/(app)/genehmigungen/actions";
 import { ContactPicker } from "@/components/contacts/contact-picker";
 import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
-import { SELECT_CLASS } from "@/components/settings/select-class";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import type { PermitPatch } from "@/server/services/permits";
 
 const DATE_FIELDS: readonly PermitDateField[] = [

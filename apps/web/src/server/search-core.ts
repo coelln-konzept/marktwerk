@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   formatPhone,
   OPEN_STATUSES,
@@ -23,7 +24,7 @@ import {
 } from "@marktwerk/db/schema";
 import { and, asc, eq, inArray, isNull, ne, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { formatDateShortYear, formatWeek, todayIn } from "@/lib/format";
+import { formatDateShortYear, formatWeek } from "@/lib/format";
 import {
   escapeLike,
   escapeRegex,
@@ -128,14 +129,14 @@ const LIST_PAGES: Partial<
 > = {
   event: {
     path: "/veranstaltungen",
-    count: (actor, q) => countEvents(actor, { status: "active", from: todayIn(), q }),
+    count: (actor, q) => countEvents(actor, { status: "active", from: businessDate(), q }),
     upcoming: true,
   },
   contact: { path: "/kontakte", count: async (_, q) => (await listContacts(q)).total },
   vendor: { path: "/aussteller", count: async (_, q) => (await listVendors({ q }, 1)).total },
   venue: {
     path: "/orte",
-    count: async (actor, q) => (await listVenues(actor, todayIn(), q)).length,
+    count: async (actor, q) => (await listVenues(actor, businessDate(), q)).length,
   },
   payable: { path: "/finanzen" },
 };
@@ -421,7 +422,7 @@ export async function searchAs(
         .limit(LIMIT);
       const { rows, total, weak, typos } = settle(result);
       record("permit", total, weak, typos);
-      const today = todayIn();
+      const today = businessDate();
       for (const r of rows) {
         hits.push({
           kind: "permit",

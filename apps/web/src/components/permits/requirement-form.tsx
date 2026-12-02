@@ -12,11 +12,11 @@ import {
 } from "@/app/(app)/orte/[id]/genehmigungen/actions";
 import { ContactPicker } from "@/components/contacts/contact-picker";
 import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
-import { SELECT_CLASS } from "@/components/settings/select-class";
 import { useShell } from "@/components/shell/shell-context";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { centsToInput, parseMoneyToCents } from "@/lib/format";
 import { dayMonthInput, parseDayMonth } from "@/lib/month-day";

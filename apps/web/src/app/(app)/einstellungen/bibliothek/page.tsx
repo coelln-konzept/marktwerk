@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import {
   CalendarRange,
   Eye,
@@ -19,7 +19,6 @@ import { filterMarkets } from "@/components/settings/library-search";
 import { SettingsHeader } from "@/components/settings/settings-header";
 import { Page } from "@/components/shell/page";
 import { CreateMasterButton } from "@/components/templates/create-master-button";
-import { dateOfInstant } from "@/components/templates/labels";
 import { NewTemplateButton } from "@/components/templates/template-dialogs";
 import { TimelineTable } from "@/components/templates/timeline-table";
 import { TypeTemplatesPanel } from "@/components/templates/type-templates";
@@ -129,7 +128,7 @@ export default async function LibraryPage({
                     {t("master.published", {
                       version: master.published.version,
                       date: master.published.publishedAt
-                        ? formatDate(dateOfInstant(master.published.publishedAt), locale)
+                        ? formatDate(businessDate(master.published.publishedAt), locale)
                         : "",
                     })}
                   </StatusBadge>

@@ -2,9 +2,10 @@
 
 import {
   checkPresetFields,
+  MAX_PRICE_CENTS,
   marketShortCodes,
   normalizeMarketShortCode,
-  parseEuroCents,
+  parseMoneyCents,
 } from "@marktwerk/core";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -23,14 +24,12 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MarketColorPicker } from "@/components/ui/market-color-picker";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import type { PresetFormOptions } from "@/server/queries/presets";
 import type { PresetInput } from "@/server/services/presets";
 import { NO_RHYTHM, type Rhythm, rhythmFromRule, rhythmToRule } from "./rhythm";
 import { RhythmBuilder } from "./rhythm-builder";
-
-const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 aria-invalid:border-destructive";
 
 /** 1250 → "12,50" (de) / "12.50" (en), the way it's typed back in. */
 function centsToInput(cents: number, locale: string) {
@@ -141,9 +140,9 @@ export function PresetForm({
   /** Form state → service input, or the errors that keep it from being one. */
   function build(): { input: PresetInput } | { errors: Errors } {
     const found: Errors = {};
-    const pricePerMCents = parseEuroCents(price);
+    const pricePerMCents = parseMoneyCents(price, MAX_PRICE_CENTS);
     if (pricePerMCents === null) found.price = "invalid_price";
-    const bookingFeeCents = parseEuroCents(fee);
+    const bookingFeeCents = parseMoneyCents(fee, MAX_PRICE_CENTS);
     if (bookingFeeCents === null) found.fee = "invalid_fee";
     const durationDays = /^\d{1,2}$/.test(duration.trim()) ? Number(duration) : Number.NaN;
     if (!Number.isInteger(durationDays)) found.duration = "invalid_duration";

@@ -1,9 +1,9 @@
+import { businessDate } from "@marktwerk/core";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { AgreementGenerateForm } from "@/components/agreements/generate-form";
 import { Page, PageHeader } from "@/components/shell/page";
-import { todayIn } from "@/lib/format";
 import { getAgreement } from "@/server/queries/agreements";
 import { listEventTypeOptions } from "@/server/queries/event-form";
 import { listPresetsForGeneration } from "@/server/queries/presets";
@@ -25,7 +25,7 @@ export default async function AgreementGeneratePage({
   const t = await getTranslations("agreements.generateForm");
   const tVenues = await getTranslations("nav");
   const [presets, types] = await Promise.all([
-    listPresetsForGeneration(todayIn()),
+    listPresetsForGeneration(businessDate()),
     listEventTypeOptions(),
   ]);
 

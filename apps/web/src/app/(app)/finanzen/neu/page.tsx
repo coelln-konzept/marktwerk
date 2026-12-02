@@ -1,9 +1,8 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { PayableForm } from "@/components/finance/payable-form";
 import { Page, PageHeader } from "@/components/shell/page";
-import { todayIn } from "@/lib/format";
 import { param } from "@/lib/url";
 import { listFinanceOptions } from "@/server/queries/finance";
 import { requirePermission } from "@/server/session";
@@ -28,7 +27,7 @@ export default async function NewPayablePage({ searchParams }: PageProps<"/finan
       <PageHeader title={t("form.titleNew")} subtitle={t("form.subtitleNew")} />
       <PayableForm
         options={options}
-        today={todayIn()}
+        today={businessDate()}
         canCreateContact={can(user.role, "contact", "write")}
         initial={preset ? { scope: "event", eventId: preset } : undefined}
       />

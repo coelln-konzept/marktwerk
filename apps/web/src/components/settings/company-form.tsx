@@ -8,10 +8,10 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
 import type { CompanySettings } from "@/server/queries/settings";
 import type { CompanyField, SettingsFieldError } from "@/server/services/settings";
-import { SELECT_CLASS } from "./select-class";
 import { UnsavedBar, useUnsavedGuard } from "./unsaved-guard";
 
 type Values = Pick<CompanySettings, CompanyField>;

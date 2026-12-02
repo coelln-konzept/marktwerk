@@ -23,10 +23,11 @@ import { SimilarHint, useSimilar } from "@/components/contacts/similar-hint";
 import { VenueNeedsDialog } from "@/components/permits/venue-needs-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { QuickCreateDialog } from "@/components/ui/quick-create-dialog";
 import { RecordPicker } from "@/components/ui/record-picker";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
-import { SELECT_CLASS, useErrorText } from "./shared";
+import { useErrorText } from "./shared";
 
 /** An Ort just created in place, ready to be added to a picker's options and selected. */
 export type CreatedVenue = { id: string; name: string; city: string };

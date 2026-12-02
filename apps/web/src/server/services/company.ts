@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   isIsoDate,
   MAX_COST_CENTS,
@@ -19,7 +20,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -257,7 +257,7 @@ async function lockVehicle(tx: Tx, id: string, { archived = false } = {}) {
 /** "Fahrzeug anlegen". Audited as "vehicle.create". */
 export async function createVehicle(actor: Actor, input: VehicleInput): Promise<{ id: string }> {
   if (!can(actor.role, "company", "write")) forbidden();
-  const values = cleanVehicle(input, todayIn());
+  const values = cleanVehicle(input, businessDate());
   try {
     return await db.transaction(async (tx) => {
       await checkVehicleUnique(tx, values);
@@ -280,7 +280,7 @@ export async function updateVehicle(
   input: VehicleInput,
 ): Promise<{ changed: boolean }> {
   if (!can(actor.role, "company", "write")) forbidden();
-  const today = todayIn();
+  const today = businessDate();
   const next = cleanVehicle(input, today);
   try {
     return await db.transaction(async (tx) => {
@@ -323,7 +323,7 @@ export async function recordOdometer(
 ): Promise<{ previous: OdometerSnapshot; next: OdometerSnapshot }> {
   if (!can(actor.role, "company", "write")) forbidden();
   if (!isInt(km, 0, MAX_KM)) throw new CompanyInputError("invalid_odometer");
-  const today = todayIn();
+  const today = businessDate();
   const on = dateOrNull(recordedOn) ?? today;
   if (on > today) throw new CompanyInputError("future_date");
   return db.transaction(async (tx) => {
@@ -702,7 +702,7 @@ export async function completeObligation(
   input: CompletionInput,
 ): Promise<CompletionResult> {
   if (!can(actor.role, "company", "write")) forbidden();
-  const today = todayIn();
+  const today = businessDate();
   const doneOn = dateOrNull(input.doneOn);
   if (!doneOn) throw new CompanyInputError("invalid_date");
   if (doneOn > today) throw new CompanyInputError("future_date");

@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   checkInstallmentSum,
   isIsoDate,
@@ -25,7 +26,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -624,7 +624,7 @@ export async function markInstallmentPaid(
   previous: InstallmentSnapshot;
 }> {
   if (!can(actor.role, "finance", "write")) forbidden();
-  const today = options.today ?? todayIn();
+  const today = options.today ?? businessDate();
   if (!isIsoDate(input.paidOn)) throw new PayableInputError("invalid_paid_on");
   if (input.paidOn > today) throw new PayableInputError("invalid_paid_on");
   if (!Number.isSafeInteger(input.amountCents) || input.amountCents <= 0)

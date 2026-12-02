@@ -3,6 +3,7 @@ import {
   ARBZG_STATUTORY_LIMITS,
   addDays,
   addMonthsToMonth,
+  businessDate,
   type ContractTerms,
   can,
   checkWorkingTime,
@@ -855,7 +856,7 @@ export async function calendarItems(
   const canReadAll = can(actor.role, "team", "read");
   if (!canReadAll && (actor.role !== "field" || !actor.staffMemberId)) return [];
   const t = await dueMessages(actor.locale);
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date());
+  const today = businessDate();
 
   const conditions: (SQL | undefined)[] = [
     gte(shift.workDate, from),

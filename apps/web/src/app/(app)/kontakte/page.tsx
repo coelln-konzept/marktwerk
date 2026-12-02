@@ -99,14 +99,18 @@ export default async function ContactsPage({ searchParams }: PageProps<"/kontakt
       />
 
       <LiveSearch
-        label={t("search")}
-        placeholder={t("searchPlaceholder")}
-        hidden={{
-          art: kind,
-          buchstabe: letter,
-          sortierung: param(sp.sortierung),
-          richtung: param(sp.richtung),
+        standalone={{
+          label: t("search"),
+          hidden: {
+            art: kind,
+            buchstabe: letter,
+            sortierung: param(sp.sortierung),
+            richtung: param(sp.richtung),
+          },
         }}
+        placeholder={t("searchPlaceholder")}
+        resetKeys={["vorschau"]}
+        maxQueryLength={100}
       />
 
       {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of links, not form controls */}

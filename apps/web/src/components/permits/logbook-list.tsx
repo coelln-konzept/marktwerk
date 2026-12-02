@@ -1,4 +1,5 @@
 import {
+  businessDate,
   isAnswerUnwatched,
   isUnfiled,
   PERMIT_LIST_GROUPS,
@@ -17,7 +18,7 @@ import { Panel } from "@/components/ui/panel";
 import { Segments } from "@/components/ui/segmented-links";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { rowFocus, Table, TD, TGroup, TH, THead, TR } from "@/components/ui/table";
-import { formatDate, formatDateShortYear, formatMoney, todayIn } from "@/lib/format";
+import { formatDate, formatDateShortYear, formatMoney } from "@/lib/format";
 import { hrefWith } from "@/lib/url";
 import type { LogbookRow } from "@/server/queries/permits";
 import { PermitStateBadge } from "./permit-state-badge";
@@ -54,7 +55,7 @@ export async function LogbookList({
   const tTypes = await getTranslations("permitTypes");
   const tCat = await getTranslations("permitCategories");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   // "abgelehnt am …" under Fehlt until the permit is applied for again (2026-12-01).
   const rejected = (r: LogbookRow) =>
     r.rejectedOn && isUnfiled(r.status) ? (

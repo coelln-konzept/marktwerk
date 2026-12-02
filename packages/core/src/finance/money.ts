@@ -3,8 +3,9 @@ import { MAX_MONEY_CENTS } from "./installments";
 /**
  * Euro amount as typed ("12", "12,5", "12,50 €", "1.234,50", "12.50") → integer cents; null if it isn't an
  * amount, is negative or above `maxCents`. A single dot followed by exactly three digits is a thousands
- * separator ("1.500" = 1500 €), otherwise a dot is a decimal point. Same rules as `parseEuroCents`, but
- * with the higher limit that payables need (a location fee is not a stall price).
+ * separator ("1.500" = 1500 €), otherwise a dot is a decimal point. The one parser for typed euro amounts:
+ * each caller passes its own limit (`MAX_PRICE_CENTS` for event prices, `MAX_COST_CENTS` for Firma costs,
+ * `MAX_MONEY_CENTS` for payables) and maps null to its own error.
  */
 export function parseMoneyCents(input: string, maxCents = MAX_MONEY_CENTS): number | null {
   let s = input.replace(/\s|€/g, "");

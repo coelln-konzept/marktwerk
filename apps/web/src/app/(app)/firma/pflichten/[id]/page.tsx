@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,7 +15,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { Facts } from "@/components/ui/vorschau";
-import { formatDate, formatMoney, formatNumber, todayIn } from "@/lib/format";
+import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { getObligation } from "@/server/queries/company";
 import { requirePermission } from "@/server/session";
@@ -23,7 +23,7 @@ import { requirePermission } from "@/server/session";
 export async function generateMetadata({
   params,
 }: PageProps<"/firma/pflichten/[id]">): Promise<Metadata> {
-  const found = await getObligation((await params).id, todayIn());
+  const found = await getObligation((await params).id, businessDate());
   return { title: found?.obligation.title ?? (await getTranslations("company"))("title") };
 }
 
@@ -31,7 +31,7 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
   await requirePermission("company", "read");
   const actor = await getActor();
   const { id } = await params;
-  const today = todayIn();
+  const today = businessDate();
   const found = await getObligation(id, today);
   if (!found) notFound();
   const {
@@ -103,7 +103,7 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
         <ArchivedBanner
           kind="obligation"
           id={o.id}
-          archivedOn={todayIn("Europe/Berlin", archivedAt)}
+          archivedOn={businessDate(archivedAt)}
           canRestore={canWrite}
           vehicle={
             vehicleArchived && o.vehicleId

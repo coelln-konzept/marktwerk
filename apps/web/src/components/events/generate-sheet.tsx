@@ -5,6 +5,7 @@ import type { MarketColor } from "@marktwerk/core";
 import {
   ALL_MONTHS,
   addDays,
+  businessDate,
   type CandidateCheck,
   checkCandidates,
   daysInMonth,
@@ -56,7 +57,7 @@ import { Button } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { Kbd } from "@/components/ui/kbd";
 import { MarketMarker } from "@/components/ui/market-marker";
-import { formatDate, formatDateWithWeekday, formatMonth, formatWeek, todayIn } from "@/lib/format";
+import { formatDate, formatDateWithWeekday, formatMonth, formatWeek } from "@/lib/format";
 import { quietHoursValues } from "@/lib/holidays";
 import { cn } from "@/lib/utils";
 import type { EventTypeOption } from "@/server/queries/event-form";
@@ -188,7 +189,7 @@ export function GenerateSheet({
   const locale = useLocale();
   const router = useRouter();
   const { showToast, showError } = useShell();
-  const today = todayIn();
+  const today = businessDate();
   const nextYear = Number(today.slice(0, 4)) + 1;
 
   // Markets created in this sheet show up at once; the server list catches up after the refresh.

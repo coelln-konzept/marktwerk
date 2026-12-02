@@ -3,8 +3,8 @@ import {
   assignedText,
   BOARD_COLUMNS,
   type BoardColumn,
-  berlinDay,
   boardColumnFor,
+  businessDate,
   can,
   checkNotifySetting,
   compareCards,
@@ -98,7 +98,7 @@ export type TaskClock = { now?: Date; today?: string };
 
 const clock = (c?: TaskClock) => {
   const now = c?.now ?? new Date();
-  return { now, today: c?.today ?? berlinDay(now) };
+  return { now, today: c?.today ?? businessDate(now) };
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -646,7 +646,7 @@ export async function moveTask(
       if (!isOpenStatus(row.status)) {
         ({ patch } = await statusPatch(tx, actor, row, "todo", {}, now));
       }
-      const dueOn = row.dueAt ? berlinDay(row.dueAt) : null;
+      const dueOn = row.dueAt ? businessDate(row.dueAt) : null;
       patch.boardColumn = column === derivedColumn(dueOn, today) ? null : column;
 
       // neighbours in the target column
@@ -1466,7 +1466,7 @@ export async function updateTask(
     if (patch.dueOn !== undefined) {
       if (patch.dueOn !== null && !isIsoDate(patch.dueOn))
         throw new TaskInputError("invalid_input");
-      const was = row.dueAt ? berlinDay(row.dueAt) : null;
+      const was = row.dueAt ? businessDate(row.dueAt) : null;
       if (patch.dueOn !== was) {
         set.dueAt = patch.dueOn === null ? null : dueAtForDate(patch.dueOn, row.dueAt);
         set.dueOverridden = true;

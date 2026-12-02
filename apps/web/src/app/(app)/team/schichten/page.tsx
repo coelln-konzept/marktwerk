@@ -1,4 +1,4 @@
-import { isIsoDate, monthEnd } from "@marktwerk/core";
+import { businessDate, isIsoDate, monthEnd } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { X } from "lucide-react";
 import type { Metadata } from "next";
@@ -9,7 +9,7 @@ import { loadShiftScreen } from "@/components/team/shift-env";
 import { type ShiftView, toShiftView } from "@/components/team/shift-types";
 import { ShiftsPanel } from "@/components/team/shifts-panel";
 import { MonthNav, monthParam, TeamTabs } from "@/components/team/team-nav";
-import { formatDateRange, formatDateShort, todayIn } from "@/lib/format";
+import { formatDateRange, formatDateShort } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { requirePermission } from "@/server/session";
@@ -31,7 +31,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/team/schi
     getTranslations("team"),
     getLocale(),
   ]);
-  const today = todayIn();
+  const today = businessDate();
   const current = `${today.slice(0, 7)}-01`;
   const month = monthParam(param(sp.month), today);
   const dayParam = param(sp.day);

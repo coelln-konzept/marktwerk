@@ -1,6 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+import { businessDate } from "@marktwerk/core";
 import {
   Ban,
   ChevronRight,
@@ -28,7 +29,6 @@ import { formatDateRangeYear, formatDateShortYear, formatWeek } from "@/lib/form
 import type { EventStatus } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import type { ApplyEventPlan } from "@/server/services/template-propagation";
-import { dateOfInstant } from "./labels";
 
 /** "Anwenden" ignores clicks this long after the step changed (the second click of a double click). */
 const STEP_GUARD_MS = 400;
@@ -135,7 +135,7 @@ export function ApplySheet({
   const hiddenUnchanged = onlyChanged ? all.filter((x) => x.plan.size === 0).length : 0;
 
   function dueOn(dueAt: number | null) {
-    return dueAt === null ? null : dateOfInstant(new Date(dueAt));
+    return dueAt === null ? null : businessDate(new Date(dueAt));
   }
   function overdueAdds(e: ApplyEventPlan) {
     return e.add.filter((a) => {

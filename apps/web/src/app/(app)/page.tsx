@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
@@ -16,7 +16,7 @@ import { Page, PageHeader } from "@/components/shell/page";
 import { TaskDrawer } from "@/components/task/task-drawer";
 import { Drawer } from "@/components/ui/drawer";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
-import { formatDate, formatWeek, todayIn } from "@/lib/format";
+import { formatDate, formatWeek } from "@/lib/format";
 import { HIDDEN_MODULES, isModuleHidden } from "@/lib/modules";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
@@ -54,7 +54,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
   const tNav = await getTranslations("nav");
   const tBoard = await getTranslations("board");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const hour = berlinHour();
   // "Guten Abend" from 18:00 Berlin time (UX-064: it read as too early at 17:00).
   const part = hour < 11 ? "morning" : hour < 18 ? "day" : "evening";

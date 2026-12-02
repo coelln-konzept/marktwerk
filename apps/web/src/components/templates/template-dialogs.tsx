@@ -15,9 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
-
-const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 aria-invalid:border-destructive";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 
 type TypeChoice = { id: string; nameDe: string; nameEn: string };
 

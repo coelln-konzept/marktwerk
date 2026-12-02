@@ -1,5 +1,6 @@
 import {
   BACKLOG_AFTER_DAYS,
+  businessDate,
   DEFAULT_PERMIT_APPLY_REMINDER_DAYS,
   DEFAULT_PERMIT_DECISION_REMINDER_DAYS,
   DEFAULT_PERMIT_EXPIRY_REMINDER_DAYS,
@@ -32,7 +33,6 @@ import {
 import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { type CompanySweepResult, companySweep } from "./company-notifications";
 import {
-  berlinDate,
   escalationRecipients,
   notOfPastEvent,
   OPEN_TASK_STATUSES,
@@ -91,7 +91,7 @@ function taskLink(t: { id: string; eventId: string | null }): string {
  *   with an immediate email. The assignee is not notified a second time.
  */
 export async function deadlineSweep(db: Database, now: Date = new Date()): Promise<SweepResult> {
-  const today = berlinDate(now);
+  const today = businessDate(now);
   const managers = await escalationRecipients(db);
   const staged: Staged[] = [];
 
@@ -156,7 +156,7 @@ async function stageTasks(db: Database, now: Date, today: string, out: Staged[])
     const dueAt = flagged.dueAt;
     const state = dueState(dueAt, now, DEFAULT_TASK_REMINDER_DAYS[t.priority]);
     if (state.kind === "none") continue;
-    const dueOn = berlinDate(dueAt);
+    const dueOn = businessDate(dueAt);
     if (state.kind === "overdue" && daysBetween(dueOn, today) > BACKLOG_AFTER_DAYS) continue;
     const name = t.eventName;
     const context = name ? ` · ${name}` : "";
@@ -407,7 +407,7 @@ async function escalate(
   for (const target of targets) {
     const overdueMs = now.getTime() - target.dueAt.getTime();
     if (overdueMs < ESCALATION_AFTER_DAYS * 24 * 60 * 60 * 1000) continue;
-    const days = daysBetween(berlinDate(target.dueAt), today);
+    const days = daysBetween(businessDate(target.dueAt), today);
     if (days > BACKLOG_AFTER_DAYS) continue;
     for (const manager of managers) {
       const key = `escalation:${target.type}:${target.id}:${target.dueAt.toISOString()}`;
@@ -432,7 +432,7 @@ async function escalate(
         subjectType: target.type,
         subjectId: target.id,
         title: `Eskaliert: ${target.title} ist seit ${days} ${days === 1 ? "Tag" : "Tagen"} überfällig`,
-        body: `Frist war ${germanDate(berlinDate(target.dueAt))}${target.who ? `, zuständig: ${target.who}` : ", niemand zuständig"}.`,
+        body: `Frist war ${germanDate(businessDate(target.dueAt))}${target.who ? `, zuständig: ${target.who}` : ", niemand zuständig"}.`,
         link: target.link,
         dedupeKey: key,
         immediate: true,

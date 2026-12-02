@@ -1,4 +1,4 @@
-import { DISPLAY_STATE_SEVERITY, isHeld, isUnfiled } from "@marktwerk/core";
+import { businessDate, DISPLAY_STATE_SEVERITY, isHeld, isUnfiled } from "@marktwerk/core";
 import { CircleHelp } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -7,7 +7,7 @@ import { Panel } from "@/components/ui/panel";
 import { ScrollX } from "@/components/ui/scroll-x";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { TH, THead, TR } from "@/components/ui/table";
-import { formatDateShortYear, todayIn } from "@/lib/format";
+import { formatDateShortYear } from "@/lib/format";
 import { PERMIT_TYPE_KEYS } from "@/lib/permit-status";
 import { hrefWith } from "@/lib/url";
 import { cn } from "@/lib/utils";
@@ -74,7 +74,7 @@ export function LogbookMatrix({
   const tCat = useTranslations("permitCategories");
   const locale = useLocale();
   const dueText = useDueText();
-  const today = todayIn();
+  const today = businessDate();
 
   const venues = [
     ...new Map(

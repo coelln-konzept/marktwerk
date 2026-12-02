@@ -1,5 +1,5 @@
 import {
-  berlinDay,
+  businessDate,
   escalatedText,
   escalationDedupeKey,
   isOwnWorkItem,
@@ -56,7 +56,7 @@ export async function taskRollover(
   db: Database,
   now: Date = new Date(),
 ): Promise<{ rolled: number; notified: number; escalated: number }> {
-  const today = berlinDay(now);
+  const today = businessDate(now);
   const todayStart = resolveRelativeDue(today, 0, "00:00");
 
   return db.transaction(async (tx) => {

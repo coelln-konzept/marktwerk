@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { Plus, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -10,7 +10,7 @@ import { HealthShape } from "@/components/ui/health";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { formatDate, formatNumber, todayIn } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { listVehicles } from "@/server/queries/company";
 import { requirePermission } from "@/server/session";
@@ -27,7 +27,7 @@ export default async function VehiclesPage() {
   const tv = await getTranslations("company.vehicles");
   const locale = await getLocale();
   const canWrite = can(actor.role, "company", "write");
-  const rows = await listVehicles(todayIn());
+  const rows = await listVehicles(businessDate());
 
   return (
     <Page crumbs={[{ label: t("title") }]}>

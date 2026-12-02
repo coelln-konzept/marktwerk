@@ -2,10 +2,6 @@
 
 import { useTranslations } from "next-intl";
 
-/** Same look as ui/input, for a native <select>. */
-export const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 aria-invalid:border-destructive";
-
 /** Text for an error code from the venue services (or a client-side check). */
 export function useErrorText() {
   const t = useTranslations("venues.manage.errors");

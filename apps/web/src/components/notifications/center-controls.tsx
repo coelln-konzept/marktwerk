@@ -2,8 +2,8 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState, useTransition } from "react";
-
-const SELECT_CLASS = "min-h-(--control-h) rounded-lg border border-input bg-card px-3 py-1";
+import { SELECT_CLASS } from "@/components/ui/native-select";
+import { cn } from "@/lib/utils";
 
 /**
  * The Markt filter of the notification center. Changing it replaces the URL on the client instead of
@@ -51,7 +51,7 @@ export function MarketFilter({
         name="markt"
         value={current}
         onChange={(event) => change(event.target.value)}
-        className={SELECT_CLASS}
+        className={cn(SELECT_CLASS, "w-auto")}
       >
         <option value="">{allLabel}</option>
         {markets.map((m) => (

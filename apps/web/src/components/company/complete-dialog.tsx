@@ -1,6 +1,6 @@
 "use client";
 
-import { parseCostCents, parseWholeNumber, rollForward } from "@marktwerk/core";
+import { MAX_COST_CENTS, parseMoneyCents, parseWholeNumber, rollForward } from "@marktwerk/core";
 import { Check } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
@@ -129,7 +129,7 @@ export function CompleteButton({
     }
     if (isCheck && checker.trim() === "") found.checker = errorText("checker_required");
     const costText = cost.trim();
-    const costCents = costText === "" ? null : parseCostCents(costText);
+    const costCents = costText === "" ? null : parseMoneyCents(costText, MAX_COST_CENTS);
     if (costText !== "" && costCents === null) found.cost = errorText("invalid_cost");
     if (Object.keys(found).length > 0) return show(found, ORDER);
 

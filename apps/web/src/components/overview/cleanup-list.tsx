@@ -1,5 +1,6 @@
 "use client";
 
+import { businessDate } from "@marktwerk/core";
 import { CircleCheck } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
@@ -9,7 +10,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { DueBadge } from "@/components/ui/due-badge";
 import { KeyTaskMark } from "@/components/ui/key-task-mark";
 import { MarketMarker } from "@/components/ui/market-marker";
-import { formatDateRange, todayIn } from "@/lib/format";
+import { formatDateRange } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CleanupTask } from "@/server/queries/overview";
 import type { PastEventCleanupRow } from "@/server/queries/tasks";
@@ -28,7 +29,7 @@ export function CleanupList({ events }: { events: CleanupEvent[] }) {
   const locale = useLocale();
   const tDue = useTranslations("due");
   const { showToast, showError } = useShell();
-  const today = todayIn();
+  const today = businessDate();
   const [pending, startTransition] = useTransition();
 
   function skip(eventIds?: string[]) {

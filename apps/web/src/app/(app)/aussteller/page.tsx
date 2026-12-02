@@ -3,7 +3,6 @@ import { Check, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { LiveSearch } from "@/components/archive/live-search";
 import { TagList } from "@/components/people/duty-tags";
 import { VendorVorschau } from "@/components/people/vendor-vorschau";
 import { Page, PageHeader } from "@/components/shell/page";
@@ -16,6 +15,7 @@ import {
 } from "@/components/ui/filter-bar";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
 import { LetterFilter } from "@/components/ui/letter-filter";
+import { LiveSearch } from "@/components/ui/live-search";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";

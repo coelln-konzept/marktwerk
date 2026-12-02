@@ -1,3 +1,4 @@
+import { businessDate } from "@marktwerk/core";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { DocumentList } from "@/components/documents/document-list";
@@ -9,9 +10,6 @@ import type { IssueRow } from "@/server/queries/company";
 import { type DocumentRow, listLinkedDocuments } from "@/server/queries/documents";
 import { IssueActions } from "./issue-actions";
 import { IssueSeverityBadge, IssueStatusBadge } from "./status";
-
-/** Berlin date of an instant, so a late-evening report doesn't show the next day. */
-const day = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(d);
 
 /**
  * Defects of one or all vehicles; worst first. Status buttons only for people who may write.
@@ -45,7 +43,7 @@ export async function IssuesTable({
   );
   const reported = (i: IssueRow) => (
     <>
-      <span className="tabular">{formatDate(day(i.reportedAt), locale)}</span>{" "}
+      <span className="tabular">{formatDate(businessDate(i.reportedAt), locale)}</span>{" "}
       <span className="text-muted-foreground">
         {i.reportedByName ? ti("reportedBy", { name: i.reportedByName }) : null}
       </span>
@@ -70,7 +68,7 @@ export async function IssuesTable({
       )}
       {i.status === "resolved" && i.resolvedAt && (
         <span className="block text-muted-foreground text-small">
-          {ti("resolvedOn", { date: formatDate(day(i.resolvedAt), locale) })}
+          {ti("resolvedOn", { date: formatDate(businessDate(i.resolvedAt), locale) })}
           {i.resolvedByName && ` ${ti("resolvedBy", { name: i.resolvedByName })}`}
           {i.resolutionNote && `: ${i.resolutionNote}`}
         </span>
@@ -137,7 +135,9 @@ export async function IssuesTable({
                   {details(i, photos.get(i.id) ?? [])}
                 </TD>
                 <TD className="whitespace-nowrap text-small">
-                  <span className="tabular block">{formatDate(day(i.reportedAt), locale)}</span>
+                  <span className="tabular block">
+                    {formatDate(businessDate(i.reportedAt), locale)}
+                  </span>
                   <span className="block text-muted-foreground">
                     {i.reportedByName ? ti("reportedBy", { name: i.reportedByName }) : t("none")}
                   </span>

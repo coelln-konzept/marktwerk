@@ -20,10 +20,11 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { FORM_SECTION, FORM_SECTION_TITLE } from "@/components/ui/form-section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
 import { cn } from "@/lib/utils";
 import { FieldError, FormErrorSummary, useFieldErrors } from "./field-errors";
-import { SELECT_CLASS, useErrorText } from "./shared";
+import { useErrorText } from "./shared";
 
 export type ObligationFormValues = {
   kind: string;

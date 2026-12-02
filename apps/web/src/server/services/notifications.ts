@@ -1,9 +1,8 @@
 import "server-only";
-import { mondayOf, resolveRelativeDue } from "@marktwerk/core";
+import { businessDate, mondayOf, resolveRelativeDue } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { notification } from "@marktwerk/db/schema";
 import { and, eq, inArray, isNull, lte, or } from "drizzle-orm";
-import { todayIn } from "@/lib/format";
 import {
   NOTIFICATION_REASON_GROUPS,
   type NotificationGroup,
@@ -100,7 +99,7 @@ const SNOOZE_WAKE_TIME = "08:00";
 /** When a snooze choice ends: in an hour, tomorrow 08:00, or next Monday 08:00 (company time zone). */
 export function snoozeUntil(choice: SnoozeChoice, now: Date = new Date()): Date {
   if (choice === "hour") return new Date(now.getTime() + 60 * 60 * 1000);
-  const today = todayIn("Europe/Berlin", now);
+  const today = businessDate(now);
   if (choice === "tomorrow") return resolveRelativeDue(today, 1, SNOOZE_WAKE_TIME);
   const monday = mondayOf(today);
   return resolveRelativeDue(monday, 7, SNOOZE_WAKE_TIME);

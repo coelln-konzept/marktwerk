@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  berlinDay,
+  businessDate,
   CLOSED_TASK_STATUSES,
   can,
   type EventCountdown,
@@ -111,7 +111,7 @@ export async function getEventOverview(
       id: r.id,
       title: r.title,
       status: r.status,
-      dueOn: r.dueAt ? berlinDay(r.dueAt) : null,
+      dueOn: r.dueAt ? businessDate(r.dueAt) : null,
       isKey: r.isKey,
       snoozedUntil: r.snoozedUntil,
       boardSort: r.boardSort,

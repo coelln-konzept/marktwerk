@@ -11,13 +11,11 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { VenuePicker } from "@/components/venues/venue-picker";
 import { formatDateWithWeekday } from "@/lib/format";
 import type { VenueOption } from "@/server/queries/venues";
 import type { EventBasics, EventSchedulePreview } from "@/server/services/event-details";
-
-const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1";
 
 /** An event type to pick in "Bearbeiten" (name in the UI language). */
 export type TypeChoice = { id: string; name: string };

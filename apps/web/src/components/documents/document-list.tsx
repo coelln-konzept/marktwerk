@@ -1,6 +1,7 @@
+import { businessDate } from "@marktwerk/core";
 import { FileText, Image as ImageIcon } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
-import { formatDate, todayIn } from "@/lib/format";
+import { formatDate } from "@/lib/format";
 import type { DocumentRow } from "@/server/queries/finance";
 import { ArchiveDocumentButton } from "./archive-document-button";
 import { EditDocumentButton } from "./edit-document-button";
@@ -47,7 +48,7 @@ export async function DocumentList({
             {!compact && (
               <span className="text-muted-foreground text-tiny">
                 {t(`kinds.${d.kind}` as never)} · {kb(d.sizeBytes)} ·{" "}
-                {formatDate(todayIn("Europe/Berlin", new Date(d.createdAt)), locale)}
+                {formatDate(businessDate(new Date(d.createdAt)), locale)}
                 {d.uploadedByName ? ` · ${d.uploadedByName}` : ""}
               </span>
             )}

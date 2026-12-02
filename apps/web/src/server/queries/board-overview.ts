@@ -1,7 +1,7 @@
 import "server-only";
 import {
   addDays,
-  berlinDay,
+  businessDate,
   daysBetween,
   type EventPermitInput,
   MATRIX_MAX_COLUMNS,
@@ -217,7 +217,7 @@ function toTask(r: {
     status: r.status,
     category: r.category,
     isKey: r.isKey,
-    dueOn: r.dueAt ? berlinDay(r.dueAt) : null,
+    dueOn: r.dueAt ? businessDate(r.dueAt) : null,
     snoozedUntil: r.snoozedUntil,
     subtasksOverdue: r.subtasksOverdue,
   };

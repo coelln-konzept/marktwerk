@@ -1,3 +1,4 @@
+import { businessDate } from "../dates/business-date";
 import { addDays, daysBetween, mondayOf } from "../dates/calendar";
 import { DEFAULT_TIME_ZONE, resolveRelativeDue } from "../dates/relative";
 
@@ -36,16 +37,6 @@ export function isFinishedStatus(status: TaskStatusKey): boolean {
 
 /** How long finished tasks stay listed in "Erledigt". */
 export const DONE_VISIBLE_DAYS = 14;
-
-/** The business date (`YYYY-MM-DD`) an instant falls on in the company's time zone. */
-export function berlinDay(instant: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
-  return new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(instant);
-}
 
 /** Wall-clock time `HH:mm` of an instant in the company's time zone. */
 export function berlinTime(instant: Date, timeZone: string = DEFAULT_TIME_ZONE): string {
@@ -91,7 +82,7 @@ export type BoardTaskInput = {
  */
 export function boardColumnFor(task: BoardTaskInput, today: string): BoardColumn {
   if (!isOpenStatus(task.status)) return "done";
-  const due = task.dueAt ? berlinDay(task.dueAt) : null;
+  const due = task.dueAt ? businessDate(task.dueAt) : null;
   if (task.boardColumn && task.boardColumn !== "done" && (due === null || due >= today)) {
     return task.boardColumn;
   }

@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import {
@@ -16,7 +16,6 @@ import { PermitDrawer } from "@/components/permits/permit-drawer";
 import { TaskDrawer } from "@/components/task/task-drawer";
 import { Drawer } from "@/components/ui/drawer";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
-import { todayIn } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
@@ -40,7 +39,7 @@ export default async function EventOverviewPage({
   const actor = await getActor();
   const event = await getEvent(actor, id);
   if (!event) notFound();
-  const today = todayIn();
+  const today = businessDate();
   const canWrite = can(actor.role, "event", "write");
   const canWriteTasks = can(actor.role, "task", "write");
   const [overview, nextTime] = await Promise.all([

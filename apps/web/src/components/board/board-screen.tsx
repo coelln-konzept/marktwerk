@@ -1,4 +1,4 @@
-import { can, daysBetween, endOfIsoWeek, isFinishedStatus } from "@marktwerk/core";
+import { businessDate, can, daysBetween, endOfIsoWeek, isFinishedStatus } from "@marktwerk/core";
 import { UserRoundX } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { TaskDrawer } from "@/components/task/task-drawer";
@@ -12,7 +12,7 @@ import {
   Segments,
 } from "@/components/ui/filter-bar";
 import { EmptyState } from "@/components/ui/states";
-import { formatWeek, todayIn } from "@/lib/format";
+import { formatWeek } from "@/lib/format";
 import { isModuleHidden } from "@/lib/modules";
 import { categoryFromSlug, filterCategories, TASK_CATEGORY_SLUGS } from "@/lib/task-ui";
 import { hrefWith, param } from "@/lib/url";
@@ -67,7 +67,7 @@ export async function BoardScreen({
   const t = await getTranslations("board");
   const tTasks = await getTranslations("tasks");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const eventMode = eventId !== undefined;
   const canWrite = can(actor.role, "task", "write");
   // Team allocation is hidden for now (lib/modules.ts): no assignees, people rail, swimlanes or workload.

@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { CalendarClock, Plus, TrendingUp } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -10,7 +10,7 @@ import { FinanceStatusBadge } from "@/components/finance/status";
 import { buttonVariants } from "@/components/ui/button";
 import { Panel, PanelBody, PanelHeader, PanelTitle } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatDate, formatDateShort, formatMoney, todayIn } from "@/lib/format";
+import { formatDate, formatDateShort, formatMoney } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { getEventMoney, listFinanceOptions, payableHref } from "@/server/queries/finance";
 import { PAYABLE_CATEGORIES } from "@/server/services/payables";
@@ -26,7 +26,7 @@ export default async function EventMoneyPage({ params }: PageProps<"/veranstaltu
   await requirePermission("finance", "read");
   const { id } = await params;
   const actor = await getActor();
-  const today = todayIn();
+  const today = businessDate();
   const money = await getEventMoney(actor, id, today);
   if (!money) notFound();
 

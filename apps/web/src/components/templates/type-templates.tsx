@@ -1,7 +1,7 @@
+import { businessDate } from "@marktwerk/core";
 import { Eye, FilePen, GitBranch, Pencil } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { dateOfInstant } from "@/components/templates/labels";
 import { CreateTypeTemplateButton } from "@/components/templates/type-template-buttons";
 import { buttonVariants } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
@@ -80,7 +80,7 @@ export async function TypeTemplatesPanel({
                           {tList("published", {
                             version: template.published.version,
                             date: template.published.publishedAt
-                              ? formatDate(dateOfInstant(template.published.publishedAt), locale)
+                              ? formatDate(businessDate(template.published.publishedAt), locale)
                               : "",
                           })}
                         </StatusBadge>

@@ -1,4 +1,4 @@
-import { can, isAnswerUnwatched, isUnfiled } from "@marktwerk/core";
+import { businessDate, can, isAnswerUnwatched, isUnfiled } from "@marktwerk/core";
 import { Building2, EyeOff, FileQuestion, Landmark } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -8,7 +8,7 @@ import { DueBadge } from "@/components/ui/due-badge";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Facts } from "@/components/ui/vorschau";
-import { formatDate, formatDateShort, formatMoney, todayIn } from "@/lib/format";
+import { formatDate, formatDateShort, formatMoney } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { listContactOptions } from "@/server/queries/contacts";
 import { listLinkedDocuments } from "@/server/queries/documents";
@@ -32,7 +32,7 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
   const tCat = await getTranslations("permitCategories");
   const tCad = await getTranslations("permitCadences");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const permit = await getPermit(actor, id, today);
 
   if (!permit) {
@@ -322,7 +322,7 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
                   {t(`taskStatus.${task.status}` as never)} ·{" "}
                   {task.dueAt
                     ? t("taskDue", {
-                        date: formatDate(todayIn("Europe/Berlin", new Date(task.dueAt)), locale),
+                        date: formatDate(businessDate(new Date(task.dueAt)), locale),
                       })
                     : t("taskNoDue")}
                   {task.assigneeName ? ` · ${task.assigneeName}` : ""}

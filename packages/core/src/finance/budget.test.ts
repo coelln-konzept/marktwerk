@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aggregateBudget, eventMoneyHealth, seasonShareCents } from "./budget";
-import { centsToInput, parseMoneyCents } from "./money";
+import { centsToInput } from "./money";
 
 const ORDER = ["location", "security", "toilets", "other"];
 
@@ -124,23 +124,7 @@ describe("eventMoneyHealth", () => {
   });
 });
 
-describe("parseMoneyCents", () => {
-  it("reads German and plain notation", () => {
-    expect(parseMoneyCents("15.000,00 €")).toBe(1_500_000);
-    expect(parseMoneyCents("1.234,5")).toBe(123_450);
-    expect(parseMoneyCents("12.50")).toBe(1250);
-    expect(parseMoneyCents("2.700")).toBe(270_000);
-    expect(parseMoneyCents("0,01")).toBe(1);
-  });
-
-  it("rejects garbage, negatives and amounts above the limit", () => {
-    expect(parseMoneyCents("")).toBeNull();
-    expect(parseMoneyCents("abc")).toBeNull();
-    expect(parseMoneyCents("-5")).toBeNull();
-    expect(parseMoneyCents("12,345")).toBeNull();
-    expect(parseMoneyCents("2.000.000,00")).toBeNull();
-  });
-
+describe("centsToInput", () => {
   it("formats cents for an input field", () => {
     expect(centsToInput(123_456)).toBe("1234,56");
     expect(centsToInput(5, false)).toBe("0.05");

@@ -1,4 +1,4 @@
-import { addDays } from "@marktwerk/core";
+import { addDays, businessDate } from "@marktwerk/core";
 import {
   auditLog,
   dutyRole,
@@ -14,7 +14,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { todayIn } from "@/lib/format";
 import { db } from "@/server/db";
 import { changeEventStatus } from "@/server/services/event-lifecycle";
 import { createEventsFromPreset, undoGeneratedEvents } from "@/server/services/events";
@@ -395,7 +394,7 @@ describe("permit status flow", () => {
 
   it("takes the details of a step: dates when applied, Aktenzeichen and validity when granted", async () => {
     const p = await newPermit();
-    const today = todayIn();
+    const today = businessDate();
     const decision = addDays(today, 30);
     const applied = await setPermitStatus(owner, p.id, "applied", {
       appliedAt: today,
@@ -450,7 +449,7 @@ describe("permit status flow", () => {
 
   it("refuses step dates that contradict each other or today", async () => {
     const p = await newPermit();
-    const today = todayIn();
+    const today = businessDate();
     await expect(
       setPermitStatus(owner, p.id, "applied", { appliedAt: addDays(today, 1) }),
     ).rejects.toMatchObject({ code: "applied_in_future" });
@@ -475,7 +474,7 @@ describe("permit status flow", () => {
   });
 
   it("keeps the application date when the step sends an empty one", async () => {
-    const today = todayIn();
+    const today = businessDate();
     // Filed now: an empty "Beantragt am" counts as left out, so today is stamped.
     const p = await newPermit();
     const applied = await setPermitStatus(owner, p.id, "applied", { appliedAt: null });
@@ -698,7 +697,7 @@ describe("editing a permit", () => {
       updatePermit(owner, p.id, { deliverablesReceived: { stickers: -1 } }),
     ).rejects.toMatchObject({ code: "invalid_deliverables" });
     // Dates that contradict each other (UX-008).
-    const today = todayIn();
+    const today = businessDate();
     await expect(
       updatePermit(owner, p.id, { appliedAt: today, expectedDecisionOn: addDays(today, -12) }),
     ).rejects.toMatchObject({ code: "decision_before_applied" });

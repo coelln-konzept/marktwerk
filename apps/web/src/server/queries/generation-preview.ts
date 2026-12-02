@@ -1,6 +1,7 @@
 import "server-only";
 import {
   applyByFor,
+  businessDate,
   defaultAnchors,
   endsOnFor,
   groupConsecutiveDates,
@@ -19,7 +20,6 @@ import {
   venue,
 } from "@marktwerk/db/schema";
 import { and, asc, eq, inArray, isNull, or } from "drizzle-orm";
-import { todayIn } from "@/lib/format";
 import { db } from "../db";
 import { EventInputError, MAX_EVENT_DAYS, presetTemplate, validateDates } from "../services/events";
 import {
@@ -73,7 +73,7 @@ export async function previewGeneration(
   const plan = options.merge
     ? groupConsecutiveDates(days, template.durationDays, MAX_EVENT_DAYS)
     : days.map((startsOn) => ({ startsOn, durationDays: template.durationDays }));
-  const today = todayIn();
+  const today = businessDate();
 
   return db.transaction(
     async (tx) => {
@@ -160,7 +160,7 @@ export async function previewGeneration(
         let dueNow = 0;
         const templatePermitTypes = new Set<string>();
         const countDue = (dueAt: number | null) => {
-          if (dueAt !== null && todayIn("Europe/Berlin", new Date(dueAt)) <= today) dueNow += 1;
+          if (dueAt !== null && businessDate(new Date(dueAt)) <= today) dueNow += 1;
         };
         for (const link of links) {
           const version = versions.get(link.templateId);

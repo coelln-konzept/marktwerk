@@ -1,4 +1,5 @@
 import type { MatrixCellState } from "@marktwerk/core";
+import { businessDate } from "@marktwerk/core";
 import { AlarmClockOff, CalendarX, CircleCheck, CircleDashed, Star } from "lucide-react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -7,7 +8,7 @@ import { dueLook, useDueText } from "@/components/ui/due-badge";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { EmptyState } from "@/components/ui/states";
-import { formatDateRangeYear, formatDateShortYear, todayIn } from "@/lib/format";
+import { formatDateRangeYear, formatDateShortYear } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { KeyTaskMatrix } from "@/server/queries/board-overview";
 import { MatrixScroll } from "./matrix-scroll";
@@ -56,7 +57,7 @@ export async function KeyTaskMatrixView({
 }) {
   const t = await getTranslations("board.matrix");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
 
   if (matrix.events.length === 0)
     return (

@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { Archive, Pencil, Plus } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -18,7 +18,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { Facts } from "@/components/ui/vorschau";
-import { formatDate, formatNumber, todayIn } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { getVehicle, huFor, legalIntervals, listStaffOptions } from "@/server/queries/company";
 import { requirePermission } from "@/server/session";
@@ -26,7 +26,7 @@ import { requirePermission } from "@/server/session";
 export async function generateMetadata({
   params,
 }: PageProps<"/firma/fahrzeuge/[id]">): Promise<Metadata> {
-  const found = await getVehicle((await params).id, todayIn());
+  const found = await getVehicle((await params).id, businessDate());
   return { title: found?.vehicle.name ?? (await getTranslations("company.vehicles"))("title") };
 }
 
@@ -34,7 +34,7 @@ export default async function VehiclePage({ params }: PageProps<"/firma/fahrzeug
   await requirePermission("company", "read");
   const actor = await getActor();
   const { id } = await params;
-  const today = todayIn();
+  const today = businessDate();
   const found = await getVehicle(id, today);
   if (!found) notFound();
   const { vehicle: v, obligations, issues } = found;
@@ -106,7 +106,7 @@ export default async function VehiclePage({ params }: PageProps<"/firma/fahrzeug
         <ArchivedBanner
           kind="vehicle"
           id={v.id}
-          archivedOn={todayIn("Europe/Berlin", v.archivedAt)}
+          archivedOn={businessDate(v.archivedAt)}
           canRestore={can(actor.role, "company", "write")}
         />
       )}

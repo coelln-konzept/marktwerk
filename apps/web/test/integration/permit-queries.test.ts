@@ -1,3 +1,4 @@
+import { businessDate } from "@marktwerk/core";
 import {
   contact,
   event,
@@ -10,7 +11,6 @@ import {
 } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
 import { listEvents } from "@/server/queries/events";
@@ -371,7 +371,10 @@ describe("event permits and health", () => {
     // The events list carries it as the permit dimension. The list judges by the real today (not TODAY), so it
     // is compared with the same query for that day: a fixed date here turns critical once the event is near.
     const rows = await listEvents(owner, {});
-    const asOfNow = await permitHealthByEvent([{ id: ev.id, startsOn: ev.startsOn }], todayIn());
+    const asOfNow = await permitHealthByEvent(
+      [{ id: ev.id, startsOn: ev.startsOn }],
+      businessDate(),
+    );
     expect(rows.find((r) => r.id === ev.id)?.health.permits).toBe(asOfNow.get(ev.id));
 
     // Nothing applied for and close to the event: critical. An event without permits: not tracked.
@@ -529,10 +532,10 @@ describe("feeds for Übersicht and Kalender", () => {
     await makePermit({ title: "C", status: "granted", validUntil: "2026-11-20" });
     await makePermit({ title: "D", status: "not_started", applyBy: "2026-12-24" });
     const items = await calendarItems(owner, "2026-11-01", "2026-11-30", TODAY);
-    expect(items.map((i) => [i.date, i.layer, i.title, i.tone])).toEqual([
-      ["2026-11-05", "permits", "Antrag: A · Messeplatz Test", "neutral"],
-      ["2026-11-10", "permits", "Entscheidung erwartet: B · Messeplatz Test", "neutral"],
-      ["2026-11-20", "permits", "Läuft ab: C · Messeplatz Test", "warn"],
+    expect(items.map((i) => [i.date, i.layer, i.permitStep, i.title, i.meta, i.tone])).toEqual([
+      ["2026-11-05", "permits", "apply", "A", "Messeplatz Test", "neutral"],
+      ["2026-11-10", "permits", "decision", "B", "Messeplatz Test", "neutral"],
+      ["2026-11-20", "permits", "expires", "C", "Messeplatz Test", "warn"],
     ]);
     expect(await calendarItems(field, "2026-11-01", "2026-11-30")).toEqual([]);
   });
@@ -582,7 +585,9 @@ describe("a permit judged for its event (UX pass 2026-10-22)", () => {
     expect(summary.rows[0]?.state).toBe("expiring");
     expect(summary.health).toBe("warn");
     const items = await calendarItems(owner, "2026-11-01", "2026-11-30", TODAY);
-    expect(items.map((i) => i.title)).toEqual(["Läuft ab: Wasser · Messeplatz Test"]);
+    expect(items.map((i) => [i.permitStep, i.title, i.meta])).toEqual([
+      ["expires", "Wasser", "Messeplatz Test"],
+    ]);
   });
 
   it("a past one-day permit whose events are over is history, not an 'Abgelaufen' warning", async () => {

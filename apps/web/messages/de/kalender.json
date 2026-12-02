@@ -82,6 +82,11 @@
       "decision": "Entscheidung erwartet",
       "expires": "Läuft ab"
     },
+    "permitTitle": {
+      "apply": "Antrag: {title}",
+      "decision": "Entscheidung erwartet: {title}",
+      "expires": "Läuft ab: {title}"
+    },
     "group": {
       "permits": "{count, plural, one {# Genehmigung} other {# Genehmigungen}}: {kind}",
       "permitsAny": "{count, plural, one {# Genehmigung} other {# Genehmigungen}}",

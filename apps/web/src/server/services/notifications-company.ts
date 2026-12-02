@@ -1,9 +1,8 @@
 import "server-only";
-import { can, isValidSnoozeDate, resolveRelativeDue } from "@marktwerk/core";
+import { businessDate, can, isValidSnoozeDate, resolveRelativeDue } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { notification } from "@marktwerk/db/schema";
 import { and, eq, inArray, isNull, like } from "drizzle-orm";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import {
@@ -109,7 +108,7 @@ export async function snoozeCompanyNotification(
   now: Date = new Date(),
 ): Promise<{ until: Date; previous: NotificationSnapshot }> {
   need(actor);
-  if (!isValidSnoozeDate(until, todayIn("Europe/Berlin", now)))
+  if (!isValidSnoozeDate(until, businessDate(now)))
     throw new NotificationInputError("invalid_snooze");
   const wake = resolveRelativeDue(until, 0, SNOOZE_WAKE_TIME);
   return db.transaction(async (tx) => {

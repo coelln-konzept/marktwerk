@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { CalendarPlus, CalendarRange, History, SearchX } from "lucide-react";
 import type { Metadata } from "next";
@@ -9,7 +9,6 @@ import { EventRows } from "@/components/events/event-rows";
 import { EventVorschau } from "@/components/events/event-vorschau";
 import { FilterToggle } from "@/components/events/filter-toggle";
 import { GenerateSheet } from "@/components/events/generate-sheet";
-import { LiveSearchInput } from "@/components/events/live-search-input";
 import { PagingMore } from "@/components/events/paging-more";
 import { SearchHotkey } from "@/components/events/search-hotkey";
 import { Page, PageHeader } from "@/components/shell/page";
@@ -17,10 +16,10 @@ import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { FilterBar, FilterChip, FilterChips, FilterGroup } from "@/components/ui/filter-bar";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
+import { LiveSearch } from "@/components/ui/live-search";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TH, THead } from "@/components/ui/table";
-import { todayIn } from "@/lib/format";
 import { isModuleHidden } from "@/lib/modules";
 import { EVENT_STATUS, EVENT_STATUSES } from "@/lib/status";
 import { hrefWith, param } from "@/lib/url";
@@ -65,7 +64,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   const tNav = await getTranslations("nav");
   const tStatus = await getTranslations("status.event");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const canWriteEvents = can(actor.role, "event", "write");
 
   // The Kalender page covers the month view; old `?ansicht=kalender` links go there.
@@ -308,7 +307,8 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
         <label className="sr-only" htmlFor="q">
           {t("search")}
         </label>
-        <LiveSearchInput
+        <LiveSearch
+          submitForm
           id="q"
           name="q"
           defaultValue={q}

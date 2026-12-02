@@ -2,6 +2,7 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import { Menu } from "@base-ui/react/menu";
+import { businessDate } from "@marktwerk/core";
 import { ChevronRight, CircleAlert, Download, Ellipsis, ListChecks, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -12,7 +13,6 @@ import {
   undoImportAction,
 } from "@/app/(app)/veranstaltungen/[id]/import-actions";
 import { useShell } from "@/components/shell/shell-context";
-import { dateOfInstant } from "@/components/templates/labels";
 import { Button } from "@/components/ui/button";
 import { RecordPicker } from "@/components/ui/record-picker";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -114,7 +114,7 @@ export function ImportSheet({
             ? { kind: "event", eventId: picked.event }
             : null;
 
-  const dueOn = (dueAt: number | null) => (dueAt === null ? null : dateOfInstant(new Date(dueAt)));
+  const dueOn = (dueAt: number | null) => (dueAt === null ? null : businessDate(new Date(dueAt)));
   const dueText = (dueAt: number | null) => {
     const due = dueOn(dueAt);
     return due === null

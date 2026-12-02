@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   countMissingPermits,
   DISPLAY_STATE_SEVERITY,
@@ -1101,9 +1102,7 @@ export async function calendarItems(
   actor: Actor,
   from: string,
   to: string,
-  today: string = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(
-    new Date(),
-  ),
+  today: string = businessDate(),
 ): Promise<CalendarItem[]> {
   if (!can(actor.role, "permit", "read")) return [];
   const rows = await db
@@ -1145,7 +1144,7 @@ export async function calendarItems(
   const items: CalendarItem[] = [];
   const horizon = rows.length > 0 ? await getPermitHorizonDays() : PERMIT_HORIZON_DEFAULT_DAYS;
   for (const r of rows) {
-    const where = r.venueName ? ` · ${r.venueName}` : "";
+    const meta = r.venueName ?? undefined;
     const href = `/genehmigungen?genehmigung=${r.id}`;
     // The permit's state as the logbook shows it ("Noch nicht fällig", "Antwort überfällig", …), for the
     // badge of the Kalender's Liste (UX-051).
@@ -1161,7 +1160,9 @@ export async function calendarItems(
         layer: "permits",
         id: `${r.id}:apply`,
         date: r.applyBy,
-        title: `Antrag: ${r.title}${where}`,
+        title: r.title,
+        permitStep: "apply",
+        meta,
         href,
         permitState,
         tone: days < 0 ? "critical" : days <= 7 ? "warn" : "neutral",
@@ -1172,7 +1173,9 @@ export async function calendarItems(
         layer: "permits",
         id: `${r.id}:decision`,
         date: r.expectedDecisionOn,
-        title: `Entscheidung erwartet: ${r.title}${where}`,
+        title: r.title,
+        permitStep: "decision",
+        meta,
         href,
         permitState,
         tone: "neutral",
@@ -1188,7 +1191,9 @@ export async function calendarItems(
         layer: "permits",
         id: `${r.id}:expires`,
         date: r.validUntil,
-        title: `Läuft ab: ${r.title}${where}`,
+        title: r.title,
+        permitStep: "expires",
+        meta,
         href,
         permitState,
         tone: "warn",

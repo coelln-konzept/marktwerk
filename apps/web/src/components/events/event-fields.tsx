@@ -1,6 +1,12 @@
 "use client";
 
-import { defaultSchedule, isIsoDate, parseEuroCents, type ScheduleRow } from "@marktwerk/core";
+import {
+  defaultSchedule,
+  isIsoDate,
+  MAX_PRICE_CENTS,
+  parseMoneyCents,
+  type ScheduleRow,
+} from "@marktwerk/core";
 import { useLocale, useTranslations } from "next-intl";
 import {
   fromScheduleDraft,
@@ -11,6 +17,7 @@ import {
 } from "@/components/schedule/schedule-editor";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { VenuePicker } from "@/components/venues/venue-picker";
 import type { EventTypeOption } from "@/server/queries/event-form";
 import type { VenueOption } from "@/server/queries/venues";
@@ -152,9 +159,9 @@ export function parseFields(
     return fail("days", "invalid_duration");
   if (scheduleDraftIssues(value.schedule, durationDays).length > 0)
     return fail("schedule", "invalid_schedule");
-  const pricePerMCents = parseEuroCents(value.price);
+  const pricePerMCents = parseMoneyCents(value.price, MAX_PRICE_CENTS);
   if (pricePerMCents === null) return fail("price", "invalid_price");
-  const bookingFeeCents = parseEuroCents(value.fee);
+  const bookingFeeCents = parseMoneyCents(value.fee, MAX_PRICE_CENTS);
   if (bookingFeeCents === null) return fail("fee", "invalid_price");
   return {
     ok: true,
@@ -170,9 +177,6 @@ export function parseFields(
     },
   };
 }
-
-const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 aria-invalid:border-destructive";
 
 /**
  * The fields of a single event: name, type, venue (optional), first day (optional), number of days,

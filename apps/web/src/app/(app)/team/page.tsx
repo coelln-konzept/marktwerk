@@ -1,3 +1,4 @@
+import { businessDate } from "@marktwerk/core";
 import { CircleCheck, CircleOff, Users } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -13,7 +14,6 @@ import { PhoneLink } from "@/components/ui/phone";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { rowFocus, Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { todayIn } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { getActor } from "@/server/actor";
@@ -36,7 +36,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
     getTranslations("roles"),
     getLocale(),
   ]);
-  const today = todayIn();
+  const today = businessDate();
   const [people, dutyRoles] = await Promise.all([listStaff(actor, today), listDutyRoles()]);
   const roleName = (r: { nameDe: string; nameEn: string }) =>
     locale === "en" ? r.nameEn : r.nameDe;

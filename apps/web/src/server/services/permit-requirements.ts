@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   isMonthDay,
   isVenueNeedType,
@@ -21,7 +22,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, eq, gte, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -293,7 +293,7 @@ export async function applyRequirementsToUpcomingEvents(
           eq(event.venueId, venueId),
           isNull(event.archivedAt),
           ne(event.status, "cancelled"),
-          gte(event.endsOn, todayIn()),
+          gte(event.endsOn, businessDate()),
         ),
       );
     const fill = await fillLogbookForEvents(

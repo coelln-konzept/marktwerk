@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   huIntervalMonths,
   LEGAL_KEYS,
@@ -19,7 +20,6 @@ import {
   venue,
 } from "@marktwerk/db/schema";
 import { and, asc, desc, eq, inArray, isNull, lte } from "drizzle-orm";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import type { CalendarItem, DueItem } from "./due";
@@ -552,7 +552,7 @@ export async function calendarItems(
   to: string,
 ): Promise<CalendarItem[]> {
   if (!can(actor.role, "company", "read")) return [];
-  const rows = await listObligations(todayIn());
+  const rows = await listObligations(businessDate());
   return rows
     .filter((o) => o.nextDueOn !== null && o.nextDueOn >= from && o.nextDueOn <= to)
     .map((o) => ({

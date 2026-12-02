@@ -1,10 +1,9 @@
-import { OBLIGATION_PRESETS } from "@marktwerk/core";
+import { businessDate, OBLIGATION_PRESETS } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { ObligationForm } from "@/components/company/obligation-form";
 import { Page, PageHeader } from "@/components/shell/page";
-import { todayIn } from "@/lib/format";
 import { param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { legalIntervals, listStaffOptions, listVehicleOptions } from "@/server/queries/company";
@@ -23,7 +22,7 @@ export default async function NewObligationPage({
   const sp = await searchParams;
   const t = await getTranslations("company");
   const tf = await getTranslations("company.form");
-  const today = todayIn();
+  const today = businessDate();
   const [vehicles, venues, staff, legal] = await Promise.all([
     listVehicleOptions(),
     listVenueOptions(),

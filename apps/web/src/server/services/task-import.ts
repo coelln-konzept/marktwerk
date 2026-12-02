@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   type CarryOrigin,
   type CarryTask,
   can,
@@ -22,7 +23,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -392,7 +392,7 @@ export async function previewTaskImport(
     return {
       source,
       sourceName: plan.name,
-      today: todayIn(defaults.timeZone),
+      today: businessDate(new Date(), defaults.timeZone),
       rows: plan.kind === "template" ? templateRows(plan, present) : dateRows(plan, present),
     };
   });

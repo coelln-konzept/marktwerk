@@ -9,9 +9,9 @@ import {
   setEventRequiredAction,
   unlinkEventAction,
 } from "@/app/(app)/genehmigungen/actions";
-import { SELECT_CLASS } from "@/components/settings/select-class";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { formatDateShort } from "@/lib/format";
 
 type Row = { id: string; name: string; startsOn: string; required: boolean };

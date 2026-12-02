@@ -1,4 +1,4 @@
-import { addDays, can, expandRRule } from "@marktwerk/core";
+import { addDays, businessDate, can, expandRRule } from "@marktwerk/core";
 import { dutyRole } from "@marktwerk/db/schema";
 import { asc } from "drizzle-orm";
 import { CalendarPlus, Pencil } from "lucide-react";
@@ -8,7 +8,7 @@ import { formatScheduleSummary } from "@/components/schedule/schedule-format";
 import { buttonVariants } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { Facts, Vorschau } from "@/components/ui/vorschau";
-import { formatDateRange, formatMoney, formatWeek, todayIn } from "@/lib/format";
+import { formatDateRange, formatMoney, formatWeek } from "@/lib/format";
 import { rruleText } from "@/lib/rrule-text";
 import { getActor } from "@/server/actor";
 import { db } from "@/server/db";
@@ -47,7 +47,7 @@ export async function PresetVorschau({
     .from(dutyRole)
     .orderBy(asc(dutyRole.sort));
   const personOf = new Map(preset.team.map((m) => [m.roleKey, m.name]));
-  const dates = nextPresetDates(preset.rrule, todayIn());
+  const dates = nextPresetDates(preset.rrule, businessDate());
   const canGenerate = can(actor.role, "event", "write") && preset.active;
   return (
     <Vorschau

@@ -1,6 +1,6 @@
 "use client";
 
-import { eventDateRange, isEventDateInRange } from "@marktwerk/core";
+import { businessDate, eventDateRange, isEventDateInRange } from "@marktwerk/core";
 import {
   BellRing,
   CalendarClock,
@@ -29,7 +29,6 @@ import {
   formatDateShortYear,
   formatDateWithWeekday,
   formatWeek,
-  todayIn,
 } from "@/lib/format";
 import type { EventSchedulePreview } from "@/server/services/event-details";
 
@@ -68,7 +67,7 @@ export function MoveDialog({
   const [loading, startLoading] = useTransition();
   const [pending, startTransition] = useTransition();
   const latest = useRef("");
-  const range = eventDateRange(todayIn());
+  const range = eventDateRange(businessDate());
 
   const errorText = (code: string) =>
     code === "out_of_range"
@@ -108,7 +107,7 @@ export function MoveDialog({
       return;
     }
     // A typo such as 9999 is answered here, without a server round trip (UX-041).
-    if (!isEventDateInRange(next, todayIn())) {
+    if (!isEventDateInRange(next, businessDate())) {
       setPreview(null);
       fail("out_of_range");
       return;
@@ -165,7 +164,7 @@ export function MoveDialog({
   const check = preview?.check;
   // Years appear as soon as any date shown is not in the current year (a move across New Year, or
   // a season in 2027): "Sa 13.03. → Fr 20.11." would be ambiguous. Passing "" as today makes every date carry its year.
-  const thisYear = todayIn().slice(0, 4);
+  const thisYear = businessDate().slice(0, 4);
   const showYear =
     !!preview &&
     [

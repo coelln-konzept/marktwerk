@@ -1,6 +1,7 @@
 import "server-only";
 import {
   addDays,
+  businessDate,
   can,
   dateInSameWeek,
   isInEventDateRange,
@@ -10,7 +11,6 @@ import {
 import { event } from "@marktwerk/db/schema";
 import { and, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import {
@@ -117,7 +117,7 @@ function validSelection(
 export async function planSeason(
   actor: Actor,
   input: { season: number; markets: SeasonMarketSelection[] },
-  today: string = todayIn(),
+  today: string = businessDate(),
 ): Promise<SeasonPlanResult> {
   if (!can(actor.role, "event", "write")) forbidden();
   const selection = validSelection(input.season, input.markets, today);

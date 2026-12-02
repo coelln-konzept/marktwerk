@@ -1,6 +1,12 @@
 "use client";
 
-import { EMPLOYMENT_TYPES, type EmploymentType, isIsoDate, parseEuroCents } from "@marktwerk/core";
+import {
+  EMPLOYMENT_TYPES,
+  type EmploymentType,
+  isIsoDate,
+  MAX_PRICE_CENTS,
+  parseMoneyCents,
+} from "@marktwerk/core";
 import { Pencil, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
@@ -10,8 +16,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { formatDate, formatMoney } from "@/lib/format";
-import { SELECT_CLASS } from "../settings/select-class";
 
 export type ContractView = {
   id: string;
@@ -103,8 +109,9 @@ export function ContractButton({
   };
 
   function submit() {
-    const hourlyRateCents = rate.trim() === "" ? null : parseEuroCents(rate);
-    const fixedMonthlyPayCents = fixed.trim() === "" ? null : parseEuroCents(fixed);
+    const hourlyRateCents = rate.trim() === "" ? null : parseMoneyCents(rate, MAX_PRICE_CENTS);
+    const fixedMonthlyPayCents =
+      fixed.trim() === "" ? null : parseMoneyCents(fixed, MAX_PRICE_CENTS);
     const contractedHoursPerWeek = hours.trim() === "" ? null : parseDecimal(hours);
     if (
       (rate.trim() !== "" && hourlyRateCents === null) ||

@@ -8,6 +8,13 @@ export const nativeSelectClass =
   "min-h-(--control-h) tap:min-h-11 w-full min-w-0 appearance-none rounded-lg border border-input bg-card py-1 pr-9 pl-3 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive";
 
 /**
+ * Classes for a plain native <select> that keeps the browser's own chevron: same box as `Input`, dimmed when
+ * disabled, red border when `aria-invalid`. The one select look of the forms; extend it with `cn()`.
+ */
+export const SELECT_CLASS =
+  "flex min-h-(--control-h) w-full min-w-0 rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive";
+
+/**
  * `appearance-none` select with a lucide chevron (the browser chevron differs per OS and ignores the
  * theme). `className` goes on the select; `wrapperClassName` on the box that positions the chevron.
  */

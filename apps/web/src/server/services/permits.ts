@@ -2,6 +2,7 @@ import "server-only";
 import { createHash } from "node:crypto";
 import {
   addDays,
+  businessDate,
   can,
   canRejectPermit,
   canTransitionPermit,
@@ -60,7 +61,6 @@ import {
   sql,
 } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -184,7 +184,7 @@ export async function fillLogbookForEvents(
   tx: Tx,
   eventIds: string[],
   actor?: Pick<Actor, "id"> & { staffMemberId?: string | null },
-  today: string = todayIn(),
+  today: string = businessDate(),
 ): Promise<FillResult> {
   const result: FillResult = { createdPermits: [], linked: 0, tasks: 0 };
   if (eventIds.length === 0) return result;
@@ -573,7 +573,7 @@ function assertPermitDates(dates: PermitDates, changed: readonly string[], undo 
     ["appliedAt", "expectedDecisionOn", "grantedAt", "validFrom", "validUntil"].includes(key),
   );
   if (fields.length === 0) return;
-  const issue = permitDateIssues(dates, todayIn(), fields).find(
+  const issue = permitDateIssues(dates, businessDate(), fields).find(
     (i) => !undo || i.code === "invalid_period",
   );
   if (issue) throw new PermitInputError(issue.code);
@@ -1045,7 +1045,7 @@ export async function updatePermit(
         );
     }
     if ("conditions" in update)
-      await syncConditionTasks(tx, updated, updated.conditions, todayIn());
+      await syncConditionTasks(tx, updated, updated.conditions, businessDate());
 
     await audit(tx, actor.id, [
       {
@@ -1162,7 +1162,7 @@ export async function setPermitStatus(
     if (current.status === to) return { changed: false, previous, closedTaskIds: [] };
     if (!canTransitionPermit(current.status, to)) throw new PermitInputError("invalid_transition");
 
-    const today = todayIn();
+    const today = businessDate();
     const set: Partial<typeof permit.$inferInsert> = { status: to, ...step };
     // Today is the application date only when it is filed now: a step back from "Genehmigt" to
     // "Beantragt" must not invent one (UX-008).
@@ -1379,7 +1379,7 @@ export async function rejectPermit(
   return db.transaction(async (tx) => {
     const current = await lockPermit(tx, id);
     if (!canRejectPermit(current.status)) throw new PermitInputError("invalid_transition");
-    const rejectedOn = todayIn();
+    const rejectedOn = businessDate();
     const previous: PermitStatusState = {
       status: current.status,
       appliedAt: current.appliedAt,

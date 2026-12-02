@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   type KeepReason,
   type PlanTask,
@@ -20,7 +21,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, notInArray, or } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "../../lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -224,7 +224,7 @@ async function computePlans(tx: Tx, templateId: string, only?: Only): Promise<Co
   if (!version) throw new TemplateApplyError("no_published_version");
 
   const defaults = await loadDueDefaults(tx);
-  const today = todayIn(defaults.timeZone);
+  const today = businessDate(new Date(), defaults.timeZone);
   const scan: Scan = { tx, templateId, version, defaults, today, only };
   const plans = only && only.eventIds.length === 0 ? [] : await eventPlans(scan);
   return { version, plans, today };

@@ -1,4 +1,4 @@
-import { berlinDay, can, canMoveEvent, daysBetween, isHappening } from "@marktwerk/core";
+import { businessDate, can, canMoveEvent, daysBetween, isHappening } from "@marktwerk/core";
 import { allowedTransitions } from "@marktwerk/core/events/lifecycle";
 import { CalendarDays, CircleX, MapPin } from "lucide-react";
 import Link from "next/link";
@@ -8,7 +8,7 @@ import { formatVisitorHours } from "@/components/schedule/schedule-format";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatDate, formatDateWithWeekday, formatWeek, todayIn } from "@/lib/format";
+import { formatDate, formatDateWithWeekday, formatWeek } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { BOOKING_FLAG_ICONS } from "@/lib/status";
 import type { Actor } from "@/server/actor";
@@ -62,7 +62,7 @@ async function CancelledBanner({
         <div className="flex min-w-0 flex-col gap-0.5">
           <h2 id="cancelled-title" className="font-semibold">
             {cancellation.at
-              ? t("titleOn", { date: formatDate(berlinDay(cancellation.at), locale) })
+              ? t("titleOn", { date: formatDate(businessDate(cancellation.at), locale) })
               : t("title")}
           </h2>
           {reason && (
@@ -113,7 +113,7 @@ export async function EventHeader({ event, actor }: { event: EventDetail; actor:
   // Tab "Geld": rates paid of all rates, with the money health (only for roles that may read finance).
   const money =
     isModuleVisible("finance") && can(actor.role, "finance", "read")
-      ? await getEventMoney(actor, event.id, todayIn())
+      ? await getEventMoney(actor, event.id, businessDate())
       : null;
   const moneyCount = money?.summary.health
     ? {
@@ -125,10 +125,10 @@ export async function EventHeader({ event, actor }: { event: EventDetail; actor:
         sr: `${tMoney("tab.summary", { paid: money.summary.installmentsPaid, total: money.summary.installmentsTotal })}, ${tHealth(money.summary.health)}`,
       }
     : undefined;
-  const tasks = await eventTaskSummary(actor, event.id, todayIn());
+  const tasks = await eventTaskSummary(actor, event.id, businessDate());
   const tPermits = await getTranslations("eventPermits");
   const permits = can(actor.role, "permit", "read")
-    ? await listEventPermits(actor, event, todayIn())
+    ? await listEventPermits(actor, event, businessDate())
     : null;
   const documentCount =
     (await listLinkedDocuments(actor, "eventId", [event.id])).get(event.id)?.length ?? 0;
@@ -260,7 +260,7 @@ export async function EventHeader({ event, actor }: { event: EventDetail; actor:
                   fullyBooked: event.fullyBooked,
                   carSpacesFull: event.carSpacesFull,
                 }}
-                happening={isHappening(event, todayIn())}
+                happening={isHappening(event, businessDate())}
               />
             )}
             <EventActions

@@ -1,10 +1,9 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { Eye, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ArchiveFrame } from "@/components/archive/archive-frame";
-import { LiveSearch } from "@/components/archive/live-search";
 import { SaveAsPreset } from "@/components/archive/save-as-preset";
 import { EventStatusBadge } from "@/components/events/event-status";
 import { EventVorschau } from "@/components/events/event-vorschau";
@@ -12,13 +11,14 @@ import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { FilterBar, FilterChip, FilterChips, FilterGroup } from "@/components/ui/filter-bar";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
+import { LiveSearch } from "@/components/ui/live-search";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { PAGE_SIZE, Pager, pageOf } from "@/components/ui/pager";
 import { Panel } from "@/components/ui/panel";
 import { LinkRow } from "@/components/ui/row-link";
 import { EmptyState } from "@/components/ui/states";
 import { RowActions, rowFocus, Table, TD, TH, THead } from "@/components/ui/table";
-import { formatDateRangeYear, todayIn } from "@/lib/format";
+import { formatDateRangeYear } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listEventTypeOptions } from "@/server/queries/event-form";
@@ -47,7 +47,7 @@ export default async function ArchiveEventsPage({
   const t = await getTranslations("archive.events");
   const tEvents = await getTranslations("events");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
 
   const seasons = (await listSeasons(actor)).filter((s) => s <= Number(today.slice(0, 4)));
   const yearParam = Number(param(sp.jahr));

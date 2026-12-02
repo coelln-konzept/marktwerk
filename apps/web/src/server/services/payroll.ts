@@ -1,5 +1,5 @@
 import "server-only";
-import { can, isMonthStart, monthEnd, payrollCsv } from "@marktwerk/core";
+import { businessDate, can, isMonthStart, monthEnd, payrollCsv } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { overrunJustification, payrollPeriod, shift } from "@marktwerk/db/schema";
 import { and, eq, gte, lte } from "drizzle-orm";
@@ -37,11 +37,6 @@ export class PayrollInputError extends Error {
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-/** Today in Berlin, overridable in tests. */
-function berlinToday(): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date());
-}
 
 /**
  * Makes sure the payroll period row of a month exists and locks it: `share` for edits of that month's
@@ -84,7 +79,7 @@ export async function lockPeriod(
 ): Promise<{ status: PeriodStatus }> {
   assertManage(actor);
   assertMonth(month);
-  const today = opts.today ?? berlinToday();
+  const today = opts.today ?? businessDate();
   return db.transaction(async (tx) => {
     const period = await lockPeriodRow(tx, month, "update");
     if (period.status !== "open") throw new PayrollInputError("invalid_status");
@@ -202,7 +197,7 @@ export async function exportPeriod(actor: Actor, month: string): Promise<Payroll
     const period = await lockPeriodRow(tx, month, "update");
     if (period.status !== "approved" && period.status !== "exported")
       throw new PayrollInputError("invalid_status");
-    const figures = await loadMonthFigures(tx, month, berlinToday(), await loadLegalRows(tx));
+    const figures = await loadMonthFigures(tx, month, businessDate(), await loadLegalRows(tx));
     const rows = payrollRowsOf(figures);
     const first = period.status === "approved";
     if (first) {
@@ -239,7 +234,7 @@ export async function saveOverrunJustification(
   if (!isUuid(staffMemberId)) throw new PayrollInputError("invalid_person");
   const text = reason.trim();
   if (text.length < 5) throw new PayrollInputError("reason_too_short");
-  const today = opts.today ?? berlinToday();
+  const today = opts.today ?? businessDate();
   return db.transaction(async (tx) => {
     const period = await lockPeriodRow(tx, month, "share");
     if (period.status !== "open") throw new PayrollInputError("period_locked");

@@ -1,3 +1,4 @@
+import { businessDate } from "@marktwerk/core";
 import { CalendarRange } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,7 +9,6 @@ import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { buttonVariants } from "@/components/ui/button";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { EmptyState } from "@/components/ui/states";
-import { todayIn } from "@/lib/format";
 import { param } from "@/lib/url";
 import { getSeasonPlan } from "@/server/queries/season-plan";
 import { requirePermission } from "@/server/session";
@@ -34,7 +34,7 @@ export default async function SeasonPlanPage({
   const sp = await searchParams;
   const t = await getTranslations("seasonPlan");
   const tNav = await getTranslations("nav");
-  const thisYear = Number(todayIn().slice(0, 4));
+  const thisYear = Number(businessDate().slice(0, 4));
   const targets = Array.from({ length: TARGET_YEARS_AHEAD + 1 }, (_, i) => thisYear + i);
   const zielParam = Number(param(sp.ziel));
   const season = targets.includes(zielParam) ? zielParam : thisYear + 1;
