@@ -31,6 +31,7 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
+import { forgetNotificationsOfDeletedEvent } from "./notification-cleanup";
 import { archiveUntouchedPermits, untouchedPermitsOnlyFor } from "./permit-orphans";
 
 export type EventLifecycleError =
@@ -596,7 +597,8 @@ export async function getEventDeleteInfo(actor: Actor, id: string): Promise<Even
  * on it. Everything that only belongs to the event goes with it through the foreign-key cascades (tasks and
  * their comments / check items, checklists, duties, permit links, anchors, budget lines, income); the
  * permit itself stays, unless nobody has touched it and no other date needs it: then it is archived with its open
- * "… beantragen" task cancelled (SAI7, `untouchedPermitsOnlyFor`; restorable in the logbook). The audit entry is
+ * "… beantragen" task cancelled (SAI7, `untouchedPermitsOnlyFor`; restorable in the logbook). Notifications and
+ * escalation rows about the event and its tasks are removed (AU44, `forgetNotificationsOfDeletedEvent`). The audit entry is
  * written first and keeps a snapshot, since the event is gone after.
  */
 export async function deleteEvent(
@@ -674,7 +676,12 @@ async function deleteEventTx(actor: Actor, id: string, confirmName: string) {
         },
       },
     ]);
-    await archiveUntouchedPermits(tx, actor.id, archivedPermits, id);
+    const cancelledTaskIds = await archiveUntouchedPermits(tx, actor.id, archivedPermits, id);
+    // notification.subject_id has no FK: nothing may keep pointing at the deleted event or its tasks (AU44).
+    await forgetNotificationsOfDeletedEvent(tx, id, {
+      permitIds: archivedPermits,
+      cancelledTaskIds,
+    });
     await tx.delete(event).where(eq(event.id, id));
     return { name: row.name };
   });
