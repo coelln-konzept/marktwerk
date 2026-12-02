@@ -2,24 +2,27 @@
 
 import { refresh } from "next/cache";
 import { getActor } from "@/server/actor";
+import { archivePermit, restorePermit } from "@/server/services/permit-archive";
 import {
-  archivePermit,
   createPermit,
-  linkEventsToPermit,
   type NewPermitInput,
-  PermitInputError,
   type PermitPatch,
+  updatePermit,
+} from "@/server/services/permit-edit";
+import {
+  linkEventsToPermit,
+  setEventPermitRequired,
+  unlinkEventFromPermit,
+} from "@/server/services/permit-event-links";
+import {
   type PermitStatusState,
   type PermitStepDetails,
   reinstatePermit,
   rejectPermit,
-  restorePermit,
   restorePermitStatus,
-  setEventPermitRequired,
   setPermitStatus,
-  unlinkEventFromPermit,
-  updatePermit,
-} from "@/server/services/permits";
+} from "@/server/services/permit-status";
+import { PermitInputError } from "@/server/services/permits";
 import { requirePermission } from "@/server/session";
 
 export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };

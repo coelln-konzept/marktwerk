@@ -13,7 +13,8 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { db } from "@/server/db";
 import { moveEvent, previewEventMove } from "@/server/services/event-details";
 import { createEventsFromPreset } from "@/server/services/events";
-import { createPermit, setPermitStatus, updatePermit } from "@/server/services/permits";
+import { createPermit, updatePermit } from "@/server/services/permit-edit";
+import { setPermitStatus } from "@/server/services/permit-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
