@@ -9,6 +9,7 @@ import {
   type ManualEventInput,
 } from "@/server/services/events";
 import { createMarket, type MarketInput } from "@/server/services/presets";
+import { createTask } from "@/server/services/task-edit";
 import {
   importTasks,
   listImportSources,
@@ -17,7 +18,8 @@ import {
   undoTaskImport,
 } from "@/server/services/task-import";
 import type { StartWith } from "@/server/services/task-sources";
-import { createTask, deleteTask, setTaskStatus } from "@/server/services/tasks";
+import { setTaskStatus } from "@/server/services/task-status";
+import { deleteTask } from "@/server/services/task-undo";
 import { previewTemplateApplication } from "@/server/services/template-propagation";
 import {
   addTemplateItem,

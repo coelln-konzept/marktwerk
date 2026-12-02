@@ -11,7 +11,9 @@ import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
 import { getTaskDetail } from "@/server/queries/tasks";
 import { changeEventStatus } from "@/server/services/event-lifecycle";
-import { deleteTask, restoreTask, TaskInputError, updateTask } from "@/server/services/tasks";
+import { updateTask } from "@/server/services/task-edit";
+import { deleteTask, restoreTask } from "@/server/services/task-undo";
+import { TaskInputError } from "@/server/services/tasks";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { getTask, insertEvent, insertTask } from "../helpers/tasks";
 

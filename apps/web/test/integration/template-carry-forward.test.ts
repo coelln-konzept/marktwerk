@@ -3,7 +3,9 @@ import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { createEventsFromPreset } from "@/server/services/events";
-import { createTask, deleteTask, setTaskStatus, updateTask } from "@/server/services/tasks";
+import { createTask, updateTask } from "@/server/services/task-edit";
+import { setTaskStatus } from "@/server/services/task-status";
+import { deleteTask } from "@/server/services/task-undo";
 import {
   CarryForwardError,
   carryTaskChangeForward,

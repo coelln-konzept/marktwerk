@@ -19,7 +19,7 @@ import { db } from "@/server/db";
 import { deleteEvent, getEventDeleteInfo } from "@/server/services/event-lifecycle";
 import { createEventsFromPreset } from "@/server/services/events";
 import { restorePermit, setPermitStatus, updatePermit } from "@/server/services/permits";
-import { setTaskStatus } from "@/server/services/tasks";
+import { setTaskStatus } from "@/server/services/task-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { insertEvent, insertTask } from "../helpers/tasks";
 

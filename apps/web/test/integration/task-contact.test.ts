@@ -14,7 +14,8 @@ import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
 import { getTaskDetail } from "@/server/queries/tasks";
 import { createEventsFromPreset } from "@/server/services/events";
-import { TaskInputError, updateTask } from "@/server/services/tasks";
+import { updateTask } from "@/server/services/task-edit";
+import { TaskInputError } from "@/server/services/tasks";
 import {
   addTemplateItem,
   createTemplate,

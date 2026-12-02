@@ -24,7 +24,7 @@ import {
   unlinkEventFromPermit,
   updatePermit,
 } from "@/server/services/permits";
-import { setTaskStatus } from "@/server/services/tasks";
+import { setTaskStatus } from "@/server/services/task-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;

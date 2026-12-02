@@ -6,7 +6,7 @@ import {
   type NotifyTiming,
   resolveRelativeDue,
 } from "@marktwerk/core";
-import type { NotifyInput } from "@/server/services/tasks";
+import type { NotifyInput } from "@/server/services/task-edit";
 
 /** What the form holds; `at` is the `datetime-local` text (wall clock in Europe/Berlin). */
 export type NotifyFormValue = {

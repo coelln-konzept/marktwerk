@@ -25,7 +25,8 @@ import {
   setCompanyNotificationState,
   snoozeCompanyNotification,
 } from "@/server/services/notifications-company";
-import { setTaskStatus, snoozeTask } from "@/server/services/tasks";
+import { snoozeTask } from "@/server/services/task-board";
+import { setTaskStatus } from "@/server/services/task-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { insertEvent } from "../helpers/tasks";
 

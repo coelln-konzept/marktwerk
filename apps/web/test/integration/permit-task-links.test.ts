@@ -21,7 +21,7 @@ import {
 } from "@/server/services/permits";
 import { importTasks, previewTaskImport } from "@/server/services/task-import";
 import type { StartWith } from "@/server/services/task-sources";
-import { setTaskStatus } from "@/server/services/tasks";
+import { setTaskStatus } from "@/server/services/task-status";
 import { applyTemplateVersion } from "@/server/services/template-propagation";
 import { createDraft, publishDraft, updateTemplateItem } from "@/server/services/templates";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";

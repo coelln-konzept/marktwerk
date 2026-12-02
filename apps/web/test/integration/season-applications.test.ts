@@ -6,7 +6,9 @@ import { db } from "@/server/db";
 import { listDueItems, listOtherTasks } from "@/server/queries/overview";
 import { dueItems, seasonApplications } from "@/server/queries/permits";
 import { getTaskDetail } from "@/server/queries/tasks";
-import { moveTask, setTaskStatus, undoTaskChange } from "@/server/services/tasks";
+import { moveTask } from "@/server/services/task-board";
+import { setTaskStatus } from "@/server/services/task-status";
+import { undoTaskChange } from "@/server/services/task-undo";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { asStaff, insertEvent } from "../helpers/tasks";
 
