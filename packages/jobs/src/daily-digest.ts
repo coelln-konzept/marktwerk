@@ -102,6 +102,7 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
     .select({
       id: task.id,
       title: task.title,
+      status: task.status,
       dueAt: task.dueAt,
       eventId: task.eventId,
       eventName: event.name,
@@ -136,6 +137,8 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
     const dueOn = businessDate(dueAt);
     const urgency = digestUrgency(dueOn, today);
     if (!urgency) continue;
+    // A task that waits for somebody else is never overdue (the lists show "wartet seit …", AU17).
+    if (urgency === "overdue" && t.status === "waiting_external") continue;
     items.push({
       kind: "task",
       title: t.title,

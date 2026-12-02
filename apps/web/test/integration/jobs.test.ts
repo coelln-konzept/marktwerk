@@ -266,12 +266,51 @@ describe("deadline sweep: tasks", () => {
     const result = await deadlineSweep(db, NOW);
     expect(result.escalated).toBe(0);
     expect(await notificationsOf(benId)).toHaveLength(0);
-    // The normal task is overdue for its assignee, without an immediate email.
+    // The normal task is overdue for its assignee, without an immediate email; "Frisch" is due today (its due
+    // time passed, but overdue goes by the Berlin day, AU17).
     expect((await notificationsOf(annaId)).map((n) => n.severity).sort()).toEqual([
-      "critical",
+      "info",
       "warning",
     ]);
-    expect(result.emails).toBe(1);
+    expect(result.emails).toBe(0);
+  });
+
+  it("AU17: a task due today 09:00 is not 'Überfällig' at 09:07, but the next day", async () => {
+    const nine = new Date("2026-10-21T07:00:00Z"); // 09:00 Berlin
+    const t = await addTask({
+      title: "Kasse zählen",
+      assigneeId: annaId,
+      priority: "high",
+      dueAt: nine,
+    });
+    await deadlineSweep(db, new Date("2026-10-21T07:07:00Z"));
+    const today = await notificationsOf(annaId);
+    expect(today.map((n) => n.title)).toEqual(["Fällig heute: Kasse zählen"]);
+    expect(today.some((n) => n.reason === "overdue")).toBe(false);
+    expect(await db.select().from(outboundMessage)).toHaveLength(0);
+    // Still the due day at 23:59 Berlin: nothing new.
+    expect((await deadlineSweep(db, new Date("2026-10-21T21:59:00Z"))).created).toBe(0);
+    // 00:00 Berlin on the next day: overdue (no escalation yet, that needs a full day).
+    const next = await deadlineSweep(db, new Date("2026-10-21T22:00:00Z"));
+    expect(next).toMatchObject({ created: 1, escalated: 0 });
+    const overdue = (await notificationsOf(annaId)).filter((n) => n.reason === "overdue");
+    expect(overdue.map((n) => [n.subjectId, n.title])).toEqual([
+      [t.id, "Überfällig: Kasse zählen"],
+    ]);
+  });
+
+  it("AU17: a task waiting for somebody else is never overdue and never escalates", async () => {
+    await addTask({
+      title: "Antwort Ordnungsamt",
+      assigneeId: annaId,
+      priority: "high",
+      status: "waiting_external",
+      dueAt: daysFromNow(-3),
+    });
+    expect(await deadlineSweep(db, NOW)).toMatchObject({ created: 0, escalated: 0, emails: 0 });
+    expect(await notificationsOf(annaId)).toHaveLength(0);
+    expect(await notificationsOf(benId)).toHaveLength(0);
+    expect(await db.select().from(escalationLog)).toHaveLength(0);
   });
 
   it("leaves old backlog (overdue for over 30 days) to the digest instead of flooding people", async () => {
@@ -574,6 +613,26 @@ describe("daily digest", () => {
       "Genehmigung: Markt (endet vor dem Termin) · Messeplatz Test (fällig 25.10.2026)",
     );
     expect(text).not.toContain("Reicht");
+  });
+
+  it("AU17: lists no waiting task as overdue", async () => {
+    await addTask({
+      title: "Wartet aufs Amt",
+      assigneeId: annaId,
+      status: "waiting_external",
+      dueAt: daysFromNow(-2),
+    });
+    await addTask({
+      title: "Wartet, morgen",
+      assigneeId: annaId,
+      status: "waiting_external",
+      dueAt: daysFromNow(1),
+    });
+    expect((await dailyDigest(db, NOW)).queued).toBe(1);
+    const [mail] = await db.select().from(outboundMessage);
+    expect(mail?.subject).toBe("marktwerk · 21.10.2026: 1 diese Woche");
+    expect(mail?.renderedText).not.toContain("Wartet aufs Amt");
+    expect(mail?.renderedText).toContain("Wartet, morgen");
   });
 
   it("sends nothing when there is nothing, and honours the opt-out", async () => {
