@@ -39,7 +39,7 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { visibleTasks } from "../task-scope";
-import { linkPermitTasks } from "./permits";
+import { linkPermitTasks } from "./permit-task-links";
 import {
   type DesiredTask,
   desiredTasks,

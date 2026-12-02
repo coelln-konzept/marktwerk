@@ -17,7 +17,7 @@ import { derivedId, insertAll, type SeedContext, type Tx } from "./shared";
 const OPEN = ["todo", "in_progress", "waiting_external", "blocked"] as const;
 
 /**
- * Seed counterpart of `linkPermitTasks` (apps/web/src/server/services/permits.ts; the seed cannot import the
+ * Seed counterpart of `linkPermitTasks` (apps/web/src/server/services/permit-task-links.ts; the seed cannot import the
  * server-only services): template tasks whose item names a permit type get the event's per-date permit of that
  * type (ADR 0024: template tasks never apply for a permit covering several dates), and open ones whose permit is
  * applied for or granted are done. One task applies for a permit: one that has a task already takes no second, and

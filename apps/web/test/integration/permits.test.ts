@@ -17,20 +17,20 @@ import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vites
 import { db } from "@/server/db";
 import { changeEventStatus } from "@/server/services/event-lifecycle";
 import { createEventsFromPreset, undoGeneratedEvents } from "@/server/services/events";
+import { archivePermit, restorePermit } from "@/server/services/permit-archive";
+import { createPermit, updatePermit } from "@/server/services/permit-edit";
 import {
-  archivePermit,
-  createPermit,
-  fillLogbookForEvents,
   linkEventsToPermit,
-  PermitInputError,
-  reinstatePermit,
-  restorePermit,
-  restorePermitStatus,
   setEventPermitRequired,
-  setPermitStatus,
   unlinkEventFromPermit,
-  updatePermit,
-} from "@/server/services/permits";
+} from "@/server/services/permit-event-links";
+import { fillLogbookForEvents } from "@/server/services/permit-logbook";
+import {
+  reinstatePermit,
+  restorePermitStatus,
+  setPermitStatus,
+} from "@/server/services/permit-status";
+import { PermitInputError } from "@/server/services/permits";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;

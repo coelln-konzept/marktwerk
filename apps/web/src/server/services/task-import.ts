@@ -26,7 +26,7 @@ import { forbidden } from "next/navigation";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
-import { linkPermitTasks, permitTypesAppliedFor } from "./permits";
+import { linkPermitTasks, permitTypesAppliedFor } from "./permit-task-links";
 import {
   type DesiredTask,
   type DueDefaults,

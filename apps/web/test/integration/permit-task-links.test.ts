@@ -12,13 +12,10 @@ import { and, eq, ne, sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
 import { createEventsFromPreset, createManualEvent } from "@/server/services/events";
+import { linkEventsToPermit } from "@/server/services/permit-event-links";
 import { applyRequirementsToUpcomingEvents } from "@/server/services/permit-requirements";
-import {
-  linkEventsToPermit,
-  linkPermitTasks,
-  restorePermitStatus,
-  setPermitStatus,
-} from "@/server/services/permits";
+import { restorePermitStatus, setPermitStatus } from "@/server/services/permit-status";
+import { linkPermitTasks } from "@/server/services/permit-task-links";
 import { importTasks, previewTaskImport } from "@/server/services/task-import";
 import type { StartWith } from "@/server/services/task-sources";
 import { setTaskStatus } from "@/server/services/tasks";

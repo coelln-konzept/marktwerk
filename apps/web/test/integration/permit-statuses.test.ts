@@ -14,16 +14,14 @@ import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { createEventsFromPreset } from "@/server/services/events";
+import { archivePermit, restorePermit } from "@/server/services/permit-archive";
+import { updatePermit } from "@/server/services/permit-edit";
+import { linkEventsToPermit, unlinkEventFromPermit } from "@/server/services/permit-event-links";
 import {
-  archivePermit,
-  linkEventsToPermit,
   rejectPermit,
-  restorePermit,
   restorePermitStatus,
   setPermitStatus,
-  unlinkEventFromPermit,
-  updatePermit,
-} from "@/server/services/permits";
+} from "@/server/services/permit-status";
 import { setTaskStatus } from "@/server/services/tasks";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 

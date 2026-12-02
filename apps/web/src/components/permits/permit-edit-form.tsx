@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { callAction, NETWORK_ERROR, SERVER_ERROR } from "@/lib/call-action";
-import type { PermitPatch } from "@/server/services/permits";
+import type { PermitPatch } from "@/server/services/permit-edit";
 
 const DATE_FIELDS: readonly PermitDateField[] = [
   "appliedAt",

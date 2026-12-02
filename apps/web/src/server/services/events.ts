@@ -31,7 +31,7 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
-import { fillLogbookForEvents } from "./permits";
+import { fillLogbookForEvents } from "./permit-logbook";
 import { instantiateTemplatesForEvents } from "./task-instantiation";
 import { parseStartWith, resolveStartTemplate, type StartWith } from "./task-sources";
 import { type CatchUpPick, carryInTx, cleanPicks } from "./template-carry-forward";

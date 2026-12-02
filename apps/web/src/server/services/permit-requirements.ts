@@ -26,7 +26,8 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
-import { checkedDeliverables, fillLogbookForEvents, PermitInputError, type Tx } from "./permits";
+import { fillLogbookForEvents } from "./permit-logbook";
+import { checkedDeliverables, PermitInputError, type Tx } from "./permits";
 
 type RequirementRow = typeof permitRequirement.$inferSelect;
 
