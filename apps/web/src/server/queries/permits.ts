@@ -707,25 +707,37 @@ export type EventPermitSummary = {
   missing: number;
 };
 
-/** Permit health of several events at once (calendar, lists); null = nothing tracked. */
+/**
+ * Permit health of several events at once (calendar, lists); null = nothing tracked. Without `permit:read`
+ * every event maps to null (AU13).
+ */
 export async function permitHealthByEvent(
+  actor: Actor,
   events: { id: string; startsOn: string; endsOn?: string }[],
   today: string,
 ): Promise<Map<string, HealthLevel | null>> {
   const summary = await permitSummaryByEvent(
+    actor,
     events.map((e) => ({ ...e, endsOn: e.endsOn ?? e.startsOn })),
     today,
   );
   return new Map([...summary].map(([id, s]) => [id, s.health]));
 }
 
-/** Permit health and the number of missing permits of several events at once (reasons in lists). */
+/**
+ * Permit health and the number of missing permits of several events at once (reasons in lists). Without
+ * `permit:read` every event maps to the neutral `{ health: null, missing: 0 }`, as `permitLinesByEvent` does
+ * (AU13: the health dot and "1 Genehmigung fehlt" must not tell field users about permits they cannot read).
+ */
 export async function permitSummaryByEvent(
+  actor: Actor,
   events: { id: string; startsOn: string; endsOn: string }[],
   today: string,
 ): Promise<Map<string, EventPermitSummary>> {
-  const result = new Map<string, EventPermitSummary>();
-  if (events.length === 0) return result;
+  const result = new Map<string, EventPermitSummary>(
+    events.map((e) => [e.id, { health: null, missing: 0 }]),
+  );
+  if (events.length === 0 || !can(actor.role, "permit", "read")) return result;
   const horizonDays = await getPermitHorizonDays();
   const rows = await db
     .select({

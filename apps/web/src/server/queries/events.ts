@@ -213,7 +213,7 @@ async function dimensionHealth(
 ): Promise<Map<string, Dimensions>> {
   const ids = events.map((e) => e.id);
   const [permits, tasks, money] = await Promise.all([
-    permitSummaryByEvent(events, today),
+    permitSummaryByEvent(actor, events, today),
     taskSummaryByEvent(actor, ids, today),
     eventMoneyHealthFor(actor, ids, today),
   ]);
