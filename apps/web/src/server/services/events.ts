@@ -89,6 +89,17 @@ export function validateDates(dates: string[]): string[] {
   return unique;
 }
 
+/**
+ * `validateDates` plus the plannable years (`isInEventDateRange`, UX-041): "Markt planen" refuses a typo like
+ * 9999 or 0001 the way the Einzeltermin does, before anything is written (AU22). Preview and creation share it.
+ */
+export function validatePlannableDates(dates: string[], today: string = businessDate()): string[] {
+  const days = validateDates(dates);
+  if (!days.every((d) => isInEventDateRange(d, today)))
+    throw new EventInputError("date_out_of_range");
+  return days;
+}
+
 /** Where a new event came from (audit `source`): "season" = a market's date made by "Saison planen". */
 export type EventSource = "preset" | "manual" | "agreement" | "season";
 
@@ -310,7 +321,7 @@ export async function createEventsFromPreset(
   options: { merge?: boolean; carry?: CatchUpPick[] } = {},
 ) {
   if (!can(actor.role, "event", "write")) forbidden();
-  const days = validateDates(dates);
+  const days = validatePlannableDates(dates);
   const picks = cleanPicks(options.carry);
   if (picks.length > 0 && !can(actor.role, "template", "write")) forbidden();
   const template = await presetTemplate(presetId);
