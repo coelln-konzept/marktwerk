@@ -631,7 +631,9 @@ counted; a notice it missed is not sent later. The daily overdue reminders come 
 ### Deadline sweep & escalation (every 15 min, idempotent)
 Reminders by `dedupe_key` (incl. due date). Overdue → assignee; +1 day → **manager** (decision 2026-10-21;
 duty-role-specific escalation later). Covers tasks, permit apply-by/decision dates, instalments, rentals,
-obligations, missing time records (day 5 → staff + manager, day 7 = legal deadline).
+obligations, missing time records (day 5 → staff + manager, day 7 = legal deadline). "Overdue" goes by the Berlin
+calendar day like the lists (AU17): from the day after the due day on, never for a task that waits for somebody
+else (`waiting_external`; it neither reminds as overdue nor escalates, the digest leaves it out of "Überfällig").
 
 ### Minijob allowance (pure function in `@marktwerk/core`)
 ```
