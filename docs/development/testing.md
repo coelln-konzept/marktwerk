@@ -46,7 +46,7 @@ One spec file per area, numbered so the run order is explicit (`workers: 1`, fil
 | `04-tasks-board.spec.ts` | task drawer, Board, Checkliste, Verlauf |
 | `05-kalender.spec.ts` | Kalender views and popover, Besprechungen |
 | `06-permits.spec.ts` | Genehmigungen, permit drawer, the event's Genehmigungen tab, `/logbuch` |
-| `07-notifications.spec.ts` | Benachrichtigungen |
+| `07-notifications.spec.ts` | Benachrichtigungen folded into the Übersicht: redirect, no links, no Strg+K entry (UX-D11) |
 | `08-archive.spec.ts` | Archiv |
 | `09-orte-kontakte.spec.ts` | Ort page, Kontakte |
 | `10-templates.spec.ts` | Märkte & Vorlagen, Typvorlage, carry-forward flows (TV10–TV14) |

@@ -56,7 +56,7 @@ marktwerk
 │   ├── Wissen                ← knowledge base (hidden 2026-11, the route shows "noch nicht freigeschaltet", UX-D7)
 │   ├── Archiv                ← past events, documents, activity, old permits (2026-11-03)
 │   └── Fuhrpark & Pflichten  ← recurring obligations · vehicles · defects (`/firma`, page title "Fuhrpark & Pflichten")
-├── (hidden for now, `lib/modules.ts`: Team · Finanzen · Buchungen · Kernaufgaben, their routes show "noch nicht freigeschaltet"; Benachrichtigungen has no bell and no sidebar entry since 2026-11: Strg+K, the Übersicht link and its URL)
+├── (hidden for now, `lib/modules.ts`: Team · Finanzen · Buchungen · Kernaufgaben, their routes show "noch nicht freigeschaltet"; Benachrichtigungen is folded into the Übersicht since 2026-12-01 (UX-D11): `/benachrichtigungen` redirects to `/`, no bell, no link, no Strg+K entry)
 ├── (bottom) Einstellungen     ← Firma (company data) · Benutzer & Rollen · [Rechtliche Werte with Team] · Bibliothek (= Märkte & Vorlagen)
 └── (bottom) Profil: Design (System/Hell/Dunkel) · Sprache · Tastenkürzel · Abmelden
 ```
@@ -215,7 +215,7 @@ does not count as a hint (R23); step 3 also lists the market's open **"Fürs nä
 | Auf Veranstaltungen anwenden … | `/vorlagen/ablauf/[id]?v=<n>&anwenden=1` | Side sheet with two steps (Wählen → Vorschau), from the published version's bar or the "Version veröffentlicht" toast. Lists upcoming events that have an older checklist of the template or are linked to it through their market. **Nothing is pre-selected**; "Alle N mit Änderungen wählen" is the one bulk choice, "Nur mit Änderungen" (on) hides targets without changes, search covers names and dates. Step 2 lists per target the new, changed, removed and cancelled rows and what stays (done, edited by hand); the button reads "Auf 3 Veranstaltungen anwenden". Applying goes through the one propagation path (`applyTemplateVersion`); done, skipped, cancelled and hand-edited tasks are never touched; hand-set due dates and assignees stay |
 | An Märkte weitergeben … | `/vorlagen/ablauf/[id]?v=<n>&weitergeben=1` | [ADR 0025](../architecture/adr/0025-template-chain-and-carry-forward.md). Only on the **Grundvorlage** and a **Typvorlage** (badge "Typvorlage" and a note in the editor), from the published version's bar or the "Version veröffentlicht" toast (which offers this instead of "Auf Veranstaltungen anwenden …" there). Side sheet, one level down: from the Grundvorlage the Typvorlagen and the markets copied straight from it, from a Typvorlage the markets copied from it (two groups, Typvorlagen first). **Nothing is pre-selected**. Each row: market or Art, "Markt-Vorlage" / "Typvorlage", "Kopiert aus Version n · eigene Version m", the counts (neue · geändert · zum Entfernen angeboten · bleiben, wie sie sind). Rows that cannot be picked say why: "Hat diese Version schon", "Hat einen offenen Entwurf: erst veröffentlichen oder verwerfen", or nothing to take over. A ticked row opens its preview: new and changed items (which fields), kept items ("Im Markt geändert, bleibt"), and each offered removal as its **own unticked box** ("„Plakate“ entfernen", "mit Unteraufgaben" for a parent). Footer: **"auch auf kommende Termine anwenden"** (off; the picked markets' upcoming dates take over the new version with the "Auf Veranstaltungen anwenden …" merge rules) and "An 2 Vorlagen weitergeben". Toast "Weitergegeben an Nippes, Ehrenfeld". No cascade: the markets of a Typvorlage get the change only through a second push from it |
 | Wissen | `/wissen` | Knowledge base. Hidden for now (2026-11): no sidebar entry, the route shows "noch nicht freigeschaltet" (UX-D7) |
-| Benachrichtigungen | `/benachrichtigungen` | Owner/manager: the company-wide notification center (below). Staff/field: their personal inbox. Entry: Strg+K and the Übersicht link (the bell is hidden since 2026-11), no sidebar entry |
+| Benachrichtigungen | `/benachrichtigungen` → `/` | **Folded into the Übersicht** (UX-D11, 2026-12-01): the route and its sub-routes redirect to the Übersicht (`?aufgabe=<id>` passes through and opens the task there); no sidebar entry, no bell, no Übersicht link, no Strg+K entry. Notifications are still recorded for the daily digest and e-mail. The page below is kept in code but unreachable |
 | Einstellungen | `/einstellungen` | Users & roles, legal parameters, company settings |
 
 Modules whose data arrives in a later milestone exist from M1 as routes with a "coming soon" page, so the sidebar never
@@ -330,8 +330,8 @@ permits at the bottom. No KPI strip, no season strip. Section titles sit outside
    `company:read`; a Pflicht whose lead is shorter than a week shows in Nächste Tage before its reminder starts.
    **Above the bands a group "Besprechungen heute"** (CF9-1) lists today's Besprechungen, all-day ones first, then by
    time ("09:30  Ortstermin · Heumarkt"); a row opens the Besprechung's Vorschau (`/?vorschau=besprechung:<id>`), J/K
-   and Enter work as on every row; with no Besprechung today the group is not shown. "Benachrichtigungen öffnen" sits
-   next to the heading. Empty (nothing in any group) → "Nichts fällig."
+   and Enter work as on every row; with no Besprechung today the group is not shown. No link to Benachrichtigungen
+   (folded into the Übersicht, UX-D11). Empty (nothing in any group) → "Nichts fällig."
 3. **Dieses Wochenende**, an **info box** top right (below the main panel on phones). It tells, it does not list tasks:
    a tinted card (`accent-soft`, no border, no row lines, compact) with one entry per event of the weekend: colour
    marker and name (opens the event), the eye for its Vorschau, date · Ort, and the **status of its Checkliste**: a
@@ -381,6 +381,10 @@ Space on the row still does the same. Rows open the task drawer on the Übersich
 (`/?aufgabe=<id>`); J/K move (main panel, then weekend box, then permits; also through opened disclosures), Enter opens.
 
 ### Benachrichtigungen (notification center, decision 2026-10-22)
+> **Unreachable since 2026-12-01 (UX-D11):** `/benachrichtigungen` redirects to the Übersicht. What follows describes the
+> page as it stays in code until the product owner decides where its own parts ("Alle als gelesen", filters,
+> Zurückgestellt, the personal inbox of staff/field logins) go.
+
 The place where the main user sees, sorts and addresses everything important; later it grows into the inbox (Phase 2).
 For **owner and manager** it is **company-wide**: every important item exists **once** (not per assignee) with **one shared
 state** (offen · zurückgestellt · erledigt), no team set-up needed. Staff and field logins keep their personal inbox.
