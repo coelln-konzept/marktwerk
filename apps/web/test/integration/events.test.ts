@@ -1,6 +1,7 @@
 import { addDays } from "@marktwerk/core";
 import {
   auditLog,
+  checklist,
   dutyRole,
   event,
   eventAnchor,
@@ -16,6 +17,7 @@ import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
 import { getPresetSource, listEvents } from "@/server/queries/events";
+import { previewGeneration } from "@/server/queries/generation-preview";
 import { changeEventStatus, updateEventNotes } from "@/server/services/event-lifecycle";
 import {
   createEventsFromPreset,
@@ -27,6 +29,7 @@ import {
 import { restorePermit } from "@/server/services/permit-archive";
 import { setPermitStatus } from "@/server/services/permit-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
+import { baseItem, seedPublishedTemplate } from "../helpers/templates";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
 let owner: Awaited<ReturnType<typeof createActor>>;
@@ -295,6 +298,61 @@ describe("createEventsFromPreset", () => {
     ).rejects.toThrow();
     expect(await counts()).toEqual({ events: 0, audit: 0 });
     expect(await db.select().from(eventAnchor)).toHaveLength(0);
+  });
+
+  it("refuses dates outside the plannable years, like the Einzeltermin (AU22)", async () => {
+    for (const day of ["9999-05-18", "0001-01-01"]) {
+      await expect(createEventsFromPreset(owner, cat.presets.flea.id, [day])).rejects.toThrow(
+        new EventInputError("date_out_of_range"),
+      );
+      await expect(previewGeneration(cat.presets.flea.id, [day])).rejects.toThrow(
+        new EventInputError("date_out_of_range"),
+      );
+    }
+    // One bad date refuses the whole run.
+    await expect(
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-05-16", "9999-05-18"]),
+    ).rejects.toThrow(new EventInputError("date_out_of_range"));
+    expect(await counts()).toEqual({ events: 0, audit: 0 });
+  });
+
+  it("two runs at one Ort at the same time make one season permit and one checklist per event (AU22)", async () => {
+    await db.insert(permitRequirement).values({
+      venueId: cat.venue.id,
+      category: "city",
+      permitType: "water",
+      title: "Standrohr",
+      cadence: "per_season",
+      leadTimeDays: 120,
+    });
+    await seedPublishedTemplate(owner, [baseItem({ title: "Plakate" })], {
+      presetIds: [cat.presets.flea.id],
+    });
+    const runs = await Promise.all([
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-05-16", "2027-06-13"]),
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-07-11", "2027-08-08"]),
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-09-12"]),
+    ]);
+    const ids = runs.flat().map((c) => c.id);
+    expect(ids).toHaveLength(5);
+
+    const permits = await db.select().from(permit).where(isNull(permit.archivedAt));
+    expect(permits).toHaveLength(1);
+    const links = await db
+      .select()
+      .from(eventPermit)
+      .where(eq(eventPermit.permitId, permits[0]?.id as string));
+    expect(links.map((l) => l.eventId).sort()).toEqual([...ids].sort());
+    // One own "… beantragen" task for it, not one per run.
+    expect(
+      await db
+        .select()
+        .from(task)
+        .where(and(eq(task.permitId, permits[0]?.id as string), eq(task.source, "permit"))),
+    ).toHaveLength(1);
+    const lists = await db.select().from(checklist).where(inArray(checklist.eventId, ids));
+    expect(lists).toHaveLength(5);
+    expect(new Set(lists.map((l) => l.eventId)).size).toBe(5);
   });
 });
 
