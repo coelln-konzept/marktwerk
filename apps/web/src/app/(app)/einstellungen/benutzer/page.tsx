@@ -1,14 +1,5 @@
 import { can, ROLES } from "@marktwerk/core";
-import {
-  ChevronRight,
-  CircleCheck,
-  CircleOff,
-  Info,
-  Lock,
-  TriangleAlert,
-  UserPlus,
-  Users,
-} from "lucide-react";
+import { ChevronRight, CircleCheck, CircleOff, Lock, TriangleAlert, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { formatInstant } from "@/components/event-detail/format-instant";
@@ -76,22 +67,11 @@ export default async function UsersSettingsPage() {
     >
       <SettingsHeader />
 
-      <div className="flex flex-col gap-2">
-        <p className="m-0 flex items-center gap-2 text-muted-foreground text-small">
-          <Info aria-hidden className="size-4 shrink-0" />
+      <div className="flex flex-wrap items-center justify-between gap-2 text-small">
+        <p className="m-0 text-muted-foreground">
           {canManage ? t("users.subtitle", { count: users.length }) : t("users.readOnly")}
         </p>
-        {/* Product decision open (invitation email vs. initial password): until then, say how it works today. */}
-        {canManage && (
-          <p className="m-0 flex items-start gap-2 text-muted-foreground text-small">
-            <UserPlus aria-hidden className="mt-0.5 size-4 shrink-0" />
-            <span>
-              <span className="font-semibold text-foreground-2">{t("users.inviteTitle")}:</span>{" "}
-              {t("users.inviteHow")}
-            </span>
-          </p>
-        )}
-        <details className="group max-w-3xl text-small">
+        <details className="group">
           <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md font-medium text-accent-soft-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <ChevronRight
               aria-hidden
