@@ -192,7 +192,8 @@
         "template_promote": "Template used as type template",
         "template_push": "Template handed down",
         "template_carry_forward": "Template: change taken over from a date",
-        "template_carry_forward_undo": "Template: taking over undone"
+        "template_carry_forward_undo": "Template: taking over undone",
+        "task_effect": "Task changed as a result of another change"
       },
       "other": "Changed",
       "noTarget": "–",

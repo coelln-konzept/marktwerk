@@ -15,6 +15,7 @@ import {
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
+import { getTaskDetail } from "@/server/queries/tasks";
 import { changeEventStatus } from "@/server/services/event-lifecycle";
 import { createEventsFromPreset, undoGeneratedEvents } from "@/server/services/events";
 import { archivePermit, restorePermit } from "@/server/services/permit-archive";
@@ -25,6 +26,7 @@ import {
   unlinkEventFromPermit,
 } from "@/server/services/permit-event-links";
 import { fillLogbookForEvents } from "@/server/services/permit-logbook";
+import { restoreRequirement } from "@/server/services/permit-requirements";
 import {
   reinstatePermit,
   restorePermitStatus,
@@ -1020,5 +1022,136 @@ describe("auto-confirmation of planned events", () => {
     });
     // The generation can still be undone for it.
     expect(await undoGeneratedEvents(owner, [second ?? ""])).toBe(1);
+  });
+});
+
+describe("AU27: task side effects are in the task's Verlauf; restore checks 'archived' first", () => {
+  const entriesOf = async (taskId: string) =>
+    (
+      await db
+        .select({ action: auditLog.action, diff: auditLog.diff, actorId: auditLog.actorId })
+        .from(auditLog)
+        .where(and(eq(auditLog.entityType, "task"), eq(auditLog.entityId, taskId)))
+        .orderBy(asc(auditLog.at), asc(auditLog.id))
+    ).map((e) => ({ ...e, diff: e.diff as Record<string, unknown> }));
+  const auditCount = async () => (await db.select({ id: auditLog.id }).from(auditLog)).length;
+
+  async function ownPermit() {
+    const { id } = await createPermit(owner, {
+      venueId: cat.venue.id,
+      category: "city",
+      permitType: "market_permit",
+      title: "Sondernutzung",
+      season: 2027,
+      applyBy: "2027-01-10",
+    });
+    const [own] = await db
+      .select()
+      .from(task)
+      .where(and(eq(task.permitId, id), eq(task.source, "permit")));
+    if (!own) throw new Error("no own task");
+    return { id, own };
+  }
+
+  it("condition tasks: created, cancelled and reopened with an entry each", async () => {
+    const { id } = await ownPermit();
+    await updatePermit(owner, id, { conditions: ["Toiletten", "Absperrung"] });
+    const conditionTasks = await db
+      .select()
+      .from(task)
+      .where(and(eq(task.permitId, id), eq(task.source, "permit_condition")));
+    expect(conditionTasks).toHaveLength(2);
+    for (const t of conditionTasks)
+      expect(await entriesOf(t.id)).toEqual([
+        {
+          action: "task.create",
+          actorId: owner.id,
+          diff: { cause: "permit_condition", permitId: id },
+        },
+      ]);
+
+    await updatePermit(owner, id, { conditions: ["Toiletten"] });
+    const gone = conditionTasks.find((t) => t.title === "Absperrung");
+    expect((await entriesOf(gone?.id as string)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: {
+        cause: "permit_condition",
+        before: { status: "todo" },
+        after: { status: "cancelled" },
+        permitId: id,
+      },
+    });
+    await updatePermit(owner, id, { conditions: ["Toiletten", "Absperrung"] });
+    expect((await entriesOf(gone?.id as string)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { before: { status: "cancelled" }, after: { status: "todo" } },
+    });
+    // The drawer's Verlauf lists them (newest first).
+    const detail = await getTaskDetail(owner, gone?.id as string);
+    expect(detail?.activity.map((a) => a.action)).toEqual([
+      "task.effect",
+      "task.effect",
+      "task.create",
+    ]);
+  });
+
+  it("the permit's own task: created, closed by the status, reopened by the undo, moved by the date", async () => {
+    const { id, own } = await ownPermit();
+    expect(await entriesOf(own.id)).toEqual([
+      { action: "task.create", actorId: owner.id, diff: { cause: "permit", permitId: id } },
+    ]);
+    await setPermitStatus(owner, id, "not_required");
+    expect((await entriesOf(own.id)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "permit_status", before: { status: "todo" }, after: { status: "cancelled" } },
+    });
+    await restorePermitStatus(owner, id, "not_required");
+    expect((await entriesOf(own.id)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "permit_status", before: { status: "cancelled" }, after: { status: "todo" } },
+    });
+    await updatePermit(owner, id, { applyBy: "2027-01-20" });
+    expect((await entriesOf(own.id)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "permit", after: { dueAt: expect.stringContaining("2027-01-") } },
+    });
+  });
+
+  it("archive and restore of a permit write task entries; restoring one that is not archived does nothing", async () => {
+    const { id, own } = await ownPermit();
+    await archivePermit(owner, id);
+    expect((await entriesOf(own.id)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "permit_archive", after: { status: "cancelled" } },
+    });
+    await restorePermit(owner, id);
+    expect((await entriesOf(own.id)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "permit_archive", after: { status: "todo" } },
+    });
+    const before = await auditCount();
+    const [row] = await db.select().from(permit).where(eq(permit.id, id));
+    expect((await restorePermit(owner, id)).title).toBe("Sondernutzung");
+    expect(await auditCount()).toBe(before);
+    expect((await db.select().from(permit).where(eq(permit.id, id)))[0]).toEqual(row);
+  });
+
+  it("restoring a requirement that is not archived writes nothing", async () => {
+    const req = await requirement();
+    const before = await auditCount();
+    await restoreRequirement(owner, req.id);
+    expect(await auditCount()).toBe(before);
+    const [row] = await db.select().from(permitRequirement).where(eq(permitRequirement.id, req.id));
+    expect(row?.archivedAt).toBeNull();
+  });
+
+  it("cancelling an event writes an entry on each task it cancels", async () => {
+    const [eventId] = await generate("2027-05-02");
+    const [t] = await db.insert(task).values({ title: "Schilder", eventId }).returning();
+    await changeEventStatus(owner, eventId as string, "cancelled", "Sturm");
+    expect((await entriesOf(t?.id as string)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "event_status", after: { status: "cancelled" }, eventId },
+    });
   });
 });

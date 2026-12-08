@@ -186,6 +186,9 @@ describe("agreements", () => {
       "agreement.archive",
       "agreement.restore",
     ]);
+    // Restoring it again (it is not archived) changes nothing and writes nothing (AU27).
+    await restoreAgreement(owner, id);
+    expect((await db.select().from(auditLog)).map((e) => e.action)).toHaveLength(3);
   });
 
   it.each(["staff", "field"] as const)("is forbidden for the %s role", async (role) => {
