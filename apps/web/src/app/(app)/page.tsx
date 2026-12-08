@@ -139,7 +139,6 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
           className="lg:col-span-2"
         />
       </KeyboardRows>
-      <p className="-mt-3 px-1 text-muted-foreground text-tiny touch:hidden">{t("keys")}</p>
       <PastMarketsLine count={overview.pastMarketTasks} query={sp} canCleanup={canWrite} />
       {vorschauId && <EventVorschau id={vorschauId} closeHref="/" />}
       {appointmentId && (

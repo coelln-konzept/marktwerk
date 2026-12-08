@@ -16,7 +16,6 @@ import {
   Plus,
   Search,
   ShieldCheck,
-  TriangleAlert,
   Undo2,
   Wallet,
 } from "lucide-react";
@@ -28,7 +27,7 @@ import { APPOINTMENT_PARAM } from "@/components/appointments/appointment-params"
 import { Kbd } from "@/components/ui/kbd";
 import type { Creatable } from "@/lib/creatable";
 import { hrefWith } from "@/lib/url";
-import { BackButton, useVisitedPages } from "./back-button";
+import { useVisitedPages } from "./back-button";
 import { useShell } from "./shell-context";
 
 export type Crumb = { label: string; href?: string };
@@ -41,16 +40,16 @@ export type Crumb = { label: string; href?: string };
 function UndoButton() {
   const t = useTranslations("topbar");
   const { lastUndo, undoLast } = useShell();
-  const label = lastUndo ? t("undoWhat", { what: lastUndo.message }) : t("undoNone");
+  if (!lastUndo) return null;
+  const label = t("undoWhat", { what: lastUndo.message });
   return (
     <button
       type="button"
-      disabled={!lastUndo}
       onClick={() => void undoLast()}
       title={label}
       aria-label={label}
       aria-keyshortcuts="Control+Z Meta+Z"
-      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-input bg-card px-2.5 font-medium text-small hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:text-faint-foreground disabled:hover:bg-card"
+      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-input bg-card px-2.5 font-medium text-small hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
     >
       <Undo2 aria-hidden className="size-4" />
       <span className="max-md:sr-only">{t("undo")}</span>
@@ -154,13 +153,6 @@ function NewMenu() {
       label: t("newShift"),
       icon: Clock,
     },
-    {
-      id: "issue",
-      group: "issue",
-      href: "/firma/maengel?neu=1",
-      label: t("newIssue"),
-      icon: TriangleAlert,
-    },
   ];
   const lead = leadFor(pathname, eventId);
   const shown = entries
@@ -236,7 +228,7 @@ export function Topbar({ crumbs, bell }: { crumbs: Crumb[]; bell?: React.ReactNo
     .slice(0, -1)
     .reverse()
     .find((crumb) => crumb.href);
-  const parentHref = parent?.href;
+  const _parentHref = parent?.href;
   const current = crumbs.at(-1);
   return (
     <header className="sticky top-0 z-20 flex min-h-14 flex-wrap items-center gap-3 border-b bg-card px-4 py-2 lg:px-7 print:hidden">
@@ -268,11 +260,6 @@ export function Topbar({ crumbs, bell }: { crumbs: Crumb[]; bell?: React.ReactNo
       )}
       {crumbs.length > 1 ? (
         <nav aria-label={t("breadcrumb")} className="flex min-w-0 flex-1 items-center gap-1.5">
-          {parentHref && (
-            <span className="max-sm:hidden">
-              <BackButton parentHref={parentHref} />
-            </span>
-          )}
           {/* Phone: the way up and where you are, nothing squeezed in between. */}
           <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground sm:hidden">
             {parent?.href && (

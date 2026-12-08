@@ -7,7 +7,6 @@ import {
   KeyTasksPanel,
   MissingPanel,
   NotesExcerpt,
-  RulesPanel,
   StatusLine,
   TeamSummaryPanel,
 } from "@/components/event-detail/overview-panels";
@@ -96,16 +95,19 @@ export default async function EventOverviewPage({
       />
       <NotesExcerpt event={event} />
       <MissingPanel event={event} overview={overview} today={today} canWrite={canWriteTasks} />
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-2">
+      <div
+        className={
+          isModuleVisible("keyTasks")
+            ? "grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-2"
+            : "flex flex-col gap-6"
+        }
+      >
         {isModuleVisible("keyTasks") && (
           <KeyTasksPanel event={event} overview={overview} today={today} canWrite={canWriteTasks} />
         )}
         <DatesPanel event={event} today={today} />
       </div>
-      <div className="flex flex-col gap-3">
-        <FactsPanel event={event} canWrite={canWrite} />
-        <RulesPanel event={event} canEditMarket={can(actor.role, "template", "write")} />
-      </div>
+      <FactsPanel event={event} canWrite={canWrite} />
       {isModuleVisible("team") && <TeamSummaryPanel event={event} />}
       {drawer}
     </KeyboardRows>

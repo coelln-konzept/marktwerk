@@ -34,18 +34,10 @@ const GROUPS = [
     ],
   },
   {
-    id: "board",
-    rows: [
-      { keys: ["E"], what: "done" },
-      { keys: ["A"], what: "assign" },
-    ],
-  },
-  {
     id: "calendar",
     rows: [
       { keys: ["T"], what: "today" },
       { keys: ["M"], what: "month" },
-      { keys: ["L"], what: "list" },
     ],
   },
 ] as const;

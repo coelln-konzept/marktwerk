@@ -36,7 +36,9 @@ import { KeyTaskItem, MissingTaskRow } from "./overview-rows";
 import { roleName } from "./role-name";
 import { RulesDialog } from "./rules-dialog";
 
-const ANCHOR_ORDER = ["event_day", "setup_day", "teardown_day", "booking_cutoff"] as const;
+const ANCHOR_ORDER = isModuleVisible("booking")
+  ? (["event_day", "setup_day", "teardown_day", "booking_cutoff"] as const)
+  : (["event_day", "setup_day", "teardown_day"] as const);
 
 // ---------------------------------------------------------------------------------------------
 // 1. Status line
@@ -505,7 +507,7 @@ export async function FactsPanel({ event, canWrite }: { event: EventDetail; canW
           <Fact label={t("preset")}>
             {event.preset ? (
               <Link
-                href={`/einstellungen/bibliothek?vorschau=${event.preset.id}` as never}
+                href={`/vorlagen/${event.preset.id}` as never}
                 className="font-medium underline-offset-2 hover:underline"
               >
                 {event.preset.name}

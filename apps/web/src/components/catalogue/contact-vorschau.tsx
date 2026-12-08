@@ -28,9 +28,9 @@ export async function ContactVorschau({
   if (!contact) return null;
   const t = await getTranslations("contacts");
   const actor = await getActor();
-  const locale = await getLocale();
+  const _locale = await getLocale();
   // Every place that still points at this contact (landowner of a venue or party to an agreement).
-  const places = [
+  const _places = [
     ...new Set([
       ...contact.venues.map((v) => v.name),
       ...contact.agreements.map((a) => a.venueName),
@@ -121,15 +121,6 @@ export async function ContactVorschau({
             ))}
           </ul>
         </section>
-      )}
-      {places.length > 0 && (
-        <p className="text-muted-foreground text-small">
-          {t("vorschau.usedAt", {
-            places: new Intl.ListFormat(locale, { style: "long", type: "conjunction" }).format(
-              places,
-            ),
-          })}
-        </p>
       )}
       <ContactActions
         id={contact.id}

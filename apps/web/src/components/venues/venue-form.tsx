@@ -55,7 +55,7 @@ export function VenueForm({
   initial,
   landowners,
   rowLengthCm = 0,
-  canSetNeeds = false,
+  canSetNeeds: _canSetNeeds = false,
 }: {
   /** Set when editing; without it the form creates a venue. */
   venueId?: string;
@@ -228,15 +228,7 @@ export function VenueForm({
           message: tf(editing ? "saved" : "created", { name: name.trim() || derivedName }),
         });
       }
-      // A new Ort, or one that changed between Städtisch and Privat, asks what it needs (Fahrplan R30).
-      const needs = !canSetNeeds
-        ? null
-        : !editing
-          ? "neu"
-          : kind !== initial.kind && "changed" in result.data && result.data.changed
-            ? "art"
-            : null;
-      router.push(`/orte/${id}${needs ? `?bedarf=${needs}` : ""}` as never);
+      router.push(`/orte/${id}` as never);
     });
   }
 

@@ -17,7 +17,7 @@ import { ArchivePermitButton } from "./archive-permit-button";
 import { CopyDatesButton } from "./copy-dates-button";
 import { DrawerFrame } from "./drawer-frame";
 import { PermitEditForm } from "./permit-edit-form";
-import { DatesChangedBadge, PermitStateBadge } from "./permit-state-badge";
+import { PermitStateBadge } from "./permit-state-badge";
 import { PermitStatusFlow } from "./permit-status-flow";
 import { RestorePermitButton } from "./restore-permit-button";
 
@@ -88,7 +88,6 @@ export async function PermitDrawer({
       badges={
         <>
           <PermitStateBadge status={permit.status} category={permit.category} />
-          {permit.datesChangedAt && <DatesChangedBadge />}
           <span className="text-muted-foreground text-tiny">
             {tScope(permit.scope)}
             {permit.season ? ` · ${permit.season}` : ""}

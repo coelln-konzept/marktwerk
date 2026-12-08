@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { VenuePicker } from "@/components/venues/venue-picker";
+import { isModuleVisible } from "@/lib/modules";
 import type { EventTypeOption } from "@/server/queries/event-form";
 import type { VenueOption } from "@/server/queries/venues";
 
@@ -325,44 +326,46 @@ export function EventFields({
         {message("schedule")}
       </fieldset>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={id("price")}>{t("price")}</Label>
-          <div className="relative">
-            <Input
-              id={id("price")}
-              inputMode="decimal"
-              autoComplete="off"
-              value={value.price}
-              onChange={(e) => set({ price: e.target.value, priceTouched: true })}
-              className="tabular pr-14"
-              {...invalid("price")}
-            />
-            <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
-              {t("perMeter")}
-            </span>
+      {(isModuleVisible("finance") || isModuleVisible("booking")) && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={id("price")}>{t("price")}</Label>
+            <div className="relative">
+              <Input
+                id={id("price")}
+                inputMode="decimal"
+                autoComplete="off"
+                value={value.price}
+                onChange={(e) => set({ price: e.target.value, priceTouched: true })}
+                className="tabular pr-14"
+                {...invalid("price")}
+              />
+              <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
+                {t("perMeter")}
+              </span>
+            </div>
+            {message("price")}
           </div>
-          {message("price")}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={id("fee")}>{t("fee")}</Label>
-          <div className="relative">
-            <Input
-              id={id("fee")}
-              inputMode="decimal"
-              autoComplete="off"
-              value={value.fee}
-              onChange={(e) => set({ fee: e.target.value, feeTouched: true })}
-              className="tabular pr-8"
-              {...invalid("fee")}
-            />
-            <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
-              €
-            </span>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={id("fee")}>{t("fee")}</Label>
+            <div className="relative">
+              <Input
+                id={id("fee")}
+                inputMode="decimal"
+                autoComplete="off"
+                value={value.fee}
+                onChange={(e) => set({ fee: e.target.value, feeTouched: true })}
+                className="tabular pr-8"
+                {...invalid("fee")}
+              />
+              <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
+                €
+              </span>
+            </div>
+            {message("fee")}
           </div>
-          {message("fee")}
         </div>
-      </div>
+      )}
     </div>
   );
 }

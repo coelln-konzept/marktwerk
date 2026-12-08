@@ -9,6 +9,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { Facts, Vorschau } from "@/components/ui/vorschau";
 import { formatDateRange, formatMoney, formatWeek } from "@/lib/format";
+import { isModuleVisible } from "@/lib/modules";
 import { rruleText } from "@/lib/rrule-text";
 import { getActor } from "@/server/actor";
 import { db } from "@/server/db";
@@ -122,30 +123,32 @@ export async function PresetVorschau({
         )}
       </p>
 
-      <section aria-labelledby="vorschau-team">
-        <h3
-          id="vorschau-team"
-          className="mb-1.5 font-semibold text-muted-foreground text-tiny uppercase tracking-wide"
-        >
-          {t("vorschau.team")}
-        </h3>
-        {preset.team.length === 0 ? (
-          <p className="text-muted-foreground text-small">{t("vorschau.noTeam")}</p>
-        ) : (
-          <dl className="m-0 grid grid-cols-[132px_minmax(0,1fr)] gap-x-3 gap-y-1 text-small">
-            {roles.map((role) => (
-              <div key={role.key} className="contents">
-                <dt className="text-muted-foreground">
-                  {locale === "en" ? role.nameEn : role.nameDe}
-                </dt>
-                <dd className="m-0">
-                  {personOf.get(role.key) ?? <span className="text-faint-foreground">–</span>}
-                </dd>
-              </div>
-            ))}
-          </dl>
-        )}
-      </section>
+      {isModuleVisible("team") && (
+        <section aria-labelledby="vorschau-team">
+          <h3
+            id="vorschau-team"
+            className="mb-1.5 font-semibold text-muted-foreground text-tiny uppercase tracking-wide"
+          >
+            {t("vorschau.team")}
+          </h3>
+          {preset.team.length === 0 ? (
+            <p className="text-muted-foreground text-small">{t("vorschau.noTeam")}</p>
+          ) : (
+            <dl className="m-0 grid grid-cols-[132px_minmax(0,1fr)] gap-x-3 gap-y-1 text-small">
+              {roles.map((role) => (
+                <div key={role.key} className="contents">
+                  <dt className="text-muted-foreground">
+                    {locale === "en" ? role.nameEn : role.nameDe}
+                  </dt>
+                  <dd className="m-0">
+                    {personOf.get(role.key) ?? <span className="text-faint-foreground">–</span>}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </section>
+      )}
 
       <section aria-labelledby="vorschau-dates">
         <h3

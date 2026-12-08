@@ -40,7 +40,6 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
-import { OptionalMark } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { callAction } from "@/lib/call-action";
@@ -938,18 +937,22 @@ function TaskDrawerBody({
             </>
           )}
 
-          <dt className="text-muted-foreground text-small">{tNotify("title")}</dt>
-          <dd className="m-0">
-            <NotifySection
-              key={isOpen ? "open" : "closed"}
-              saved={task.notify}
-              recipient={recipient}
-              hasDue={task.dueOn !== null}
-              canWrite={writable && !finished}
-              onEditingChange={setNotifyEditing}
-              onSave={saveNotify}
-            />
-          </dd>
+          {isModuleVisible("notifications") && (
+            <>
+              <dt className="text-muted-foreground text-small">{tNotify("title")}</dt>
+              <dd className="m-0">
+                <NotifySection
+                  key={isOpen ? "open" : "closed"}
+                  saved={task.notify}
+                  recipient={recipient}
+                  hasDue={task.dueOn !== null}
+                  canWrite={writable && !finished}
+                  onEditingChange={setNotifyEditing}
+                  onSave={saveNotify}
+                />
+              </dd>
+            </>
+          )}
 
           {isModuleVisible("team") && task.dutyRoleName && (
             <>
@@ -1108,38 +1111,43 @@ function TaskDrawerBody({
           />
         )}
 
-        {(task.requiresPhoto || task.requiresAttachment) && (
+        {(task.requiresPhoto ||
+          task.requiresAttachment ||
+          task.documents.length > 0 ||
+          writable) && (
           <Section title={t("evidence.title")}>
-            <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
-              {task.requiresPhoto && (
-                <li className="flex items-center gap-2">
-                  <Camera aria-hidden className="size-4 text-muted-foreground" />
-                  {t("evidence.photo")}:{" "}
-                  <b
-                    className={cn(
-                      "font-semibold",
-                      task.hasPhoto ? "text-status-ok" : "text-status-warn",
-                    )}
-                  >
-                    {task.hasPhoto ? t("evidence.given") : t("evidence.missing")}
-                  </b>
-                </li>
-              )}
-              {task.requiresAttachment && (
-                <li className="flex items-center gap-2">
-                  <Paperclip aria-hidden className="size-4 text-muted-foreground" />
-                  {t("evidence.attachment")}:{" "}
-                  <b
-                    className={cn(
-                      "font-semibold",
-                      task.hasAttachment ? "text-status-ok" : "text-status-warn",
-                    )}
-                  >
-                    {task.hasAttachment ? t("evidence.given") : t("evidence.missing")}
-                  </b>
-                </li>
-              )}
-            </ul>
+            {(task.requiresPhoto || task.requiresAttachment) && (
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
+                {task.requiresPhoto && (
+                  <li className="flex items-center gap-2">
+                    <Camera aria-hidden className="size-4 text-muted-foreground" />
+                    {t("evidence.photo")}:{" "}
+                    <b
+                      className={cn(
+                        "font-semibold",
+                        task.hasPhoto ? "text-status-ok" : "text-status-warn",
+                      )}
+                    >
+                      {task.hasPhoto ? t("evidence.given") : t("evidence.missing")}
+                    </b>
+                  </li>
+                )}
+                {task.requiresAttachment && (
+                  <li className="flex items-center gap-2">
+                    <Paperclip aria-hidden className="size-4 text-muted-foreground" />
+                    {t("evidence.attachment")}:{" "}
+                    <b
+                      className={cn(
+                        "font-semibold",
+                        task.hasAttachment ? "text-status-ok" : "text-status-warn",
+                      )}
+                    >
+                      {task.hasAttachment ? t("evidence.given") : t("evidence.missing")}
+                    </b>
+                  </li>
+                )}
+              </ul>
+            )}
             {task.documents.length > 0 && (
               <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
                 {task.documents.map((d) => (
@@ -1161,7 +1169,7 @@ function TaskDrawerBody({
                 ))}
               </ul>
             )}
-            {writable && (task.requiresPhoto || task.requiresAttachment) && (
+            {writable && (
               <div className="flex flex-wrap gap-2">
                 {task.requiresPhoto && (
                   <DocumentUpload
@@ -1171,36 +1179,14 @@ function TaskDrawerBody({
                     label={t("evidence.addPhoto")}
                   />
                 )}
-                {task.requiresAttachment && (
-                  <DocumentUpload
-                    link={{ taskId: task.id }}
-                    kind="other"
-                    compact
-                    label={t("evidence.addAttachment")}
-                  />
-                )}
+                <DocumentUpload
+                  link={{ taskId: task.id }}
+                  kind="other"
+                  compact
+                  label={t("evidence.addAttachment")}
+                />
               </div>
             )}
-          </Section>
-        )}
-
-        {writable && !finished && (
-          <Section
-            title={
-              <>
-                {t("completionNote.label")} <OptionalMark />
-              </>
-            }
-          >
-            <textarea
-              aria-label={t("completionNote.label")}
-              rows={2}
-              value={note}
-              maxLength={4000}
-              onChange={(e) => setNote(e.target.value)}
-              className={TEXTAREA_CLASS}
-            />
-            <p className="text-muted-foreground text-tiny">{t("completionNote.hint")}</p>
           </Section>
         )}
 

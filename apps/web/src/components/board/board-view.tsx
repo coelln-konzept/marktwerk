@@ -1,15 +1,13 @@
 "use client";
 
 import { isFinishedStatus, subtaskProgress, type TaskStatusKey } from "@marktwerk/core";
-import { Keyboard } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useOptimistic, useState } from "react";
 import { useShell } from "@/components/shell/shell-context";
 import { SnoozeDialog } from "@/components/task/snooze";
-import { Kbd } from "@/components/ui/kbd";
 import type { BoardTask, StaffOption } from "@/server/queries/tasks";
 import { AblaufList } from "./ablauf-list";
-import { type BoardActions, BoardProvider } from "./board-context";
+import { BoardProvider } from "./board-context";
 import { ParentDialog } from "./parent-dialog";
 import { ReasonDialog } from "./reason-dialog";
 import { type OptimisticPatch, useTaskActions } from "./use-task-actions";
@@ -126,7 +124,7 @@ export function BoardView({
     askParent: (task: BoardTask) => setParentAsk(task),
   };
 
-  const keyHints = [
+  const _keyHints = [
     { id: "jk", kbd: "J / K", text: t("keys.rowMove") },
     { id: "enter", kbd: "↵", text: t("keys.rowOpen") },
     { id: "e", kbd: "E", text: t("keys.rowTick") },
@@ -143,21 +141,6 @@ export function BoardView({
         </div>
       ) : (
         <AblaufList tasks={topLevel} startsOn={eventStartsOn} endsOn={eventEndsOn} />
-      )}
-
-      {keyHints.length > 0 && (
-        <p className="m-0 hidden flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-tiny lg:flex">
-          <span className="inline-flex items-center gap-1.5">
-            <Keyboard aria-hidden className="size-3.5" />
-            {t("keys.title")}:
-          </span>
-          {keyHints.map((k) => (
-            <span key={k.id} className="inline-flex items-center gap-1">
-              <Kbd>{k.kbd}</Kbd>
-              {k.text}
-            </span>
-          ))}
-        </p>
       )}
 
       <ReasonDialog

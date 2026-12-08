@@ -10,7 +10,6 @@ import {
   CornerDownRight,
   FileText,
   Filter,
-  Landmark,
   ListChecks,
   MoreHorizontal,
   Paperclip,
@@ -107,7 +106,7 @@ export function ItemGrid({
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
   const permitRows = 0;
-  const [onlyPermits, setOnlyPermits] = useState(false);
+  const [onlyPermits, _setOnlyPermits] = useState(false);
   // The filter only applies while there is something to filter (the last permit row may have gone).
   const filtering = onlyPermits && permitRows > 0;
 
@@ -227,315 +226,293 @@ export function ItemGrid({
 
   let topCount = 0;
   return (
-    <>
-      {permitRows > 0 && (
-        <div className="flex flex-wrap items-center gap-3 border-border-subtle border-b px-4 py-2">
-          <label className="flex min-h-(--control-h) cursor-pointer items-center gap-2 font-medium text-small">
-            <input
-              type="checkbox"
-              className="size-4 accent-(--primary)"
-              checked={onlyPermits}
-              onChange={(e) => setOnlyPermits(e.target.checked)}
-            />
-            <Landmark aria-hidden className="size-4 text-muted-foreground" />
-            {t("grid.onlyPermits", { count: permitRows })}
-          </label>
-        </div>
-      )}
-      <KeyboardRows>
-        <Table>
-          <caption className="sr-only">{t("grid.caption")}</caption>
-          <THead>
-            <tr>
-              <TH className="w-10 text-right">#</TH>
-              <TH>{t("grid.cols.title")}</TH>
-              <TH>{t("grid.cols.category")}</TH>
-              <TH>{t("grid.cols.due")}</TH>
-              <TH>{t("grid.cols.time")}</TH>
-              <TH>{t("grid.cols.role")}</TH>
-              <TH>{t("grid.cols.priority")}</TH>
-              {isModuleVisible("estimates") && (
-                <TH className="text-right">{t("grid.cols.effort")}</TH>
-              )}
-              <TH>{t("grid.cols.evidence")}</TH>
-              <TH>
-                <span className="sr-only">{t("grid.cols.actions")}</span>
-              </TH>
-            </tr>
-          </THead>
-          {PHASES.map((phase) => {
-            const { rows: allRows, tops } = phaseRows(items, phase, topCount);
-            topCount += tops;
-            // The filter keeps the numbers of the whole version, so "3.1" stays "3.1".
-            const rows = allRows;
-            if (filtering && rows.length === 0) return null;
-            const total = rows.reduce((sum, r) => sum + r.item.estimateMinutes, 0);
-            return (
-              <tbody key={phase}>
-                <TGroup colSpan={10}>
-                  {t(`phases.${phase}`)} ·{" "}
-                  {t("grid.count", { count: filtering ? rows.length : tops })}
-                  {!filtering && rows.length > tops && (
-                    <> · {t("grid.children", { count: rows.length - tops })}</>
-                  )}
-                  {total > 0 && isModuleVisible("estimates") && <> · {minutes(total)}</>}
-                </TGroup>
-                {rows.map(({ item, number, siblings, children }) => {
-                  const indexInSiblings = siblings.indexOf(item);
-                  const parentTitle = item.parentKey ? (titleOf.get(item.parentKey) ?? null) : null;
-                  const isChild = parentTitle !== null;
-                  const inherits = isChild && !item.ownDue;
-                  const conditionText = [
-                    ...(item.condition?.eventTypeKeys ?? []),
-                    ...(item.condition?.venueKinds ?? []).map((k) =>
-                      t.has(`venueKinds.${k}` as never) ? t(`venueKinds.${k}` as never) : k,
-                    ),
-                    ...((item.condition?.venueIds ?? []).length > 0 ? [t("grid.venues")] : []),
-                  ].join(", ");
-                  return (
-                    <TR
-                      key={item.key}
-                      tabIndex={0}
-                      data-row
-                      data-href={href(item.key)}
-                      aria-current={selectedKey === item.key}
-                      className={rowFocus}
-                    >
-                      <TD className="tabular w-10 whitespace-nowrap text-right text-muted-foreground">
-                        {number}
-                      </TD>
-                      <TD className={cn("min-w-56 max-w-96", isChild && "pl-8")}>
-                        {isChild && (
-                          <span
-                            className="-ml-5 mr-1 inline-flex align-middle text-muted-foreground"
-                            title={t("grid.childOf", { title: parentTitle })}
-                          >
-                            <CornerDownRight aria-hidden className="size-3.5" />
-                            <span className="sr-only">
-                              {t("grid.childOf", { title: parentTitle })}:{" "}
-                            </span>
-                          </span>
-                        )}
-                        <Link
-                          href={href(item.key) as never}
-                          scroll={false}
-                          tabIndex={-1}
-                          className={cn(
-                            "text-accent-soft-foreground hover:underline",
-                            isChild ? "font-medium" : "font-semibold",
-                          )}
-                        >
-                          {item.title}
-                        </Link>
-                        {item.isKey && isModuleVisible("keyTasks") && (
-                          <span
-                            className="ml-1.5 inline-flex align-middle text-muted-foreground"
-                            title={t("grid.keyTask")}
-                          >
-                            <Star aria-hidden className="size-3.5" />
-                            <span className="sr-only">{t("grid.keyTask")}</span>
-                          </span>
-                        )}
-                        <span className="ml-2 inline-flex items-center gap-2 align-middle text-muted-foreground text-tiny">
-                          {children > 0 && (
-                            <span
-                              className="inline-flex items-center gap-0.5"
-                              title={t("grid.children", { count: children })}
-                            >
-                              <ListChecks aria-hidden className="size-3.5" />
-                              {children}
-                              <span className="sr-only">
-                                {t("grid.children", { count: children })}
-                              </span>
-                            </span>
-                          )}
-                          {conditionText && (
-                            <span
-                              className="inline-flex items-center"
-                              title={t("grid.onlyFor", { what: conditionText })}
-                            >
-                              <Filter aria-hidden className="size-3.5" />
-                              <span className="sr-only">
-                                {t("grid.onlyFor", { what: conditionText })}
-                              </span>
-                            </span>
-                          )}
-                        </span>
-                      </TD>
-                      <TD className="whitespace-nowrap">{t(`categories.${item.category}`)}</TD>
-                      <TD className="min-w-40">
-                        {inherits ? (
-                          <span className="text-muted-foreground text-small">
-                            {t("grid.inherited")}
-                          </span>
-                        ) : (
-                          <>
-                            <span className="tabular block font-medium">
-                              {offsetText.full(item.offsetDays, item.dayMode)}
-                            </span>
-                            <span className="block text-muted-foreground text-tiny">
-                              {anchorName(item.anchorKey)}
-                              {item.dayMode === "business" && <> · {t("grid.businessDays")}</>}
-                            </span>
-                          </>
-                        )}
-                      </TD>
-                      <TD className="tabular whitespace-nowrap">
-                        {inherits ? (
-                          <span className="text-faint-foreground">–</span>
-                        ) : (
-                          (item.dueTime ?? (
-                            <span className="text-faint-foreground">{t("grid.defaultTime")}</span>
-                          ))
-                        )}
-                      </TD>
-                      <TD className="whitespace-nowrap">
-                        {item.dutyRoleId ? (
-                          (roleName.get(item.dutyRoleId) ?? "?")
-                        ) : isChild ? (
-                          <span className="text-muted-foreground text-small">
-                            {t("grid.inherited")}
-                          </span>
-                        ) : (
-                          <span className="text-faint-foreground">–</span>
-                        )}
-                      </TD>
-                      <TD className="whitespace-nowrap">
-                        {item.priority === "high" ? (
-                          <StatusBadge tone="warn" icon={ArrowUp}>
-                            {t("priorities.high")}
-                          </StatusBadge>
-                        ) : item.priority === "low" ? (
-                          <StatusBadge tone="neutral" icon={ArrowDown}>
-                            {t("priorities.low")}
-                          </StatusBadge>
-                        ) : (
-                          <span className="text-muted-foreground">{t("priorities.normal")}</span>
-                        )}
-                      </TD>
-                      {isModuleVisible("estimates") && (
-                        <TD className="tabular whitespace-nowrap text-right">
-                          {minutes(item.estimateMinutes)}
-                        </TD>
-                      )}
-                      <TD>
-                        <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                          {item.requiresPhoto && (
-                            <span title={t("evidence.photo")}>
-                              <Camera aria-hidden className="size-4" />
-                              <span className="sr-only">{t("evidence.photo")}</span>
-                            </span>
-                          )}
-                          {item.requiresNote && (
-                            <span title={t("evidence.note")}>
-                              <FileText aria-hidden className="size-4" />
-                              <span className="sr-only">{t("evidence.note")}</span>
-                            </span>
-                          )}
-                          {item.requiresAttachment && (
-                            <span title={t("evidence.attachment")}>
-                              <Paperclip aria-hidden className="size-4" />
-                              <span className="sr-only">{t("evidence.attachment")}</span>
-                            </span>
-                          )}
-                          {!item.requiresPhoto &&
-                            !item.requiresNote &&
-                            !item.requiresAttachment &&
-                            "–"}
-                        </span>
-                      </TD>
-                      <TD className="w-12">
-                        <Menu.Root>
-                          <Menu.Trigger
-                            aria-label={t("grid.rowMenu", { title: item.title })}
-                            aria-busy={pending}
-                            className="grid size-7 cursor-pointer place-items-center rounded-md opacity-60 hover:bg-hover hover:opacity-100 focus-visible:opacity-100 group-hover/row:opacity-100"
-                          >
-                            <MoreHorizontal aria-hidden className="size-4" />
-                          </Menu.Trigger>
-                          <Menu.Portal>
-                            <Menu.Positioner
-                              side="bottom"
-                              align="end"
-                              sideOffset={4}
-                              className="z-50"
-                            >
-                              <Menu.Popup className="flex min-w-48 flex-col rounded-[10px] border bg-popover p-1 text-popover-foreground shadow-pop outline-hidden">
-                                <Menu.LinkItem
-                                  className={MENU_ITEM}
-                                  render={<Link href={href(item.key) as never} scroll={false} />}
-                                >
-                                  <Pencil aria-hidden className="size-4 text-muted-foreground" />
-                                  {editable ? t("menu.edit") : t("menu.view")}
-                                </Menu.LinkItem>
-                                {editable && (
-                                  <>
-                                    <Menu.Item
-                                      className={MENU_ITEM}
-                                      disabled={indexInSiblings <= 0}
-                                      onClick={() => move(item, "up")}
-                                    >
-                                      <ArrowUp
-                                        aria-hidden
-                                        className="size-4 text-muted-foreground"
-                                      />
-                                      {t("menu.up")}
-                                    </Menu.Item>
-                                    <Menu.Item
-                                      className={MENU_ITEM}
-                                      disabled={indexInSiblings === siblings.length - 1}
-                                      onClick={() => move(item, "down")}
-                                    >
-                                      <ChevronDown
-                                        aria-hidden
-                                        className="size-4 text-muted-foreground"
-                                      />
-                                      {t("menu.down")}
-                                    </Menu.Item>
-                                    <Menu.Item
-                                      className={MENU_ITEM}
-                                      onClick={() => duplicate(item)}
-                                    >
-                                      <Copy aria-hidden className="size-4 text-muted-foreground" />
-                                      {t("menu.duplicate")}
-                                    </Menu.Item>
-                                    <Menu.Separator className="my-1 h-px bg-border" />
-                                    <Menu.Item
-                                      className={cn(MENU_ITEM, "text-status-critical")}
-                                      onClick={() => remove(item)}
-                                    >
-                                      <Trash2 aria-hidden className="size-4" />
-                                      {t("menu.delete")}
-                                    </Menu.Item>
-                                  </>
-                                )}
-                              </Menu.Popup>
-                            </Menu.Positioner>
-                          </Menu.Portal>
-                        </Menu.Root>
-                      </TD>
-                    </TR>
-                  );
-                })}
-                {editable && !filtering && (
-                  <tr className="border-border-subtle border-b last:border-b-0">
-                    <td colSpan={10} className="px-3 py-1">
-                      <Link
-                        href={`${baseHref}&zeile=neu&phase=${phase}` as never}
-                        scroll={false}
-                        className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 font-medium text-accent-soft-foreground hover:bg-hover"
-                      >
-                        <Plus aria-hidden className="size-4" />
-                        {t("grid.add", { phase: t(`phases.${phase}`) })}
-                      </Link>
-                    </td>
-                  </tr>
+    <KeyboardRows>
+      <Table>
+        <caption className="sr-only">{t("grid.caption")}</caption>
+        <THead>
+          <tr>
+            <TH className="w-10 text-right">#</TH>
+            <TH>{t("grid.cols.title")}</TH>
+            <TH>{t("grid.cols.category")}</TH>
+            <TH>{t("grid.cols.due")}</TH>
+            <TH>{t("grid.cols.time")}</TH>
+            <TH>{t("grid.cols.role")}</TH>
+            <TH>{t("grid.cols.priority")}</TH>
+            {isModuleVisible("estimates") && (
+              <TH className="text-right">{t("grid.cols.effort")}</TH>
+            )}
+            <TH>{t("grid.cols.evidence")}</TH>
+            <TH>
+              <span className="sr-only">{t("grid.cols.actions")}</span>
+            </TH>
+          </tr>
+        </THead>
+        {PHASES.map((phase) => {
+          const { rows: allRows, tops } = phaseRows(items, phase, topCount);
+          topCount += tops;
+          // The filter keeps the numbers of the whole version, so "3.1" stays "3.1".
+          const rows = allRows;
+          if (filtering && rows.length === 0) return null;
+          const total = rows.reduce((sum, r) => sum + r.item.estimateMinutes, 0);
+          return (
+            <tbody key={phase}>
+              <TGroup colSpan={10}>
+                {t(`phases.${phase}`)} ·{" "}
+                {t("grid.count", { count: filtering ? rows.length : tops })}
+                {!filtering && rows.length > tops && (
+                  <> · {t("grid.children", { count: rows.length - tops })}</>
                 )}
-              </tbody>
-            );
-          })}
-        </Table>
-      </KeyboardRows>
-    </>
+                {total > 0 && isModuleVisible("estimates") && <> · {minutes(total)}</>}
+              </TGroup>
+              {rows.map(({ item, number, siblings, children }) => {
+                const indexInSiblings = siblings.indexOf(item);
+                const parentTitle = item.parentKey ? (titleOf.get(item.parentKey) ?? null) : null;
+                const isChild = parentTitle !== null;
+                const inherits = isChild && !item.ownDue;
+                const conditionText = [
+                  ...(item.condition?.eventTypeKeys ?? []),
+                  ...(item.condition?.venueKinds ?? []).map((k) =>
+                    t.has(`venueKinds.${k}` as never) ? t(`venueKinds.${k}` as never) : k,
+                  ),
+                  ...((item.condition?.venueIds ?? []).length > 0 ? [t("grid.venues")] : []),
+                ].join(", ");
+                return (
+                  <TR
+                    key={item.key}
+                    tabIndex={0}
+                    data-row
+                    data-href={href(item.key)}
+                    aria-current={selectedKey === item.key}
+                    className={rowFocus}
+                  >
+                    <TD className="tabular w-10 whitespace-nowrap text-right text-muted-foreground">
+                      {number}
+                    </TD>
+                    <TD className={cn("min-w-56 max-w-96", isChild && "pl-8")}>
+                      {isChild && (
+                        <span
+                          className="-ml-5 mr-1 inline-flex align-middle text-muted-foreground"
+                          title={t("grid.childOf", { title: parentTitle })}
+                        >
+                          <CornerDownRight aria-hidden className="size-3.5" />
+                          <span className="sr-only">
+                            {t("grid.childOf", { title: parentTitle })}:{" "}
+                          </span>
+                        </span>
+                      )}
+                      <Link
+                        href={href(item.key) as never}
+                        scroll={false}
+                        tabIndex={-1}
+                        className={cn(
+                          "text-accent-soft-foreground hover:underline",
+                          isChild ? "font-medium" : "font-semibold",
+                        )}
+                      >
+                        {item.title}
+                      </Link>
+                      {item.isKey && isModuleVisible("keyTasks") && (
+                        <span
+                          className="ml-1.5 inline-flex align-middle text-muted-foreground"
+                          title={t("grid.keyTask")}
+                        >
+                          <Star aria-hidden className="size-3.5" />
+                          <span className="sr-only">{t("grid.keyTask")}</span>
+                        </span>
+                      )}
+                      <span className="ml-2 inline-flex items-center gap-2 align-middle text-muted-foreground text-tiny">
+                        {children > 0 && (
+                          <span
+                            className="inline-flex items-center gap-0.5"
+                            title={t("grid.children", { count: children })}
+                          >
+                            <ListChecks aria-hidden className="size-3.5" />
+                            {children}
+                            <span className="sr-only">
+                              {t("grid.children", { count: children })}
+                            </span>
+                          </span>
+                        )}
+                        {conditionText && (
+                          <span
+                            className="inline-flex items-center"
+                            title={t("grid.onlyFor", { what: conditionText })}
+                          >
+                            <Filter aria-hidden className="size-3.5" />
+                            <span className="sr-only">
+                              {t("grid.onlyFor", { what: conditionText })}
+                            </span>
+                          </span>
+                        )}
+                      </span>
+                    </TD>
+                    <TD className="whitespace-nowrap">{t(`categories.${item.category}`)}</TD>
+                    <TD className="min-w-40">
+                      {inherits ? (
+                        <span className="text-muted-foreground text-small">
+                          {t("grid.inherited")}
+                        </span>
+                      ) : (
+                        <>
+                          <span className="tabular block font-medium">
+                            {offsetText.full(item.offsetDays, item.dayMode)}
+                          </span>
+                          <span className="block text-muted-foreground text-tiny">
+                            {anchorName(item.anchorKey)}
+                            {item.dayMode === "business" && <> · {t("grid.businessDays")}</>}
+                          </span>
+                        </>
+                      )}
+                    </TD>
+                    <TD className="tabular whitespace-nowrap">
+                      {inherits ? (
+                        <span className="text-faint-foreground">–</span>
+                      ) : (
+                        (item.dueTime ?? (
+                          <span className="text-faint-foreground">{t("grid.defaultTime")}</span>
+                        ))
+                      )}
+                    </TD>
+                    <TD className="whitespace-nowrap">
+                      {item.dutyRoleId ? (
+                        (roleName.get(item.dutyRoleId) ?? "?")
+                      ) : isChild ? (
+                        <span className="text-muted-foreground text-small">
+                          {t("grid.inherited")}
+                        </span>
+                      ) : (
+                        <span className="text-faint-foreground">–</span>
+                      )}
+                    </TD>
+                    <TD className="whitespace-nowrap">
+                      {item.priority === "high" ? (
+                        <StatusBadge tone="warn" icon={ArrowUp}>
+                          {t("priorities.high")}
+                        </StatusBadge>
+                      ) : item.priority === "low" ? (
+                        <StatusBadge tone="neutral" icon={ArrowDown}>
+                          {t("priorities.low")}
+                        </StatusBadge>
+                      ) : (
+                        <span className="text-muted-foreground">{t("priorities.normal")}</span>
+                      )}
+                    </TD>
+                    {isModuleVisible("estimates") && (
+                      <TD className="tabular whitespace-nowrap text-right">
+                        {minutes(item.estimateMinutes)}
+                      </TD>
+                    )}
+                    <TD>
+                      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
+                        {item.requiresPhoto && (
+                          <span title={t("evidence.photo")}>
+                            <Camera aria-hidden className="size-4" />
+                            <span className="sr-only">{t("evidence.photo")}</span>
+                          </span>
+                        )}
+                        {item.requiresNote && (
+                          <span title={t("evidence.note")}>
+                            <FileText aria-hidden className="size-4" />
+                            <span className="sr-only">{t("evidence.note")}</span>
+                          </span>
+                        )}
+                        {item.requiresAttachment && (
+                          <span title={t("evidence.attachment")}>
+                            <Paperclip aria-hidden className="size-4" />
+                            <span className="sr-only">{t("evidence.attachment")}</span>
+                          </span>
+                        )}
+                        {!item.requiresPhoto &&
+                          !item.requiresNote &&
+                          !item.requiresAttachment &&
+                          "–"}
+                      </span>
+                    </TD>
+                    <TD className="w-12">
+                      <Menu.Root>
+                        <Menu.Trigger
+                          aria-label={t("grid.rowMenu", { title: item.title })}
+                          aria-busy={pending}
+                          className="grid size-7 cursor-pointer place-items-center rounded-md opacity-60 hover:bg-hover hover:opacity-100 focus-visible:opacity-100 group-hover/row:opacity-100"
+                        >
+                          <MoreHorizontal aria-hidden className="size-4" />
+                        </Menu.Trigger>
+                        <Menu.Portal>
+                          <Menu.Positioner
+                            side="bottom"
+                            align="end"
+                            sideOffset={4}
+                            className="z-50"
+                          >
+                            <Menu.Popup className="flex min-w-48 flex-col rounded-[10px] border bg-popover p-1 text-popover-foreground shadow-pop outline-hidden">
+                              <Menu.LinkItem
+                                className={MENU_ITEM}
+                                render={<Link href={href(item.key) as never} scroll={false} />}
+                              >
+                                <Pencil aria-hidden className="size-4 text-muted-foreground" />
+                                {editable ? t("menu.edit") : t("menu.view")}
+                              </Menu.LinkItem>
+                              {editable && (
+                                <>
+                                  <Menu.Item
+                                    className={MENU_ITEM}
+                                    disabled={indexInSiblings <= 0}
+                                    onClick={() => move(item, "up")}
+                                  >
+                                    <ArrowUp aria-hidden className="size-4 text-muted-foreground" />
+                                    {t("menu.up")}
+                                  </Menu.Item>
+                                  <Menu.Item
+                                    className={MENU_ITEM}
+                                    disabled={indexInSiblings === siblings.length - 1}
+                                    onClick={() => move(item, "down")}
+                                  >
+                                    <ChevronDown
+                                      aria-hidden
+                                      className="size-4 text-muted-foreground"
+                                    />
+                                    {t("menu.down")}
+                                  </Menu.Item>
+                                  <Menu.Item className={MENU_ITEM} onClick={() => duplicate(item)}>
+                                    <Copy aria-hidden className="size-4 text-muted-foreground" />
+                                    {t("menu.duplicate")}
+                                  </Menu.Item>
+                                  <Menu.Separator className="my-1 h-px bg-border" />
+                                  <Menu.Item
+                                    className={cn(MENU_ITEM, "text-status-critical")}
+                                    onClick={() => remove(item)}
+                                  >
+                                    <Trash2 aria-hidden className="size-4" />
+                                    {t("menu.delete")}
+                                  </Menu.Item>
+                                </>
+                              )}
+                            </Menu.Popup>
+                          </Menu.Positioner>
+                        </Menu.Portal>
+                      </Menu.Root>
+                    </TD>
+                  </TR>
+                );
+              })}
+              {editable && !filtering && (
+                <tr className="border-border-subtle border-b last:border-b-0">
+                  <td colSpan={10} className="px-3 py-1">
+                    <Link
+                      href={`${baseHref}&zeile=neu&phase=${phase}` as never}
+                      scroll={false}
+                      className="inline-flex min-h-8 items-center gap-1.5 rounded-md px-2 font-medium text-accent-soft-foreground hover:bg-hover"
+                    >
+                      <Plus aria-hidden className="size-4" />
+                      {t("grid.add", { phase: t(`phases.${phase}`) })}
+                    </Link>
+                  </td>
+                </tr>
+              )}
+            </tbody>
+          );
+        })}
+      </Table>
+    </KeyboardRows>
   );
 }
