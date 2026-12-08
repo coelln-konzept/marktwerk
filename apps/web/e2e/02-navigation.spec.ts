@@ -121,14 +121,19 @@ test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen coll
   const settings = nav.getByRole("link", { name: "Einstellungen", exact: true });
   await expect(settings).not.toHaveAttribute("aria-current", "page");
 
-  // Einstellungen: at the foot of the sidebar, and still in the profile menu (bottom left).
+  // Einstellungen: at the foot of the sidebar only; the profile menu (bottom left) no longer has it (UXF2).
   await settings.click();
   await expect(page).toHaveURL(/\/einstellungen\/firma$/);
   await expect(settings).toHaveAttribute("aria-current", "page");
   await expect(markets).not.toHaveAttribute("aria-current", "page");
   await hideDevOverlay(page);
   await page.getByRole("button", { name: /Geschäftsführung/ }).click();
-  await expect(page.getByRole("menuitem", { name: "Einstellungen" })).toBeVisible();
+  // The profile menu: Design and Sprache, but neither Einstellungen nor Dichte (UXF2).
+  await expect(page.getByRole("menuitemradio", { name: "Dunkel" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Einstellungen" })).toHaveCount(0);
+  await expect(page.getByText("Dichte", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitemradio", { name: "Kompakt" })).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute("data-density", /.*/);
 });
 
 test("+ Neu offers task, permit and defect to the owner (no payment or shift while hidden)", async ({
