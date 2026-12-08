@@ -168,26 +168,36 @@ for (const { path, heading } of MODULE_PAGES) {
   });
 }
 
-/** Team and Finance are hidden in the UI for now (src/lib/modules.ts); their data and services stay. */
-test("Team and Finanzen are hidden: no navigation entries, direct visits do not render them", async ({
+/**
+ * Finance stays hidden in the UI (src/lib/modules.ts); its data and services stay. The people and shift area
+ * (`staffPlanning`) is back on the shift-allocator branch; only task assignment stays on the hidden `team` flag.
+ */
+test("Finanzen is hidden, Team (people and shifts) is visible: nav entry, pages render, finance direct visits do not", async ({
   page,
 }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Hauptnavigation" }).first();
-  await expect(nav.getByRole("link", { name: "Team", exact: true })).toHaveCount(0);
+  await expect(nav.getByRole("link", { name: "Team", exact: true })).toBeVisible();
   await expect(nav.getByRole("link", { name: "Finanzen", exact: true })).toHaveCount(0);
+
+  // Team renders again: /team lands on Planung, Stunden has its own page.
+  for (const path of ["/team", "/team/stunden"]) {
+    await page.goto(path);
+    await expect(page.getByRole("heading", { level: 1, name: "Team" })).toBeVisible();
+    await expect(page.getByText("Diesen Eintrag gibt es nicht")).toHaveCount(0);
+  }
 
   // The app-wide loading.tsx makes the response stream, so notFound() no longer changes the HTTP status
   // (200); what the page renders is what counts: the German not-found page and none of the module.
-  for (const path of ["/team", "/team/stunden", "/finanzen", "/finanzen/neu"]) {
+  for (const path of ["/finanzen", "/finanzen/neu"]) {
     await page.goto(path);
-    // The only h1 is the not-found page's, so no Team/Finanzen content is rendered.
+    // The only h1 is the not-found page's, so no Finanzen content is rendered.
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nicht gefunden");
     await expect(page.getByText("Diesen Eintrag gibt es nicht")).toBeVisible();
   }
 });
 
-test("Event page: no Team and Geld tabs, Dokumente is a tab, Notizen/Verlauf sit under Mehr", async ({
+test("Event page: Team tab is back (staffPlanning), no Geld tab, Dokumente is a tab, Notizen/Verlauf sit under Mehr", async ({
   page,
 }) => {
   await page.goto("/veranstaltungen?saison=2026");
@@ -196,17 +206,18 @@ test("Event page: no Team and Geld tabs, Dokumente is a tab, Notizen/Verlauf sit
   await page.goto(href);
   const tabs = page.getByRole("navigation", { name: "Bereiche der Veranstaltung" });
   await expect(tabs.getByRole("link", { name: "Checkliste" })).toBeVisible();
-  await expect(tabs.getByRole("link", { name: /^Team/ })).toHaveCount(0);
+  // Team (staffing of the event) is back with `staffPlanning`; Geld stays hidden with finance.
+  await expect(tabs.getByRole("link", { name: /^Team/ })).toBeVisible();
   await expect(tabs.getByRole("link", { name: /^Geld/ })).toHaveCount(0);
   // Dokumente is a tab of its own (UX-039); Notizen and Verlauf are not.
   await expect(tabs.getByRole("link", { name: /^Dokumente/ })).toBeVisible();
   await expect(tabs.getByRole("link", { name: /^Notizen/ })).toHaveCount(0);
 
-  // Direct visits to the hidden tabs land on the Überblick.
-  for (const tab of ["team", "geld"]) {
-    await page.goto(`${href}/${tab}`);
-    await expect(page).toHaveURL(new RegExp(`${href}$`));
-  }
+  // The hidden Geld tab: a direct visit lands on the Überblick. The Team tab opens.
+  await page.goto(`${href}/geld`);
+  await expect(page).toHaveURL(new RegExp(`${href}$`));
+  await page.goto(`${href}/team`);
+  await expect(page).toHaveURL(new RegExp(`${href}/team$`));
 });
 
 test("Event page: the Mehr menu opens Notizen and Verlauf, each on its own URL", async ({
@@ -1076,7 +1087,7 @@ test("Benachrichtigungen: no bell, the page stays; filters, Erledigt and Zurück
   await expect(page.getByText("Nichts zurückgestellt.")).toBeVisible();
 });
 
-test("+ Neu offers task, permit and defect to the owner (no payment or shift while hidden)", async ({
+test("+ Neu offers task, permit, defect and shift to the owner (no payment while hidden)", async ({
   page,
 }) => {
   await page.goto("/");
@@ -1084,10 +1095,10 @@ test("+ Neu offers task, permit and defect to the owner (no payment or shift whi
   await page.getByRole("button", { name: "Neu", exact: true }).click();
   const menu = page.getByRole("menu");
   // The entry that fits the page comes first: on the Übersicht that is the event (Markt planen).
-  for (const entry of ["Aufgabe", "Genehmigung", "Mangel melden"])
+  // "Schicht" is creatable again (staffPlanning); "Zahlung" stays hidden with finance.
+  for (const entry of ["Aufgabe", "Genehmigung", "Mangel melden", "Schicht"])
     await expect(menu.getByRole("menuitem", { name: entry })).toBeVisible();
-  for (const entry of ["Zahlung", "Schicht"])
-    await expect(menu.getByRole("menuitem", { name: entry })).toHaveCount(0);
+  await expect(menu.getByRole("menuitem", { name: "Zahlung" })).toHaveCount(0);
   await expect(menu.getByRole("menuitem").first()).toHaveText("Markt planen");
 
   // "Aufgabe" opens the quick-create dialog on the Übersicht (the global Board is hidden), with the event to
