@@ -99,7 +99,8 @@ export function PlanningGrid({ data }: { data: PlanningMonth }) {
 
   return (
     <>
-      <div className="overflow-x-auto rounded-xl border bg-card">
+      {/* relative: the cells' sr-only text is absolutely positioned and must stay inside this scroller, or the page itself grows sideways. */}
+      <div className="relative overflow-x-auto rounded-xl border bg-card">
         <table ref={table} className="border-separate border-spacing-0 text-small">
           <caption className="sr-only">
             {t("caption", { month: formatMonth(data.month, locale) })}

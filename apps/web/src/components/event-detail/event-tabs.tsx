@@ -146,7 +146,8 @@ export function EventTabs({
           className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-background to-transparent"
         />
       )}
-      <nav ref={nav} aria-label={label} className="overflow-x-auto border-b px-4 lg:px-7">
+      {/* relative: keeps the tabs' absolutely positioned sr-only text inside this scroller (no page-wide overflow on phones). */}
+      <nav ref={nav} aria-label={label} className="relative overflow-x-auto border-b px-4 lg:px-7">
         <ul className="flex min-w-max gap-1">
           {tabs.map((tab) => {
             const active = tab.key === activeKey;

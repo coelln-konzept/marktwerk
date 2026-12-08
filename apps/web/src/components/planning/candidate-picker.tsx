@@ -6,7 +6,7 @@ import { CalendarOff, Clock, Layers, TriangleAlert, UserCheck, Wallet } from "lu
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useState } from "react";
 import { listCandidatesAction } from "@/app/(app)/team/planung/candidates-action";
-import { formatMinutesAsHours } from "@/lib/format";
+import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const GROUPS = ["usual", "other", "unavailable"] as const;
@@ -102,7 +102,8 @@ function CandidateList({
   }, [all, q]);
   const current = Math.min(active, Math.max(shown.length - 1, 0));
   const optionId = (i: number) => `${listId}-${i}`;
-  const h = (m: number) => formatMinutesAsHours(m, locale);
+  // The message carries the unit ("noch {before} h"), so only the number here.
+  const h = (m: number) => formatNumber(m / 60, locale, 1);
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLInputElement>) => {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {

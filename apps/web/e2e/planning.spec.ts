@@ -37,7 +37,9 @@ test("plan a person on a market day: the day's gap shrinks, undo takes it back",
 }) => {
   // April 2027: 24 needs, mostly open (seeded planning window 2026-11-25 … 2027-04-30).
   await page.goto("/team/planung?month=2027-04");
-  await expect(page.getByRole("heading", { level: 1, name: "Planung" })).toBeVisible();
+  // The page heading is "Team"; Planung is the active tab.
+  await expect(page.getByRole("heading", { level: 1, name: "Team" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Planung" })).toHaveAttribute("aria-current", "page");
   await page.waitForLoadState("networkidle");
 
   const spot = await findOpenEmptyCell(page);

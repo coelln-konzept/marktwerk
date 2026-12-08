@@ -28,7 +28,7 @@ import {
   staffMember,
   staffUnavailability,
 } from "@marktwerk/db/schema";
-import { and, asc, eq, gte, isNull, lte, ne, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNull, lte, ne, or, type SQL } from "drizzle-orm";
 import { db } from "../db";
 import { loadLegalRows, workingTimeLimitsAt } from "../legal-params";
 import { defaultHourBudget, loadCandidateInputs } from "./planning-candidates";
@@ -362,7 +362,17 @@ export async function listCandidates(needId: string): Promise<ShiftCandidate[]> 
     eventId: need.eventId,
     dutyRoleId: need.dutyRoleId,
   });
-  return rankCandidates(slot, inputs, workingTimeLimitsAt(await loadLegalRows(db), need.workDate));
+  // People already on this slot (angefragt/bestätigt) are not offered for it again.
+  const onNeed = await db
+    .select({ staffMemberId: shift.staffMemberId })
+    .from(shift)
+    .where(and(eq(shift.needId, need.id), inArray(shift.status, ["requested", "confirmed"])));
+  const taken = new Set(onNeed.map((s) => s.staffMemberId));
+  return rankCandidates(
+    slot,
+    inputs.filter((p) => !taken.has(p.staffMemberId)),
+    workingTimeLimitsAt(await loadLegalRows(db), need.workDate),
+  );
 }
 
 /** Consecutive "nicht verfügbar" days of one person with the same note. */
