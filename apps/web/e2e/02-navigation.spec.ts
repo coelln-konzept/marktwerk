@@ -47,7 +47,6 @@ test("Hidden modules: no navigation entries, every route shows the 'noch nicht f
     ["/finanzen/neu", "Finanzen"],
     ["/team", "Team"],
     ["/team/schichten", "Team"],
-    ["/board?zeitraum=alle", "Board"],
     ["/wissen", "Wissen"],
     ["/einstellungen/rechtliches", "Rechtliche Werte"],
   ] as const) {
@@ -61,6 +60,11 @@ test("Hidden modules: no navigation entries, every route shows the 'noch nicht f
   }
   await page.getByRole("link", { name: "Zur Übersicht" }).click();
   await expect(page).toHaveURL(/\/$/);
+
+  // The global Board is retired (2026-12-08): /board goes to the Übersicht.
+  await page.goto("/board?zeitraum=alle");
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page).toHaveTitle(/^Übersicht/);
 });
 
 test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen collapsed and remembered, Einstellungen at the foot", async ({
@@ -80,18 +84,18 @@ test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen coll
     "Benachrichtigungen",
     "Firma",
     "Pflichten",
+    // Orte: reached from each Markt's page and Strg+K (2026-12-08).
+    "Orte",
   ])
     await expect(nav.getByRole("link", { name: entry, exact: true })).toHaveCount(0);
 
   const group = nav.getByRole("button", { name: "Stammdaten" });
   await expect(group).toHaveAttribute("aria-expanded", "false");
-  await expect(nav.getByRole("link", { name: "Orte", exact: true })).toBeHidden();
   await expect(nav.getByRole("link", { name: "Märkte & Vorlagen", exact: true })).toBeHidden();
   await group.click();
   await expect(group).toHaveAttribute("aria-expanded", "true");
   for (const entry of [
     "Märkte & Vorlagen",
-    "Orte",
     "Kontakte",
     "Aussteller",
     "Archiv",

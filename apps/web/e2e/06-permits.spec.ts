@@ -10,8 +10,9 @@ import { permitDrawer } from "./helpers";
 test("Logbuch redirects to /genehmigungen and shows Saison-Buchungen + Markt groups", async ({
   page,
 }) => {
-  const response = await page.goto("/logbuch");
-  await expect(page).toHaveURL(/\/genehmigungen$/);
+  // All seasons: other tests add dates in later years, and the page opens on the latest one.
+  const response = await page.goto("/logbuch?saison=alle");
+  await expect(page).toHaveURL(/\/genehmigungen\?saison=alle$/);
   expect(response?.status()).toBeLessThan(400);
   await expect(
     page.getByRole("heading", { level: 1, name: "Genehmigungen & Buchungen" }),
@@ -29,7 +30,7 @@ test("Logbuch redirects to /genehmigungen and shows Saison-Buchungen + Markt gro
 test("Permit Drawer: shows covered dates, copy-dates button, and 3-step lifecycle", async ({
   page,
 }) => {
-  await page.goto("/genehmigungen");
+  await page.goto("/genehmigungen?saison=alle");
   // Open the first Toiletten season bundle in the drawer.
   await page
     .getByRole("link", { name: /Toiletten Saison/ })
@@ -56,12 +57,18 @@ test("Event Genehmigungen tab: add a per-event permit, transition it, and archiv
   await page.waitForLoadState("networkidle");
 
   // Add a per-event permit.
-  await page.getByRole("button", { name: "Neu anlegen" }).click();
+  await page.getByRole("button", { name: "Für diesen Termin anlegen" }).click();
   const dialog = page.getByRole("dialog");
   const title = `E2E Halteverbot ${Date.now()}`;
   await dialog.getByLabel("Bezeichnung").fill(title);
   await dialog.getByRole("button", { name: "Anlegen", exact: true }).click();
 
+  // It shows up in the tab's list; its row opens the drawer.
+  await expect(dialog).toBeHidden();
+  await page
+    .getByRole("link", { name: new RegExp(title) })
+    .first()
+    .click();
   await expect(page).toHaveURL(/\/genehmigungen\?genehmigung=/);
   const drawer = permitDrawer(page);
   await expect(drawer).toBeVisible();
@@ -92,10 +99,10 @@ test("Einstellungen → Genehmigungen shows starter items and season bundle temp
 });
 
 test("Permit drawer: opening another permit drops the open edit form (AU12)", async ({ page }) => {
-  await page.goto("/genehmigungen?ansicht=liste&zeitraum=alle");
-  const rows = page.locator("[data-href*='genehmigung=']");
-  const hrefA = (await rows.nth(0).getAttribute("data-href")) as string;
-  const hrefB = (await rows.nth(1).getAttribute("data-href")) as string;
+  await page.goto("/genehmigungen?saison=alle");
+  const rows = page.locator("main a[href*='genehmigung=']");
+  const hrefA = (await rows.nth(0).getAttribute("href")) as string;
+  const hrefB = (await rows.nth(1).getAttribute("href")) as string;
   expect(hrefA).not.toBe(hrefB);
   await page.goto(hrefA);
   await page.waitForLoadState("networkidle");

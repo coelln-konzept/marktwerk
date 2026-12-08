@@ -10,6 +10,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { callAction } from "@/lib/call-action";
+import { usePermitErrorText } from "./use-permit-error";
 
 export function PermitEditForm({
   permitId,
@@ -42,7 +43,7 @@ export function PermitEditForm({
   const t = useTranslations("permitDrawer");
   const tCat = useTranslations("permitCategories");
   const { showToast } = useShell();
-  const tErrors = useTranslations("errors");
+  const errorText = usePermitErrorText();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -107,7 +108,7 @@ export function PermitEditForm({
         ),
       );
       if (!res.ok) {
-        setErrorCode("code" in res ? res.code : tErrors(res.error));
+        setErrorCode(errorText(res));
         return;
       }
       setOpen(false);

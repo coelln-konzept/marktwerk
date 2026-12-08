@@ -1,9 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { isModuleHidden } from "../src/lib/modules";
 import { toastUndo } from "./helpers";
-
-/** The global Board shows "noch nicht freigeschaltet" while it is hidden (UX-D7); its view tests wait for it. */
-const GLOBAL_BOARD_HIDDEN = "the global Board is hidden (HIDDEN_MODULES.globalBoard, UX-D7)";
 
 /**
  * Tasks: the task drawer, the Board and an event's Checkliste and Verlauf.
@@ -222,12 +218,12 @@ test("Checkliste: Unteraufgabe von … nests a task under another, Aus Hauptaufg
 test('Task drawer: subtasks are added with Enter, ticked off, and "Hauptaufgabe auch erledigen?" completes the parent', async ({
   page,
 }) => {
-  // A fresh task (no subtasks yet), created from an event's Genehmigungen tab; it opens in the event's drawer.
+  // A fresh task (no subtasks yet), created from an event's Checkliste; it opens in the event's drawer.
   await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
-  await page.goto(`${href}/genehmigungen`);
+  await page.goto(`${href}/board`);
   await page.waitForLoadState("networkidle"); // hydrated, so the button reacts
-  await page.getByRole("button", { name: "Aufgabe", exact: true }).click();
+  await page.getByRole("button", { name: /^Aufgabe(\s*C)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
   const title = `E2E Plakate ${Date.now()}`;
   await dialog.getByLabel("Titel").fill(title);
@@ -280,12 +276,12 @@ test('Task drawer: subtasks are added with Enter, ticked off, and "Hauptaufgabe 
 test("Task drawer: a contact is picked, called from the drawer, removed and put back with Rückgängig", async ({
   page,
 }) => {
-  // A fresh task of an event's Genehmigungen tab (a permit task, so the Ort's Behörde may be suggested).
+  // A fresh task of an event's Checkliste.
   await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
-  await page.goto(`${href}/genehmigungen`);
+  await page.goto(`${href}/board`);
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Aufgabe", exact: true }).click();
+  await page.getByRole("button", { name: /^Aufgabe(\s*C)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
   const title = `E2E Amt anrufen ${Date.now()}`;
   await dialog.getByLabel("Titel").fill(title);
@@ -366,9 +362,9 @@ test("Task drawer: subtasks typed in quick succession are all saved while anothe
   // A throwaway task, as in the subtask test above.
   await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
-  await page.goto(`${href}/genehmigungen`);
+  await page.goto(`${href}/board`);
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Aufgabe", exact: true }).click();
+  await page.getByRole("button", { name: /^Aufgabe(\s*C)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
   const title = `E2E AU12 ${Date.now()}`;
   await dialog.getByLabel("Titel").fill(title);

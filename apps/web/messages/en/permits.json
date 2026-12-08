@@ -44,7 +44,7 @@
   },
   "permitDrawer": {
     "label": "Permit",
-    "close": "Close",
+    "close": "Close permit",
     "closeKey": "Esc",
     "notFoundTitle": "Permit not found",
     "notFoundHint": "This record no longer exists or has been archived.",
@@ -105,7 +105,12 @@
       "granted_in_future": "Grant date cannot be in the future.",
       "invalid_period": "Valid until cannot be before valid from.",
       "invalid_title": "Please enter a title.",
-      "invalid_date": "Invalid date."
+      "invalid_date": "Invalid date.",
+      "invalid_apply_by_md": "Enter “apply by” as day and month, e.g. 15.01.",
+      "invalid_lead_time": "The lead time must be a whole number of days.",
+      "invalid_fee": "Please enter a valid amount.",
+      "not_found": "This permit no longer exists. Please reload the page.",
+      "conflict": "This has changed in the meantime. Please reload the page."
     }
   },
   "newPermit": {

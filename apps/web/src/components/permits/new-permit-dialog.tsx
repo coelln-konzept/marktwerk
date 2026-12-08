@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { callAction } from "@/lib/call-action";
+import { usePermitErrorText } from "./use-permit-error";
 
 export function NewPermitDialog({
   markets,
@@ -32,7 +33,7 @@ export function NewPermitDialog({
   const tCat = useTranslations("permitCategories");
   const tScope = useTranslations("permitScopes");
   const { showToast } = useShell();
-  const tErrors = useTranslations("errors");
+  const errorText = usePermitErrorText();
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -73,7 +74,7 @@ export function NewPermitDialog({
         }),
       );
       if (!res.ok) {
-        setErrorCode("code" in res ? res.code : tErrors(res.error));
+        setErrorCode(errorText(res));
         return;
       }
       setOpen(false);

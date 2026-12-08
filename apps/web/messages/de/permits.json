@@ -44,7 +44,7 @@
   },
   "permitDrawer": {
     "label": "Genehmigung",
-    "close": "Schließen",
+    "close": "Genehmigung schließen",
     "closeKey": "Esc",
     "notFoundTitle": "Genehmigung nicht gefunden",
     "notFoundHint": "Dieser Eintrag existiert nicht mehr oder wurde archiviert.",
@@ -105,7 +105,12 @@
       "granted_in_future": "Erteilungsdatum darf nicht in der Zukunft liegen.",
       "invalid_period": "„Gültig bis“ darf nicht vor „Gültig ab“ liegen.",
       "invalid_title": "Bitte gib eine Bezeichnung an.",
-      "invalid_date": "Ungültiges Datum."
+      "invalid_date": "Ungültiges Datum.",
+      "invalid_apply_by_md": "„Antrag bis“ als Tag und Monat angeben, z. B. 15.01.",
+      "invalid_lead_time": "Der Vorlauf muss eine ganze Zahl von Tagen sein.",
+      "invalid_fee": "Bitte einen gültigen Betrag angeben.",
+      "not_found": "Diese Genehmigung gibt es nicht mehr. Bitte lade die Seite neu.",
+      "conflict": "Das wurde inzwischen geändert. Bitte lade die Seite neu."
     }
   },
   "newPermit": {

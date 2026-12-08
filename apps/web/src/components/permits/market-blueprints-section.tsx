@@ -17,6 +17,7 @@ import { Panel, PanelBody, PanelHeading } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { callAction } from "@/lib/call-action";
 import type { MarketBlueprintRow } from "@/server/queries/permits";
+import { usePermitErrorText } from "./use-permit-error";
 
 type Draft = {
   id: string | null;
@@ -59,7 +60,7 @@ export function MarketBlueprintsSection({
   const t = useTranslations("marketBlueprints");
   const tCat = useTranslations("permitCategories");
   const { showToast } = useShell();
-  const tErrors = useTranslations("errors");
+  const errorText = usePermitErrorText();
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -103,7 +104,7 @@ export function MarketBlueprintsSection({
         ? await callAction(() => updateMarketBlueprintAction(presetId, id, payload))
         : await callAction(() => createMarketBlueprintAction(presetId, payload));
       if (!res.ok) {
-        setErrorCode("code" in res ? res.code : tErrors(res.error));
+        setErrorCode(errorText(res));
         return;
       }
       setDraft(null);

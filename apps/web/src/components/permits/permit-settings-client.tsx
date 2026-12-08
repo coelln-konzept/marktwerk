@@ -20,6 +20,7 @@ import { Panel, PanelBody, PanelHeading } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { callAction } from "@/lib/call-action";
 import type { SeasonBundleTemplateRow, StarterItemRow } from "@/server/queries/permits";
+import { usePermitErrorText } from "./use-permit-error";
 
 export function PermitSettingsClient({
   starterItems,
@@ -39,7 +40,7 @@ export function PermitSettingsClient({
   const t = useTranslations("permitSettings");
   const tCat = useTranslations("permitCategories");
   const { showToast } = useShell();
-  const tErrors = useTranslations("errors");
+  const errorText = usePermitErrorText();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -83,7 +84,7 @@ export function PermitSettingsClient({
         ? await callAction(() => updateStarterItemAction(id, payload))
         : await callAction(() => createStarterItemAction(payload));
       if (!res.ok) {
-        showToast({ message: "code" in res ? res.code : tErrors(res.error), tone: "error" });
+        showToast({ message: errorText(res), tone: "error" });
         return;
       }
       setStarterDraft(null);
@@ -110,7 +111,7 @@ export function PermitSettingsClient({
         ? await callAction(() => updateBundleTemplateAction(id, payload))
         : await callAction(() => createBundleTemplateAction(payload));
       if (!res.ok) {
-        showToast({ message: "code" in res ? res.code : tErrors(res.error), tone: "error" });
+        showToast({ message: errorText(res), tone: "error" });
         return;
       }
       setBundleDraft(null);

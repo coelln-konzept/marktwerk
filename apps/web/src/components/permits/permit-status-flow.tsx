@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { callAction } from "@/lib/call-action";
 import { permitStatusKey } from "@/lib/permit-status";
 import { cn } from "@/lib/utils";
+import { usePermitErrorText } from "./use-permit-error";
 
 export function PermitStatusFlow({
   permitId,
@@ -51,7 +52,7 @@ export function PermitStatusFlow({
   const t = useTranslations("permitDrawer");
   const tStatus = useTranslations("permitStatus");
   const { showToast } = useShell();
-  const tErrors = useTranslations("errors");
+  const errorText = usePermitErrorText();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [detailStep, setDetailStep] = useState<"applied" | "granted" | null>(null);
@@ -81,7 +82,7 @@ export function PermitStatusFlow({
     startTransition(async () => {
       const res = await callAction(() => setPermitStatusAction(permitId, to, stepDetails, eventId));
       if (!res.ok) {
-        setErrorCode("code" in res ? res.code : tErrors(res.error));
+        setErrorCode(errorText(res));
         return;
       }
       setDetailStep(null);
