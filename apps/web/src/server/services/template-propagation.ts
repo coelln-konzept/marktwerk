@@ -2,6 +2,7 @@ import "server-only";
 import {
   businessDate,
   can,
+  catchUpDue,
   type KeepReason,
   type PlanTask,
   type PropagationChange,
@@ -25,6 +26,7 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { linkPermitTasks } from "./permit-task-links";
+import { auditTaskEffects, statusEffects } from "./task-effects";
 import {
   type DesiredTask,
   type DueDefaults,
@@ -66,7 +68,8 @@ type ApplyChanges = {
   /** null = no checklist from this template yet (linked through the market). */
   checklistId: string | null;
   fromVersion: number | null;
-  add: { key: string; title: string; dueAt: number | null }[];
+  /** `dueNow`: its date had passed, so it is created due today (UX-D17); `dueAt` is today then. */
+  add: { key: string; title: string; dueAt: number | null; dueNow: boolean }[];
   update: { taskId: string; key: string; title: string; changes: PropagationChange[] }[];
   remove: { taskId: string; title: string }[];
   /** Subtasks whose child item is gone: they are cancelled (ADR 0021). */
@@ -143,6 +146,7 @@ export function existingTasks(
     isKey: r.isKey,
     dutyRoleId: r.dutyRoleId,
     dueAt: r.dueAt ? r.dueAt.getTime() : null,
+    createdOn: businessDate(r.createdAt),
   }));
 }
 
@@ -176,6 +180,7 @@ async function planOne(
   ctx: EventContext,
   candidate: Candidate,
   defaults: DueDefaults,
+  today: string,
 ) {
   const { desired, items } = desiredTasks(version, ctx, defaults);
   const existing = candidate.checklistId
@@ -188,10 +193,23 @@ async function planOne(
       )
     : [];
   const plan = planPropagation<DesiredTask, ExistingTask>(desired, existing);
+  // UX-D17: a new task whose date has passed is created due today, not overdue (nothing is skipped).
+  const dueNow = new Set<string>();
+  plan.add = plan.add.map((d) => {
+    const due = catchUpDue(d.dueAt, today, defaults.timeZone);
+    if (!due.caughtUp) return d;
+    dueNow.add(d.stableKey);
+    return { ...d, dueAt: due.dueAt };
+  });
   const changes: ApplyChanges = {
     checklistId: candidate.checklistId,
     fromVersion: candidate.fromVersion,
-    add: plan.add.map((i) => ({ key: i.stableKey, title: i.title, dueAt: i.dueAt })),
+    add: plan.add.map((i) => ({
+      key: i.stableKey,
+      title: i.title,
+      dueAt: i.dueAt,
+      dueNow: dueNow.has(i.stableKey),
+    })),
     update: plan.update.map((u) => ({
       taskId: u.task.id,
       key: u.item.stableKey,
@@ -298,7 +316,7 @@ async function eventPlans({
   for (const ev of contexts) {
     const candidate = candidates.get(ev.id);
     if (!candidate) continue;
-    const { items, plan, changes } = await planOne(tx, version, ev, candidate, defaults);
+    const { items, plan, changes } = await planOne(tx, version, ev, candidate, defaults, today);
     result.push({
       checklistId: candidate.checklistId,
       sort: candidate.sort,
@@ -351,6 +369,22 @@ export async function previewTemplateApplication(
     },
     events: plans.map((p) => p.summary),
   };
+}
+
+/**
+ * "An Märkte weitergeben…" with "auch auf kommende Termine anwenden" (UX-D17): how many new tasks the upcoming
+ * dates of `templateId` would get due today if they took over `version` (not published yet), planned like the
+ * real run. Read-only.
+ */
+export async function countDueNowOnUpcomingEvents(
+  tx: Tx,
+  templateId: string,
+  version: TemplateVersionContent,
+): Promise<number> {
+  const defaults = await loadDueDefaults(tx);
+  const today = businessDate(new Date(), defaults.timeZone);
+  const plans = await eventPlans({ tx, templateId, version, defaults, today, only: undefined });
+  return plans.reduce((n, p) => n + p.summary.add.filter((a) => a.dueNow).length, 0);
 }
 
 type Counts = { added: number; updated: number; removed: number; cancelled: number };
@@ -428,7 +462,7 @@ async function applyTemplateVersionTx(
   };
   const entries: Parameters<typeof audit>[2] = [];
   for (const p of plans) {
-    const counts = await applyPlan(tx, version, p);
+    const counts = await applyPlan(tx, actor.id, version, p);
     result.added += counts.added;
     result.updated += counts.updated;
     result.removed += counts.removed;
@@ -494,7 +528,10 @@ export function taskUpdateFor(u: {
     dayMode: d.dayMode,
     approverStaffMemberId: d.approverStaffMemberId,
     removedFromTemplate: false,
-    ...(t.dueOverridden ? {} : { dueAt: d.dueAt === null ? null : new Date(d.dueAt) }),
+    // Only a changed schedule moves the date (a task created due today keeps it, UX-D17).
+    ...(t.dueOverridden || !u.changes.includes("due")
+      ? {}
+      : { dueAt: d.dueAt === null ? null : new Date(d.dueAt) }),
     // The duty role changed: the new holder takes over unless someone assigned by hand.
     ...(u.changes.includes("duty") && !t.assigneeOverridden ? { assigneeId: d.assigneeId } : {}),
   };
@@ -503,6 +540,7 @@ export function taskUpdateFor(u: {
 /** Writes one target's merge plan: new tasks, changed tasks, marks, cancelled subtasks, moves, the version. */
 async function applyPlan(
   tx: Tx,
+  actorId: string,
   version: TemplateVersionContent,
   p: Plan<ApplyChanges>,
 ): Promise<Counts & { checklistId: string }> {
@@ -539,6 +577,29 @@ async function applyPlan(
     tx,
     list.id,
     p.plan.update.filter((u) => u.changes.includes("parent")),
+  );
+  // Each existing task the apply changed says so in its Verlauf (AU27).
+  await auditTaskEffects(
+    tx,
+    actorId,
+    "template",
+    [
+      ...p.plan.update.map((u) => ({
+        taskId: u.task.id,
+        before: {},
+        after: { template: u.changes },
+      })),
+      ...p.plan.remove.map((t) => ({
+        taskId: t.id,
+        before: { removedFromTemplate: false },
+        after: { removedFromTemplate: true },
+      })),
+      ...statusEffects(
+        p.plan.cancel.map((t) => ({ id: t.id, from: t.status })),
+        "cancelled",
+      ),
+    ],
+    { eventId: p.ctx.id, templateVersion: version.version },
   );
 
   await tx

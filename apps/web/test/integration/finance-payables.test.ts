@@ -309,9 +309,9 @@ describe("paying a rate (= the expense)", () => {
       { paidOn: "2026-10-03", amountCents: 100_000 },
       { today: TODAY },
     );
-    expect(
-      await code(undoInstallmentPayment(owner, first.id, paid.previous, paid.paidAmountCents)),
-    ).toBe("conflict");
+    expect(await code(undoInstallmentPayment(owner, first.id, paid.paidAmountCents))).toBe(
+      "conflict",
+    );
 
     const second = await markInstallmentPaid(
       owner,
@@ -319,10 +319,41 @@ describe("paying a rate (= the expense)", () => {
       { paidOn: "2026-10-04", amountCents: 200_000 },
       { today: TODAY },
     );
-    await undoInstallmentPayment(owner, first.id, second.previous, second.paidAmountCents);
+    await undoInstallmentPayment(owner, first.id, second.paidAmountCents);
     const [row] = await db.select().from(installment).where(eq(installment.id, first.id));
     expect(row).toMatchObject({ status: "partially_paid", paidAmountCents: 300_000 });
     expect((await audits("installment.pay_undo")).length).toBe(1);
+  });
+
+  it("writes back what the audit entry recorded, not what a client sends (AU11)", async () => {
+    const { id } = await make();
+    const [first] = (await detail(id)).installments;
+    if (!first) throw new Error("no rate");
+    const paid = await markInstallmentPaid(
+      owner,
+      first.id,
+      { paidOn: "2026-10-02", amountCents: 200_000, method: "card", reference: "R" },
+      { today: TODAY },
+    );
+    await undoInstallmentPayment(owner, first.id, paid.paidAmountCents);
+    const [row] = await db.select().from(installment).where(eq(installment.id, first.id));
+    expect(row).toMatchObject({
+      status: "open",
+      paidAmountCents: null,
+      paidOn: null,
+      method: null,
+      reference: null,
+    });
+    // Nothing left to undo: the rate no longer has a paid amount.
+    expect(await code(undoInstallmentPayment(owner, first.id, paid.paidAmountCents))).toBe(
+      "conflict",
+    );
+    // A payment recorded before AU11 (no `previous` in its entry) is not undoable.
+    await db
+      .update(installment)
+      .set({ status: "partially_paid", paidOn: "2026-10-02", paidAmountCents: 50_000 })
+      .where(eq(installment.id, first.id));
+    expect(await code(undoInstallmentPayment(owner, first.id, 50_000))).toBe("conflict");
   });
 });
 

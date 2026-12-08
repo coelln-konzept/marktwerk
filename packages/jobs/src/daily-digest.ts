@@ -5,6 +5,8 @@ import {
   flaggedDueAt,
   isUnfiled,
   OPEN_PERMIT_STATUSES,
+  obligationDigestUrgency,
+  obligationStatus,
   renderDigest,
   resolveRelativeDue,
 } from "@marktwerk/core";
@@ -13,18 +15,21 @@ import {
   event,
   eventPermit,
   isOwnWorkItem,
+  obligation,
   outboundMessage,
   parentIsOpen,
   permit,
   staffMember,
   task,
   user,
+  vehicle,
   venue,
 } from "@marktwerk/db";
 import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import {
   appUrl,
   emailSettings,
+  escalationRecipients,
   isEmailDisabled,
   notOfPastEvent,
   OPEN_TASK_STATUSES,
@@ -38,7 +43,7 @@ export type DigestResult = { people: number; queued: number };
 
 /**
  * 07:00 Europe/Berlin: one email per office user with their open items that are overdue, due today or due
- * in the next seven days (tasks assigned to them and permits they are responsible for). Nothing to report →
+ * in the next seven days (tasks assigned to them, permits they are responsible for, and Pflichten, SAI9). Nothing to report →
  * no email. Written as an `outbound_message` that the sender job delivers; keyed by person and day, so
  * running the job twice sends nothing twice. Does nothing unless `settings.email_enabled` and
  * `settings.daily_digest_enabled` are both on.
@@ -63,12 +68,17 @@ export async function dailyDigest(db: Database, now: Date = new Date()): Promise
         isNull(staffMember.archivedAt),
       ),
     );
+  const obligations = await obligationItems(
+    db,
+    today,
+    new Set(people.filter((p) => p.email).map((p) => p.id)),
+  );
   let queued = 0;
   for (const person of people) {
     if (!person.email) continue;
     // Both reasons switched off for email → no digest either (preferences default to on).
     if (await isEmailDisabled(db, person.id, ["overdue", "due_soon"])) continue;
-    const items = await itemsOf(db, person.id, today);
+    const items = [...(await itemsOf(db, person.id, today)), ...(obligations.get(person.id) ?? [])];
     const mail = renderDigest({ firstName: person.firstName, today, items, baseUrl: appUrl() });
     if (!mail) continue;
     const inserted = await db
@@ -102,6 +112,7 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
     .select({
       id: task.id,
       title: task.title,
+      status: task.status,
       dueAt: task.dueAt,
       eventId: task.eventId,
       eventName: event.name,
@@ -136,6 +147,8 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
     const dueOn = businessDate(dueAt);
     const urgency = digestUrgency(dueOn, today);
     if (!urgency) continue;
+    // A task that waits for somebody else is never overdue (the lists show "wartet seit …", AU17).
+    if (urgency === "overdue" && t.status === "waiting_external") continue;
     items.push({
       kind: "task",
       title: t.title,
@@ -226,4 +239,64 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
     });
   }
   return items;
+}
+
+/**
+ * Pflichten (company obligations of the Firma tab, SAI5) for the digest (SAI9), per recipient. Same rule as the
+ * Übersicht (`obligationDigestUrgency`): from the "Erinnerung ab" day on (or near the km target), overdue ones too,
+ * with the vehicle or Ort, or "Ganze Firma". Recipient is the responsible person; when they get no digest (no
+ * active office login with an address) the managers instead (the owners if there is no manager), like escalations,
+ * so yearly company work never goes unmentioned. Archived Pflichten and those of retired vehicles stay out.
+ */
+async function obligationItems(
+  db: Database,
+  today: string,
+  digestPeople: ReadonlySet<string>,
+): Promise<Map<string, DigestItem[]>> {
+  const rows = await db
+    .select({
+      id: obligation.id,
+      title: obligation.title,
+      scope: obligation.scope,
+      nextDueOn: obligation.nextDueOn,
+      nextDueKm: obligation.nextDueKm,
+      leadDays: obligation.leadDays,
+      responsibleId: obligation.responsibleStaffMemberId,
+      vehicleName: vehicle.name,
+      vehiclePlate: vehicle.plate,
+      currentKm: vehicle.odometerKm,
+      venueName: venue.name,
+    })
+    .from(obligation)
+    .leftJoin(vehicle, eq(vehicle.id, obligation.vehicleId))
+    .leftJoin(venue, eq(venue.id, obligation.venueId))
+    .where(and(isNull(obligation.archivedAt), isNull(vehicle.archivedAt)));
+  const result = new Map<string, DigestItem[]>();
+  let fallback: string[] | null = null;
+  for (const o of rows) {
+    const status = obligationStatus({
+      nextDueOn: o.nextDueOn,
+      nextDueKm: o.nextDueKm,
+      leadDays: o.leadDays,
+      today,
+      currentKm: o.currentKm,
+    });
+    const urgency = obligationDigestUrgency(status);
+    if (!urgency) continue;
+    // A km target has no date of its own: it counts from today (as on the Übersicht).
+    const dueOn = status.trigger === "km" || !o.nextDueOn ? today : o.nextDueOn;
+    const item: DigestItem = {
+      kind: "obligation",
+      title: o.vehiclePlate ? `${o.title} · ${o.vehiclePlate}` : o.title,
+      dueOn,
+      urgency,
+      href: `/firma/pflichten/${o.id}`,
+      context: o.vehicleName ?? o.venueName ?? (o.scope === "company" ? "Ganze Firma" : null),
+    };
+    if (!digestPeople.has(o.responsibleId))
+      fallback ??= (await escalationRecipients(db)).map((m) => m.id);
+    const recipients = digestPeople.has(o.responsibleId) ? [o.responsibleId] : (fallback ?? []);
+    for (const id of recipients) result.set(id, [...(result.get(id) ?? []), item]);
+  }
+  return result;
 }

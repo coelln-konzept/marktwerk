@@ -15,11 +15,9 @@ import { MarketMarker } from "@/components/ui/market-marker";
 import { cn } from "@/lib/utils";
 import type { CompanyNotificationRow } from "@/server/queries/notifications";
 
-const CENTER = "/benachrichtigungen";
-
-/** A task opens its drawer in the center (`?aufgabe=`), a permit its own page. */
+/** A task opens its drawer on the Übersicht (`?aufgabe=`; Benachrichtigungen is folded into it, UX-D11), a permit its own page. */
 const openHrefOf = (item: CompanyNotificationRow) =>
-  item.subjectType === "task" ? `${CENTER}?aufgabe=${item.subjectId}` : item.href;
+  item.subjectType === "task" ? `/?aufgabe=${item.subjectId}` : item.href;
 
 /**
  * The bell for owner and manager: the number of open items as a badge (a number, not only colour; the
@@ -138,15 +136,6 @@ export function CompanyBellPopover({
                   })}
                 </ul>
               )}
-              <div className="border-border-subtle border-t px-4 py-2">
-                <Link
-                  href={CENTER as never}
-                  onClick={() => setOpen(false)}
-                  className="inline-flex min-h-8 items-center font-medium text-accent-soft-foreground text-small hover:underline"
-                >
-                  {openCount > 0 ? t("viewAllCount", { count: openCount }) : t("viewAll")}
-                </Link>
-              </div>
             </Popover.Popup>
           </Popover.Positioner>
         </Popover.Portal>

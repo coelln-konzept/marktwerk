@@ -15,8 +15,8 @@ import {
 } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { insertNotifications } from "@marktwerk/db";
-import { contact, event, eventDuty, task } from "@marktwerk/db/schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { auditLog, contact, event, eventDuty, task } from "@marktwerk/db/schema";
+import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
@@ -134,9 +134,11 @@ export type TaskPatch = {
   contactId?: string | null;
   /**
    * Undo of a due-date edit: puts back the flags the edit set, so a date that followed the event date
-   * keeps following it. Only honoured together with a `dueOn` change.
+   * keeps following it. Only honoured together with a `dueOn` change that reverses the newest due-date edit of
+   * the task; the flags are read from that edit's audit entry, never from the client (AU11). Otherwise the
+   * change is an ordinary edit.
    */
-  restoreFlags?: { dueOverridden: boolean; customized: boolean };
+  restoreFlags?: boolean;
 };
 
 /**
@@ -155,6 +157,7 @@ export async function updateTask(
     const set: Partial<typeof task.$inferInsert> = {};
     const before: Record<string, unknown> = {};
     const after: Record<string, unknown> = {};
+    let flags: { dueOverridden: boolean; customized: boolean } | null = null;
 
     if (patch.title !== undefined) {
       const title = cleanTitle(patch.title);
@@ -207,6 +210,8 @@ export async function updateTask(
         set.dueOverridden = true;
         before.dueOn = was;
         after.dueOn = patch.dueOn;
+        // What the undo of this edit puts back (read from this entry, AU11).
+        flags = { dueOverridden: row.dueOverridden, customized: row.customized };
       }
     }
     if (patch.notify !== undefined) {
@@ -247,17 +252,56 @@ export async function updateTask(
     // The notification preference and the contact are no content edits: changing only them leaves `customized`
     // alone, so template propagation still updates the task.
     if (fields.some((f) => f !== "notify" && f !== "contactId")) set.customized = true;
-    const restore = patch.restoreFlags;
-    if (restore && "dueOn" in after) {
-      if (typeof restore.dueOverridden !== "boolean" || typeof restore.customized !== "boolean")
-        throw new TaskInputError("invalid_input");
-      set.dueOverridden = restore.dueOverridden;
-      set.customized = restore.customized;
+    if (patch.restoreFlags === true && "dueOn" in after) {
+      const restored = await flagsOfDueEdit(tx, row.id, after.dueOn, before.dueOn);
+      if (restored) {
+        set.dueOverridden = restored.dueOverridden;
+        set.customized = restored.customized;
+      }
     }
     await tx.update(task).set(set).where(eq(task.id, row.id));
-    await writeAudit(tx, actor, "task.update", row.id, { before, after });
+    await writeAudit(tx, actor, "task.update", row.id, {
+      before,
+      after,
+      ...(flags ? { flags } : {}),
+    });
     return { changed: true, fields };
   });
+}
+
+/**
+ * The flags the newest due-date edit of the task found, if this change reverses it (it moves the date from what
+ * that edit set back to what it found: `to` is the date this change sets, `from` the one it replaces). Null
+ * otherwise, or for an entry without them.
+ */
+async function flagsOfDueEdit(
+  tx: Tx,
+  taskId: string,
+  to: unknown,
+  from: unknown,
+): Promise<{ dueOverridden: boolean; customized: boolean } | null> {
+  const [entry] = await tx
+    .select({ diff: auditLog.diff })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.action, "task.update"),
+        eq(auditLog.entityType, "task"),
+        eq(auditLog.entityId, taskId),
+        sql`${auditLog.diff} -> 'after' ? 'dueOn'`,
+      ),
+    )
+    .orderBy(desc(auditLog.at), desc(auditLog.id))
+    .limit(1);
+  const diff = entry?.diff as {
+    before?: { dueOn?: unknown };
+    after?: { dueOn?: unknown };
+    flags?: { dueOverridden?: unknown; customized?: unknown };
+  } | null;
+  if (!diff || diff.after?.dueOn !== from || diff.before?.dueOn !== to) return null;
+  const f = diff.flags;
+  if (typeof f?.dueOverridden !== "boolean" || typeof f.customized !== "boolean") return null;
+  return { dueOverridden: f.dueOverridden, customized: f.customized };
 }
 
 export type EffortFeedback = NonNullable<TaskRow["effortFeedback"]>;

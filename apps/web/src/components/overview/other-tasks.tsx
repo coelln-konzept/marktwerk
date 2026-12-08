@@ -158,7 +158,7 @@ export async function OtherTasks({
       <ul className="m-0 flex list-none flex-col p-0">
         {shown.map(row)}
         {hidden.length > 0 && (
-          <li className="list-none border-border-subtle border-t px-3 py-1">
+          <li className="list-none border-border-subtle border-t px-3">
             <MoreDisclosure label={t("moreItems", { count: hidden.length })}>
               <ul className="m-0 -mx-3 flex list-none flex-col border-border-subtle border-t p-0">
                 {hidden.map(row)}

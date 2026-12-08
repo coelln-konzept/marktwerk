@@ -31,7 +31,9 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
+import { resolveNotificationsAbout } from "./notification-cleanup";
 import { fillLogbookForEvents } from "./permit-logbook";
+import { archiveUntouchedPermits, untouchedPermitsOnlyFor } from "./permit-orphans";
 import { instantiateTemplatesForEvents } from "./task-instantiation";
 import { parseStartWith, resolveStartTemplate, type StartWith } from "./task-sources";
 import { type CatchUpPick, carryInTx, cleanPicks } from "./template-carry-forward";
@@ -85,6 +87,17 @@ export function validateDates(dates: string[]): string[] {
   if (unique.length > MAX_DATES_PER_RUN) throw new EventInputError("too_many_dates");
   if (!unique.every(isIsoDate)) throw new EventInputError("invalid_date");
   return unique;
+}
+
+/**
+ * `validateDates` plus the plannable years (`isInEventDateRange`, UX-041): "Markt planen" refuses a typo like
+ * 9999 or 0001 the way the Einzeltermin does, before anything is written (AU22). Preview and creation share it.
+ */
+export function validatePlannableDates(dates: string[], today: string = businessDate()): string[] {
+  const days = validateDates(dates);
+  if (!days.every((d) => isInEventDateRange(d, today)))
+    throw new EventInputError("date_out_of_range");
+  return days;
 }
 
 /** Where a new event came from (audit `source`): "season" = a market's date made by "Saison planen". */
@@ -308,7 +321,7 @@ export async function createEventsFromPreset(
   options: { merge?: boolean; carry?: CatchUpPick[] } = {},
 ) {
   if (!can(actor.role, "event", "write")) forbidden();
-  const days = validateDates(dates);
+  const days = validatePlannableDates(dates);
   const picks = cleanPicks(options.carry);
   if (picks.length > 0 && !can(actor.role, "template", "write")) forbidden();
   const template = await presetTemplate(presetId);
@@ -360,11 +373,28 @@ function isCreationEntry(entry: { action: string; diff: unknown }): boolean {
 }
 
 /**
+ * What else the run made for the undone dates (AU21): the permits the logbook fill created only for them and nobody
+ * touched since are archived with their open "… beantragen" tasks cancelled (SAI7 rule, `untouchedPermitsOnlyFor`;
+ * restorable in the logbook), and the notifications about those dates, permits and tasks are marked done.
+ */
+async function undoRunLeftovers(tx: Tx, actor: Actor, eventIds: string[]) {
+  if (eventIds.length === 0) return;
+  const permitIds = await untouchedPermitsOnlyFor(tx, eventIds);
+  const cancelledTasks = await archiveUntouchedPermits(tx, actor.id, permitIds, {
+    undoneEventIds: eventIds,
+  });
+  await resolveNotificationsAbout(tx, "event", eventIds);
+  await resolveNotificationsAbout(tx, "permit", permitIds);
+  await resolveNotificationsAbout(tx, "task", cancelledTasks);
+}
+
+/**
  * Undo of a generation run ("Rückgängig" toast): archives the events the run just created. Freshly
  * created events are recognised by their audit trail, not by status (new events start as "geplant", or
  * "bestätigt" if existing permits cover them): the event must have an `event.create` entry and nothing
  * else except its automatic confirmation at creation. Anything anyone changed since (status, notes,
- * dates, …) stays untouched.
+ * dates, …) stays untouched. The permits, tasks and notifications the run made for the archived dates go with
+ * them (`undoRunLeftovers`). Returns how many dates were undone; 0 = nothing (the UI says it is too late).
  */
 export async function undoGeneratedEvents(actor: Actor, ids: string[]) {
   if (!can(actor.role, "event", "write")) forbidden();
@@ -417,6 +447,11 @@ export async function undoGeneratedEvents(actor: Actor, ids: string[]) {
         entityId: a.id,
         diff: { reason: "undo" },
       })),
+    );
+    await undoRunLeftovers(
+      tx,
+      actor,
+      archived.map((a) => a.id),
     );
     return archived.length;
   });

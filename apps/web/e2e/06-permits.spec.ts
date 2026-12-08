@@ -250,3 +250,28 @@ test("Logbuch became Genehmigungen: /logbuch redirects with the drawer link inta
   await page.goto("/logbuch?ansicht=liste&genehmigung=00000000-0000-4000-8000-000000000000");
   await expect(page).toHaveURL(/\/genehmigungen\?ansicht=liste&genehmigung=/);
 });
+
+test("Permit drawer: opening another permit drops the open edit form (AU12)", async ({ page }) => {
+  await page.goto("/genehmigungen?ansicht=liste&zeitraum=alle");
+  const rows = page.locator("[data-href*='genehmigung=']");
+  const hrefA = (await rows.nth(0).getAttribute("data-href")) as string;
+  const hrefB = (await rows.nth(1).getAttribute("data-href")) as string;
+  expect(hrefA).not.toBe(hrefB);
+  await page.goto(hrefA);
+  await page.waitForLoadState("networkidle");
+  const drawer = permitDrawer(page);
+  const edit = drawer.getByRole("button", { name: "Bearbeiten", exact: true });
+  await edit.click();
+  const field = drawer.getByLabel("Bezeichnung");
+  await field.fill("AU12 Entwurf");
+
+  // B opens in the same drawer (the list stays usable beside it): A's form is gone, B's starts closed.
+  await rows.nth(1).click({ position: { x: 12, y: 12 } });
+  const idB = new URL(hrefB, "http://localhost").searchParams.get("genehmigung") as string;
+  await expect(page).toHaveURL(new RegExp(`genehmigung=${idB}`));
+  await expect(field).toHaveCount(0);
+  // Opened again, the form holds B's values, not A's draft.
+  await edit.click();
+  await expect(field).not.toHaveValue("AU12 Entwurf");
+  await expect(field).not.toHaveValue("");
+});

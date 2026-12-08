@@ -31,17 +31,38 @@ export function PendingBar() {
   const busy = navigating || actions > 0;
 
   useEffect(() => {
+    // The click that started the bar, until it has come back up to the window (or was stopped on the way).
+    let pending: MouseEvent | null = null;
     function onClick(event: MouseEvent) {
       // Offline, the click is stopped (`ConnectionGuard`) and nothing loads.
-      if (navigator.onLine && navTarget(event)) setNavigating(true);
+      if (!navigator.onLine || !navTarget(event)) return;
+      pending = event;
+      setNavigating(true);
+      // Stopped on the way (the unsaved-changes guard holds it, the task drawer closes itself): it never
+      // reaches the window again and nothing loads, so the bar must not run until GIVE_UP_MS (AU25).
+      setTimeout(() => {
+        if (pending !== event) return;
+        pending = null;
+        setNavigating(false);
+      });
+    }
+    function onClickDone(event: MouseEvent) {
+      if (pending !== event) return;
+      pending = null;
+      // A row opens by its own handler, which takes the click (`openOnRowClick`); one nobody took (the row
+      // ignored it) loads nothing. A link loads either way (next/link or the browser).
+      const target = event.target instanceof Element ? event.target : null;
+      if (!target?.closest("a[href]") && !event.defaultPrevented) setNavigating(false);
     }
     const start = () => setActions((n) => n + 1);
     const end = () => setActions((n) => Math.max(0, n - 1));
     window.addEventListener("click", onClick, true);
+    window.addEventListener("click", onClickDone);
     window.addEventListener(ACTION_EVENTS.start, start);
     window.addEventListener(ACTION_EVENTS.end, end);
     return () => {
       window.removeEventListener("click", onClick, true);
+      window.removeEventListener("click", onClickDone);
       window.removeEventListener(ACTION_EVENTS.start, start);
       window.removeEventListener(ACTION_EVENTS.end, end);
     };

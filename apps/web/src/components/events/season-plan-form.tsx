@@ -120,6 +120,8 @@ export function SeasonPlanForm({
                   showError(t("errors.generic"));
                   return;
                 }
+                // Nothing undone (every date was worked on since) is no success (AU21).
+                if (undone.data === 0) showError(tGen("undoTooLate"));
                 router.refresh();
               },
             }
