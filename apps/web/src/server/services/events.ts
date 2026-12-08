@@ -31,7 +31,9 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
+import { resolveNotificationsAbout } from "./notification-cleanup";
 import { fillLogbookForEvents } from "./permit-logbook";
+import { archiveUntouchedPermits, untouchedPermitsOnlyFor } from "./permit-orphans";
 import { instantiateTemplatesForEvents } from "./task-instantiation";
 import { parseStartWith, resolveStartTemplate, type StartWith } from "./task-sources";
 import { type CatchUpPick, carryInTx, cleanPicks } from "./template-carry-forward";
@@ -360,11 +362,28 @@ function isCreationEntry(entry: { action: string; diff: unknown }): boolean {
 }
 
 /**
+ * What else the run made for the undone dates (AU21): the permits the logbook fill created only for them and nobody
+ * touched since are archived with their open "… beantragen" tasks cancelled (SAI7 rule, `untouchedPermitsOnlyFor`;
+ * restorable in the logbook), and the notifications about those dates, permits and tasks are marked done.
+ */
+async function undoRunLeftovers(tx: Tx, actor: Actor, eventIds: string[]) {
+  if (eventIds.length === 0) return;
+  const permitIds = await untouchedPermitsOnlyFor(tx, eventIds);
+  const cancelledTasks = await archiveUntouchedPermits(tx, actor.id, permitIds, {
+    undoneEventIds: eventIds,
+  });
+  await resolveNotificationsAbout(tx, "event", eventIds);
+  await resolveNotificationsAbout(tx, "permit", permitIds);
+  await resolveNotificationsAbout(tx, "task", cancelledTasks);
+}
+
+/**
  * Undo of a generation run ("Rückgängig" toast): archives the events the run just created. Freshly
  * created events are recognised by their audit trail, not by status (new events start as "geplant", or
  * "bestätigt" if existing permits cover them): the event must have an `event.create` entry and nothing
  * else except its automatic confirmation at creation. Anything anyone changed since (status, notes,
- * dates, …) stays untouched.
+ * dates, …) stays untouched. The permits, tasks and notifications the run made for the archived dates go with
+ * them (`undoRunLeftovers`). Returns how many dates were undone; 0 = nothing (the UI says it is too late).
  */
 export async function undoGeneratedEvents(actor: Actor, ids: string[]) {
   if (!can(actor.role, "event", "write")) forbidden();
@@ -417,6 +436,11 @@ export async function undoGeneratedEvents(actor: Actor, ids: string[]) {
         entityId: a.id,
         diff: { reason: "undo" },
       })),
+    );
+    await undoRunLeftovers(
+      tx,
+      actor,
+      archived.map((a) => a.id),
     );
     return archived.length;
   });
