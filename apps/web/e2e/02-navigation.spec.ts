@@ -18,7 +18,6 @@ const hideDevOverlay = (page: Page) =>
 
 /** The module pages; each has to render with its own heading (owner login, seeded data). */
 const MODULE_PAGES = [
-  { path: "/board", heading: "Board" },
   { path: "/genehmigungen", heading: "Genehmigungen" },
   { path: "/firma", heading: "Fuhrpark & Pflichten" },
 ] as const;
@@ -31,23 +30,37 @@ for (const { path, heading } of MODULE_PAGES) {
   });
 }
 
-/** Team and Finance are hidden in the UI for now (src/lib/modules.ts); their data and services stay. */
-test("Team and Finanzen are hidden: no navigation entries, direct visits do not render them", async ({
+/**
+ * Hidden modules (src/lib/modules.ts): no navigation entries, and every route of one, sub-routes included, shows the
+ * one "noch nicht freigeschaltet" page with its own title, not an error (UX-D7). Their data and services stay.
+ */
+test("Hidden modules: no navigation entries, every route shows the 'noch nicht freigeschaltet' page", async ({
   page,
 }) => {
   await page.goto("/");
   const nav = page.getByRole("navigation", { name: "Hauptnavigation" }).first();
-  await expect(nav.getByRole("link", { name: "Team", exact: true })).toHaveCount(0);
-  await expect(nav.getByRole("link", { name: "Finanzen", exact: true })).toHaveCount(0);
+  for (const entry of ["Team", "Finanzen", "Board", "Wissen"])
+    await expect(nav.getByRole("link", { name: entry, exact: true })).toHaveCount(0);
 
-  // The app-wide loading.tsx makes the response stream, so notFound() no longer changes the HTTP status
-  // (200); what the page renders is what counts: the German not-found page and none of the module.
-  for (const path of ["/team", "/team/stunden", "/finanzen", "/finanzen/neu"]) {
+  for (const [path, area] of [
+    ["/finanzen", "Finanzen"],
+    ["/finanzen/neu", "Finanzen"],
+    ["/team", "Team"],
+    ["/team/schichten", "Team"],
+    ["/board?zeitraum=alle", "Board"],
+    ["/wissen", "Wissen"],
+    ["/einstellungen/rechtliches", "Rechtliche Werte"],
+  ] as const) {
     await page.goto(path);
-    // The only h1 is the not-found page's, so no Team/Finanzen content is rendered.
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Nicht gefunden");
-    await expect(page.getByText("Diesen Eintrag gibt es nicht")).toBeVisible();
+    // The address stays as typed; the page is a real one with the area as its heading and title.
+    expect(new URL(page.url()).pathname).toBe(path.split("?")[0]);
+    await expect(page).toHaveTitle(`${area} – noch nicht freigeschaltet · marktwerk`);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(area);
+    await expect(page.getByText("Noch nicht freigeschaltet", { exact: true })).toBeVisible();
+    await expect(page.getByText("Nicht gefunden")).toHaveCount(0);
   }
+  await page.getByRole("link", { name: "Zur Übersicht" }).click();
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen collapsed and remembered, Einstellungen at the foot", async ({
@@ -108,14 +121,19 @@ test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen coll
   const settings = nav.getByRole("link", { name: "Einstellungen", exact: true });
   await expect(settings).not.toHaveAttribute("aria-current", "page");
 
-  // Einstellungen: at the foot of the sidebar, and still in the profile menu (bottom left).
+  // Einstellungen: at the foot of the sidebar only; the profile menu (bottom left) no longer has it (UXF2).
   await settings.click();
   await expect(page).toHaveURL(/\/einstellungen\/firma$/);
   await expect(settings).toHaveAttribute("aria-current", "page");
   await expect(markets).not.toHaveAttribute("aria-current", "page");
   await hideDevOverlay(page);
   await page.getByRole("button", { name: /Geschäftsführung/ }).click();
-  await expect(page.getByRole("menuitem", { name: "Einstellungen" })).toBeVisible();
+  // The profile menu: Design and Sprache, but neither Einstellungen nor Dichte (UXF2).
+  await expect(page.getByRole("menuitemradio", { name: "Dunkel" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Einstellungen" })).toHaveCount(0);
+  await expect(page.getByText("Dichte", { exact: true })).toHaveCount(0);
+  await expect(page.getByRole("menuitemradio", { name: "Kompakt" })).toHaveCount(0);
+  await expect(page.locator("html")).not.toHaveAttribute("data-density", /.*/);
 });
 
 test("+ Neu offers task, permit and defect to the owner (no payment or shift while hidden)", async ({
@@ -186,22 +204,17 @@ test("command palette finds tasks, permits and vehicles by their titles", async 
 test("Back arrow: returns to the page you came from with its filters, else to the parent page", async ({
   page,
 }) => {
-  await page.goto("/board?zeitraum=alle");
+  await page.goto("/veranstaltungen?status=alle");
   const back = page.getByRole("button", { name: "Zurück", exact: true });
   await expect(back).toHaveCount(0);
-  await page
-    .getByRole("table", { name: "Bereitschaft der kommenden Veranstaltungen" })
-    .locator("tbody tr")
-    .first()
-    .getByRole("link")
-    .first()
-    .click();
+  const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
+  await page.locator(`tbody a[href="${href}"]`).first().click();
   await expect(page).toHaveURL(
     /\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
   );
   const event = page.url();
   await back.click();
-  await expect(page).toHaveURL(/\/board\?zeitraum=alle$/);
+  await expect(page).toHaveURL(/\/veranstaltungen\?status=alle$/);
 
   // Opened directly (new tab): back goes to the parent crumb.
   const direct = await page.context().newPage();
@@ -213,7 +226,7 @@ test("Back arrow: returns to the page you came from with its filters, else to th
 test("Sidebar: the button at its top right hides it (remembered), the top bar brings it back", async ({
   page,
 }) => {
-  await page.goto("/board");
+  await page.goto("/genehmigungen");
   await page.waitForLoadState("networkidle"); // hydrated, so the buttons react
   // The sidebar container is a labelled complementary landmark (a dialog on phones).
   const nav = page.getByRole("complementary", { name: "Hauptnavigation" });
