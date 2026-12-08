@@ -63,21 +63,11 @@ const STARTER_DEFAULTS = [
     key: "plakatierung",
     title: "Plakatierung",
     category: "city" as const,
-    scope: "per_season" as const,
+    scope: "per_event" as const,
     defaultForVenueKind: "none" as const,
-    leadTimeDays: 42,
+    leadTimeDays: 21,
     applyByMd: null,
     sort: 60,
-  },
-  {
-    key: "standrohr",
-    title: "Standrohr",
-    category: "external" as const,
-    scope: "per_season" as const,
-    defaultForVenueKind: "none" as const,
-    leadTimeDays: 30,
-    applyByMd: null,
-    sort: 70,
   },
   {
     key: "gema",
@@ -87,7 +77,7 @@ const STARTER_DEFAULTS = [
     defaultForVenueKind: "none" as const,
     leadTimeDays: 14,
     applyByMd: null,
-    sort: 80,
+    sort: 70,
   },
 ] as const;
 

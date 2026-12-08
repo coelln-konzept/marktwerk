@@ -231,8 +231,4 @@ await db.transaction(async (tx) => {
   await seedNextTimeNotes(tx, ctx); // R25: "Fürs nächste Mal" notes at the last dates of a few markets
 });
 
-// One deadline sweep, so the notification center (company-wide notifications) has content right away.
-const sweep = await deadlineSweep(db);
-console.log(`✓ deadline sweep: ${sweep.company.created} company-wide notifications`);
-
 await db.$client.end();

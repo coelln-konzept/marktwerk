@@ -69,10 +69,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(can("issue")
       ? [{ kind: "action" as const, title: t("issue"), href: "/firma/maengel?neu=1" }]
       : []),
-    // The bell is the way in (no sidebar entry, decision 2026-10-22); Strg+K finds the center too.
-    ...(isModuleVisible("notifications")
-      ? [{ kind: "action" as const, title: t("notifications"), href: "/benachrichtigungen" }]
-      : []),
     { kind: "action", title: t("calendar"), href: "/kalender" },
     { kind: "action", title: t("events"), href: "/veranstaltungen" },
     // One "öffnen" command per page of the sidebar (and the Bibliothek), so Strg+K reaches each of them.

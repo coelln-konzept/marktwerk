@@ -84,29 +84,42 @@ export default async function EditPresetPage({ params }: PageProps<"/vorlagen/[i
         }
         actions={<PresetStatusBadge active={preset.active} />}
       />
-      <p className="m-0 text-small text-foreground-2">
-        {taskTemplates.own || taskTemplates.shared.length > 0 ? (
-          <>
-            {t("form.tasksLink")}{" "}
-            {[
-              ...(taskTemplates.own ? [{ ...taskTemplates.own, name: t("form.tasksOwn") }] : []),
-              ...taskTemplates.shared,
-            ].map((tpl, i) => (
-              <span key={tpl.id}>
-                {i > 0 && ", "}
-                <Link
-                  href={`/vorlagen/ablauf/${tpl.id}` as never}
-                  className="font-medium text-accent-soft-foreground hover:underline"
-                >
-                  {tpl.name}
-                </Link>
-              </span>
-            ))}
-          </>
-        ) : (
-          t("vorschau.tasksNone")
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground-2 text-small">
+        <p className="m-0">
+          {taskTemplates.own || taskTemplates.shared.length > 0 ? (
+            <>
+              {t("form.tasksLink")}{" "}
+              {[
+                ...(taskTemplates.own ? [{ ...taskTemplates.own, name: t("form.tasksOwn") }] : []),
+                ...taskTemplates.shared,
+              ].map((tpl, i) => (
+                <span key={tpl.id}>
+                  {i > 0 && ", "}
+                  <Link
+                    href={`/vorlagen/ablauf/${tpl.id}` as never}
+                    className="font-medium text-accent-soft-foreground hover:underline"
+                  >
+                    {tpl.name}
+                  </Link>
+                </span>
+              ))}
+            </>
+          ) : (
+            t("vorschau.tasksNone")
+          )}
+        </p>
+        {options.venues.find((v) => v.id === preset.venueId) && (
+          <p className="m-0 text-muted-foreground">
+            ·{" "}
+            <Link
+              href={`/orte/${preset.venueId}` as never}
+              className="hover:text-foreground hover:underline"
+            >
+              {options.venues.find((v) => v.id === preset.venueId)?.name}
+            </Link>
+          </p>
         )}
-      </p>
+      </div>
       <MarketNextTimeNotesPanel
         presetId={preset.id}
         notes={nextTimeNotes}
