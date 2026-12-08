@@ -4,7 +4,7 @@ import { type AblaufPhase, addDays, daysBetween, groupAblauf, taskDueness } from
 import { AlarmClockOff, Camera, FileX } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { Fragment, useCallback, useState } from "react";
+import { Fragment, useState } from "react";
 import { JustDoneUndo } from "@/components/task/just-done";
 import { TaskTick, TickMark } from "@/components/task/task-tick";
 import { Avatar } from "@/components/ui/avatar";
@@ -17,7 +17,6 @@ import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import type { BoardTask } from "@/server/queries/tasks";
 import { useBoard } from "./board-context";
-import { nestTargetClass, useCardDrag, useNestDrop, useUnnestDrop } from "./board-dnd";
 import { CardMenu } from "./card-menu";
 import { DueLine, SubtaskProgress, TaskStatusBadge } from "./task-bits";
 
@@ -57,7 +56,6 @@ export function AblaufList({
   const t = useTranslations("board.ablauf");
   const locale = useLocale();
   const { today, subtasksOf } = useBoard();
-  const unnest = useUnnestDrop();
   const groups = groupAblauf(tasks, { today, startsOn, endsOn });
 
   function rangeOf(phase: AblaufPhase): string | null {
@@ -95,59 +93,54 @@ export function AblaufList({
   const done = (rows: BoardTask[]) => rows.filter(isFinished).length;
 
   return (
-    <div
-      ref={unnest.ref}
-      className={cn("rounded-xl", unnest.marked && "ring-2 ring-primary/60 ring-offset-2")}
-    >
-      <KeyboardRows className="rounded-xl border bg-card">
-        {groups.map(({ phase, tasks: rows }) => {
-          const label =
-            phase === "event" && startsOn !== endsOn ? t("phases.eventDays") : t(`phases.${phase}`);
-          const header = (
-            <>
-              <span className="font-semibold text-body">{label}</span>
-              {rangeOf(phase) && (
-                <span className="tabular text-muted-foreground text-small">{rangeOf(phase)}</span>
+    <KeyboardRows className="rounded-xl border bg-card">
+      {groups.map(({ phase, tasks: rows }) => {
+        const label =
+          phase === "event" && startsOn !== endsOn ? t("phases.eventDays") : t(`phases.${phase}`);
+        const header = (
+          <>
+            <span className="font-semibold text-body">{label}</span>
+            {rangeOf(phase) && (
+              <span className="tabular text-muted-foreground text-small">{rangeOf(phase)}</span>
+            )}
+            <span className="tabular ml-auto text-muted-foreground text-small">
+              {done(rows) > 0
+                ? t("countDone", { done: done(rows), count: rows.length })
+                : t("count", { count: rows.length })}
+            </span>
+          </>
+        );
+        const list = (
+          <ul className="m-0 list-none p-0">
+            {rows.map((task) => (
+              <Fragment key={task.id}>
+                <AblaufRow task={task} />
+                {subtasksOf(task.id).map((sub) => (
+                  <AblaufRow key={sub.id} task={sub} parent={task} />
+                ))}
+              </Fragment>
+            ))}
+          </ul>
+        );
+        return (
+          <section
+            key={phase}
+            aria-label={label}
+            className="border-border-subtle border-t first:border-t-0"
+          >
+            <h2
+              className={cn(
+                "sticky top-14 z-[1] m-0 flex min-h-10 flex-wrap items-baseline gap-x-3 border-border-subtle border-b bg-card px-4 py-2",
+                phase === "now" && "text-status-critical",
               )}
-              <span className="tabular ml-auto text-muted-foreground text-small">
-                {done(rows) > 0
-                  ? t("countDone", { done: done(rows), count: rows.length })
-                  : t("count", { count: rows.length })}
-              </span>
-            </>
-          );
-          const list = (
-            <ul className="m-0 list-none p-0">
-              {rows.map((task) => (
-                <Fragment key={task.id}>
-                  <AblaufRow task={task} />
-                  {subtasksOf(task.id).map((sub) => (
-                    <AblaufRow key={sub.id} task={sub} parent={task} />
-                  ))}
-                </Fragment>
-              ))}
-            </ul>
-          );
-          return (
-            <section
-              key={phase}
-              aria-label={label}
-              className="border-border-subtle border-t first:border-t-0"
             >
-              <h2
-                className={cn(
-                  "sticky top-14 z-[1] m-0 flex min-h-10 flex-wrap items-baseline gap-x-3 border-border-subtle border-b bg-card px-4 py-2",
-                  phase === "now" && "text-status-critical",
-                )}
-              >
-                {header}
-              </h2>
-              {list}
-            </section>
-          );
-        })}
-      </KeyboardRows>
-    </div>
+              {header}
+            </h2>
+            {list}
+          </section>
+        );
+      })}
+    </KeyboardRows>
   );
 }
 
@@ -155,20 +148,7 @@ function AblaufRow({ task, parent }: { task: BoardTask; parent?: BoardTask }) {
   const tTasks = useTranslations("tasks");
   const tNest = useTranslations("board.nest");
   const locale = useLocale();
-  const board = useBoard();
-  const { actions, canWrite, today } = board;
-  // Drag (mouse, or press-and-hold on touch) to nest; a subtask's row stands for its parent as a drop zone.
-  const drag = useCardDrag(task, board.nestable);
-  const nest = useNestDrop(parent?.id ?? task.id, parent ? task.id : "row");
-  const { setNodeRef: dragRef } = drag;
-  const { ref: dropRef } = nest;
-  const rowRef = useCallback(
-    (node: HTMLLIElement | null) => {
-      dragRef(node);
-      dropRef(node);
-    },
-    [dragRef, dropRef],
-  );
+  const { actions, canWrite, today } = useBoard();
   const [menuOpen, setMenuOpen] = useState(false);
   const finished = isFinished(task);
   const href = actions.drawer.open(task.id);
@@ -197,8 +177,6 @@ function AblaufRow({ task, parent }: { task: BoardTask; parent?: BoardTask }) {
 
   return (
     <li
-      ref={rowRef}
-      {...drag.listeners}
       data-row
       data-href={href}
       // Space opens the drawer too instead of scrolling the page (UX-036); the drawer is on this page.
@@ -213,8 +191,6 @@ function AblaufRow({ task, parent }: { task: BoardTask; parent?: BoardTask }) {
         rowFocus,
         parent && "pl-8 sm:pl-10",
         finished && "bg-sunken",
-        drag.dragging && "opacity-50",
-        nestTargetClass(nest.state),
       )}
     >
       <span className="grid place-items-center">

@@ -1,7 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import type { BoardColumn, TaskStatusKey } from "@marktwerk/core";
+import type { TaskStatusKey } from "@marktwerk/core";
 import {
   AlarmClockOff,
   CalendarSearch,
@@ -20,7 +20,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { useSnoozePresets } from "@/components/task/snooze";
 import { Avatar } from "@/components/ui/avatar";
 import { Kbd } from "@/components/ui/kbd";
-import { COLUMN_ORDER, REASON_STATUSES, SETTABLE_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
+import { REASON_STATUSES, SETTABLE_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 import type { BoardTask } from "@/server/queries/tasks";
 import { useBoard } from "./board-context";
@@ -53,7 +53,6 @@ export function CardMenu({
     canWrite,
     canAssign,
     canDelete,
-    hasColumns,
     actions,
     askReason,
     askSnoozeDate,
@@ -137,38 +136,6 @@ export function CardMenu({
                           </Menu.Item>
                         </>
                       )}
-                    </Menu.Popup>
-                  </Menu.Positioner>
-                </Menu.Portal>
-              </Menu.SubmenuRoot>
-            )}
-
-            {/* Only where the columns are on screen; the Checkliste changes the due date in the drawer. */}
-            {canWrite && hasColumns && (
-              <Menu.SubmenuRoot>
-                <Menu.SubmenuTrigger className={subTrigger}>
-                  {t("menu.move")}
-                  <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
-                </Menu.SubmenuTrigger>
-                <Menu.Portal>
-                  <Menu.Positioner sideOffset={4} className="z-50">
-                    <Menu.Popup className={popup}>
-                      {COLUMN_ORDER.map((column: BoardColumn) => (
-                        <Menu.Item
-                          key={column}
-                          className={item}
-                          disabled={column === task.column}
-                          onClick={() => actions.move(task, column, null)}
-                        >
-                          {t(`columns.${column}`)}
-                          {column === task.column && (
-                            <Check
-                              aria-label={t("menu.current")}
-                              className="ml-auto size-4 text-muted-foreground"
-                            />
-                          )}
-                        </Menu.Item>
-                      ))}
                     </Menu.Popup>
                   </Menu.Positioner>
                 </Menu.Portal>

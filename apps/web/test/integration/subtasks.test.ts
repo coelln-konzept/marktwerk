@@ -17,7 +17,6 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
 import { getEventOverview } from "@/server/queries/event-overview";
-import { listCompanyNotifications } from "@/server/queries/notifications";
 import {
   calendarItems,
   dueItems,
@@ -513,22 +512,16 @@ describe("quick Erledigt knows the open subtasks (R29)", () => {
       { id: eventId, startsOn: "2026-11-14", endsOn: "2026-11-14" },
       TODAY,
     );
-    const center = await listCompanyNotifications(
-      owner,
-      { status: "open", sort: "urgency" },
-      clock.now,
-    );
     return {
       board: Object.fromEntries(board.tasks.map((t) => [t.title, t.openSubtasks])),
       due: Object.fromEntries(due.map((i) => [i.title, i.subtasks?.open ?? 0])),
       missing: Object.fromEntries(
         (overview.tasks?.missing ?? []).map((m) => [m.title, m.openSubtasks]),
       ),
-      center: Object.fromEntries(center.rows.map((r) => [r.title, r.openSubtasks])),
     };
   }
 
-  it("board, Übersicht, Überblick and notification center count the open subtasks like the done gate", async () => {
+  it("board, Übersicht and Überblick count the open subtasks like the done gate", async () => {
     const { parent, todo, working } = await tree();
     await deadlineSweep(db, clock.now);
     const expected = { Aufbau: 2, Schilder: 0 };
@@ -536,7 +529,6 @@ describe("quick Erledigt knows the open subtasks (R29)", () => {
       board: expected,
       due: expected,
       missing: expected,
-      center: expected,
     });
 
     // The done gate refuses the parent with the same number.
@@ -550,7 +542,6 @@ describe("quick Erledigt knows the open subtasks (R29)", () => {
     expect(after.board.Aufbau).toBe(0);
     expect(after.due.Aufbau).toBe(0);
     expect(after.missing.Aufbau).toBe(0);
-    expect(after.center.Aufbau).toBe(0);
     await setTaskStatus(owner, parent.id, "done", {}, clock);
   });
 });
@@ -625,18 +616,14 @@ describe("jobs: an overdue subtask counts once, through its parent", () => {
       ]),
     );
     expect(sent.some((n) => n.subject === annas.id)).toBe(false);
-    // Company-wide: the parent only.
-    const company = await db
-      .select({ subject: notification.subjectId, reason: notification.reason })
-      .from(notification)
-      .where(isNull(notification.recipientStaffMemberId));
-    expect(company).toEqual([{ subject: parent.id, reason: "overdue" }]);
+    // No company-wide notifications: the notification center is retired, the Übersicht shows what is due.
+    const companyWide = () =>
+      db.select().from(notification).where(isNull(notification.recipientStaffMemberId));
+    expect(await companyWide()).toHaveLength(0);
     // Running again adds nothing.
     await deadlineSweep(db, NOW);
     expect((await personal()).filter((n) => n.reason === "overdue")).toHaveLength(2);
-    expect(
-      await db.select().from(notification).where(isNull(notification.recipientStaffMemberId)),
-    ).toHaveLength(1);
+    expect(await companyWide()).toHaveLength(0);
   });
 
   it("rollover: subtasks roll over, only somebody's own item notifies, nothing escalates", async () => {

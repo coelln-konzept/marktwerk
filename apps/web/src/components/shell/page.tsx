@@ -1,8 +1,5 @@
 import type * as React from "react";
-import { Suspense } from "react";
-import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
-import { BellFallback, NotificationBell } from "./notification-bell";
 import { type Crumb, Topbar } from "./topbar";
 
 /**
@@ -23,16 +20,7 @@ export function Page({
 }) {
   return (
     <>
-      <Topbar
-        crumbs={crumbs}
-        bell={
-          isModuleVisible("notifications") && isModuleVisible("notificationBell") ? (
-            <Suspense fallback={<BellFallback />}>
-              <NotificationBell />
-            </Suspense>
-          ) : undefined
-        }
-      />
+      <Topbar crumbs={crumbs} />
       {/* The top bar above is the banner; the skip link ("Zum Inhalt springen") lands here. */}
       <main
         id="main"

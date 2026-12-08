@@ -12,6 +12,7 @@ import { ShortcutsDialog } from "@/components/shell/shortcuts-dialog";
 import { ToastRegion } from "@/components/shell/toast-region";
 import { JustDoneProvider } from "@/components/task/just-done";
 import { type Creatable, creatableFor } from "@/lib/creatable";
+import { isModuleVisible } from "@/lib/modules";
 import { getActor } from "@/server/actor";
 import { getDisplayPreferences } from "@/server/preferences";
 import type { SearchHit } from "@/server/search-core";
@@ -68,7 +69,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
     ...(can("issue")
       ? [{ kind: "action" as const, title: t("issue"), href: "/firma/maengel?neu=1" }]
       : []),
-    // No "Benachrichtigungen öffnen": the page is folded into the Übersicht (UX-D11).
     { kind: "action", title: t("calendar"), href: "/kalender" },
     { kind: "action", title: t("events"), href: "/veranstaltungen" },
     // One "öffnen" command per page of the sidebar (and the Bibliothek), so Strg+K reaches each of them.

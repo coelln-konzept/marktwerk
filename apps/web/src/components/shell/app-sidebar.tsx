@@ -9,9 +9,7 @@ import {
   Euro,
   FileCheck2,
   Home,
-  KanbanSquare,
   LayoutTemplate,
-  MapPin,
   SlidersHorizontal,
   Store,
   Users,
@@ -54,12 +52,6 @@ export async function AppSidebar({
   const daily: Item[] = [
     { href: "/", label: t("overview"), icon: <Home />, visible: true },
     {
-      href: "/board",
-      label: t("board"),
-      icon: <KanbanSquare />,
-      visible: isModuleVisible("globalBoard") && can(r, "task", "read"),
-    },
-    {
       href: "/veranstaltungen",
       label: t("events"),
       icon: <CalendarDays />,
@@ -72,9 +64,7 @@ export async function AppSidebar({
       visible: can(r, "event", "read"),
     },
     {
-      // With something to do, the entry opens the work list (Jetzt zu tun, as a list): the badge's
-      // permits in one click, not the matrix (UX-047).
-      href: needsAction > 0 ? "/genehmigungen?fokus=fehlt&ansicht=liste" : "/genehmigungen",
+      href: needsAction > 0 ? "/genehmigungen?fokus=actionable" : "/genehmigungen",
       label: t("permits"),
       icon: <FileCheck2 />,
       badge: needsAction,
@@ -96,15 +86,12 @@ export async function AppSidebar({
   ];
   const masterData: Item[] = [
     {
-      // Stammdaten (product owner 2026-12-01). Einstellungen → Bibliothek: the markets with their Vorlagen, the Typvorlagen and the Grundvorlage. A
-      // Vorlage's own pages count as this entry too.
       href: "/einstellungen/bibliothek",
       label: t("marketsTemplates"),
       icon: <LayoutTemplate />,
       also: ["/vorlagen"],
       visible: can(r, "template", "read"),
     },
-    { href: "/orte", label: t("venues"), icon: <MapPin />, visible: can(r, "venue", "read") },
     {
       href: "/kontakte",
       label: t("contacts"),
