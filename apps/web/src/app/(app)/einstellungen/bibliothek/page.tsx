@@ -16,8 +16,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { PresetStatusBadge } from "@/components/catalogue/preset-status";
 import { PresetVorschau } from "@/components/catalogue/preset-vorschau";
 import { filterMarkets } from "@/components/settings/library-search";
-import { SettingsHeader } from "@/components/settings/settings-header";
-import { Page } from "@/components/shell/page";
+import { Page, PageHeader } from "@/components/shell/page";
 import { CreateMasterButton } from "@/components/templates/create-master-button";
 import { NewTemplateButton } from "@/components/templates/template-dialogs";
 import { TimelineTable } from "@/components/templates/timeline-table";
@@ -70,7 +69,7 @@ export default async function LibraryPage({
   const canCreateMarket = canWrite && canPlan;
   const sp = await searchParams;
   const q = param(sp.q)?.trim().slice(0, 100) || undefined;
-  const [t, tSettings, tNav, tTpl, tSeason, locale] = await Promise.all([
+  const [t, _tSettings, tNav, tTpl, tSeason, locale] = await Promise.all([
     getTranslations("library"),
     getTranslations("settings"),
     getTranslations("nav"),
@@ -108,14 +107,8 @@ export default async function LibraryPage({
   const shown = master?.published ?? master?.draft ?? null;
 
   return (
-    <Page
-      crumbs={[
-        { label: tNav("settings"), href: "/einstellungen/firma" },
-        { label: tSettings("tabs.library") },
-      ]}
-    >
-      <SettingsHeader />
-      <p className="m-0 text-muted-foreground text-small">{t("subtitle")}</p>
+    <Page crumbs={[{ label: tNav("marketsTemplates") }]}>
+      <PageHeader title={tNav("marketsTemplates")} subtitle={t("subtitle")} />
 
       <Panel title={t("master.title")} titleId="library-master-title">
         <PanelBody className="flex flex-col gap-3">

@@ -1,12 +1,13 @@
 import { can } from "@marktwerk/core";
 import { ExternalLink } from "lucide-react";
 import Link from "next/link";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getTranslations } from "next-intl/server";
 import { AssignVenue } from "@/components/contacts/assign-venue";
-import { ContactActions } from "@/components/contacts/contact-actions";
+import { ContactDrawerBody } from "@/components/contacts/contact-drawer-edit";
 import { ContactReach } from "@/components/contacts/contact-reach";
+import { Drawer } from "@/components/ui/drawer";
 import { AddressLink, MailLink, PhoneLink } from "@/components/ui/phone";
-import { Facts, Vorschau } from "@/components/ui/vorschau";
+import { Facts } from "@/components/ui/vorschau";
 import { getActor } from "@/server/actor";
 import { getContact } from "@/server/queries/contacts";
 import { ContactKindBadge } from "./kinds";
@@ -18,7 +19,6 @@ import { ContactKindBadge } from "./kinds";
 export async function ContactVorschau({
   id,
   closeHref,
-  liste = "",
 }: {
   id: string;
   closeHref: string;
@@ -28,108 +28,121 @@ export async function ContactVorschau({
   if (!contact) return null;
   const t = await getTranslations("contacts");
   const actor = await getActor();
-  const _locale = await getLocale();
-  // Every place that still points at this contact (landowner of a venue or party to an agreement).
-  const _places = [
-    ...new Set([
-      ...contact.venues.map((v) => v.name),
-      ...contact.agreements.map((a) => a.venueName),
-    ]),
-  ];
   // A Behörde or Eigentümer can be entered at an Ort from here (UX-055).
   const canAssign =
     can(actor.role, "venue", "write") &&
     (contact.kind === "landowner" || contact.kind === "authority");
   return (
-    <Vorschau
+    <Drawer
       kind={t("vorschau.kind")}
       title={contact.name}
       closeHref={closeHref}
       badges={<ContactKindBadge kind={contact.kind} label={t(`kinds.${contact.kind}`)} />}
     >
-      <Facts
-        items={[
-          { label: t("vorschau.person"), value: contact.contactPerson ?? t("none") },
-          {
-            label: t("vorschau.phone"),
-            value: contact.phone ? <PhoneLink phone={contact.phone} icon /> : t("none"),
-          },
-          {
-            label: t("vorschau.email"),
-            value: contact.email ? <MailLink email={contact.email} /> : t("none"),
-          },
-          {
-            label: t("vorschau.address"),
-            value: <AddressLink place={contact} fallback={t("none")} />,
-          },
-          {
-            label: t("vorschau.notes"),
-            value: contact.notes ? <span className="text-small">{contact.notes}</span> : t("none"),
-          },
-        ]}
-      />
-      <ContactReach name={contact.name} phone={contact.phone} email={contact.email} primary />
-      <section aria-labelledby="vorschau-venues">
-        <h3
-          id="vorschau-venues"
-          className="mb-1.5 font-semibold text-muted-foreground text-tiny uppercase tracking-wide"
-        >
-          {t("vorschau.venues")}
-        </h3>
-        {contact.venues.length === 0 ? (
-          <p className="text-muted-foreground text-small">{t("vorschau.noVenues")}</p>
-        ) : (
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-            {contact.venues.map((v) => (
-              <li key={v.id}>
-                <Link
-                  href={`/orte/${v.id}` as never}
-                  className="inline-flex items-center gap-1.5 font-medium text-accent-soft-foreground text-small hover:underline"
-                >
-                  {v.name}
-                  <ExternalLink aria-hidden className="size-3.5" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        )}
-        {canAssign && (
-          <div className="mt-2">
-            <AssignVenue contact={{ id: contact.id, name: contact.name, kind: contact.kind }} />
-          </div>
-        )}
-      </section>
-      {contact.agreements.length > 0 && (
-        <section aria-labelledby="vorschau-agreements">
-          <h3
-            id="vorschau-agreements"
-            className="mb-1.5 font-semibold text-muted-foreground text-tiny uppercase tracking-wide"
-          >
-            {t("vorschau.agreements")}
-          </h3>
-          <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
-            {contact.agreements.map((a) => (
-              <li key={a.id}>
-                <Link
-                  href={`/orte/${a.venueId}` as never}
-                  className="inline-flex items-center gap-1.5 font-medium text-accent-soft-foreground text-small hover:underline"
-                >
-                  {a.venueName}
-                  <ExternalLink aria-hidden className="size-3.5" />
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-      <ContactActions
-        id={contact.id}
-        name={contact.name}
+      <ContactDrawerBody
+        key={contact.id}
+        contact={{
+          id: contact.id,
+          kind: contact.kind,
+          name: contact.name,
+          contactPerson: contact.contactPerson,
+          phone: contact.phone,
+          email: contact.email,
+          street: contact.street,
+          postalCode: contact.postalCode,
+          city: contact.city,
+          notes: contact.notes,
+          updatedAt: contact.updatedAt,
+        }}
         closeHref={closeHref}
-        liste={liste}
         canWrite={can(actor.role, "contact", "write")}
         canArchive={can(actor.role, "contact", "delete")}
+        readOnlyView={
+          <>
+            <Facts
+              items={[
+                { label: t("vorschau.person"), value: contact.contactPerson ?? t("none") },
+                {
+                  label: t("vorschau.phone"),
+                  value: contact.phone ? <PhoneLink phone={contact.phone} icon /> : t("none"),
+                },
+                {
+                  label: t("vorschau.email"),
+                  value: contact.email ? <MailLink email={contact.email} /> : t("none"),
+                },
+                {
+                  label: t("vorschau.address"),
+                  value: <AddressLink place={contact} fallback={t("none")} />,
+                },
+                {
+                  label: t("vorschau.notes"),
+                  value: contact.notes ? (
+                    <span className="text-small">{contact.notes}</span>
+                  ) : (
+                    t("none")
+                  ),
+                },
+              ]}
+            />
+            <ContactReach name={contact.name} phone={contact.phone} email={contact.email} primary />
+            <section aria-labelledby="vorschau-venues">
+              <h3
+                id="vorschau-venues"
+                className="mb-1.5 font-semibold text-muted-foreground text-tiny uppercase tracking-wide"
+              >
+                {t("vorschau.venues")}
+              </h3>
+              {contact.venues.length === 0 ? (
+                <p className="text-muted-foreground text-small">{t("vorschau.noVenues")}</p>
+              ) : (
+                <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                  {contact.venues.map((v) => (
+                    <li key={v.id}>
+                      <Link
+                        href={`/orte/${v.id}` as never}
+                        className="inline-flex items-center gap-1.5 font-medium text-accent-soft-foreground text-small hover:underline"
+                      >
+                        {v.name}
+                        <ExternalLink aria-hidden className="size-3.5" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {canAssign && (
+                <div className="mt-2">
+                  <AssignVenue
+                    contact={{ id: contact.id, name: contact.name, kind: contact.kind }}
+                  />
+                </div>
+              )}
+            </section>
+            {contact.agreements.length > 0 && (
+              <section aria-labelledby="vorschau-agreements">
+                <h3
+                  id="vorschau-agreements"
+                  className="mb-1.5 font-semibold text-muted-foreground text-tiny uppercase tracking-wide"
+                >
+                  {t("vorschau.agreements")}
+                </h3>
+                <ul className="m-0 flex list-none flex-col gap-1.5 p-0">
+                  {contact.agreements.map((a) => (
+                    <li key={a.id}>
+                      <Link
+                        href={`/orte/${a.venueId}` as never}
+                        className="inline-flex items-center gap-1.5 font-medium text-accent-soft-foreground text-small hover:underline"
+                      >
+                        {a.venueName}
+                        <ExternalLink aria-hidden className="size-3.5" />
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
+          </>
+        }
       />
-    </Vorschau>
+    </Drawer>
   );
 }

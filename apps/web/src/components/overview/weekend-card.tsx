@@ -18,7 +18,6 @@ import { rowFocus } from "@/components/ui/table";
 import { formatDateRangeYear } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { WeekendMarket, WeekendPermitStatus } from "@/server/queries/overview";
-import { PeekLink } from "./peek-link";
 
 type Checklist = NonNullable<WeekendMarket["checklist"]>;
 
@@ -130,7 +129,6 @@ async function EventItem({
             {row.name}
           </Link>
         </h3>
-        <PeekLink eventId={row.id} name={row.name} className="-my-1 ml-auto" />
       </span>
       <span className="tabular text-foreground-2 text-small">
         {formatDateRangeYear(row.startsOn, row.endsOn, locale, today)}

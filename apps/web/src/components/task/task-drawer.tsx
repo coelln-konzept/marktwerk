@@ -1,13 +1,11 @@
 "use client";
 
-import { Menu } from "@base-ui/react/menu";
 import type { TaskStatusKey } from "@marktwerk/core";
 import { businessDate } from "@marktwerk/core";
 import {
   AlarmClockOff,
   Camera,
   Check,
-  ChevronDown,
   ChevronRight,
   CircleAlert,
   FileX,
@@ -91,7 +89,7 @@ function patchSubtasks(rows: SubtaskRow[], patch: OptimisticPatch): SubtaskRow[]
 const WaitingIcon = TASK_STATUS_UI.waiting_external.icon;
 
 /** Every status a person sets, in the status badge's menu (Erledigt and Wartet also have their own buttons). */
-const MENU_STATUSES = [
+const _MENU_STATUSES = [
   "todo",
   "in_progress",
   "waiting_external",
@@ -608,42 +606,7 @@ function TaskDrawerBody({
             {t("statusToggle.waiting")}
           </button>
         )}
-        {writable ? (
-          <Menu.Root>
-            <Menu.Trigger
-              aria-label={t("statusChange", { status: tStatus(task.status) })}
-              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-muted-foreground text-small hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring data-[popup-open]:bg-hover"
-            >
-              {t("statusLabel")}:
-              <StatusBadge tone={TASK_STATUS_UI[task.status].tone} icon={StatusIcon}>
-                {tStatus(task.status)}
-              </StatusBadge>
-              <ChevronDown aria-hidden className="size-4" />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
-                <Menu.Popup className="flex min-w-[200px] flex-col rounded-[10px] border bg-popover p-1 text-popover-foreground shadow-pop outline-hidden">
-                  {MENU_STATUSES.map((status) => {
-                    const Icon = TASK_STATUS_UI[status].icon;
-                    const on = task.status === status;
-                    return (
-                      <Menu.Item
-                        key={status}
-                        disabled={on}
-                        onClick={() => pickStatus(status)}
-                        className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-small outline-hidden data-[disabled]:cursor-default data-[highlighted]:bg-hover"
-                      >
-                        <Icon aria-hidden className="size-4 text-muted-foreground" />
-                        {t(`statusLong.${status}`)}
-                        {on && <Check aria-hidden className="ml-auto size-4" />}
-                      </Menu.Item>
-                    );
-                  })}
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
-        ) : (
+        {!writable && (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground text-small">
             {t("statusLabel")}:
             <StatusBadge tone={TASK_STATUS_UI[task.status].tone} icon={StatusIcon}>

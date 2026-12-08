@@ -43,7 +43,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PATH = "/veranstaltungen";
-const CancelledIcon = EVENT_STATUS.cancelled.icon;
+const _CancelledIcon = EVENT_STATUS.cancelled.icon;
 
 /** Sortable columns (`?sortierung=`; Datum is the default and the only one with month headers). */
 const SORT_KEYS = ["datum", "name", "art", "ort", "status"] as const;
@@ -383,24 +383,6 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
                     active
                   >
                     {venueFilterName ?? t("venueUnknown")}
-                  </FilterChip>
-                </FilterChips>
-              </FilterGroup>
-            )}
-            {(withCancelled || cancelledCount > 0) && (
-              <FilterGroup label={t("cancelled.label")}>
-                <FilterChips>
-                  <FilterChip
-                    href={hrefWith(PATH, sp, {
-                      abgesagte: withCancelled ? undefined : 1,
-                      anzahl: undefined,
-                      vorschau: undefined,
-                    })}
-                    active={withCancelled}
-                    title={withCancelled ? t("cancelled.hide") : t("cancelled.show")}
-                  >
-                    <CancelledIcon aria-hidden className="size-3.5 shrink-0" />
-                    {t("cancelled.chip", { count: cancelledCount })}
                   </FilterChip>
                 </FilterChips>
               </FilterGroup>

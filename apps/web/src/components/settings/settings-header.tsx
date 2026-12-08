@@ -26,7 +26,7 @@ export async function SettingsHeader({ actions }: { actions?: React.ReactNode })
       />
       <SettingsTabs
         label={t("tabsLabel")}
-        tabs={(["company", "users", "legal", "library", "permits"] as const)
+        tabs={(["company", "users", "legal"] as const)
           .filter((key) => key !== "legal" || isModuleVisible("team"))
           .map((key) => ({
             key,

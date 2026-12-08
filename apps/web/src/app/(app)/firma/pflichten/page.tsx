@@ -22,6 +22,7 @@ import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDate } from "@/lib/format";
+import { isModuleVisible } from "@/lib/modules";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listObligations } from "@/server/queries/company";
@@ -176,8 +177,12 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                     <dd className="m-0">
                       <DueCell dueOn={o.nextDueOn} dueKm={o.nextDueKm} />
                     </dd>
-                    <dt className="text-muted-foreground">{to("cols.responsible")}</dt>
-                    <dd className="m-0">{o.responsibleName}</dd>
+                    {isModuleVisible("team") && (
+                      <>
+                        <dt className="text-muted-foreground">{to("cols.responsible")}</dt>
+                        <dd className="m-0">{o.responsibleName}</dd>
+                      </>
+                    )}
                   </dl>
                   {canWrite && (
                     <CompleteButton
@@ -198,7 +203,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                     <TH>{to("cols.title")}</TH>
                     <TH>{to("cols.due")}</TH>
                     <TH>{to("cols.lastDone")}</TH>
-                    <TH>{to("cols.responsible")}</TH>
+                    {isModuleVisible("team") && <TH>{to("cols.responsible")}</TH>}
                     {canWrite && (
                       <TH>
                         <span className="sr-only">{to("cols.actions")}</span>
@@ -253,7 +258,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                           <span className="text-faint-foreground">{t("none")}</span>
                         )}
                       </TD>
-                      <TD>{o.responsibleName}</TD>
+                      {isModuleVisible("team") && <TD>{o.responsibleName}</TD>}
                       {canWrite && (
                         <TD className="w-px whitespace-nowrap text-right">
                           <CompleteButton size="sm" today={today} target={completeTargetOf(o)} />
