@@ -29,7 +29,7 @@ const PAGE_COMMANDS = [
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
   const actor = await getActor();
-  const { theme, density } = await getDisplayPreferences();
+  const { theme } = await getDisplayPreferences();
   const t = await getTranslations("palette.actions");
   const tTop = await getTranslations("topbar");
   const creatable = creatableFor(actor.role);
@@ -114,12 +114,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
           {tTop("skip")}
         </a>
         <div className="flex min-h-svh">
-          <AppSidebar
-            user={actor}
-            displayName={actor.displayName}
-            theme={theme}
-            density={density}
-          />
+          <AppSidebar user={actor} displayName={actor.displayName} theme={theme} />
           {/* The page renders its own top bar (banner) and <main id="main"> inside this column. */}
           <div className="min-w-0 flex-1">{children}</div>
         </div>

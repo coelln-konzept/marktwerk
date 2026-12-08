@@ -12,7 +12,7 @@ win**; the prototype is historical reference only.
 ## 1. Design principles
 
 1. **Familiar first, powerful second.** Every screen must work for someone who never changes a setting.
-   Shortcuts, Strg+K, saved filters and *Kompakt* are layers for the people who want them, never a prerequisite.
+   Shortcuts, Strg+K and saved filters are layers for the people who want them, never a prerequisite.
 2. **Nothing hidden.** Every module is reachable from the labelled sidebar, always in the same place (the less
    frequent ones one click away in the collapsible group "Stammdaten"). Strg+K and keyboard shortcuts are
    accelerators, not the only path (client: "don't hide existing functions").
@@ -58,7 +58,7 @@ marktwerk
 │   └── Fuhrpark & Pflichten  ← recurring obligations · vehicles · defects (`/firma`, page title "Fuhrpark & Pflichten")
 ├── (hidden for now, `lib/modules.ts`: Team · Finanzen · Buchungen · Kernaufgaben, their routes show "noch nicht freigeschaltet"; Benachrichtigungen is folded into the Übersicht since 2026-12-01 (UX-D11): `/benachrichtigungen` redirects to `/`, no bell, no link, no Strg+K entry)
 ├── (bottom) Einstellungen     ← Firma (company data) · Benutzer & Rollen · [Rechtliche Werte with Team] · Bibliothek (= Märkte & Vorlagen)
-└── (bottom) Profil: Einstellungen · Design (System/Hell/Dunkel) · Dichte (Standard/Kompakt) · Sprache · Abmelden
+└── (bottom) Profil: Design (System/Hell/Dunkel) · Sprache · Tastenkürzel · Abmelden
 ```
 Naming (UX-D12, 2026-12-01): **Fuhrpark & Pflichten** is the sidebar entry, page title (H1, browser tab "Pflichten ·
 Fuhrpark & Pflichten") and breadcrumb for what the route `/firma` holds (the route stays); its tab "Pflichten" keeps that
@@ -102,8 +102,8 @@ Einstellungen → Bibliothek (the tab inside Einstellungen keeps "Bibliothek"). 
   inside it. Entries a role may not read are hidden (`can()`), as are the entries of hidden modules. The former
   group "SPÄTER" (Buchungen · Postfach · Inventar) and the Benachrichtigungen entry are gone. At the foot of the
   navigation **Einstellungen** (UX-D12, for roles with `settings:read`; current on every Einstellungen tab except
-  Bibliothek, which is "Märkte & Vorlagen"), then the **profile** (name, role); its menu holds Einstellungen too (also
-  reachable with Strg+K), Design (System / Hell / Dunkel), Dichte (Standard / Kompakt), Sprache and Abmelden.
+  Bibliothek, which is "Märkte & Vorlagen"), then the **profile** (name, role); its menu holds Design (System / Hell / Dunkel), Sprache, Tastenkürzel and
+  Abmelden. Einstellungen is not in the profile menu (UXF2, 2026-12-02); it is at the foot and in Strg+K.
   A button at the sidebar's top right **hides the sidebar** on wide screens (remembered per browser, cookie
   `mw_nav_hidden`); the top bar then shows a button at its left to bring it back. On phones the same button closes the
   slide-in navigation.
@@ -582,10 +582,9 @@ Design prototype; change colours there only). The first component-by-component m
   attribute (profile menu → Design: System / Hell / Dunkel; default light). Every colour token is a `light-dark()` pair, so the
   three modes share one definition and `color-scheme` picks the side; Tailwind's `dark:` variant follows `data-theme`
   (and `prefers-color-scheme` when `system`). A high-contrast light theme for outdoor field use comes in Phase 3.
-- **Density:** `<html data-density="standard|compact">` (`mw_density` cookie; profile menu → Dichte). *Standard* (default): `--row-h` 40 px
-  table rows, `--cell-y` 8 px, `--control-h` 36 px, body 14 px (`--fs-body`), small 13 px, tiny 12 px, labels above
-  fields. *Kompakt*: 32 px rows, 4 px cell padding, 30 px controls, 13 / 12 / 11.5 px, labels beside fields (the
-  label layout is still to be built; see the inventory). 4 px spacing grid. Running text max ~70 characters per line.
+- **Density:** one density for everyone (the per-person *Kompakt* switch was removed on 2026-12-02, UXF2):
+  `--row-h` 40 px table rows, `--cell-y` 8 px, `--control-h` 36 px, body 14 px (`--fs-body`), small 13 px, tiny 12 px,
+  labels above fields. 4 px spacing grid. Running text max ~70 characters per line.
 - **Tokens** (CSS variables in `:root`, exposed to Tailwind through `@theme inline` under the same names):
   - surfaces: `--background` (`#F7F6F3` light / `#141412` dark, warm neutral), `--card` (white), `--surface-2`,
     `--sunken`, `--popover`, `--sidebar`; text: `--foreground`, `--foreground-2`, `--muted-foreground`,
@@ -608,7 +607,7 @@ Design prototype; change colours there only). The first component-by-component m
 - **Typography:** **Inter** (variable), self-hosted via the `@fontsource-variable/inter` npm package (no request to
   Google at runtime); `.tabular` (`font-variant-numeric: tabular-nums`) for money, hours, dates and counts; hyphenation
   on. Monospace: the system `ui-monospace` stack, only for keyboard hints (kbd). Sizes through `text-body`,
-  `text-small`, `text-tiny` so they follow the density; page title 22 px, panel title 15 px.
+  `text-small`, `text-tiny` (the `--fs-*` tokens); page title 22 px, panel title 15 px.
 - **Motion:** `prefers-reduced-motion` shortens all transitions and animations to ~0.
 - **Components** (hand-written in the shadcn/ui shape, behaviour from Base UI where a primitive exists: `Dialog`
   for the command palette and side sheet, `Menu` for the profile menu): sidebar, top bar with search field + "+ Neu",
@@ -631,4 +630,4 @@ are ≥ 3:1 on the card and the sunken meter track, white text on the "ok" dot �
 ## 11. Rollout (change management)
 1. Sandbox with synthetic data; the office manager tries Übersicht + the event Checkliste first; the owner starts on Übersicht.
 2. Excel-like grids and printable views (day sheet, hours list) keep paper habits working.
-3. One short first-run hint per concept (Vorschau with Space, Strg+K, Kompakt), shown once, dismissible.
+3. One short first-run hint per concept (Vorschau with Space, Strg+K), shown once, dismissible.

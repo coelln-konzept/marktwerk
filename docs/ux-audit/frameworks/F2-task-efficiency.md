@@ -54,7 +54,6 @@ While walking, also tick these app-specific points (each is a pass/fail item wit
 - One view, one URL (UXC 4): drawer/Vorschau deep link (`?aufgabe=`, `?vorschau=`, `?genehmigung=`) reloads to the same state; Back closes drawer only; list filters/scroll kept. FAIL otherwise.
 - Nothing hidden (UXC 2): every step reachable from the sidebar/visible UI without Strg+K. FAIL: only via Strg+K (Benachrichtigungen is known: bell hidden; note, not new).
 - Every drag has a click path (UXC 8). Warn while typing, not after saving (UXC 7).
-- Kompakt vs Standard: re-check Q2 target size in Kompakt (32 px rows, 30 px controls).
 - Field persona (RP): 375 px, <= 3 taps to tick a task from cold open, no hover-only, tel/maps links.
 
 ## 5. Budgets per task class (happy path, warm user; K = keystrokes, PL = page loads)

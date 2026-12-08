@@ -232,6 +232,13 @@
       "when": 1796135859713,
       "tag": "0032_task_permit_type",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1796216535925,
+      "tag": "0033_drop_density_preference",
+      "breakpoints": true
     }
   ]
 }

@@ -88,13 +88,7 @@
       "light": "Hell",
       "dark": "Dunkel"
     },
-    "density": "Dichte",
-    "densities": {
-      "standard": "Standard",
-      "compact": "Kompakt"
-    },
     "signOut": "Abmelden",
-    "settings": "Einstellungen",
     "shortcuts": "Tastenkürzel",
     "singleKeys": "Tastenkürzel mit einzelnen Tasten"
   },

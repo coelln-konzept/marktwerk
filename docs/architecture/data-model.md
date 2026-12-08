@@ -11,7 +11,7 @@ table `task_watcher` and the column `user_preference.sidebar_collapsed` (both un
 Table list by file in `packages/db/src/schema/`: `auth.ts`, `people.ts`, `catalogue.ts`, `events.ts`,
 `templates.ts`, `tasks.ts`, `permits.ts`, `permit-type.ts`, `appointments.ts`, `notes.ts`, `notifications.ts`,
 `staff.ts`, `money.ts`, `company.ts`, `documents.ts`, `vendors.ts`, `legal.ts`, `settings.ts`, `preferences.ts`,
-`audit.ts`. Change in v0.4: `workspace` removed; `user_preference` keeps theme, density,
+`audit.ts`. Change in v0.4: `workspace` removed; `user_preference` keeps theme,
 sidebar and `saved_views` (ADR 0019, classic screens). v0.3 was revised after the client meeting (research 05) and
 follow-up research 06–08. Changes from v0.2: **`event` replaces `market`** (ADR 0010), **event presets** (the old website's
 "presets") replace market series, **staff members** separate from login users (ADR 0012), time estimates,
@@ -539,10 +539,10 @@ erDiagram
   `notification.done | reopen | read | snooze | restore | read_all`).
 
 ### UI preferences (ADR 0019)
-- **user_preference**: `user_id`, `theme` (`system | light | dark`), `density` (`standard | compact`),
+- **user_preference**: `user_id`, `theme` (`system | light | dark`),
   `saved_views` (jsonb: per-user saved list filters and calendar layer selections, keyed by
   view). `sidebar_collapsed` was dropped on 2026-11-10 (never used; hiding the sidebar is the per-browser cookie
-  `mw_nav_hidden`). Writes are preferences (server action with `requireUser()`, no `audit_log`). There is no `workspace` table
+  `mw_nav_hidden`); `density` and its enum `density_preference` were dropped on 2026-12-02 (UXF2, everyone on Standard). Writes are preferences (server action with `requireUser()`, no `audit_log`). There is no `workspace` table
   (classic screens, ADR 0019).
 
 ### Files, KB, audit
