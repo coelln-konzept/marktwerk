@@ -1,5 +1,9 @@
 import { expect, test } from "@playwright/test";
+import { isModuleHidden } from "../src/lib/modules";
 import { toastUndo } from "./helpers";
+
+/** The global Board shows "noch nicht freigeschaltet" while it is hidden (UX-D7); its view tests wait for it. */
+const GLOBAL_BOARD_HIDDEN = "the global Board is hidden (HIDDEN_MODULES.globalBoard, UX-D7)";
 
 /**
  * Tasks: the task drawer, the Board and an event's Checkliste and Verlauf.
@@ -60,6 +64,7 @@ test("Task drawer: Erledigt and Wartet are buttons, the status badge opens every
 test("Board: a card moves to the next column with the keyboard (grip, Space, →, Space) and back with Rückgängig", async ({
   page,
 }) => {
+  test.skip(isModuleHidden("globalBoard"), GLOBAL_BOARD_HIDDEN);
   await page.goto("/board?ansicht=spalten&tab=alle&zeitraum=alle");
   await expect(page.getByRole("heading", { level: 1, name: "Board" })).toBeVisible();
 
@@ -94,6 +99,7 @@ test("Board: a card moves to the next column with the keyboard (grip, Space, →
 test("Board: two views, the category filter sits behind Filter, no Team/Finanzen chips", async ({
   page,
 }) => {
+  test.skip(isModuleHidden("globalBoard"), GLOBAL_BOARD_HIDDEN);
   await page.goto("/board?zeitraum=alle&ansicht=gruppiert");
   const views = page.getByRole("group", { name: "Ansicht" });
   // "Gruppiert" is gone; an old link falls back to Bereitschaft.
@@ -120,6 +126,7 @@ test("Board: two views, the category filter sits behind Filter, no Team/Finanzen
 test("Board: Bereitschaft is the default view, one row per market linking to its Überblick", async ({
   page,
 }) => {
+  test.skip(isModuleHidden("globalBoard"), GLOBAL_BOARD_HIDDEN);
   await page.goto("/board?zeitraum=alle");
   await expect(page.getByRole("heading", { level: 1, name: "Board" })).toBeVisible();
   const views = page.getByRole("group", { name: "Ansicht" });
@@ -137,6 +144,7 @@ test("Board: Bereitschaft is the default view, one row per market linking to its
 test("Board: an old Matrix link falls back to Bereitschaft while Kernaufgaben are hidden", async ({
   page,
 }) => {
+  test.skip(isModuleHidden("globalBoard"), GLOBAL_BOARD_HIDDEN);
   await page.goto("/board?ansicht=matrix&zeitraum=alle");
   await expect(
     page.getByRole("table", { name: "Bereitschaft der kommenden Veranstaltungen" }),
@@ -149,6 +157,7 @@ test("Board: an old Matrix link falls back to Bereitschaft while Kernaufgaben ar
 test("Whole rows open their target: a click beside the market name opens the event Überblick", async ({
   page,
 }) => {
+  test.skip(isModuleHidden("globalBoard"), GLOBAL_BOARD_HIDDEN);
   await page.goto("/board?zeitraum=alle");
   const row = page
     .getByRole("table", { name: "Bereitschaft der kommenden Veranstaltungen" })
@@ -163,7 +172,7 @@ test("Whole rows open their target: a click beside the market name opens the eve
 test("Event Checkliste: every task by phase, one line each; ticked rows stay crossed out and untick", async ({
   page,
 }) => {
-  await page.goto("/board?zeitraum=alle");
+  await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
   // An old Spalten link lands on the Checkliste; there is no view switch left.
   await page.goto(`${href}/board?ansicht=spalten`);
@@ -197,7 +206,7 @@ test("Event Checkliste: every task by phase, one line each; ticked rows stay cro
 test("Task drawer: Erledigt is a toggle, pressed while done; a second click reopens", async ({
   page,
 }) => {
-  await page.goto("/board?zeitraum=alle");
+  await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
   await page.goto(`${href}/board`);
   const rows = page.locator("li[data-row]");
@@ -220,7 +229,7 @@ test("Task drawer: Erledigt is a toggle, pressed while done; a second click reop
 });
 
 test("Verlauf: Wiederherstellen reopens a task ticked off on the Checkliste", async ({ page }) => {
-  await page.goto("/board?zeitraum=alle");
+  await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
   await page.goto(`${href}/board`);
   await page.waitForLoadState("networkidle");
@@ -244,7 +253,7 @@ test("Verlauf: Wiederherstellen reopens a task ticked off on the Checkliste", as
 test("Checkliste: Unteraufgabe von … nests a task under another, Aus Hauptaufgabe lösen lifts it out, Rückgängig nests it again", async ({
   page,
 }) => {
-  await page.goto("/board?zeitraum=alle");
+  await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
   await page.goto(`${href}/board`);
   await page.waitForLoadState("networkidle");
@@ -413,6 +422,81 @@ test("Task drawer: a contact is picked, called from the drawer, removed and put 
     .getByRole("button", { name: "Rückgängig" })
     .click();
   await expect(open).toBeVisible();
+
+  // Clean up: delete the throwaway task.
+  await drawer.getByRole("button", { name: `„${title}“ löschen` }).click();
+  await expect(drawer).toBeHidden();
+});
+
+test("Task drawer: opening another task drops the open editor, so its values never reach that task (AU12)", async ({
+  page,
+}) => {
+  await page.goto("/veranstaltungen");
+  const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
+  await page.goto(`${href}/board`);
+  const rows = page.locator("li[data-row]");
+  const titleA = ((await rows.nth(0).locator("a").first().textContent()) ?? "").trim();
+  const titleB = ((await rows.nth(1).locator("a").first().textContent()) ?? "").trim();
+  expect(titleA).not.toBe(titleB);
+  await page.waitForLoadState("networkidle");
+
+  await rows.nth(0).locator("a").first().click();
+  const drawer = page.getByRole("dialog");
+  const heading = drawer.getByRole("heading", { level: 2 });
+  await expect(heading).toHaveText(titleA);
+  const edit = drawer.getByRole("button", { name: "Titel und Beschreibung bearbeiten" });
+  await edit.click();
+  const titleField = heading.locator("input");
+  await titleField.fill("AU12 Entwurf");
+
+  // B opens in the same drawer: its own title, the editor closed (nothing of A's draft is left to save).
+  await rows.nth(1).locator("a").first().click();
+  await expect(heading).toHaveText(titleB);
+  await expect(titleField).toHaveCount(0);
+  await expect(edit).toBeVisible();
+  // Opened for B, the editor holds B's title.
+  await edit.click();
+  await expect(titleField).toHaveValue(titleB);
+  await page.keyboard.press("Escape");
+
+  // Neither task took the draft.
+  await expect(rows.getByText("AU12 Entwurf")).toHaveCount(0);
+});
+
+test("Task drawer: subtasks typed in quick succession are all saved while another task opens in the drawer (AU12)", async ({
+  page,
+}) => {
+  // A throwaway task, as in the subtask test above.
+  await page.goto("/veranstaltungen");
+  const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
+  await page.goto(`${href}/genehmigungen`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Aufgabe", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
+  const title = `E2E AU12 ${Date.now()}`;
+  await dialog.getByLabel("Titel").fill(title);
+  await dialog.getByRole("button", { name: "Aufgabe anlegen" }).click();
+  await expect(page).toHaveURL(/[?&]aufgabe=/);
+  await page.waitForLoadState("networkidle");
+  const drawer = page.getByRole("dialog");
+  const heading = drawer.getByRole("heading", { level: 2 });
+  await expect(heading).toHaveText(title);
+
+  // Two Enters in a row, then straight into the first subtask (same drawer) and back to the parent.
+  const add = drawer.getByRole("textbox", { name: "Unteraufgabe hinzufügen" });
+  await add.fill("AU12 eins");
+  await add.press("Enter");
+  await add.fill("AU12 zwei");
+  await add.press("Enter");
+  await drawer.getByRole("link", { name: "AU12 eins", exact: true }).click();
+  await expect(heading).toHaveText("AU12 eins");
+  // The subtask's own drawer starts clean: no draft, no queued rows of its parent.
+  await expect(drawer.getByText("AU12 zwei")).toHaveCount(0);
+  await drawer.getByRole("link", { name: `„${title}“`, exact: true }).click();
+  await expect(heading).toHaveText(title);
+  for (const sub of ["AU12 eins", "AU12 zwei"])
+    await expect(drawer.getByRole("link", { name: sub, exact: true })).toBeVisible();
+  await expect(drawer.getByText("0/2 erledigt", { exact: true })).toBeVisible();
 
   // Clean up: delete the throwaway task.
   await drawer.getByRole("button", { name: `„${title}“ löschen` }).click();

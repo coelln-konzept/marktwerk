@@ -13,7 +13,7 @@ const MAX_TOKENS = 6;
  * One spelling for the ways German words get typed: umlauts and accents lose their marks ("Köln" -> "koln"),
  * the ASCII spellings fold the same way ("Koeln" -> "koln", "Huerth" -> "hurth"), and ß and ss become one s
  * ("Straße", "Strasse" -> "strase"). Applied to the query and to the records alike, so a word that is not
- * an umlaut ("Michael" -> "michal") still finds itself. `foldSql` in `server/search-core.ts` is the SQL twin.
+ * an umlaut ("Michael" -> "michal") still finds itself. `foldSql` in `server/search-fold.ts` is the SQL twin.
  */
 export function foldText(text: string): string {
   return text

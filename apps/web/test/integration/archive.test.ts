@@ -99,6 +99,8 @@ describe("Archiv: Dokumente finden", () => {
     expect(await names({ ...base, q: "Rhein" })).toEqual(["scan-3.pdf"]);
     expect(await names({ ...base, q: "messeplatz" })).toEqual(["scan-4.pdf"]);
     expect(await names({ ...base, q: "nippes rhein" })).toEqual([]);
+    // AU24: the ASCII spellings fold like the palette ("troedel" finds "Trödel").
+    expect(await names({ ...base, q: "troedel nippes" })).toEqual(["scan-1.pdf"]);
 
     // Markt and year: the event's season, else the permit's, else the upload year.
     expect(await names({ ...base, presetId: cat.presets.flea.id })).toEqual(["scan-1.pdf"]);

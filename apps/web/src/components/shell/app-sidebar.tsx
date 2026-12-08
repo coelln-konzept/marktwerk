@@ -38,12 +38,10 @@ export async function AppSidebar({
   user,
   displayName,
   theme,
-  density,
 }: {
   user: CurrentUser;
   displayName: string;
   theme: string;
-  density: string;
 }) {
   const t = await getTranslations("nav");
   const tRoles = await getTranslations("roles");
@@ -164,15 +162,7 @@ export async function AppSidebar({
         activeLabel: t("masterDataActive"),
       }}
       bottom={strip(bottom)}
-      footer={
-        <ProfileMenu
-          name={displayName}
-          role={tRoles(user.role)}
-          theme={theme}
-          density={density}
-          showSettings={can(r, "settings", "read")}
-        />
-      }
+      footer={<ProfileMenu name={displayName} role={tRoles(user.role)} theme={theme} />}
     />
   );
 }

@@ -459,6 +459,7 @@ export async function previewEventMove(actor: Actor, id: string, startsOn: strin
  */
 async function applySchedule(
   tx: Tx,
+  actorId: string,
   current: EventRow,
   next: { startsOn: string; endsOn: string; durationDays: number },
 ): Promise<{
@@ -494,6 +495,7 @@ async function applySchedule(
     tx,
     { eventId: current.id },
     new Map([...old, ...Object.entries(anchors)]),
+    actorId,
   );
   return { anchors: diff, shifted };
 }
@@ -550,7 +552,7 @@ export async function moveEvent(
           { startsOn: next.startsOn, season: seasonOf(next.startsOn) },
           businessDate(),
         );
-    const { anchors, shifted } = await applySchedule(tx, current, next);
+    const { anchors, shifted } = await applySchedule(tx, actor.id, current, next);
     const permits = plan ? await applyApplyByShift(tx, plan.moving) : [];
     const restored = options.undo
       ? await restoreApplyByShift(
@@ -679,7 +681,9 @@ export async function updateEventBasics(
       .update(event)
       .set({ name, venueId: schedule.venueId, eventTypeId: next.eventTypeId })
       .where(eq(event.id, id));
-    const applied = changes.durationDays ? await applySchedule(tx, current, schedule) : undefined;
+    const applied = changes.durationDays
+      ? await applySchedule(tx, actor.id, current, schedule)
+      : undefined;
     const anchors = applied?.anchors;
     const shifted = applied?.shifted ?? [];
     if (applied) await notifyDatesShifted(tx, actor, current, schedule, shifted);

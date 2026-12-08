@@ -7,6 +7,7 @@ import { db } from "@/server/db";
 import { listDueItems } from "@/server/queries/overview";
 import {
   changeEventStatus,
+  EventLifecycleInputError,
   getEventCancellation,
   restoreCancelledEvent,
   revertEventStatus,
@@ -100,12 +101,12 @@ describe("cancelling an event", () => {
 
 describe("reopening", () => {
   it("undo restores the exact previous statuses; a task changed meanwhile stays", async () => {
-    const res = await changeEventStatus(owner, eventId, "cancelled", "Sturm");
+    await changeEventStatus(owner, eventId, "cancelled", "Sturm");
     await db
       .update(task)
       .set({ status: "skipped" })
       .where(eq(task.id, t.block as string));
-    await revertEventStatus(owner, eventId, "cancelled", res.from, res.previousReason);
+    await revertEventStatus(owner, eventId, "cancelled");
     expect(await status(t.todo as string)).toBe("todo");
     expect(await status(t.prog as string)).toBe("in_progress");
     expect(await status(t.wait as string)).toBe("waiting_external");
@@ -142,9 +143,9 @@ describe("reopening", () => {
       .update(task)
       .set({ status: "in_progress" })
       .where(eq(task.id, t.todo as string));
-    const second = await changeEventStatus(owner, eventId, "cancelled", "Nochmal");
+    await changeEventStatus(owner, eventId, "cancelled", "Nochmal");
     expect(await status(t.todo as string)).toBe("cancelled");
-    await revertEventStatus(owner, eventId, "cancelled", second.from, second.previousReason);
+    await revertEventStatus(owner, eventId, "cancelled");
     // undo of the second cancel restores the second cancel's snapshot ("in_progress", not "todo")
     expect(await status(t.todo as string)).toBe("in_progress");
     expect(await status(t.prog as string)).toBe("in_progress");
@@ -162,9 +163,9 @@ describe("reopening", () => {
 
   it("undo of a leave re-cancels the reopened tasks", async () => {
     await changeEventStatus(owner, eventId, "cancelled", "Sturm");
-    const left = await changeEventStatus(owner, eventId, "draft");
+    await changeEventStatus(owner, eventId, "draft");
     expect(await status(t.block as string)).toBe("blocked");
-    await revertEventStatus(owner, eventId, "draft", left.from, left.previousReason);
+    await revertEventStatus(owner, eventId, "draft");
     for (const k of ["todo", "prog", "wait", "block"])
       expect(await status(t[k] as string)).toBe("cancelled");
     expect(await status(t.done as string)).toBe("done");
@@ -224,7 +225,7 @@ describe("Absage aufheben (UX-049)", () => {
   it("counts the tasks a cancellation closes and an undo reopens", async () => {
     const res = await changeEventStatus(owner, eventId, "cancelled", "Sturm");
     expect(res).toMatchObject({ from: "planned", to: "cancelled", tasks: 4 });
-    const undone = await revertEventStatus(owner, eventId, "cancelled", "planned", null);
+    const undone = await revertEventStatus(owner, eventId, "cancelled");
     expect(undone).toEqual({ from: "cancelled", to: "planned", tasks: 4 });
   });
 
@@ -257,7 +258,7 @@ describe("Absage aufheben (UX-049)", () => {
     });
 
     // The toast's undo cancels again, with the old reason and the same tasks.
-    await revertEventStatus(owner, eventId, "confirmed", "cancelled", restored.previousReason);
+    await revertEventStatus(owner, eventId, "confirmed");
     expect(await status(t.prog as string)).toBe("cancelled");
     const [again] = await db
       .select({ reason: event.cancelledReason })
@@ -323,5 +324,52 @@ describe("Absage aufheben (UX-049)", () => {
     const staff = await createActor("staff");
     const error = await restoreCancelledEvent(staff, eventId).catch((e) => e);
     expect(String((error as { digest?: unknown })?.digest ?? "")).toContain("403");
+  });
+});
+
+describe("undo reads the previous status from the audit entry (AU11)", () => {
+  const refusal = (p: Promise<unknown>) =>
+    p.then(
+      () => null,
+      (error: unknown) => (error instanceof EventLifecycleInputError ? error.code : error),
+    );
+  const eventStatus = async () =>
+    (await db.select({ status: event.status }).from(event).where(eq(event.id, eventId)))[0]?.status;
+
+  it("closed → draft via undo is refused: there is no recorded step to reverse", async () => {
+    // Today the client could ask for any status; now it can only name the event and what it expects.
+    await db.update(event).set({ status: "closed" }).where(eq(event.id, eventId));
+    expect(await refusal(revertEventStatus(owner, eventId, "closed"))).toBe("conflict");
+    expect(await eventStatus()).toBe("closed");
+  });
+
+  it("goes back exactly the one recorded step", async () => {
+    await db.update(event).set({ status: "completed" }).where(eq(event.id, eventId));
+    await changeEventStatus(owner, eventId, "closed");
+    expect(await revertEventStatus(owner, eventId, "closed")).toMatchObject({
+      from: "closed",
+      to: "completed",
+    });
+    expect(await eventStatus()).toBe("completed");
+  });
+
+  it("an undo is not undone again, and a stale toast is refused", async () => {
+    await changeEventStatus(owner, eventId, "confirmed");
+    await revertEventStatus(owner, eventId, "confirmed");
+    expect(await eventStatus()).toBe("planned");
+    expect(await refusal(revertEventStatus(owner, eventId, "planned"))).toBe("conflict");
+    expect(await refusal(revertEventStatus(owner, eventId, "confirmed"))).toBe("conflict");
+    expect(await eventStatus()).toBe("planned");
+  });
+
+  it("back to 'abgesagt', the reason comes from the cancellation", async () => {
+    await changeEventStatus(owner, eventId, "cancelled", "Sturm");
+    await changeEventStatus(owner, eventId, "draft");
+    await revertEventStatus(owner, eventId, "draft");
+    const [row] = await db
+      .select({ status: event.status, reason: event.cancelledReason })
+      .from(event)
+      .where(eq(event.id, eventId));
+    expect(row).toEqual({ status: "cancelled", reason: "Sturm" });
   });
 });

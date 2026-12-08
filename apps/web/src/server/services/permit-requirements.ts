@@ -256,11 +256,12 @@ export async function archiveRequirement(actor: Actor, id: string): Promise<{ ti
   });
 }
 
-/** Undo of `archiveRequirement`. */
+/** Undo of `archiveRequirement`. One that is not archived is left as it is (nothing written, AU27). */
 export async function restoreRequirement(actor: Actor, id: string): Promise<{ title: string }> {
   if (!can(actor.role, "permit", "delete")) forbidden();
   return db.transaction(async (tx) => {
     const current = await lockRequirement(tx, id, true);
+    if (!current.archivedAt) return { title: current.title };
     await tx
       .update(permitRequirement)
       .set({ archivedAt: null })

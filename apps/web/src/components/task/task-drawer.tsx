@@ -120,15 +120,16 @@ function Section({ title, children }: { title: React.ReactNode; children: React.
  * Closing (Esc, ×) is optimistic: the drawer disappears and the URL is replaced at once, the server
  * catches up with the next refresh.
  */
-export function TaskDrawer({
-  task,
-  staff,
-  canWrite,
-  canAssign,
-  canDelete = false,
-  today,
-  closeHref,
-}: {
+export function TaskDrawer(props: TaskDrawerProps) {
+  const subtaskQueue = useSubtaskQueue(props.task);
+  // Keyed by the task: when another task opens in the drawer (a subtask link, the parent link, another row),
+  // everything typed or opened for the previous one (editor, notification fields, reason note, subtask
+  // draft) starts fresh, so a save can never write one task's values into another (AU12). The subtask
+  // queue lives out here, so saves typed into one task keep running and showing while another is open.
+  return <TaskDrawerBody key={props.task.id} {...props} subtaskQueue={subtaskQueue} />;
+}
+
+type TaskDrawerProps = {
   task: TaskDetail;
   staff: StaffOption[];
   canWrite: boolean;
@@ -137,7 +138,67 @@ export function TaskDrawer({
   canDelete?: boolean;
   today: string;
   closeHref: string;
-}) {
+};
+
+/** Called when a queued subtask could not be saved: its task, what was typed and the error code. */
+type SubtaskFailed = (parentId: string, value: string, code: string) => void;
+
+type SubtaskQueue = {
+  queued: QueuedSubtask[];
+  add: (parentId: string, value: string) => void;
+  /** Set by the drawer body shown now: puts the text back into its field and says what went wrong. */
+  failed: React.RefObject<SubtaskFailed | null>;
+};
+
+/**
+ * "Unteraufgabe hinzufügen" (Enter): the saves run one after another in the order typed, outside the
+ * drawer's own pending state, so quick Enters are never lost (UX-021). Each queued row shows "wird angelegt …"
+ * under its own task until it is saved and its row has arrived with the refreshed task.
+ */
+function useSubtaskQueue(task: TaskDetail): SubtaskQueue {
+  const [queued, setQueued] = useState<QueuedSubtask[]>([]);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const queueKey = useRef(0);
+  const failed = useRef<SubtaskFailed | null>(null);
+
+  const add = useCallback((parentId: string, value: string) => {
+    const key = ++queueKey.current;
+    setQueued((list) => [...list, { key, parentId, title: value, id: null }]);
+    queue.current = queue.current.then(async () => {
+      const result = await callAction(() => newSubtask(parentId, value));
+      if (result.ok) {
+        const { id } = result.data;
+        setQueued((list) => list.map((q) => (q.key === key ? { ...q, id } : q)));
+        return;
+      }
+      setQueued((list) => list.filter((q) => q.key !== key));
+      failed.current?.(parentId, value, result.error);
+    });
+  }, []);
+
+  // A saved subtask leaves the queue once its row has arrived with the refreshed task; one of another task
+  // once it is saved (it shows with that task when it opens again).
+  useEffect(() => {
+    const saved = task.subtasks.map((s) => s.id);
+    setQueued((list) => {
+      const left = keptSubtasks(list, task.id, saved);
+      return left.length === list.length ? list : left;
+    });
+  }, [task.id, task.subtasks]);
+
+  return { queued, add, failed };
+}
+
+function TaskDrawerBody({
+  task,
+  staff,
+  canWrite,
+  canAssign,
+  canDelete = false,
+  today,
+  closeHref,
+  subtaskQueue,
+}: TaskDrawerProps & { subtaskQueue: SubtaskQueue }) {
   const t = useTranslations("tasks");
   const tStatus = useTranslations("tasks.status");
   const tToast = useTranslations("board.toast");
@@ -168,21 +229,12 @@ export function TaskDrawer({
   const tSnooze = useTranslations("tasks.snooze");
   const tNotify = useTranslations("board.notify");
   const [newItem, setNewItem] = useState("");
-  const [queued, setQueued] = useState<QueuedSubtask[]>([]);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const queueKey = useRef(0);
   const [titleError, setTitleError] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const focusEditButton = useRef(false);
   const doneButtonRef = useRef<HTMLButtonElement>(null);
   const restoring = useRef(false);
-  // The task the drawer shows now: it stays mounted when another task opens in it (a subtask link, the
-  // parent link, another row), so a subtask save that finishes later must not touch that one's field.
-  const shown = useRef({ id: task.id, open: isOpen });
-  useEffect(() => {
-    shown.current = { id: task.id, open: isOpen };
-  }, [task.id, isOpen]);
   const uid = useId();
 
   const finished = task.status === "done" || task.status === "skipped";
@@ -313,7 +365,7 @@ export function TaskDrawer({
       { dueOn: value },
       {
         dueOn: target.dueOn,
-        restoreFlags: { dueOverridden: target.dueOverridden, customized: target.customized },
+        restoreFlags: true,
       },
       target,
     );
@@ -321,38 +373,21 @@ export function TaskDrawer({
 
   /**
    * "Unteraufgabe hinzufügen" (Enter): the field empties at once and keeps the focus for the next one; the
-   * new row shows "wird angelegt …" until it is saved. The saves run one after another in the order typed,
-   * outside the drawer's own pending state, so quick Enters are never lost (UX-021). A failed one says so and
+   * new row shows "wird angelegt …" until it is saved (see `useSubtaskQueue`). A failed one says so and
    * comes back into the field if it is empty and its task is still the one open.
    */
   function addSubtask(value: string) {
-    const key = ++queueKey.current;
-    const parentId = task.id;
     setNewItem("");
-    setQueued((list) => [...list, { key, parentId, title: value, id: null }]);
-    queue.current = queue.current.then(async () => {
-      const result = await callAction(() => newSubtask(parentId, value));
-      if (result.ok) {
-        const { id } = result.data;
-        setQueued((list) => list.map((q) => (q.key === key ? { ...q, id } : q)));
-        return;
-      }
-      setQueued((list) => list.filter((q) => q.key !== key));
-      if (shown.current.id === parentId && shown.current.open)
-        setNewItem((draft) => (draft === "" ? value : draft));
-      showError(t("subtask.addFailed", { title: value, reason: actions.errorText(result.error) }));
-    });
+    subtaskQueue.add(task.id, value);
   }
 
-  // A saved subtask leaves the queue once its row has arrived with the refreshed task; one of another task
-  // once it is saved (it shows with that task when it opens again).
+  // This body is the one shown now (the drawer is keyed by the task), so a save that fails later finds it.
   useEffect(() => {
-    const saved = task.subtasks.map((s) => s.id);
-    setQueued((list) => {
-      const left = keptSubtasks(list, task.id, saved);
-      return left.length === list.length ? list : left;
-    });
-  }, [task.id, task.subtasks]);
+    subtaskQueue.failed.current = (parentId, value, code) => {
+      if (parentId === task.id && isOpen) setNewItem((draft) => (draft === "" ? value : draft));
+      showError(t("subtask.addFailed", { title: value, reason: actions.errorText(code) }));
+    };
+  });
 
   /** Opens the title and description editor; its title field takes the focus. */
   function startEditing() {
@@ -1066,7 +1101,7 @@ export function TaskDrawer({
             onDraftChange={setNewItem}
             onAdd={addSubtask}
             queued={pendingSubtasks(
-              queued,
+              subtaskQueue.queued,
               task.id,
               task.subtasks.map((s) => s.id),
             )}

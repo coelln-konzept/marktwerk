@@ -79,9 +79,29 @@ test('Übersicht: the main panel (Überfällig, Heute, Nächste Tage) left, the 
     .first();
   if ((await more.count()) > 0) {
     const url = page.url();
+    // UXF1: as much space below the button as above it, closed and opened; its label sits in the middle.
+    const spacing = () =>
+      more.evaluate((summary) => {
+        const box = summary.getBoundingClientRect();
+        const details = summary.parentElement as HTMLDetailsElement;
+        const label = (summary.querySelector("span") ?? summary).getBoundingClientRect();
+        return {
+          above: box.top - details.getBoundingClientRect().top,
+          below: details.open
+            ? (summary.nextElementSibling as HTMLElement).getBoundingClientRect().top - box.bottom
+            : details.getBoundingClientRect().bottom - box.bottom,
+          labelOffset: (label.top + label.bottom) / 2 - (box.top + box.bottom) / 2,
+        };
+      });
+    const closed = await spacing();
+    expect(Math.abs(closed.above - closed.below)).toBeLessThan(1);
     await more.click();
     await expect(more.locator("xpath=..")).toHaveAttribute("open", "");
     expect(page.url()).toBe(url);
+    const opened = await spacing();
+    expect(opened.above).toBeGreaterThan(0);
+    expect(Math.abs(opened.above - opened.below)).toBeLessThan(1);
+    expect(Math.abs(opened.labelOffset)).toBeLessThan(1);
   }
 
   // Every market heading carries a visible eye that opens its Vorschau in place (HN-06).

@@ -192,7 +192,8 @@
         "template_promote": "Vorlage als Typvorlage verwendet",
         "template_push": "Vorlage an Märkte weitergegeben",
         "template_carry_forward": "Vorlage: Änderung vom Termin übernommen",
-        "template_carry_forward_undo": "Vorlage: Übernahme rückgängig gemacht"
+        "template_carry_forward_undo": "Vorlage: Übernahme rückgängig gemacht",
+        "task_effect": "Aufgabe als Folge einer anderen Änderung geändert"
       },
       "other": "Geändert",
       "noTarget": "–",

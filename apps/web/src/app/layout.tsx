@@ -12,12 +12,12 @@ export const metadata: Metadata = {
 
 export default async function RootLayout({ children }: { children: React.ReactNode }) {
   const locale = await getLocale();
-  const { theme, density } = await getDisplayPreferences();
+  const { theme } = await getDisplayPreferences();
   return (
     // suppressHydrationWarning: browser extensions (e.g. LanguageTool) add attributes to <html>
     // before React hydrates. In dev, Next counts that mismatch as a runtime error and then does a
     // full reload instead of a soft refresh on server changes. Only covers <html>'s own attributes.
-    <html lang={locale} data-theme={theme} data-density={density} suppressHydrationWarning>
+    <html lang={locale} data-theme={theme} suppressHydrationWarning>
       <body>
         <NextIntlClientProvider>{children}</NextIntlClientProvider>
       </body>
