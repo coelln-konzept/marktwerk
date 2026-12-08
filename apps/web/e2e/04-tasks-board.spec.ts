@@ -431,7 +431,7 @@ test("Task drawer: a contact is picked, called from the drawer, removed and put 
 test("Task drawer: opening another task drops the open editor, so its values never reach that task (AU12)", async ({
   page,
 }) => {
-  await page.goto("/board?zeitraum=alle");
+  await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
   await page.goto(`${href}/board`);
   const rows = page.locator("li[data-row]");
