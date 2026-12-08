@@ -42,6 +42,7 @@ import { listContacts } from "./queries/contacts";
 import { countEvents } from "./queries/events";
 import { listVendors } from "./queries/vendors";
 import { listVenues } from "./queries/venues";
+import { foldSql } from "./search-fold";
 import { visibleTasks } from "./task-scope";
 
 export type SearchHit = {
@@ -97,14 +98,7 @@ export type SearchResult = {
   fallbacks?: SearchFallback[];
 };
 
-/**
- * SQL twin of `foldText` (`lib/search-query.ts`): umlauts and accents lose their marks, the ASCII spellings
- * fold the same way and ß/ss become one s, so "koln", "koeln" and "Köln" all find "Köln" and "strasse" finds
- * "Straße". List pages that search like the palette use this on their columns and `foldText` on the query.
- */
-export function foldSql(column: SQL | unknown): SQL {
-  return sql`replace(regexp_replace(translate(lower(${column}), 'äöüßéèêáàâóòôíìîúùûç', 'aouseeeaaaoooiiiuuuc'), '([aou])e', '\\1', 'g'), 'ss', 's')`;
-}
+export { foldSql };
 
 const fold = foldSql;
 
