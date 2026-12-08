@@ -3,7 +3,9 @@ import { type InitialLetter, LETTERS } from "@marktwerk/core/text/letter";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { vendor } from "@marktwerk/db/schema";
 import { and, asc, eq, type SQL, sql } from "drizzle-orm";
+import { escapeLike, foldText } from "@/lib/search-query";
 import { db } from "../db";
+import { foldSql } from "../search-fold";
 
 /** Vendor categories as stored in `vendor.categories`; labels live in the `vendors` namespace. */
 export const VENDOR_CATEGORIES = [
@@ -29,18 +31,9 @@ export type VendorFilters = {
   letter?: InitialLetter;
 };
 
-/** Same folding as the command palette search: "koln" finds "Köln", "muller" finds "Müller". */
-function fold(column: unknown) {
-  return sql`translate(lower(${column}), 'äöüßéèêáàâóòôíìîúùûç', 'aouseeeaaaoooiiiuuuc')`;
-}
-
+/** Same folding as the command palette search (`foldText` / `foldSql`): "koln" finds "Köln", "muller" "Müller". */
 function foldQuery(q: string): string {
-  return q
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/ß/g, "s")
-    .replace(/[%_\\]/g, (c) => `\\${c}`);
+  return escapeLike(foldText(q));
 }
 
 const LETTER_FROM = "äöüßéèêëáàâãåóòôõíìîïúùûýÿçñşŞšŠčČžŽśŚćĆğĞńŃłŁřŘťŤďĎňŇýÝźŹżŻąĄęĘőŐűŰ";
@@ -64,7 +57,7 @@ function whereFor(f: VendorFilters, withCategory = true, withLetter = true) {
   if (q) {
     const like = `%${foldQuery(q)}%`;
     parts.push(
-      sql`(${fold(vendor.displayName)} like ${like} or ${fold(sql`coalesce(${vendor.companyName}, '')`)} like ${like} or ${fold(sql`coalesce(${vendor.city}, '')`)} like ${like} or ${fold(sql`coalesce(${vendor.email}, '')`)} like ${like})`,
+      sql`(${foldSql(vendor.displayName)} like ${like} or ${foldSql(sql`coalesce(${vendor.companyName}, '')`)} like ${like} or ${foldSql(sql`coalesce(${vendor.city}, '')`)} like ${like} or ${foldSql(sql`coalesce(${vendor.email}, '')`)} like ${like})`,
     );
   }
   if (withCategory && f.category) parts.push(sql`${f.category} = any(${vendor.categories})`);

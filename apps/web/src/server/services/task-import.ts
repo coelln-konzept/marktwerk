@@ -155,7 +155,7 @@ async function planTemplate(tx: Tx, templateId: string, ctx: EventContext, defau
     .select({ id: checklistTemplate.id, kind: checklistTemplate.kind })
     .from(checklistTemplate)
     .where(and(eq(checklistTemplate.id, templateId), isNull(checklistTemplate.archivedAt)));
-  if (!template || template.kind !== "event") throw new TaskImportError("invalid_source");
+  if (template?.kind !== "event") throw new TaskImportError("invalid_source");
   const version = (await loadPublishedVersions(tx, [templateId])).get(templateId);
   if (!version) throw new TaskImportError("no_published_version");
   // Only the items that apply to this date (conditions), as the tasks they would become here.

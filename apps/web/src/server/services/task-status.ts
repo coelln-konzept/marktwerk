@@ -10,7 +10,7 @@ import {
   TASK_STATUSES,
   type TaskStatusKey,
 } from "@marktwerk/core";
-import { auditLog, document, event, task } from "@marktwerk/db/schema";
+import { document, event, task } from "@marktwerk/db/schema";
 import { and, count, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import type { Actor } from "../actor";
 import { db } from "../db";
@@ -158,6 +158,9 @@ export async function setTaskStatus(
   const { now } = clock(at);
   return db.transaction(async (tx) => {
     const row = await loadTask(tx, actor, taskId);
+    // Done already: marking it done again changes nothing, who and when stay (AU18, like `moveTask`).
+    if (to === "done" && row.status === "done")
+      return { changed: false, auditId: null, from: row.status, parentReady: null };
     const before = stateOf(row);
     const { patch, note } = await statusPatch(tx, actor, row, to, input, now);
     const after = { ...before, ...patch };

@@ -1,5 +1,5 @@
 import { marketPermitBlueprint, permit, permitStarterItem } from "@marktwerk/db/schema";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
@@ -9,10 +9,11 @@ import {
   listEventPermits,
   listOverviewPermits,
   listPermitsHub,
+  permitSummaryByEvent,
 } from "@/server/queries/permits";
 import { moveEvent } from "@/server/services/event-details";
 import { changeEventStatus } from "@/server/services/event-lifecycle";
-import { createEventsFromPreset } from "@/server/services/events";
+import { createEventsFromPreset, undoGeneratedEvents } from "@/server/services/events";
 import {
   archiveMarketBlueprint,
   createMarketBlueprint,
@@ -29,7 +30,7 @@ import {
   updatePermit,
 } from "@/server/services/permits";
 import { createPreset } from "@/server/services/presets";
-import { createActor, marketSchedule, resetDatabase, seedCatalogue } from "../helpers/fixtures";
+import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 /**
  * Permits (ADR 0026): market-owned blueprints, customizable starter list, season bundles (Toiletten),
@@ -204,7 +205,7 @@ describe("season bundles (Toiletten), lifecycle & date-change flag", () => {
     });
     expect(granted.changed).toBe(true);
 
-    await restorePermitStatus(owner, bundle.id, granted.previous);
+    await restorePermitStatus(owner, bundle.id, "granted");
     const afterUndo = await getPermit(owner, bundle.id, today);
     expect(afterUndo?.status).toBe("applied");
     expect(afterUndo?.coveredEvents).toHaveLength(2);
@@ -252,5 +253,113 @@ describe("season bundles (Toiletten), lifecycle & date-change flag", () => {
     expect(await countActionablePermits(field, "2026-12-01")).toBe(0);
     const err = await setPermitStatus(field, p.id, "applied").catch((e) => e);
     expect(isForbidden(err)).toBe(true);
+  });
+});
+
+describe("Wave 2 fixes carried over to the redesign", () => {
+  async function blueprints() {
+    await createMarketBlueprint(owner, cat.presets.flea.id, {
+      title: "Festsetzung",
+      category: "city",
+      scope: "per_season",
+      leadTimeDays: 180,
+      applyByMd: null,
+      authorityContactId: null,
+    });
+    await createMarketBlueprint(owner, cat.presets.flea.id, {
+      title: "Halteverbot",
+      category: "city",
+      scope: "per_event",
+      leadTimeDays: 21,
+      applyByMd: null,
+      authorityContactId: null,
+    });
+  }
+  const live = async () =>
+    (await db.select().from(permit).where(isNull(permit.archivedAt))).map((p) => p.title).sort();
+
+  it("undo of a status step takes the previous state from the audit entry, and refuses after a newer change (AU11)", async () => {
+    const p = await createPermit(owner, {
+      scope: "market_season",
+      presetId: cat.presets.flea.id,
+      season: 2027,
+      title: "Festsetzung",
+      category: "city",
+    });
+    await setPermitStatus(owner, p.id, "applied", { appliedAt: "2026-11-15" });
+    await setPermitStatus(owner, p.id, "granted", { referenceNo: "AZ-1", grantedAt: "2026-12-01" });
+    await restorePermitStatus(owner, p.id, "granted");
+    const [back] = await db.select().from(permit).where(eq(permit.id, p.id));
+    expect(back).toMatchObject({ status: "applied", referenceNo: null, appliedAt: "2026-11-15" });
+    // The undo entry itself is not undoable, and an undo for a status the permit no longer has is refused.
+    await expect(restorePermitStatus(owner, p.id, "applied")).rejects.toMatchObject({
+      code: "conflict",
+    });
+    await expect(restorePermitStatus(owner, p.id, "granted")).rejects.toMatchObject({
+      code: "conflict",
+    });
+  });
+
+  it("gives field users no permit health or missing count (AU13)", async () => {
+    await blueprints();
+    const [made] = await createEventsFromPreset(owner, cat.presets.flea.id, ["2027-05-09"]);
+    const ev = {
+      id: made?.id as string,
+      presetId: cat.presets.flea.id,
+      season: 2027,
+      startsOn: "2027-05-09",
+      endsOn: "2027-05-09",
+    };
+    expect((await permitSummaryByEvent(field, [ev], "2026-12-08")).get(ev.id)).toEqual({
+      health: null,
+      missing: 0,
+    });
+    expect(
+      (await permitSummaryByEvent(owner, [ev], "2026-12-08")).get(ev.id)?.missing,
+    ).toBeGreaterThan(0);
+  });
+
+  it("undo of a run archives the permits it made for the undone dates only, and keeps worked-on ones (AU21)", async () => {
+    await blueprints();
+    const first = await createEventsFromPreset(owner, cat.presets.flea.id, ["2027-05-09"]);
+    const run = await createEventsFromPreset(owner, cat.presets.flea.id, [
+      "2027-06-13",
+      "2028-05-14",
+    ]);
+    // The 2028 Halteverbot was worked on: it stays.
+    const [worked] = await db
+      .select()
+      .from(permit)
+      .where(and(eq(permit.scope, "event"), eq(permit.eventId, run[1]?.id as string)));
+    await updatePermit(owner, worked?.id as string, { notes: "Formular liegt bereit" });
+
+    expect(
+      await undoGeneratedEvents(
+        owner,
+        run.map((e) => e.id),
+      ),
+    ).toBe(2);
+
+    // 2027: the season permit stays (the first date still needs it), the run's Halteverbot goes.
+    // 2028: its season permit goes (no 2028 date left), the edited Halteverbot stays.
+    const rows = await db.select().from(permit).where(isNull(permit.archivedAt));
+    expect(rows.map((r) => `${r.title} ${r.season}`).sort()).toEqual([
+      "Festsetzung 2027",
+      "Halteverbot 2027",
+      "Halteverbot 2028",
+    ]);
+    expect(rows.find((r) => r.title === "Halteverbot" && r.season === 2027)?.eventId).toBe(
+      first[0]?.id,
+    );
+  });
+
+  it("two runs for the same Markt at once make one season permit (AU22)", async () => {
+    await blueprints();
+    await Promise.all([
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-05-09"]),
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-06-13"]),
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-07-11"]),
+    ]);
+    expect((await live()).filter((t) => t === "Festsetzung")).toHaveLength(1);
   });
 });

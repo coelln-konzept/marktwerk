@@ -1,3 +1,4 @@
+import type { ObligationStatus } from "../company/obligations";
 import { daysBetween } from "../dates/calendar";
 
 /**
@@ -8,7 +9,8 @@ import { daysBetween } from "../dates/calendar";
 export type DigestUrgency = "overdue" | "today" | "soon";
 
 export type DigestItem = {
-  kind: "task" | "permit";
+  /** `obligation` = a Pflicht of the Firma tab (SAI9). */
+  kind: "task" | "permit" | "obligation";
   title: string;
   /** YYYY-MM-DD */
   dueOn: string;
@@ -30,6 +32,22 @@ export function digestUrgency(dueOn: string, today: string): DigestUrgency | nul
   return days <= DIGEST_HORIZON_DAYS ? "soon" : null;
 }
 
+/**
+ * Where a Pflicht (company obligation) goes in the digest, by the same rule as the Übersicht (SAI9): overdue (by
+ * date or km) under "Überfällig"; once its reminder runs (due today, inside the "Erinnerung ab" window, or near
+ * its km target) under "Heute fällig", with its real due date; else, due within the next 7 days, "Diese Woche".
+ * Null when nothing is to be said yet.
+ */
+export function obligationDigestUrgency(o: {
+  status: ObligationStatus;
+  daysLeft: number | null;
+}): DigestUrgency | null {
+  if (o.status === "overdue") return "overdue";
+  if (o.status === "due" || o.status === "soon") return "today";
+  if (o.daysLeft !== null && o.daysLeft >= 0 && o.daysLeft <= DIGEST_HORIZON_DAYS) return "soon";
+  return null;
+}
+
 const germanDate = (date: string) => `${date.slice(8, 10)}.${date.slice(5, 7)}.${date.slice(0, 4)}`;
 
 const absolute = (baseUrl: string, href: string) => `${baseUrl.replace(/\/+$/, "")}${href}`;
@@ -45,7 +63,11 @@ const HEADINGS: Record<DigestUrgency, string> = {
   soon: "Diese Woche",
 };
 
-const KIND: Record<DigestItem["kind"], string> = { task: "Aufgabe", permit: "Genehmigung" };
+const KIND: Record<DigestItem["kind"], string> = {
+  task: "Aufgabe",
+  permit: "Genehmigung",
+  obligation: "Pflicht",
+};
 
 export type RenderedMail = { subject: string; text: string };
 

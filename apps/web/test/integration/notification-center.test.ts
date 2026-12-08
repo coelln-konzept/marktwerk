@@ -171,7 +171,7 @@ describe("sweep: company-wide generation", () => {
       expectedDecisionOn: "2026-10-25",
     });
     const market = await insertEvent(cat, "Markt im November", "2026-11-14");
-    const expiring = await addPermit({
+    const _expiring = await addPermit({
       scope: "event",
       presetId: null,
       eventId: market.id,

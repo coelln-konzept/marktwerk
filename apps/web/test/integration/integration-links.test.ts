@@ -125,9 +125,12 @@ describe("task evidence", () => {
       link: { taskId: t.id },
       kind: "photo",
     });
-    await setTaskStatus(owner, t.id, "done", {}, clock);
+    // A photo is all it asks for: no attachment needed.
+    expect(await missingOf(setTaskStatus(owner, t.id, "done", {}, clock))).toBeNull();
+    expect((await getTask(t.id)).status).toBe("done");
     const plain = await insertTask({ title: "Nichts nötig", eventId });
-    await setTaskStatus(owner, plain.id, "done", {}, clock);
+    expect(await missingOf(setTaskStatus(owner, plain.id, "done", {}, clock))).toBeNull();
+    expect((await getTask(plain.id)).status).toBe("done");
   });
 
   it("the drawer's data lists the files and which evidence is given", async () => {

@@ -45,8 +45,10 @@ import {
 } from "drizzle-orm";
 import type { PgSelect } from "drizzle-orm/pg-core";
 import { isModuleHidden } from "@/lib/modules";
+import { foldText } from "@/lib/search-query";
 import type { Actor } from "../actor";
 import { db } from "../db";
+import { foldSql } from "../search-fold";
 import { DOCUMENT_LINK_KEYS, type DocumentLinkKey, documentLinkScope } from "../services/documents";
 import { canReadDocuments, canWriteDocuments } from "./documents";
 
@@ -73,22 +75,6 @@ const HIDDEN_LINKS: Partial<Record<DocumentLinkKey, () => boolean>> = {
 
 const taskEvent = aliasedTable(event, "task_event");
 const archivedBy = aliasedTable(staffMember, "archived_by");
-
-/**
- * Umlauts and accents lose their marks and ß becomes s, the SQL twin of `foldWord`: "koln" finds "Köln",
- * "muller" "Müller", "cafe" "Café". `translate()` maps character by character, so both strings have 20.
- */
-function fold(column: unknown): SQL {
-  return sql`translate(lower(${column}), 'äöüßéèêáàâóòôíìîúùûç', 'aouseeeaaaoooiiiuuuc')`;
-}
-
-function foldWord(word: string): string {
-  return word
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{Diacritic}/gu, "")
-    .replace(/ß/g, "s");
-}
 
 /** The event a document belongs to: its own, or that of its task. */
 const ownerEventId = sql`coalesce(${document.eventId}, ${task.eventId})`;
@@ -177,7 +163,7 @@ export async function listArchiveDocuments(
     .filter((w) => w !== "")
     .slice(0, 6);
   for (const word of words) {
-    const pattern = like(foldWord(word));
+    const pattern = like(foldText(word));
     where.push(
       or(
         ...[
@@ -191,7 +177,7 @@ export async function listArchiveDocuments(
           venue.name,
           vehicle.name,
           vehicle.plate,
-        ].map((column) => sql`${fold(column)} like ${pattern}`),
+        ].map((column) => sql`${foldSql(column)} like ${pattern}`),
       ),
     );
   }

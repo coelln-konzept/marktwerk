@@ -85,7 +85,10 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
         </>
       }
     >
+      {/* Every client island is keyed by the permit: when another permit opens in the drawer, nothing typed or
+          opened for the previous one stays (AU12). */}
       <PermitStatusFlow
+        key={permit.id}
         permitId={permit.id}
         status={permit.status}
         category={permit.category}
@@ -110,6 +113,7 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
           </h3>
           {canWrite && (
             <PermitEditForm
+              key={permit.id}
               permitId={permit.id}
               scope={permit.scope}
               eventId={permit.eventId}
@@ -299,6 +303,7 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
         <DocumentList documents={documents} canWrite={canWrite} />
         {canWrite && (
           <DocumentUpload
+            key={permit.id}
             link={{ permitId: permit.id }}
             kind="permit"
             label={t("uploadDocument")}
@@ -333,6 +338,7 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
       {canDelete && (
         <div className="flex justify-end border-t pt-3">
           <ArchivePermitButton
+            key={permit.id}
             permitId={permit.id}
             title={permit.title}
             closeHref={closeHref}

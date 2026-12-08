@@ -8,8 +8,8 @@ import {
   type DueState,
   daysBetween,
   dueState,
-  ESCALATION_AFTER_DAYS,
   flaggedDueAt,
+  isEscalationDue,
   reminderDedupeKey,
   resolveRelativeDue,
 } from "@marktwerk/core";
@@ -27,7 +27,7 @@ import {
   staffMember,
   task,
 } from "@marktwerk/db";
-import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import { type CompanySweepResult, companySweep } from "./company-notifications";
 import {
   escalationRecipients,
@@ -116,6 +116,7 @@ async function stageTasks(db: Database, now: Date, today: string, out: Staged[])
     .select({
       id: task.id,
       title: task.title,
+      status: task.status,
       priority: task.priority,
       dueAt: task.dueAt,
       assigneeId: task.assigneeId,
@@ -145,13 +146,18 @@ async function stageTasks(db: Database, now: Date, today: string, out: Staged[])
     rows.filter((t) => t.parentTaskId === null).map((t) => t.id),
     today,
   );
+  // Overdue goes by the Berlin day (AU17): a subtask flags its parent from the day after its due day on.
+  const todayStart = resolveRelativeDue(today, 0, "00:00");
   for (const t of rows) {
     if (!t.assigneeId) continue;
     // An overdue subtask flags its parent: the parent reminds with the subtask's (earlier) date.
-    const flagged = flaggedDueAt(t.dueAt, subDues.get(t.id) ?? [], now);
+    const flagged = flaggedDueAt(t.dueAt, subDues.get(t.id) ?? [], todayStart);
     if (!flagged.dueAt) continue;
     const dueAt = flagged.dueAt;
-    const state = dueState(dueAt, now, DEFAULT_TASK_REMINDER_DAYS[t.priority]);
+    // A task waiting for somebody else is never overdue (it shows "wartet seit …" in the lists).
+    const state = dueState(dueAt, now, DEFAULT_TASK_REMINDER_DAYS[t.priority], {
+      waiting: t.status === "waiting_external",
+    });
     if (state.kind === "none") continue;
     const dueOn = businessDate(dueAt);
     if (state.kind === "overdue" && daysBetween(dueOn, today) > BACKLOG_AFTER_DAYS) continue;
@@ -339,6 +345,8 @@ async function escalate(
       and(
         inArray(task.status, [...OPEN_TASK_STATUSES]),
         eq(task.priority, "high"),
+        // A task waiting for somebody else is never overdue, so it never escalates (AU17).
+        ne(task.status, "waiting_external"),
         // Escalations go through the top-level task (an overdue subtask flags it).
         isTopLevel(),
         or(isNull(task.snoozedUntil), lte(task.snoozedUntil, today)),
@@ -353,8 +361,9 @@ async function escalate(
     tasks.map((t) => t.id),
     today,
   );
+  const todayStart = resolveRelativeDue(today, 0, "00:00");
   for (const t of tasks) {
-    const { dueAt } = flaggedDueAt(t.dueAt, escalationSubDues.get(t.id) ?? [], now);
+    const { dueAt } = flaggedDueAt(t.dueAt, escalationSubDues.get(t.id) ?? [], todayStart);
     // The event's name tells same-titled tasks of different markets apart.
     const name = t.eventName;
     if (dueAt)
@@ -381,8 +390,8 @@ async function escalate(
 
   let escalated = 0;
   for (const target of targets) {
-    const overdueMs = now.getTime() - target.dueAt.getTime();
-    if (overdueMs < ESCALATION_AFTER_DAYS * 24 * 60 * 60 * 1000) continue;
+    // Overdue by the Berlin day and a day past the deadline (AU17).
+    if (!isEscalationDue(target.dueAt, now)) continue;
     const days = daysBetween(businessDate(target.dueAt), today);
     if (days > BACKLOG_AFTER_DAYS) continue;
     for (const manager of managers) {

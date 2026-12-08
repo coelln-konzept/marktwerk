@@ -15,8 +15,8 @@ import {
   permitDateIssues,
 } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
-import { contact, event, eventPreset, permit, permitMarket } from "@marktwerk/db/schema";
-import { and, eq, inArray, isNull } from "drizzle-orm";
+import { auditLog, contact, event, eventPreset, permit, permitMarket } from "@marktwerk/db/schema";
+import { and, desc, eq, inArray, isNull } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
@@ -52,7 +52,8 @@ export type PermitErrorCode =
   | "decision_before_applied"
   | "granted_before_applied"
   | "granted_in_future"
-  | "invalid_period";
+  | "invalid_period"
+  | "conflict";
 
 export class PermitInputError extends Error {
   constructor(
@@ -455,32 +456,73 @@ export async function setPermitStatus(
         action: "permit.status",
         entityType: "permit",
         entityId: id,
-        diff: { from: current.status, to, ...step },
+        diff: {
+          from: current.status,
+          to,
+          ...step,
+          // What the undo toast writes back (AU11: never taken from the client).
+          previous: { ...previous, datesChangedAt: current.datesChangedAt?.toISOString() ?? null },
+        },
       },
     ]);
     return { changed: true, previous };
   });
 }
 
+/**
+ * Undo of `setPermitStatus` (toast): reads the previous state from the newest status entry of the permit (AU11: the
+ * client only names the permit and the status it expects, never the values to write back). Only while that entry
+ * produced the status the permit still has (nobody changed it since) and is not itself an undo; otherwise `conflict`.
+ * Entries without a recorded `previous` are not undoable.
+ */
 export async function restorePermitStatus(
   actor: Actor,
   id: string,
-  previous: PermitStatusState,
+  expected: string,
 ): Promise<void> {
   if (!can(actor.role, "permit", "write")) forbidden();
-  if (!isPermitStatus(previous.status)) throw new PermitInputError("invalid_status");
+  if (!isPermitStatus(expected)) throw new PermitInputError("invalid_status");
   await db.transaction(async (tx) => {
     const current = await lockPermit(tx, id);
+    if (current.status !== expected) throw new PermitInputError("conflict");
+    const [last] = await tx
+      .select({ diff: auditLog.diff })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.action, "permit.status"),
+          eq(auditLog.entityType, "permit"),
+          eq(auditLog.entityId, id),
+        ),
+      )
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(1);
+    const diff = (last?.diff ?? null) as {
+      to?: unknown;
+      undo?: unknown;
+      previous?: Partial<Record<keyof PermitStatusState | "datesChangedAt", unknown>>;
+    } | null;
+    const prev = diff?.previous;
+    if (
+      !diff ||
+      diff.to !== expected ||
+      diff.undo === true ||
+      !prev ||
+      !isPermitStatus(prev.status)
+    )
+      throw new PermitInputError("conflict");
+    const flagged = typeof prev.datesChangedAt === "string" ? new Date(prev.datesChangedAt) : null;
     await tx
       .update(permit)
       .set({
-        status: previous.status,
-        appliedAt: previous.appliedAt,
-        expectedDecisionOn: previous.expectedDecisionOn,
-        grantedAt: previous.grantedAt,
-        validFrom: previous.validFrom,
-        validUntil: previous.validUntil,
-        referenceNo: previous.referenceNo,
+        status: prev.status,
+        appliedAt: checkedDate(prev.appliedAt),
+        expectedDecisionOn: checkedDate(prev.expectedDecisionOn),
+        grantedAt: checkedDate(prev.grantedAt),
+        validFrom: checkedDate(prev.validFrom),
+        validUntil: checkedDate(prev.validUntil),
+        referenceNo: checkedText(prev.referenceNo, MAX_PERMIT_REFERENCE),
+        datesChangedAt: flagged && !Number.isNaN(flagged.getTime()) ? flagged : null,
       })
       .where(eq(permit.id, id));
     await audit(tx, actor.id, [
@@ -488,7 +530,7 @@ export async function restorePermitStatus(
         action: "permit.status",
         entityType: "permit",
         entityId: id,
-        diff: { from: current.status, to: previous.status, undo: true },
+        diff: { from: current.status, to: prev.status, undo: true },
       },
     ]);
   });

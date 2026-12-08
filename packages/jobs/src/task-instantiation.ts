@@ -35,7 +35,7 @@ import {
   templateVersion,
   venue,
 } from "@marktwerk/db";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { audit, type ServiceActor, type Tx } from "./audit";
 
 /** Rows are written in chunks so a season of events does not build one gigantic statement. */

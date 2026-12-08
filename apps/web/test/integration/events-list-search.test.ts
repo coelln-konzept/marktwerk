@@ -63,6 +63,23 @@ describe("events list search", () => {
     expect(rows.map((r) => r.name)).toEqual(["Café Flohmarkt"]);
   });
 
+  it("AU24: folds ue/oe/ae and ss like the query words, so 'Düsseldorf', 'Bauernmarkt', 'Messe' match as typed", async () => {
+    await insertEvent(cat, "Düsseldorfer Bauernmarkt", "2026-12-13");
+    for (const q of ["Düsseldorf", "Dusseldorf", "Bauernmarkt"]) {
+      const mode = await eventSearchMode(owner, q);
+      expect(mode, q).toBe("wordStarts");
+      expect(names(await listEvents(owner, { q, qMode: mode })), q).toEqual([
+        "Düsseldorfer Bauernmarkt 2026-12-13",
+      ]);
+    }
+    // "Messe" starts the Ort "Messeplatz Test" of the Nippes dates.
+    const mode = await eventSearchMode(owner, "Messe");
+    expect(mode).toBe("wordStarts");
+    const rows = await listEvents(owner, { q: "Messe", qMode: mode });
+    expect(rows.length).toBeGreaterThan(0);
+    expect(rows.every((r) => r.venueName === "Messeplatz Test")).toBe(true);
+  });
+
   it("prefers word starts: 'bonn' finds the Bonn venue, not 'Abonnentenmarkt'", async () => {
     const mode = await eventSearchMode(owner, "bonn");
     expect(mode).toBe("wordStarts");

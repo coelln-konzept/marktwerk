@@ -21,16 +21,8 @@ import {
 } from "@marktwerk/core";
 import type { EventStatus } from "@marktwerk/core/events/lifecycle";
 import { isUuid } from "@marktwerk/core/text/uuid";
-import {
-  auditLog,
-  event,
-  eventAnchor,
-  eventType,
-  staffMember,
-  task,
-  venue,
-} from "@marktwerk/db/schema";
-import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { event, eventAnchor, eventType, staffMember, task, venue } from "@marktwerk/db/schema";
+import { and, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
@@ -415,6 +407,7 @@ export async function previewEventMove(actor: Actor, id: string, startsOn: strin
  */
 async function applySchedule(
   tx: Tx,
+  actorId: string,
   current: EventRow,
   next: { startsOn: string; endsOn: string; durationDays: number },
 ): Promise<{
@@ -450,6 +443,7 @@ async function applySchedule(
     tx,
     { eventId: current.id },
     new Map([...old, ...Object.entries(anchors)]),
+    actorId,
   );
   return { anchors: diff, shifted };
 }
@@ -498,7 +492,7 @@ export async function moveEvent(
 
     const next = target(current, { startsOn });
     const nextSeason = seasonOf(next.startsOn);
-    const { anchors, shifted } = await applySchedule(tx, current, next);
+    const { anchors, shifted } = await applySchedule(tx, actor.id, current, next);
     await updateEventPermitsOnMove(tx, id, next.startsOn, nextSeason);
     await flagPermitsOnDateChange(tx, current.presetId, current.season);
     if (nextSeason !== current.season) {
@@ -623,7 +617,9 @@ export async function updateEventBasics(
       .update(event)
       .set({ name, venueId: schedule.venueId, eventTypeId: next.eventTypeId })
       .where(eq(event.id, id));
-    const applied = changes.durationDays ? await applySchedule(tx, current, schedule) : undefined;
+    const applied = changes.durationDays
+      ? await applySchedule(tx, actor.id, current, schedule)
+      : undefined;
     const anchors = applied?.anchors;
     const shifted = applied?.shifted ?? [];
     if (applied) await notifyDatesShifted(tx, actor, current, schedule, shifted);

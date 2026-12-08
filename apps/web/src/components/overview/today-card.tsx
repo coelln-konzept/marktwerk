@@ -5,7 +5,6 @@ import { appointmentVorschauValue } from "@/components/appointments/appointment-
 import { Panel, panelActionLink } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { rowFocus } from "@/components/ui/table";
-import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import type { AppointmentView } from "@/server/queries/appointments";
 import type { OtherTask, OverviewDue } from "@/server/queries/overview";
@@ -53,13 +52,6 @@ export async function TodayCard({
       titleId="due-title"
       className={className}
       cardClassName="overflow-hidden"
-      actions={
-        isModuleVisible("notifications") && due.total > 0 ? (
-          <Link href="/benachrichtigungen" className={panelActionLink}>
-            {t("openCenter")}
-          </Link>
-        ) : undefined
-      }
     >
       {appointments.length > 0 && (
         <AppointmentsToday appointments={appointments} selected={vorschauId} />

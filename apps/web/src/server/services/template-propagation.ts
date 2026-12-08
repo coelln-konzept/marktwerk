@@ -17,7 +17,6 @@ import {
   event,
   eventPresetTemplate,
   task,
-  templateItem,
   templateVersion,
 } from "@marktwerk/db/schema";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, notInArray, or } from "drizzle-orm";
@@ -25,6 +24,7 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
+import { auditTaskEffects, statusEffects } from "./task-effects";
 import {
   type DesiredTask,
   type DueDefaults,
@@ -453,7 +453,7 @@ async function applyTemplateVersionTx(
   };
   const entries: Parameters<typeof audit>[2] = [];
   for (const p of plans) {
-    const counts = await applyPlan(tx, version, p);
+    const counts = await applyPlan(tx, actor.id, version, p);
     result.added += counts.added;
     result.updated += counts.updated;
     result.removed += counts.removed;
@@ -523,6 +523,7 @@ export function taskUpdateFor(u: {
 /** Writes one target's merge plan: new tasks, changed tasks, marks, cancelled subtasks, moves, the version. */
 async function applyPlan(
   tx: Tx,
+  actorId: string,
   version: TemplateVersionContent,
   p: Plan<ApplyChanges>,
 ): Promise<Counts & { checklistId: string }> {
@@ -559,6 +560,29 @@ async function applyPlan(
     tx,
     list.id,
     p.plan.update.filter((u) => u.changes.includes("parent")),
+  );
+  // Each existing task the apply changed says so in its Verlauf (AU27).
+  await auditTaskEffects(
+    tx,
+    actorId,
+    "template",
+    [
+      ...p.plan.update.map((u) => ({
+        taskId: u.task.id,
+        before: {},
+        after: { template: u.changes },
+      })),
+      ...p.plan.remove.map((t) => ({
+        taskId: t.id,
+        before: { removedFromTemplate: false },
+        after: { removedFromTemplate: true },
+      })),
+      ...statusEffects(
+        p.plan.cancel.map((t) => ({ id: t.id, from: t.status })),
+        "cancelled",
+      ),
+    ],
+    { eventId: p.ctx.id, templateVersion: version.version },
   );
 
   await tx

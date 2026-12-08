@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { permitDrawer, toastUndo } from "./helpers";
+import { deleteEvent, permitDrawer, toastUndo } from "./helpers";
 
 /**
  * Veranstaltungen: the list, the event page, Markt planen, Saison planen, Löschen and Verschieben.
@@ -174,6 +174,41 @@ test("Markt planen: Saturday and Sunday picked become one two-day event (switcha
   await expect(sheet.getByRole("button", { name: "2 Veranstaltungen anlegen" })).toBeVisible();
 });
 
+test("Markt planen: Shift-click from a Saturday to a later Sunday picks every weekend in between (AU25)", async ({
+  page,
+}) => {
+  await page.goto("/veranstaltungen?erzeugen=1");
+  await page.waitForLoadState("networkidle");
+  const sheet = page.getByRole("dialog");
+  await sheet
+    .getByRole("radio", { name: /Flohmarkt/ })
+    .first()
+    .check();
+  await sheet.getByRole("button", { name: "Weiter" }).click();
+  await sheet.getByRole("button", { name: "Einzeln anklicken" }).click();
+  const clear = sheet.getByRole("button", { name: "Alle abwählen" });
+  if (await clear.isVisible()) await clear.click();
+  await expect(sheet.getByText("Noch keine Termine gewählt")).toBeVisible();
+
+  // A Saturday in the shown months, then (Shift) the Sunday two weeks after it.
+  const day = (iso: string) => sheet.locator(`button[data-day='${iso}']`);
+  const plus = (iso: string, days: number) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d.toISOString().slice(0, 10);
+  };
+  const saturdays = sheet.locator("button[data-day][aria-label^='Sa ']:not([disabled])");
+  const saturday = (await saturdays.nth(1).getAttribute("data-day")) as string;
+  const sunday = plus(saturday, 15);
+  await day(saturday).click();
+  await day(sunday).click({ modifiers: ["Shift"] });
+  for (const picked of [saturday, plus(saturday, 1), plus(saturday, 7), plus(saturday, 8), sunday])
+    await expect(day(picked)).toHaveAttribute("aria-pressed", "true");
+  // Only weekends: the Friday and Monday in between stay unpicked.
+  await expect(day(plus(saturday, 6))).toHaveAttribute("aria-pressed", "false");
+  await expect(day(plus(saturday, 9))).toHaveAttribute("aria-pressed", "false");
+});
+
 test("Markt planen: a market with a rhythm starts with its own dates picked, in its months only; a reload stays on step 2", async ({
   page,
 }) => {
@@ -220,6 +255,7 @@ test("Saison planen: nothing pre-ticked, one market's date is created and shows 
   await expect(page.getByRole("heading", { level: 1, name: "Saison planen" })).toBeVisible();
   await page.getByLabel("Saison", { exact: true }).selectOption(String(season));
   await expect(page).toHaveURL(new RegExp(`ziel=${season}`));
+  const planUrl = page.url(); // with the source season the page picked
   await page.waitForLoadState("networkidle");
 
   // Nothing is pre-ticked; "Erzeugen" waits for a tick.
@@ -260,7 +296,16 @@ test("Saison planen: nothing pre-ticked, one market's date is created and shows 
   await page.goto(
     `/kalender?ansicht=liste&ebenen=1&typ=flea,antique,city_festival,food_wine&ab=${date}`,
   );
-  await expect(page.locator("tr[data-event-row]").filter({ hasText: name }).first()).toBeVisible();
+  const created = page.locator("tr[data-event-row]").filter({ hasText: name }).first();
+  await expect(created).toBeVisible();
+
+  // Leave the data as found (TV15): the date goes again, so the next run proposes it again.
+  const href = (await created
+    .locator("a[href^='/veranstaltungen/']:not([data-event-trigger])")
+    .getAttribute("href")) as string;
+  await deleteEvent(page, href);
+  await page.goto(planUrl);
+  await expect(market.locator(`tr[data-season-date='${date}']`)).toHaveCount(1);
 });
 
 test("Veranstaltungen: Space previews a row, Enter opens it, back returns to the list", async ({
@@ -286,6 +331,12 @@ test("Veranstaltungen: Space previews a row, Enter opens it, back returns to the
   await expect(vorschau).toBeVisible();
   await expect(page).toHaveURL(/[?&]vorschau=/);
   await expect(vorschau.getByRole("link", { name: "Öffnen" })).toBeVisible();
+
+  // J with nothing focused starts at the first row also while the (non-modal) Vorschau is open (AU25).
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  await page.keyboard.press("j");
+  await expect(first).toBeFocused();
+  await expect(vorschau).toBeVisible();
 
   // Esc closes it again.
   await page.keyboard.press("Escape");

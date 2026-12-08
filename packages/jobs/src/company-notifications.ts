@@ -23,7 +23,7 @@ import {
   settings,
   task,
 } from "@marktwerk/db";
-import { and, eq, inArray, isNull, like, ne, or, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, like, ne, or } from "drizzle-orm";
 import { notOfPastEvent, OPEN_TASK_STATUSES, openSubtaskDues } from "./shared";
 
 export type CompanySweepResult = {

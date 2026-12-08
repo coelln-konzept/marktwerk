@@ -2,16 +2,18 @@ import {
   auditLog,
   checklist,
   document,
+  escalationLog,
   event,
   eventDuty,
   expense,
   marketPermitBlueprint,
+  notification,
   payable,
   permit,
   shift,
   task,
 } from "@marktwerk/db/schema";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
@@ -84,6 +86,39 @@ describe("deleteEvent", () => {
     expect(remainingPermits.map((r) => r.title)).toEqual(["Marktgenehmigung"]);
     expect(await exists(other.id)).toBe(true);
     expect(await db.select().from(task).where(eq(task.id, kept.id))).toHaveLength(1);
+  });
+
+  it("leaves no notification or escalation row about the event or its tasks (AU44)", async () => {
+    const own = await insertTask({ title: "Plakate", eventId });
+    const other = await insertEvent(cat, "Anderer", "2026-11-15");
+    const kept = await insertTask({ title: "Bleibt", eventId: other.id });
+    const about = (subjectType: string, subjectId: string, recipient: string | null) => ({
+      recipientStaffMemberId: recipient,
+      reason: "overdue" as const,
+      subjectType,
+      subjectId,
+      title: "Überfällig",
+      dedupeKey: `t:${subjectType}:${subjectId}:${recipient ?? "company"}`,
+    });
+    await db
+      .insert(notification)
+      .values([
+        about("task", own.id, cat.staff.anna.id),
+        about("task", own.id, null),
+        about("event", eventId, cat.staff.ben.id),
+        about("task", kept.id, cat.staff.anna.id),
+      ]);
+    await db.insert(escalationLog).values([
+      { subjectType: "task", subjectId: own.id, level: 2, dedupeKey: "e:own" },
+      { subjectType: "task", subjectId: kept.id, level: 2, dedupeKey: "e:kept" },
+    ]);
+
+    await deleteEvent(owner, eventId, NAME);
+
+    const left = await db.select().from(notification);
+    expect(left.map((n) => n.subjectId)).toEqual([kept.id]);
+    const logs = await db.select().from(escalationLog);
+    expect(logs.map((l) => l.subjectId)).toEqual([kept.id]);
   });
 
   it("writes the audit entry first, with a snapshot and the cascaded counts", async () => {
@@ -282,5 +317,31 @@ describe("deleteEvent cascades per-event permits and flags applied season permit
       .from(permit)
       .where(eq(permit.id, seasonPermit?.id as string));
     expect(reloaded?.datesChangedAt).not.toBeNull();
+  });
+
+  it("removes the notifications about the date's own permits it deletes; the season permit's stay (AU44)", async () => {
+    await blueprints();
+    const [first] = (await dates("2031-05-18", "2031-06-15")) as [string, string];
+    const [own] = await db.select().from(permit).where(eq(permit.eventId, first));
+    const [season] = await db.select().from(permit).where(eq(permit.scope, "market_season"));
+    const about = (subjectId: string, key: string) => ({
+      recipientStaffMemberId: cat.staff.anna.id,
+      reason: "permit_apply_by" as const,
+      subjectType: "permit",
+      subjectId,
+      title: "Frist",
+      dedupeKey: key,
+    });
+    await db
+      .insert(notification)
+      .values([about(own?.id as string, "p:own"), about(season?.id as string, "p:season")]);
+
+    await deleteEvent(owner, first, await eventName(first));
+
+    const left = await db
+      .select()
+      .from(notification)
+      .where(inArray(notification.dedupeKey, ["p:own", "p:season"]));
+    expect(left.map((n) => n.dedupeKey)).toEqual(["p:season"]);
   });
 });

@@ -10,6 +10,7 @@ import {
 } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import {
+  auditLog,
   document,
   obligation,
   obligationCompletion,
@@ -849,23 +850,14 @@ export async function completeObligation(
  * Applies only while nothing changed since (the obligation still has the schedule the completion produced),
  * otherwise `conflict`. Audited as "obligation.complete_undo".
  *
- * The payable that `completeObligation` created (`payableId`) is removed in the same transaction, as long as
- * nothing was paid on it and no document hangs on it; otherwise `conflict` and nothing is undone.
+ * What goes back (schedule, odometer, the payable) is read from the completion's "obligation.complete" audit entry
+ * (AU11: the client names only the completion). The payable that `completeObligation` created is removed in the
+ * same transaction, as long as nothing was paid on it and no document hangs on it; otherwise `conflict` and nothing
+ * is undone.
  */
-export async function undoObligationCompletion(
-  actor: Actor,
-  completionId: string,
-  previous: ObligationSchedule,
-  odometer: CompletionResult["odometer"],
-  payableId: string | null = null,
-): Promise<void> {
+export async function undoObligationCompletion(actor: Actor, completionId: string): Promise<void> {
   if (!can(actor.role, "company", "write")) forbidden();
   if (!isUuid(completionId)) throw new CompanyInputError("not_found");
-  const prev: ObligationSchedule = {
-    lastDoneOn: dateOrNull(previous?.lastDoneOn),
-    nextDueOn: dateOrNull(previous?.nextDueOn),
-    nextDueKm: intOrNull(previous?.nextDueKm, MAX_KM, "invalid_due"),
-  };
   await db.transaction(async (tx) => {
     const [completion] = await tx
       .select()
@@ -873,6 +865,31 @@ export async function undoObligationCompletion(
       .where(eq(obligationCompletion.id, completionId));
     if (!completion) throw new CompanyInputError("not_found");
     const current = await lockObligation(tx, completion.obligationId);
+    const [entry] = await tx
+      .select({ diff: auditLog.diff })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.action, "obligation.complete"),
+          eq(auditLog.entityType, "obligation"),
+          eq(auditLog.entityId, current.id),
+          sql`${auditLog.diff} ->> 'completionId' = ${completionId}`,
+        ),
+      )
+      .limit(1);
+    const recorded = entry?.diff as {
+      from?: Partial<ObligationSchedule>;
+      odometer?: CompletionResult["odometer"];
+      payableId?: unknown;
+    } | null;
+    if (!recorded?.from) throw new CompanyInputError("conflict");
+    const prev: ObligationSchedule = {
+      lastDoneOn: dateOrNull(recorded.from.lastDoneOn),
+      nextDueOn: dateOrNull(recorded.from.nextDueOn),
+      nextDueKm: intOrNull(recorded.from.nextDueKm, MAX_KM, "invalid_due"),
+    };
+    const odometer = recorded.odometer ?? null;
+    const payableId = typeof recorded.payableId === "string" ? recorded.payableId : null;
     // Only the newest completion owns the live schedule; undoing it needs that schedule untouched since.
     const isNewest = current.lastDoneOn === completion.doneOn;
     if (

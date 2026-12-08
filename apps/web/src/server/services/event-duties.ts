@@ -2,11 +2,12 @@ import "server-only";
 import { CLOSED_TASK_STATUSES, can } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { dutyRole, event, eventDuty, staffMember, task } from "@marktwerk/db/schema";
-import { and, eq, isNull, notInArray } from "drizzle-orm";
+import { and, eq, inArray, isNull, notInArray } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
+import { auditTaskEffects } from "./task-effects";
 
 export type EventDutyError = "not_found" | "invalid_role" | "invalid_staff" | "conflict";
 
@@ -87,9 +88,9 @@ export async function setEventDuty(
     else await tx.update(eventDuty).set({ staffMemberId }).where(where);
 
     // M2: the open tasks of this role follow the person, except those somebody assigned by hand.
-    const moved = await tx
-      .update(task)
-      .set({ assigneeId: staffMemberId })
+    const following = await tx
+      .select({ id: task.id, assigneeId: task.assigneeId })
+      .from(task)
       .where(
         and(
           eq(task.eventId, eventId),
@@ -98,7 +99,34 @@ export async function setEventDuty(
           notInArray(task.status, [...CLOSED_TASK_STATUSES]),
         ),
       )
-      .returning({ id: task.id });
+      .orderBy(task.id)
+      .for("update");
+    const moved = following.length
+      ? await tx
+          .update(task)
+          .set({ assigneeId: staffMemberId })
+          .where(
+            inArray(
+              task.id,
+              following.map((t) => t.id),
+            ),
+          )
+          .returning({ id: task.id })
+      : [];
+    // Each task that changed hands says so in its Verlauf (AU27).
+    await auditTaskEffects(
+      tx,
+      actor.id,
+      "event_duty",
+      following
+        .filter((t) => t.assigneeId !== staffMemberId)
+        .map((t) => ({
+          taskId: t.id,
+          before: { assigneeId: t.assigneeId },
+          after: { assigneeId: staffMemberId },
+        })),
+      { eventId, role: role.key },
+    );
 
     await audit(tx, actor.id, [
       {

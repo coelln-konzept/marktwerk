@@ -17,18 +17,7 @@ import {
 } from "@marktwerk/core";
 import { isTopLevel, subtaskAggregates } from "@marktwerk/db";
 import { event, eventPreset, eventType, task } from "@marktwerk/db/schema";
-import {
-  and,
-  asc,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  lte,
-  notInArray,
-  type SQL,
-} from "drizzle-orm";
+import { and, asc, eq, gte, inArray, isNotNull, lte, notInArray, type SQL } from "drizzle-orm";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { visibleTasks } from "../task-scope";

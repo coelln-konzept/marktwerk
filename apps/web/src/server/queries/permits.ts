@@ -1122,7 +1122,13 @@ export async function permitLinesByEvent(
 /**
  * Permit health and missing count per event (used by `listEvents` / event cards).
  */
+/**
+ * Permit health and the number of missing permits of several events at once (lists, calendar). Without
+ * `permit:read` every event maps to the neutral `{ health: null, missing: 0 }`, as `permitLinesByEvent` does
+ * (AU13: the health dot and "1 Genehmigung fehlt" must not tell field users about permits they cannot read).
+ */
 export async function permitSummaryByEvent(
+  actor: Actor,
   events: readonly {
     id: string;
     presetId?: string | null;
@@ -1132,8 +1138,10 @@ export async function permitSummaryByEvent(
   }[],
   today: string,
 ): Promise<Map<string, { health: HealthLevel | null; missing: number }>> {
-  const out = new Map<string, { health: HealthLevel | null; missing: number }>();
-  if (events.length === 0) return out;
+  const out = new Map<string, { health: HealthLevel | null; missing: number }>(
+    events.map((e) => [e.id, { health: null, missing: 0 }]),
+  );
+  if (events.length === 0 || !can(actor.role, "permit", "read")) return out;
   const [map, horizon] = await Promise.all([permitsForEvents(events, today), permitHorizonDays()]);
   for (const ev of events) {
     const rows = map.get(ev.id) ?? [];

@@ -17,7 +17,12 @@ import {
 } from "@marktwerk/db/schema";
 import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "../db";
-import { EventInputError, MAX_EVENT_DAYS, presetTemplate, validateDates } from "../services/events";
+import {
+  EventInputError,
+  MAX_EVENT_DAYS,
+  presetTemplate,
+  validatePlannableDates,
+} from "../services/events";
 import {
   desiredTasks,
   type EventContext,
@@ -48,7 +53,7 @@ export async function previewGeneration(
   rawDates: string[],
   options: { merge?: boolean } = {},
 ): Promise<GenerationPreview> {
-  const days = validateDates(rawDates);
+  const days = validatePlannableDates(rawDates);
   const template = await presetTemplate(presetId);
   const plan = options.merge
     ? groupConsecutiveDates(days, template.durationDays, MAX_EVENT_DAYS)

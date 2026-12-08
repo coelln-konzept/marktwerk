@@ -89,15 +89,37 @@ test("Kalender: Ebenen collapsed by default, two presets, tasks off, full market
 test('Kalender: "+ N weitere" opens the whole day in place; Escape closes it', async ({ page }) => {
   // Find a month with a full day (more than four entries), starting with this one.
   const start = new Date();
-  let more = page.getByRole("button", { name: /weitere Einträge? am .* anzeigen$/ }).first();
-  for (let i = 0; i < 12; i++) {
+  // "1 weiterer Eintrag am …" or "3 weitere Einträge am …"
+  const more = page
+    .getByRole("button", { name: /(weiterer Eintrag|weitere Einträge) am .* anzeigen$/ })
+    .first();
+  let found = false;
+  for (let i = 0; i < 12 && !found; i++) {
     const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
     const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
     await page.goto(`/kalender?ansicht=monat&monat=${month}`);
-    more = page.getByRole("button", { name: /weitere Einträge? am .* anzeigen$/ }).first();
-    if ((await more.count()) > 0) break;
+    await expect(page.getByRole("heading", { level: 1, name: "Kalender" })).toBeVisible();
+    found = (await more.count()) > 0;
+    // No button this month: then no day may show more than four entries, else the button is missing (the bug this
+    // test is for), not the data.
+    if (!found) {
+      const perDay = await page
+        .locator("table td")
+        .evaluateAll((cells) =>
+          cells.map((c) => c.querySelectorAll(":scope ul > li:not(:has(button))").length),
+        );
+      expect(
+        Math.max(0, ...perDay),
+        `a day in ${month} shows more than four entries`,
+      ).toBeLessThanOrEqual(4);
+    }
   }
-  test.skip((await more.count()) === 0, "no day with more than four entries in the next 12 months");
+  // Data-dependent: the seed may have no day with more than four entries (the Aufgaben layer is hidden). Said in the
+  // run's output, not only in the report's annotations.
+  const reason =
+    "no day with more than four entries in the next 12 months (seed data), every day checked";
+  if (!found) console.log(`skipped: ${reason}`);
+  test.skip(!found, reason);
   const url = page.url();
   const cell = more.locator("xpath=ancestor::td[1]");
   const shown = await cell.locator("ul > li").count(); // four entries + the button's li
@@ -153,8 +175,9 @@ test("Kalender: an event opens its popover in place (Monat and Liste); linkable,
     `/kalender?ansicht=liste&ebenen=1&typ=flea,antique,city_festival,food_wine&ab=${BUSY_MONTH}-01`,
   );
   await page.waitForLoadState("networkidle");
+  // The Monat above had a market in BUSY_MONTH, so its Liste (from the first of that month) has one too.
   const row = page.locator("tr[data-event-row]").first();
-  test.skip((await row.count()) === 0, "no event in the next six weeks");
+  await expect(row).toBeVisible();
   await expect(
     row.locator("a[href^='/veranstaltungen/']:not([data-event-trigger])"),
   ).toHaveAttribute(
@@ -184,7 +207,8 @@ test("Kalender: Jahr shows twelve months with market dots; a dot opens the popov
   // A dot: market colour + Kürzel, spoken as "<Markt> (<Kürzel>), <Wochentag> <Tag>. <Monat>".
   // (a market's dot: an Einzeltermin has no Kürzel)
   const dot = grid.locator('a[data-event-trigger][title*="), "]').first();
-  test.skip((await dot.count()) === 0, `no market date in ${year}`);
+  // The seed always holds next year's season (see BUSY_MONTH).
+  await expect(dot).toBeVisible();
   const label = (await dot.getAttribute("title")) as string;
   const match = /^(.+) \(([A-Z0-9ÄÖÜ]{1,4})\), [A-Z][a-z] \d{1,2}\. \S+/.exec(label);
   expect(match).not.toBeNull();
@@ -298,7 +322,7 @@ test("Besprechung: appears in the Kalender (Monat and Liste) and under Besprechu
   await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
 
   // Archive from the Vorschau: gone from the Übersicht, back with the undo.
-  await page.goto("/?vorschau=besprechung:" + (await appointmentId(page, name)));
+  await page.goto(`/?vorschau=besprechung:${await appointmentId(page, name)}`);
   await page.getByRole("dialog", { name }).getByRole("button", { name: "Archivieren" }).click();
   await expect(page.getByText(`Besprechung „${name}“ archiviert`)).toBeVisible();
   await expect(group.getByRole("link", { name })).toHaveCount(0);

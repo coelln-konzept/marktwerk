@@ -286,9 +286,20 @@ const MORE =
 export const MORE_IN_PLACE_MAX = 10;
 
 /**
+ * The label inside the button: trimmed to the capitals and the baseline, so "+ 2 weitere" (no descenders) sits
+ * in the middle of the box like the chevron instead of a pixel high (UXF1; browsers without `text-box` keep
+ * the plain line box).
+ */
+const MORE_LABEL = "[text-box:trim-both_cap_alphabetic]";
+
+/**
  * "+ N weitere …": a native disclosure, so the rest opens in place (no navigation, works without JS). With
  * `link` (the caller passes it when more than {@link MORE_IN_PLACE_MAX} rows are hidden) it is a link to the
  * full list instead, styled the same.
+ *
+ * The space around the button is its own (`--more-gap`, 6 px; a caller sets a smaller one in its
+ * `className`): the same above the button and below it, also once it is open and the rows follow (UXF1:
+ * the opened list used to start right under the button).
  */
 export function MoreDisclosure({
   label,
@@ -303,18 +314,20 @@ export function MoreDisclosure({
 }) {
   if (link)
     return (
-      <div className={cn("py-0.5", className)}>
+      <div className={cn("py-(--more-gap) [--more-gap:--spacing(1.5)]", className)}>
         <Link href={link.href as never} className={MORE}>
-          {link.label}
+          <span className={MORE_LABEL}>{link.label}</span>
           <ArrowRight aria-hidden className="size-3.5" />
         </Link>
       </div>
     );
   return (
-    <details className={cn("group py-0.5", className)}>
-      <summary className={MORE}>
+    <details
+      className={cn("group group/more py-(--more-gap) [--more-gap:--spacing(1.5)]", className)}
+    >
+      <summary className={cn(MORE, "group-open/more:mb-(--more-gap)")}>
         <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" />
-        {label}
+        <span className={MORE_LABEL}>{label}</span>
       </summary>
       {children}
     </details>
@@ -371,7 +384,7 @@ function MarketCluster({
         {items.length > DUE_PER_MARKET && (
           <li className="list-none">
             <MoreDisclosure
-              className="pl-7"
+              className="pl-7 [--more-gap:--spacing(0.5)]"
               label={t("moreAtMarket", { count: items.length - DUE_PER_MARKET, name: event.name })}
               link={
                 items.length - DUE_PER_MARKET > MORE_IN_PLACE_MAX && event.href
@@ -485,7 +498,7 @@ export async function DueGroups({
             <ul className="m-0 flex list-none flex-col p-0">
               {shown.map(render)}
               {hidden.length > 0 && (
-                <li className="list-none border-border-subtle border-t px-3 py-1">
+                <li className="list-none border-border-subtle border-t px-3">
                   <MoreDisclosure label={t("moreItems", { count: hiddenCount })}>
                     <ul className="m-0 -mx-3 flex list-none flex-col border-border-subtle border-t p-0">
                       {hidden.map(render)}

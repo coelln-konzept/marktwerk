@@ -1,14 +1,17 @@
 import "server-only";
 import { computeApplyBy, marketSeasonPermitCovers } from "@marktwerk/core";
 import {
+  auditLog,
+  document,
   event,
+  eventPreset,
   marketPermitBlueprint,
   permit,
   permitMarket,
   seasonBundleTemplate,
   seasonBundleTemplateMarket,
 } from "@marktwerk/db/schema";
-import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, notExists, sql } from "drizzle-orm";
 import type { Actor } from "../actor";
 import { audit } from "./audit";
 import type { Tx } from "./permits";
@@ -51,6 +54,16 @@ export async function ensurePermitsForNewEvents(
 
   const presetIds = [...new Set(withPreset.map((e) => e.presetId))];
   const seasons = [...new Set(withPreset.map((e) => e.season))];
+
+  // Two runs for the same Markt at the same time (two tabs, a double click) would both find no season permit and both
+  // make one (AU22). Locking the Märkte first makes the second run wait and then see the first one's permits. NO KEY
+  // UPDATE: the new events' foreign keys already hold KEY SHARE on these rows, which FOR UPDATE would deadlock against.
+  await tx
+    .select({ id: eventPreset.id })
+    .from(eventPreset)
+    .where(inArray(eventPreset.id, [...presetIds].sort()))
+    .orderBy(eventPreset.id)
+    .for("no key update");
 
   const blueprints = await tx
     .select()
@@ -160,8 +173,15 @@ export async function ensurePermitsForNewEvents(
     .from(seasonBundleTemplateMarket)
     .where(inArray(seasonBundleTemplateMarket.presetId, presetIds));
 
-  const templateIds = [...new Set(bundleLinks.map((l) => l.templateId))];
+  const templateIds = [...new Set(bundleLinks.map((l) => l.templateId))].sort();
   if (templateIds.length > 0) {
+    // A bundle spans several Märkte: runs for different Märkte of one bundle must not both create it (AU22).
+    await tx
+      .select({ id: seasonBundleTemplate.id })
+      .from(seasonBundleTemplate)
+      .where(inArray(seasonBundleTemplate.id, templateIds))
+      .orderBy(seasonBundleTemplate.id)
+      .for("update");
     const templates = await tx
       .select()
       .from(seasonBundleTemplate)
@@ -348,4 +368,114 @@ export async function updateEventPermitsOnMove(
     const applyBy = computeApplyBy(newStartsOn, row.leadTimeDays, row.applyByMd);
     await tx.update(permit).set({ applyBy, season: newSeason }).where(eq(permit.id, row.id));
   }
+}
+
+/**
+ * Undo of a "Markt planen" / "Saison planen" run (AU21, ADR 0026): archives the permits `ensurePermitsForNewEvents`
+ * created for the undone dates that nobody has worked on since (still `open`, no audit entry but their creation, no
+ * document) and that nothing else needs: a date's own permit (scope `event`) of an undone date; a season permit or
+ * season bundle only when no other date of its Markt (bundle: of its Märkte) in that season is left. Archived
+ * permits can be restored in the Archiv. Returns the archived permit ids.
+ */
+export async function archiveUntouchedRunPermits(
+  tx: Tx,
+  actorId: string,
+  undoneEventIds: readonly string[],
+): Promise<string[]> {
+  const ids = [...new Set(undoneEventIds)];
+  if (ids.length === 0) return [];
+  const undone = await tx
+    .select({ presetId: event.presetId, season: event.season })
+    .from(event)
+    .where(inArray(event.id, ids));
+  const presetIds = [...new Set(undone.flatMap((e) => (e.presetId ? [e.presetId] : [])))];
+  const seasons = [...new Set(undone.map((e) => e.season))];
+
+  const untouched = and(
+    isNull(permit.archivedAt),
+    eq(permit.status, "open"),
+    notExists(
+      tx
+        .select({ one: sql`1` })
+        .from(auditLog)
+        .where(
+          and(
+            eq(auditLog.entityType, "permit"),
+            eq(auditLog.entityId, permit.id),
+            ne(auditLog.action, "permit.create"),
+          ),
+        ),
+    ),
+    notExists(tx.select({ one: sql`1` }).from(document).where(eq(document.permitId, permit.id))),
+  );
+  // A live date of this Markt in this season (outside the undone ones).
+  const liveDateOf = (presetCol: unknown) =>
+    sql`exists (select 1 from ${event} e where e.preset_id = ${presetCol} and e.season = ${permit.season}
+      and e.archived_at is null and e.id not in (${sql.join(
+        ids.map((id) => sql`${id}`),
+        sql`, `,
+      )}))`;
+
+  const own = await tx
+    .select({ id: permit.id })
+    .from(permit)
+    .where(and(eq(permit.scope, "event"), inArray(permit.eventId, ids), untouched));
+  const seasonal =
+    presetIds.length === 0
+      ? []
+      : await tx
+          .select({ id: permit.id })
+          .from(permit)
+          .where(
+            and(
+              eq(permit.scope, "market_season"),
+              inArray(permit.presetId, presetIds),
+              inArray(permit.season, seasons),
+              untouched,
+              sql`not ${liveDateOf(permit.presetId)}`,
+            ),
+          );
+  const bundles =
+    presetIds.length === 0
+      ? []
+      : await tx
+          .select({ id: permit.id })
+          .from(permit)
+          .where(
+            and(
+              eq(permit.scope, "season_bundle"),
+              inArray(permit.season, seasons),
+              untouched,
+              sql`exists (select 1 from ${permitMarket} pm where pm.permit_id = ${permit.id}
+                and pm.preset_id in (${sql.join(
+                  presetIds.map((id) => sql`${id}`),
+                  sql`, `,
+                )}))`,
+              notExists(
+                tx
+                  .select({ one: sql`1` })
+                  .from(permitMarket)
+                  .where(
+                    and(
+                      eq(permitMarket.permitId, permit.id),
+                      sql`${liveDateOf(permitMarket.presetId)}`,
+                    ),
+                  ),
+              ),
+            ),
+          );
+  const archived = [...new Set([...own, ...seasonal, ...bundles].map((p) => p.id))].sort();
+  if (archived.length === 0) return [];
+  await tx.update(permit).set({ archivedAt: new Date() }).where(inArray(permit.id, archived));
+  await audit(
+    tx,
+    actorId,
+    archived.map((id) => ({
+      action: "permit.archive",
+      entityType: "permit",
+      entityId: id,
+      diff: { source: "event_undo", eventIds: ids },
+    })),
+  );
+  return archived;
 }

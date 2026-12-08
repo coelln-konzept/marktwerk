@@ -83,15 +83,16 @@ export async function setPermitStatusAction(
   }
 }
 
+/** Undo toast of a status step: the server reads what to write back from the audit entry (AU11). */
 export async function restorePermitStatusAction(
   id: string,
-  previous: PermitStatusState,
+  expected: string,
   eventId?: string | null,
 ): Promise<ActionResult<null>> {
   await requirePermission("permit", "write");
   const actor = await getActor();
   try {
-    await restorePermitStatus(actor, id, previous);
+    await restorePermitStatus(actor, id, expected);
     revalidatePermitViews(eventId);
     return { ok: true, data: null };
   } catch (error) {

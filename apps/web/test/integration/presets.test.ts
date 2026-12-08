@@ -9,7 +9,7 @@ import {
   venue,
 } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
 import { previewGeneration } from "@/server/queries/generation-preview";
 import { getMarketShortCodes } from "@/server/queries/market-short-codes";
@@ -647,7 +647,10 @@ describe("existing events", () => {
 describe("listPresetsForGeneration: past dates for the Markt planen rule (UX-015)", () => {
   it("lists the market's held dates of the last two years, without cancelled and future ones", async () => {
     const festival = cat.presets.festival;
-    // A Fr–So market (3 days) on the first Friday of the month.
+    // A Fr–So market (3 days) on the first Friday of the month. Planned in 2025, so 2024 was still plannable
+    // (last year to five years ahead, AU22).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-06-01T10:00:00+02:00"));
     const created = await createEventsFromPreset(owner, festival.id, [
       "2024-05-03",
       "2026-04-03",
@@ -655,7 +658,7 @@ describe("listPresetsForGeneration: past dates for the Markt planen rule (UX-015
       "2026-06-05",
       "2026-07-03",
       "2027-04-02",
-    ]);
+    ]).finally(() => vi.useRealTimers());
     const cancelled = created.find((c) => c.startsOn === "2026-07-03");
     if (!cancelled) throw new Error("not created");
     await db.update(event).set({ status: "cancelled" }).where(eq(event.id, cancelled.id));

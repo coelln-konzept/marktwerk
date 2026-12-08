@@ -6,7 +6,7 @@ import {
   type PermitStatus,
   splitPermitTransitions,
 } from "@marktwerk/core";
-import { Check, CheckCircle2, MoreHorizontal, TriangleAlert } from "lucide-react";
+import { Check, CheckCircle2, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
@@ -91,7 +91,9 @@ export function PermitStatusFlow({
           key: `permit:${permitId}`,
           actionLabel: t("undo"),
           onAction: async () => {
-            await restorePermitStatusAction(permitId, res.data.previous, eventId);
+            const undone = await restorePermitStatusAction(permitId, to, eventId);
+            // Somebody changed the permit since: nothing is written back (AU11).
+            if (!undone.ok) showToast({ message: t("undoConflict"), tone: "error" });
             router.refresh();
           },
         });

@@ -239,7 +239,7 @@ async function loadCompanyRows(
     let openSubtasks = 0;
     let subjectSnooze: string | null = null;
     let market: CompanyMarket | null = null;
-    let href = n.link ?? "/benachrichtigungen";
+    let href = n.link ?? "/";
     if (key.kind.startsWith("task_")) {
       const t = taskById.get(key.subjectId);
       if (t) {

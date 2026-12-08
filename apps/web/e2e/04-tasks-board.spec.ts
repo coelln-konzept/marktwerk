@@ -427,3 +427,78 @@ test("Task drawer: a contact is picked, called from the drawer, removed and put 
   await drawer.getByRole("button", { name: `„${title}“ löschen` }).click();
   await expect(drawer).toBeHidden();
 });
+
+test("Task drawer: opening another task drops the open editor, so its values never reach that task (AU12)", async ({
+  page,
+}) => {
+  await page.goto("/veranstaltungen");
+  const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
+  await page.goto(`${href}/board`);
+  const rows = page.locator("li[data-row]");
+  const titleA = ((await rows.nth(0).locator("a").first().textContent()) ?? "").trim();
+  const titleB = ((await rows.nth(1).locator("a").first().textContent()) ?? "").trim();
+  expect(titleA).not.toBe(titleB);
+  await page.waitForLoadState("networkidle");
+
+  await rows.nth(0).locator("a").first().click();
+  const drawer = page.getByRole("dialog");
+  const heading = drawer.getByRole("heading", { level: 2 });
+  await expect(heading).toHaveText(titleA);
+  const edit = drawer.getByRole("button", { name: "Titel und Beschreibung bearbeiten" });
+  await edit.click();
+  const titleField = heading.locator("input");
+  await titleField.fill("AU12 Entwurf");
+
+  // B opens in the same drawer: its own title, the editor closed (nothing of A's draft is left to save).
+  await rows.nth(1).locator("a").first().click();
+  await expect(heading).toHaveText(titleB);
+  await expect(titleField).toHaveCount(0);
+  await expect(edit).toBeVisible();
+  // Opened for B, the editor holds B's title.
+  await edit.click();
+  await expect(titleField).toHaveValue(titleB);
+  await page.keyboard.press("Escape");
+
+  // Neither task took the draft.
+  await expect(rows.getByText("AU12 Entwurf")).toHaveCount(0);
+});
+
+test("Task drawer: subtasks typed in quick succession are all saved while another task opens in the drawer (AU12)", async ({
+  page,
+}) => {
+  // A throwaway task, as in the subtask test above.
+  await page.goto("/veranstaltungen");
+  const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
+  await page.goto(`${href}/genehmigungen`);
+  await page.waitForLoadState("networkidle");
+  await page.getByRole("button", { name: "Aufgabe", exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
+  const title = `E2E AU12 ${Date.now()}`;
+  await dialog.getByLabel("Titel").fill(title);
+  await dialog.getByRole("button", { name: "Aufgabe anlegen" }).click();
+  await expect(page).toHaveURL(/[?&]aufgabe=/);
+  await page.waitForLoadState("networkidle");
+  const drawer = page.getByRole("dialog");
+  const heading = drawer.getByRole("heading", { level: 2 });
+  await expect(heading).toHaveText(title);
+
+  // Two Enters in a row, then straight into the first subtask (same drawer) and back to the parent.
+  const add = drawer.getByRole("textbox", { name: "Unteraufgabe hinzufügen" });
+  await add.fill("AU12 eins");
+  await add.press("Enter");
+  await add.fill("AU12 zwei");
+  await add.press("Enter");
+  await drawer.getByRole("link", { name: "AU12 eins", exact: true }).click();
+  await expect(heading).toHaveText("AU12 eins");
+  // The subtask's own drawer starts clean: no draft, no queued rows of its parent.
+  await expect(drawer.getByText("AU12 zwei")).toHaveCount(0);
+  await drawer.getByRole("link", { name: `„${title}“`, exact: true }).click();
+  await expect(heading).toHaveText(title);
+  for (const sub of ["AU12 eins", "AU12 zwei"])
+    await expect(drawer.getByRole("link", { name: sub, exact: true })).toBeVisible();
+  await expect(drawer.getByText("0/2 erledigt", { exact: true })).toBeVisible();
+
+  // Clean up: delete the throwaway task.
+  await drawer.getByRole("button", { name: `„${title}“ löschen` }).click();
+  await expect(drawer).toBeHidden();
+});

@@ -1091,7 +1091,10 @@ export async function restoreTemplateItems(
     const { key, ...rest } = row;
     if (typeof key !== "string" || !RESTORED_KEY.test(key))
       throw new TemplateInputError("invalid_input");
-    return { key, fields: normalizeItem(rest) };
+    const fields = normalizeItem(rest);
+    // The same rules as a new or edited row (AU27): an undo cannot bring back what the editor would refuse.
+    checkFields(fields, key);
+    return { key, fields };
   });
   if (new Set(restoring.map((r) => r.key)).size !== restoring.length)
     throw new TemplateInputError("invalid_input");
