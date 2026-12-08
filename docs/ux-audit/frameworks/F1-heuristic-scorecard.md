@@ -39,7 +39,7 @@ marktwerk is the internal operations app of one Cologne company running about 17
 | FL10 | Pflichten: obligations, vehicles, defects | manager | `/firma` |
 
 ### 1.3 Environment
-Desktop 1440×900 plus phone 390×844 (and 320 px for reflow). Light and dark. Standard and Kompakt density. Throttle to Fast 4G for response checks. Test with realistic data (17 Märkte, hundreds of tasks), not an empty tenant, and also once with an empty list.
+Desktop 1440×900 plus phone 390×844 (and 320 px for reflow). Light and dark (one density since 2026-12-02). Throttle to Fast 4G for response checks. Test with realistic data (17 Märkte, hundreds of tasks), not an empty tenant, and also once with an empty list.
 
 ---
 
@@ -123,7 +123,7 @@ Each row: **ID** | what to check (L = live, C = code) | **4 =** pass anchor, **0
 | D5★ | **Formats** (`de-DE`, Europe/Berlin): `16.05.2026`, `Sa 16.05.`, `14:30 Uhr`, `1.234,56 €`, `4,50 m`, "KW 20", Monday-first. L: every surface incl. digest, notification, calendar, picker. Check KW at 28.12.2026 / 01.01.2027 (KW 53) and a DST day. | 4: identical everywhere. 0–1: ISO or US format, Sunday-first, KW mismatch between screens. | UXC §8, G3 |
 | D6★ | **Offsets are never raw.** "T-240" (or equivalent) always shows the resolved date and a plain German phrase ("240 Tage vorher = 15.03.2026"), live while editing. | 4: always. 0–1: raw offset only. | N2, N6 |
 | D7★ | **Error messages.** Force: empty required, bad date, duplicate, end before start, permission denied, expired magic link, network failure, 500. German; one cause; says how to fix; next to the field with icon+text; focus on the wrong field; input preserved; no raw Supabase/Postgres/RLS/zod text; no "Fehler aufgetreten"; no blame ("ungültig"). | 4: all constructive. 2: generic but near field. 0–1: raw system text, form wiped, or toast-only. | N9, G4, W-3.3.1/3.3.3 |
-| D8 | **Help in context.** One-line hint beside non-obvious concepts: work per date vs per Ort and season vs per year (ADR 0024), permit stages, städtisch/privat. First-run hint once and dismissible (Vorschau with Space, Strg+K, Kompakt). No forced tour. | 4: concise, current, German, dismissible. 0–1: users must ask the Büroleitung. | N10, UXC §11 |
+| D8 | **Help in context.** One-line hint beside non-obvious concepts: work per date vs per Ort and season vs per year (ADR 0024), permit stages, städtisch/privat. First-run hint once and dismissible (Vorschau with Space, Strg+K). No forced tour. | 4: concise, current, German, dismissible. 0–1: users must ask the Büroleitung. | N10, UXC §11 |
 | D9★ | **Empty states teach.** Say what the area is for, why it is empty, and give a verb-first action. Differ by no-data, filtered, no-permission. | 4: all three. 0–1: "Keine Daten". | UXC §6, N5 |
 | D10 | **Plurals, quotes, long words.** "1 Aufgabe / 3 Aufgaben", „…“ quotes, no clipped compounds, truncation always has a tooltip, `hyphens: auto`. | 4: clean. 0–1: "1 Aufgaben", clipped buttons. | UXC §8, G5 |
 
@@ -136,10 +136,10 @@ Each row: **ID** | what to check (L = live, C = code) | **4 =** pass anchor, **0
 | E4★ | **Colour budget and roles.** Teal is the only accent. Markt colour is identity only: thin bar or dot beside the name, never a background, never a status colour. Event-type colours never status. Greyscale: market and status still tell apart (name next to colour). | 4: no collision, name always present. 0–1: colour is the only market identifier, or red used decoratively. | UXC §9, N15, W-1.4.1 |
 | E5★ | **Data points per row/card ≤6**, chips and badges per row ≤3 types. Leading element is the identifying text (what + which Markt), not an icon/ID. | 4: ≤6 and scannable (F-pattern first words). 0–1: >8 or identical first words. | N16, N17 |
 | E6 | **Type system.** Inventory sizes via devtools: tokens only (page title 22, section h2 18, panel 15, body 14, small 13, tiny 12). `.tabular` on money, dates, counts; running text ≤~70 chars. | 4: ≤5 sizes, tokens only. 0–1: ad-hoc sizes, proportional digits in columns. | UXC §9, N16 |
-| E7★ | **Tables.** First column a human name; sticky header; numbers right-aligned tabular; row height 40 (Standard) / 32 (Kompakt); row actions findable by keyboard and touch (UXC allows hover-reveal: tag [DOC-RISK] if touch or keyboard cannot reach them); selected/focused row = tint + 2 px ring. | 4: all. 0–1: ID first column, header scrolls away, hover-only actions unreachable on phone. | UXC §6, §10, N18 |
+| E7★ | **Tables.** First column a human name; sticky header; numbers right-aligned tabular; row height 40; row actions findable by keyboard and touch (UXC allows hover-reveal: tag [DOC-RISK] if touch or keyboard cannot reach them); selected/focused row = tint + 2 px ring. | 4: all. 0–1: ID first column, header scrolls away, hover-only actions unreachable on phone. | UXC §6, §10, N18 |
 | E8★ | **Progressive disclosure ≤2 levels.** page → drawer is the maximum; no drawer in drawer, no modal over drawer for routine work; rare fields collapsed (Eckdaten, Regeln). | 4: ≤2 levels. 0–1: ≥3 or frequent fields hidden. | N19 |
 | E9★ | **German text expansion.** 390 px and 320 px: nothing clipped or overlapping, tabs scroll inside their bar, no fixed-width buttons. WCAG text-spacing override applied: no loss. | 4: clean. 0–1: clipped labels, horizontal page scroll. | UXC §1.9, W-1.4.10/1.4.12 |
-| E10 | **Theme and density.** Light, dark, Kompakt: same hierarchy, contrast holds, no token left unset. | 4: all modes pass. 0–1: unreadable in one. | UXC §9 |
+| E10 | **Theme.** Light and dark: same hierarchy, contrast holds, no token left unset. | 4: all modes pass. 0–1: unreadable in one. | UXC §9 |
 
 ### Group F – Efficiency and cognitive load (H6, H7)
 | ID | Check | Pass / fail anchors | Src |
@@ -294,7 +294,6 @@ Not evaluated / blocked: <what and why>
 | Strg+K / Übersicht link only for Benachrichtigungen (bell hidden) | Decision 2026-11 | Hidden entry points reduce discoverability | H3 and C2: pass only if must-do items are on Übersicht |
 | "du" where an address is needed | UXC §8 | None binding; consistency matters | D2: score consistency, not the choice |
 | Hidden modules / Board by URL | Decision 2026-10-22, 2026-11-03 | – | Do not file absence; file dead links |
-| Compact density labels beside fields | "still to be built" | – | Do not file as a defect; mark not evaluated |
 
 ---
 
