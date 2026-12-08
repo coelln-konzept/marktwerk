@@ -198,7 +198,7 @@ describe("permit requirements", () => {
       .set({ defaultDuties: { permits: cat.staff.anna.id } })
       .where(eq(eventPreset.id, cat.presets.flea.id));
     // The events exist before the venue has any requirement.
-    await createEventsFromPreset(owner, cat.presets.flea.id, ["2099-05-03", "2099-06-07"]);
+    await createEventsFromPreset(owner, cat.presets.flea.id, ["2031-05-04", "2031-06-01"]);
     expect(await db.select().from(permit)).toHaveLength(0);
 
     await createRequirement(

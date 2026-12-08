@@ -77,17 +77,15 @@ export async function restoreCancelled(
   }
 }
 
-/** Undo toast: back to the previous status. */
+/** Undo toast: back to the status before the newest change (read on the server, AU11). */
 export async function undoStatus(
   eventId: string,
   expected: string,
-  previous: string,
-  previousReason: string | null,
 ): Promise<ActionResult<{ to: string; tasks: number }>> {
   await requirePermission("event", "write");
   const actor = await getActor();
   try {
-    const data = await revertEventStatus(actor, eventId, expected, previous, previousReason);
+    const data = await revertEventStatus(actor, eventId, expected);
     refresh();
     return { ok: true, data: { to: data.to, tasks: data.tasks } };
   } catch (error) {
