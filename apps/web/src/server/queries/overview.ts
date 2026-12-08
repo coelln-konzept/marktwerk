@@ -139,9 +139,11 @@ export async function listDueItems(
   actor: Actor,
   today: string,
   hide: ModuleHide = {},
+  options: { includePermits?: boolean } = {},
 ): Promise<DueItem[]> {
+  const includePermits = options.includePermits ?? true;
   const feeds = await Promise.all([
-    permits.dueItems(actor, today),
+    includePermits ? permits.dueItems(actor, today) : [],
     hide.finance ? [] : finance.dueItems(actor, today),
     tasks.dueItems(actor, today),
     hide.team ? [] : hours.dueItems(actor, today),
@@ -168,7 +170,8 @@ export async function getOverview(
     listEvents(actor, {}).then((rows) =>
       rows.map((r) => ({ ...r, health: maskHealth(r.health, hide) })),
     ),
-    listDueItems(actor, today, hide).then(withWaiting),
+    // Permits have their own dedicated panel at the bottom of Übersicht; exclude from TodayCard to avoid duplication.
+    listDueItems(actor, today, hide, { includePermits: false }).then(withWaiting),
     tasks.pastEventCleanup(actor, today),
     listOtherTasks(actor, today, hide),
     permits.listOverviewPermits(actor, today),

@@ -258,12 +258,6 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
               </FilterChip>
             )}
             <FilterChip
-              href={hrefWith(PATH, sp, { status: "open", fokus: undefined })}
-              active={status === "open"}
-            >
-              {tStatus("open")} ({hub.counts.open})
-            </FilterChip>
-            <FilterChip
               href={hrefWith(PATH, sp, { status: "applied", fokus: undefined })}
               active={status === "applied"}
             >
@@ -274,26 +268,6 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
               active={status === "granted"}
             >
               {tStatus("granted")} ({hub.counts.granted})
-            </FilterChip>
-          </FilterChips>
-        </FilterGroup>
-
-        <FilterGroup label={t("categoryLabel")}>
-          <FilterChips>
-            <FilterChip href={hrefWith(PATH, sp, { kategorie: undefined })} active={!category}>
-              {t("allCategories")}
-            </FilterChip>
-            <FilterChip
-              href={hrefWith(PATH, sp, { kategorie: "city" })}
-              active={category === "city"}
-            >
-              {tCat("city")}
-            </FilterChip>
-            <FilterChip
-              href={hrefWith(PATH, sp, { kategorie: "external" })}
-              active={category === "external"}
-            >
-              {tCat("external")}
             </FilterChip>
           </FilterChips>
         </FilterGroup>
@@ -383,7 +357,12 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
 
                 {group.eventPermits.length > 0 && (
                   <details
-                    open={perEventContainsSelected}
+                    open={
+                      perEventContainsSelected ||
+                      Boolean(focus) ||
+                      Boolean(status) ||
+                      perEventOpen > 0
+                    }
                     className={cn("group", group.seasonPermits.length > 0 && "border-t")}
                   >
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-surface-2/40 px-4 py-2 text-muted-foreground text-tiny transition-colors hover:bg-hover [&::-webkit-details-marker]:hidden">

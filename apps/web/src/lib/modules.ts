@@ -25,6 +25,8 @@ export const HIDDEN_MODULES = {
   booking: true,
   /** Wissen's sidebar entry (cleanup 2026-11-10): the route shows "noch nicht freigeschaltet" (UX-D7). */
   knowledgeBase: true,
+  /** Task Mail/WhatsApp reminder settings: hidden until outbound delivery is wired. */
+  notifications: true,
 } as const;
 
 export type HiddenModule = keyof typeof HIDDEN_MODULES;
@@ -77,7 +79,7 @@ export function isLockedArea(area: string, hide: ModuleHide = HIDDEN_MODULES): a
 
 /** Rewrites for `next.config.ts`: every hidden area, with and without sub-routes, to its locked page. */
 export function lockedAreaRewrites(hide: ModuleHide = HIDDEN_MODULES) {
-  return (Object.keys(LOCKED_AREAS) as LockedArea[])
+  const topLevel = (Object.keys(LOCKED_AREAS) as LockedArea[])
     .filter((area) => isLockedArea(area, hide))
     .flatMap((area) => {
       const { path } = LOCKED_AREAS[area];
@@ -87,4 +89,18 @@ export function lockedAreaRewrites(hide: ModuleHide = HIDDEN_MODULES) {
         { source: `${path}/:path*`, destination },
       ];
     });
+  const eventSubRoutes: { source: string; destination: string }[] = [];
+  if (hide.team) {
+    eventSubRoutes.push({
+      source: "/veranstaltungen/:id/team",
+      destination: "/nicht-freigeschaltet/team",
+    });
+  }
+  if (hide.finance) {
+    eventSubRoutes.push({
+      source: "/veranstaltungen/:id/geld",
+      destination: "/nicht-freigeschaltet/finanzen",
+    });
+  }
+  return [...topLevel, ...eventSubRoutes];
 }

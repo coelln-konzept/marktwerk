@@ -144,29 +144,30 @@ export async function OtherTasks({
   const hidden = tasks.slice(GROUP_ROWS);
   return (
     <section aria-labelledby="other-tasks-title" className="@container">
-      <h3
-        id="other-tasks-title"
-        className="m-0 flex items-center gap-2 border-border border-y bg-status-neutral-bg px-4 py-2 font-semibold text-body text-foreground"
-      >
-        <ListTodo aria-hidden className="size-4 shrink-0" />
-        {t("groups.other")}
-        <span className="tabular inline-grid h-5 min-w-6 place-items-center rounded-full bg-card/80 px-1.5 font-semibold text-tiny">
-          {tasks.length}
-        </span>
-      </h3>
-      <p className="m-0 px-4 pt-2 text-muted-foreground text-small">{t("other.hint")}</p>
-      <ul className="m-0 flex list-none flex-col p-0">
-        {shown.map(row)}
-        {hidden.length > 0 && (
-          <li className="list-none border-border-subtle border-t px-3">
-            <MoreDisclosure label={t("moreItems", { count: hidden.length })}>
-              <ul className="m-0 -mx-3 flex list-none flex-col border-border-subtle border-t p-0">
-                {hidden.map(row)}
-              </ul>
-            </MoreDisclosure>
-          </li>
-        )}
-      </ul>
+      <details className="group border-border border-t">
+        <summary
+          id="other-tasks-title"
+          className="flex cursor-pointer list-none items-center gap-2 bg-surface-2/60 px-4 py-2 font-medium text-foreground-2 text-small transition-colors hover:bg-hover [&::-webkit-details-marker]:hidden"
+        >
+          <ListTodo aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          {t("groups.other")}
+          <span className="tabular inline-grid h-5 min-w-6 place-items-center rounded-full bg-card/80 px-1.5 font-semibold text-tiny">
+            {tasks.length}
+          </span>
+        </summary>
+        <ul className="m-0 flex list-none flex-col border-border-subtle border-t p-0">
+          {shown.map(row)}
+          {hidden.length > 0 && (
+            <li className="list-none border-border-subtle border-t px-3">
+              <MoreDisclosure label={t("moreItems", { count: hidden.length })}>
+                <ul className="m-0 -mx-3 flex list-none flex-col border-border-subtle border-t p-0">
+                  {hidden.map(row)}
+                </ul>
+              </MoreDisclosure>
+            </li>
+          )}
+        </ul>
+      </details>
     </section>
   );
 }
