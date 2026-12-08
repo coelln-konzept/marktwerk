@@ -210,7 +210,22 @@
       "contactRemoved": "{name} hat den Kontakt „{contact}“ entfernt",
       "carryForward": "{name} hat die Aufgabe für künftige Termine übernommen.",
       "carryForwardRemove": "{name} hat die Aufgabe aus künftigen Terminen entfernt.",
-      "carryForwardUndo": "{name} hat die Übernahme in künftige Termine rückgängig gemacht."
+      "carryForwardUndo": "{name} hat die Übernahme in künftige Termine rückgängig gemacht.",
+      "createdVia": "Aufgabe angelegt: {cause} ({name}).",
+      "effectStatus": "Status von „{from}“ auf „{to}“: {cause} ({name}).",
+      "effectDue": "Fälligkeit geändert: {cause} ({name}).",
+      "effectAssign": "Zuständigkeit geändert: {cause} ({name}).",
+      "effectOther": "Geändert: {cause} ({name}).",
+      "cause": {
+        "permit": "Genehmigung angelegt oder bearbeitet",
+        "permit_status": "Status der Genehmigung geändert",
+        "permit_condition": "Auflagen der Genehmigung geändert",
+        "permit_archive": "Genehmigung entfernt oder wiederhergestellt",
+        "event_status": "Status der Veranstaltung geändert",
+        "event_duty": "Team der Veranstaltung geändert",
+        "anchor_shift": "Veranstaltung verschoben",
+        "template": "Vorlage übernommen"
+      }
     },
     "snooze": {
       "title": "Zurückstellen",

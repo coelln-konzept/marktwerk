@@ -60,14 +60,12 @@ export function useRestoreCancelled(eventId: string) {
         showError(errorText(result.error));
         return;
       }
-      const { to, previousReason, tasks } = result.data;
+      const { to, tasks } = result.data;
       showToast({
         message: messages.restored(to, tasks),
         actionLabel: t("status.undo"),
         onAction: async () => {
-          const undone = await callAction(() =>
-            undoStatus(eventId, to, "cancelled", previousReason),
-          );
+          const undone = await callAction(() => undoStatus(eventId, to));
           if (undone.ok) showToast({ message: messages.reverted("cancelled", undone.data.tasks) });
           else showError(errorText(undone.error));
         },
@@ -149,12 +147,12 @@ export function useStatusChange({
       }
       setCancelOpen(false);
       setReason("");
-      const { from, previousReason, tasks } = result.data;
+      const { from, tasks } = result.data;
       showToast({
         message: messages.changed(from, to, tasks),
         actionLabel: t("status.undo"),
         onAction: async () => {
-          const undone = await callAction(() => undoStatus(eventId, to, from, previousReason));
+          const undone = await callAction(() => undoStatus(eventId, to));
           if (undone.ok) showToast({ message: messages.reverted(from, undone.data.tasks) });
           else showError(errorText(undone.error));
         },

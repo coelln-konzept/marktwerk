@@ -154,6 +154,8 @@ export async function archiveEventIncome(
       )
       .for("update");
     if (!current) throw new EventBudgetInputError("not_found");
+    // Restoring a line that is on the list changes nothing and writes nothing (AU27).
+    if (restore && !current.archivedAt) return { eventId: current.eventId, label: current.label };
     await tx
       .update(eventIncome)
       .set({ archivedAt: restore ? null : new Date() })

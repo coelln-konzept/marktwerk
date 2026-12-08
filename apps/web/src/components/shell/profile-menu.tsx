@@ -1,8 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import { Check, ChevronDown, Keyboard, LogOut, SlidersHorizontal } from "lucide-react";
-import Link from "next/link";
+import { Check, ChevronDown, Keyboard, LogOut } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useTransition } from "react";
@@ -21,21 +20,11 @@ const item =
 const label =
   "px-2 pt-2 pb-1 font-semibold text-[11px] text-muted-foreground uppercase tracking-wider";
 
-/** Profile menu at the bottom of the sidebar: Einstellungen, language, theme (System/Hell/Dunkel), density, sign out. */
-export function ProfileMenu({
-  name,
-  role,
-  theme,
-  density,
-  showSettings,
-}: {
-  name: string;
-  role: string;
-  theme: string;
-  density: string;
-  /** Einstellungen (also at the foot of the sidebar); only for people who may read the settings. */
-  showSettings?: boolean;
-}) {
+/**
+ * Profile menu at the bottom of the sidebar: theme (System/Hell/Dunkel), language, shortcuts, sign out.
+ * Einstellungen is not here: it sits at the foot of the sidebar (UXF2).
+ */
+export function ProfileMenu({ name, role, theme }: { name: string; role: string; theme: string }) {
   const t = useTranslations("profile");
   const tLang = useTranslations("language");
   const locale = useLocale();
@@ -62,15 +51,6 @@ export function ProfileMenu({
       <Menu.Portal>
         <Menu.Positioner side="top" align="start" sideOffset={6} className="z-50">
           <Menu.Popup className="flex min-w-[220px] flex-col rounded-[10px] border bg-popover p-1 text-popover-foreground shadow-pop outline-hidden">
-            {showSettings && (
-              <>
-                <Menu.LinkItem render={<Link href={"/einstellungen" as never} />} className={item}>
-                  <SlidersHorizontal aria-hidden className="size-4 text-muted-foreground" />
-                  {t("settings")}
-                </Menu.LinkItem>
-                <Menu.Separator className="my-1 border-border-subtle border-t" />
-              </>
-            )}
             <Menu.Group>
               <Menu.GroupLabel className={label}>{t("design")}</Menu.GroupLabel>
               <Menu.RadioGroup
@@ -90,30 +70,6 @@ export function ProfileMenu({
                       </Menu.RadioItemIndicator>
                     </span>
                     {themeLabel(value)}
-                  </Menu.RadioItem>
-                ))}
-              </Menu.RadioGroup>
-            </Menu.Group>
-            <Menu.Separator className="my-1 border-border-subtle border-t" />
-            <Menu.Group>
-              <Menu.GroupLabel className={label}>{t("density")}</Menu.GroupLabel>
-              <Menu.RadioGroup
-                defaultValue={density}
-                onValueChange={(value) => {
-                  document.documentElement.dataset.density = String(value);
-                  startTransition(async () => {
-                    await safe(() => setDisplayPreference({ density: String(value) }));
-                  });
-                }}
-              >
-                {(["standard", "compact"] as const).map((value) => (
-                  <Menu.RadioItem key={value} value={value} closeOnClick={false} className={item}>
-                    <span className="w-4">
-                      <Menu.RadioItemIndicator>
-                        <Check className="size-4" />
-                      </Menu.RadioItemIndicator>
-                    </span>
-                    {t(`densities.${value}`)}
                   </Menu.RadioItem>
                 ))}
               </Menu.RadioGroup>

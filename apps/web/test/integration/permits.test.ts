@@ -15,6 +15,7 @@ import {
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
+import { getTaskDetail } from "@/server/queries/tasks";
 import { changeEventStatus } from "@/server/services/event-lifecycle";
 import { createEventsFromPreset, undoGeneratedEvents } from "@/server/services/events";
 import { archivePermit, restorePermit } from "@/server/services/permit-archive";
@@ -25,6 +26,7 @@ import {
   unlinkEventFromPermit,
 } from "@/server/services/permit-event-links";
 import { fillLogbookForEvents } from "@/server/services/permit-logbook";
+import { restoreRequirement } from "@/server/services/permit-requirements";
 import {
   reinstatePermit,
   restorePermitStatus,
@@ -414,7 +416,7 @@ describe("permit status flow", () => {
     });
 
     // Undo writes the expected decision back; left empty, the answer is not watched.
-    await restorePermitStatus(owner, p.id, "applied", applied.previous, applied.closedTaskIds);
+    await restorePermitStatus(owner, p.id, "applied");
     [row] = await db.select().from(permit).where(eq(permit.id, p.id));
     expect(row).toMatchObject({ status: "not_started", appliedAt: null });
     expect(row?.expectedDecisionOn).toBe(p.expectedDecisionOn);
@@ -422,7 +424,7 @@ describe("permit status flow", () => {
     [row] = await db.select().from(permit).where(eq(permit.id, p.id));
     expect(row).toMatchObject({ appliedAt: today, expectedDecisionOn: null });
 
-    const granted = await setPermitStatus(owner, p.id, "granted", {
+    await setPermitStatus(owner, p.id, "granted", {
       referenceNo: "  OA-77  ",
       grantedAt: today,
       validFrom: "2027-01-01",
@@ -436,7 +438,7 @@ describe("permit status flow", () => {
       validFrom: "2027-01-01",
       validUntil: "2027-12-31",
     });
-    await restorePermitStatus(owner, p.id, "granted", granted.previous, granted.closedTaskIds);
+    await restorePermitStatus(owner, p.id, "granted");
     [row] = await db.select().from(permit).where(eq(permit.id, p.id));
     expect(row).toMatchObject({
       status: "applied",
@@ -519,27 +521,48 @@ describe("permit status flow", () => {
     const p = await newPermit();
     const moved = await setPermitStatus(owner, p.id, "applied");
     expect(moved.previous.status).toBe("not_started");
-    const restored = await restorePermitStatus(
-      owner,
-      p.id,
-      "applied",
-      moved.previous,
-      moved.closedTaskIds,
-    );
+    const restored = await restorePermitStatus(owner, p.id, "applied");
     expect(restored.changed).toBe(true);
     const [row] = await db.select().from(permit).where(eq(permit.id, p.id));
     expect(row).toMatchObject({ status: "not_started", appliedAt: null });
     const [t] = await db.select().from(task).where(eq(task.permitId, p.id));
     expect(t).toMatchObject({ status: "todo", completedAt: null });
     // The toast is only valid while the status is still the one it was made for.
-    await expect(
-      restorePermitStatus(owner, p.id, "applied", moved.previous, moved.closedTaskIds),
-    ).rejects.toMatchObject({ code: "conflict" });
+    await expect(restorePermitStatus(owner, p.id, "applied")).rejects.toMatchObject({
+      code: "conflict",
+    });
 
     const skipped = await setPermitStatus(owner, p.id, "not_required");
     expect(skipped.closedTaskIds).toHaveLength(1);
     const [cancelled] = await db.select().from(task).where(eq(task.permitId, p.id));
     expect(cancelled?.status).toBe("cancelled");
+  });
+
+  it("undo takes the previous state from the audit entry, never from the client (AU11)", async () => {
+    const p = await newPermit();
+    await setPermitStatus(owner, p.id, "applied");
+    await setPermitStatus(owner, p.id, "granted");
+    // Undo of "Erteilt" goes back to "Beantragt" (the recorded step), not to anything further back.
+    await restorePermitStatus(owner, p.id, "granted");
+    expect((await db.select().from(permit).where(eq(permit.id, p.id)))[0]?.status).toBe("applied");
+    // The undo entry is the newest now: it cannot be undone again as if it were the step.
+    await expect(restorePermitStatus(owner, p.id, "applied")).rejects.toMatchObject({
+      code: "conflict",
+    });
+    // An entry without the recorded previous state (older data) is not undoable.
+    const q = await newPermit();
+    await db.update(permit).set({ status: "granted" }).where(eq(permit.id, q.id));
+    await db.insert(auditLog).values({
+      actorId: owner.id,
+      action: "permit.status",
+      entityType: "permit",
+      entityId: q.id,
+      diff: { from: "applied", to: "granted", closedTaskIds: [] },
+    });
+    await expect(restorePermitStatus(owner, q.id, "granted")).rejects.toMatchObject({
+      code: "conflict",
+    });
+    expect((await db.select().from(permit).where(eq(permit.id, q.id)))[0]?.status).toBe("granted");
   });
 
   it("a superseded permit can be made valid again: back to the status before, tasks reopened", async () => {
@@ -587,13 +610,7 @@ describe("permit status flow", () => {
     const skipped = await setPermitStatus(owner, p.id, "not_required");
     expect(skipped.closedTaskIds).toContain(linked.id);
     await changeEventStatus(owner, ev.id, "cancelled", "Sturm");
-    const restored = await restorePermitStatus(
-      owner,
-      p.id,
-      "not_required",
-      skipped.previous,
-      skipped.closedTaskIds,
-    );
+    const restored = await restorePermitStatus(owner, p.id, "not_required");
     expect(restored.changed).toBe(true);
     expect((await db.select().from(task).where(eq(task.id, linked.id)))[0]?.status).toBe(
       "cancelled",
@@ -1005,5 +1022,136 @@ describe("auto-confirmation of planned events", () => {
     });
     // The generation can still be undone for it.
     expect(await undoGeneratedEvents(owner, [second ?? ""])).toBe(1);
+  });
+});
+
+describe("AU27: task side effects are in the task's Verlauf; restore checks 'archived' first", () => {
+  const entriesOf = async (taskId: string) =>
+    (
+      await db
+        .select({ action: auditLog.action, diff: auditLog.diff, actorId: auditLog.actorId })
+        .from(auditLog)
+        .where(and(eq(auditLog.entityType, "task"), eq(auditLog.entityId, taskId)))
+        .orderBy(asc(auditLog.at), asc(auditLog.id))
+    ).map((e) => ({ ...e, diff: e.diff as Record<string, unknown> }));
+  const auditCount = async () => (await db.select({ id: auditLog.id }).from(auditLog)).length;
+
+  async function ownPermit() {
+    const { id } = await createPermit(owner, {
+      venueId: cat.venue.id,
+      category: "city",
+      permitType: "market_permit",
+      title: "Sondernutzung",
+      season: 2027,
+      applyBy: "2027-01-10",
+    });
+    const [own] = await db
+      .select()
+      .from(task)
+      .where(and(eq(task.permitId, id), eq(task.source, "permit")));
+    if (!own) throw new Error("no own task");
+    return { id, own };
+  }
+
+  it("condition tasks: created, cancelled and reopened with an entry each", async () => {
+    const { id } = await ownPermit();
+    await updatePermit(owner, id, { conditions: ["Toiletten", "Absperrung"] });
+    const conditionTasks = await db
+      .select()
+      .from(task)
+      .where(and(eq(task.permitId, id), eq(task.source, "permit_condition")));
+    expect(conditionTasks).toHaveLength(2);
+    for (const t of conditionTasks)
+      expect(await entriesOf(t.id)).toEqual([
+        {
+          action: "task.create",
+          actorId: owner.id,
+          diff: { cause: "permit_condition", permitId: id },
+        },
+      ]);
+
+    await updatePermit(owner, id, { conditions: ["Toiletten"] });
+    const gone = conditionTasks.find((t) => t.title === "Absperrung");
+    expect((await entriesOf(gone?.id as string)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: {
+        cause: "permit_condition",
+        before: { status: "todo" },
+        after: { status: "cancelled" },
+        permitId: id,
+      },
+    });
+    await updatePermit(owner, id, { conditions: ["Toiletten", "Absperrung"] });
+    expect((await entriesOf(gone?.id as string)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { before: { status: "cancelled" }, after: { status: "todo" } },
+    });
+    // The drawer's Verlauf lists them (newest first).
+    const detail = await getTaskDetail(owner, gone?.id as string);
+    expect(detail?.activity.map((a) => a.action)).toEqual([
+      "task.effect",
+      "task.effect",
+      "task.create",
+    ]);
+  });
+
+  it("the permit's own task: created, closed by the status, reopened by the undo, moved by the date", async () => {
+    const { id, own } = await ownPermit();
+    expect(await entriesOf(own.id)).toEqual([
+      { action: "task.create", actorId: owner.id, diff: { cause: "permit", permitId: id } },
+    ]);
+    await setPermitStatus(owner, id, "not_required");
+    expect((await entriesOf(own.id)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "permit_status", before: { status: "todo" }, after: { status: "cancelled" } },
+    });
+    await restorePermitStatus(owner, id, "not_required");
+    expect((await entriesOf(own.id)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "permit_status", before: { status: "cancelled" }, after: { status: "todo" } },
+    });
+    await updatePermit(owner, id, { applyBy: "2027-01-20" });
+    expect((await entriesOf(own.id)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "permit", after: { dueAt: expect.stringContaining("2027-01-") } },
+    });
+  });
+
+  it("archive and restore of a permit write task entries; restoring one that is not archived does nothing", async () => {
+    const { id, own } = await ownPermit();
+    await archivePermit(owner, id);
+    expect((await entriesOf(own.id)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "permit_archive", after: { status: "cancelled" } },
+    });
+    await restorePermit(owner, id);
+    expect((await entriesOf(own.id)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "permit_archive", after: { status: "todo" } },
+    });
+    const before = await auditCount();
+    const [row] = await db.select().from(permit).where(eq(permit.id, id));
+    expect((await restorePermit(owner, id)).title).toBe("Sondernutzung");
+    expect(await auditCount()).toBe(before);
+    expect((await db.select().from(permit).where(eq(permit.id, id)))[0]).toEqual(row);
+  });
+
+  it("restoring a requirement that is not archived writes nothing", async () => {
+    const req = await requirement();
+    const before = await auditCount();
+    await restoreRequirement(owner, req.id);
+    expect(await auditCount()).toBe(before);
+    const [row] = await db.select().from(permitRequirement).where(eq(permitRequirement.id, req.id));
+    expect(row?.archivedAt).toBeNull();
+  });
+
+  it("cancelling an event writes an entry on each task it cancels", async () => {
+    const [eventId] = await generate("2027-05-02");
+    const [t] = await db.insert(task).values({ title: "Schilder", eventId }).returning();
+    await changeEventStatus(owner, eventId as string, "cancelled", "Sturm");
+    expect((await entriesOf(t?.id as string)).at(-1)).toMatchObject({
+      action: "task.effect",
+      diff: { cause: "event_status", after: { status: "cancelled" }, eventId },
+    });
   });
 });
