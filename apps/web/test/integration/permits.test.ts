@@ -414,7 +414,7 @@ describe("permit status flow", () => {
     });
 
     // Undo writes the expected decision back; left empty, the answer is not watched.
-    await restorePermitStatus(owner, p.id, "applied", applied.previous, applied.closedTaskIds);
+    await restorePermitStatus(owner, p.id, "applied");
     [row] = await db.select().from(permit).where(eq(permit.id, p.id));
     expect(row).toMatchObject({ status: "not_started", appliedAt: null });
     expect(row?.expectedDecisionOn).toBe(p.expectedDecisionOn);
@@ -422,7 +422,7 @@ describe("permit status flow", () => {
     [row] = await db.select().from(permit).where(eq(permit.id, p.id));
     expect(row).toMatchObject({ appliedAt: today, expectedDecisionOn: null });
 
-    const granted = await setPermitStatus(owner, p.id, "granted", {
+    await setPermitStatus(owner, p.id, "granted", {
       referenceNo: "  OA-77  ",
       grantedAt: today,
       validFrom: "2027-01-01",
@@ -436,7 +436,7 @@ describe("permit status flow", () => {
       validFrom: "2027-01-01",
       validUntil: "2027-12-31",
     });
-    await restorePermitStatus(owner, p.id, "granted", granted.previous, granted.closedTaskIds);
+    await restorePermitStatus(owner, p.id, "granted");
     [row] = await db.select().from(permit).where(eq(permit.id, p.id));
     expect(row).toMatchObject({
       status: "applied",
@@ -519,27 +519,48 @@ describe("permit status flow", () => {
     const p = await newPermit();
     const moved = await setPermitStatus(owner, p.id, "applied");
     expect(moved.previous.status).toBe("not_started");
-    const restored = await restorePermitStatus(
-      owner,
-      p.id,
-      "applied",
-      moved.previous,
-      moved.closedTaskIds,
-    );
+    const restored = await restorePermitStatus(owner, p.id, "applied");
     expect(restored.changed).toBe(true);
     const [row] = await db.select().from(permit).where(eq(permit.id, p.id));
     expect(row).toMatchObject({ status: "not_started", appliedAt: null });
     const [t] = await db.select().from(task).where(eq(task.permitId, p.id));
     expect(t).toMatchObject({ status: "todo", completedAt: null });
     // The toast is only valid while the status is still the one it was made for.
-    await expect(
-      restorePermitStatus(owner, p.id, "applied", moved.previous, moved.closedTaskIds),
-    ).rejects.toMatchObject({ code: "conflict" });
+    await expect(restorePermitStatus(owner, p.id, "applied")).rejects.toMatchObject({
+      code: "conflict",
+    });
 
     const skipped = await setPermitStatus(owner, p.id, "not_required");
     expect(skipped.closedTaskIds).toHaveLength(1);
     const [cancelled] = await db.select().from(task).where(eq(task.permitId, p.id));
     expect(cancelled?.status).toBe("cancelled");
+  });
+
+  it("undo takes the previous state from the audit entry, never from the client (AU11)", async () => {
+    const p = await newPermit();
+    await setPermitStatus(owner, p.id, "applied");
+    await setPermitStatus(owner, p.id, "granted");
+    // Undo of "Erteilt" goes back to "Beantragt" (the recorded step), not to anything further back.
+    await restorePermitStatus(owner, p.id, "granted");
+    expect((await db.select().from(permit).where(eq(permit.id, p.id)))[0]?.status).toBe("applied");
+    // The undo entry is the newest now: it cannot be undone again as if it were the step.
+    await expect(restorePermitStatus(owner, p.id, "applied")).rejects.toMatchObject({
+      code: "conflict",
+    });
+    // An entry without the recorded previous state (older data) is not undoable.
+    const q = await newPermit();
+    await db.update(permit).set({ status: "granted" }).where(eq(permit.id, q.id));
+    await db.insert(auditLog).values({
+      actorId: owner.id,
+      action: "permit.status",
+      entityType: "permit",
+      entityId: q.id,
+      diff: { from: "applied", to: "granted", closedTaskIds: [] },
+    });
+    await expect(restorePermitStatus(owner, q.id, "granted")).rejects.toMatchObject({
+      code: "conflict",
+    });
+    expect((await db.select().from(permit).where(eq(permit.id, q.id)))[0]?.status).toBe("granted");
   });
 
   it("a superseded permit can be made valid again: back to the status before, tasks reopened", async () => {
@@ -587,13 +608,7 @@ describe("permit status flow", () => {
     const skipped = await setPermitStatus(owner, p.id, "not_required");
     expect(skipped.closedTaskIds).toContain(linked.id);
     await changeEventStatus(owner, ev.id, "cancelled", "Sturm");
-    const restored = await restorePermitStatus(
-      owner,
-      p.id,
-      "not_required",
-      skipped.previous,
-      skipped.closedTaskIds,
-    );
+    const restored = await restorePermitStatus(owner, p.id, "not_required");
     expect(restored.changed).toBe(true);
     expect((await db.select().from(task).where(eq(task.id, linked.id)))[0]?.status).toBe(
       "cancelled",

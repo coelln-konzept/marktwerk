@@ -313,7 +313,7 @@ export function TaskDrawer({
       { dueOn: value },
       {
         dueOn: target.dueOn,
-        restoreFlags: { dueOverridden: target.dueOverridden, customized: target.customized },
+        restoreFlags: true,
       },
       target,
     );

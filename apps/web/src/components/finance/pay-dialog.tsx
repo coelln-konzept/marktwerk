@@ -98,7 +98,7 @@ export function PayDialog({
         return;
       }
       setOpen(false);
-      const { previous, paidAmountCents, status } = result.data;
+      const { paidAmountCents, status } = result.data;
       showToast({
         message: t(status === "paid" ? "done" : "donePartial", {
           position: rate.position,
@@ -106,9 +106,7 @@ export function PayDialog({
         }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await callAction(() =>
-            undoPaymentAction(rate.id, previous, paidAmountCents),
-          );
+          const undone = await callAction(() => undoPaymentAction(rate.id, paidAmountCents));
           if (undone.ok) showToast({ message: t("reverted", { position: rate.position }) });
           else showError(errorText(undone.error));
         },
