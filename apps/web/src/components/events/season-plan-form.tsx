@@ -151,6 +151,28 @@ export function SeasonPlanForm({
             {error}
           </p>
         )}
+        <Button
+          type="button"
+          variant="outline"
+          onClick={() => {
+            const allRows = Object.values(rows).flat();
+            const allSelected = allRows.length > 0 && allRows.every((r) => r.checked);
+            setRows((prev) =>
+              Object.fromEntries(
+                Object.entries(prev).map(([id, list]) => [
+                  id,
+                  list.map((r) => ({ ...r, checked: !allSelected })),
+                ]),
+              ),
+            );
+          }}
+        >
+          {Object.values(rows)
+            .flat()
+            .every((r) => r.checked)
+            ? t("noneOfMarket")
+            : t("allOfMarket")}
+        </Button>
         <p className="m-0 text-muted-foreground text-small" aria-live="polite">
           {t("summary", { dates: ticked.length, markets: tickedMarkets })}
         </p>

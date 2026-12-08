@@ -158,7 +158,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   // "Nur meine Zuständigkeit" is not offered without Team: a saved selection must not narrow silently.
   const layers = canMine ? chosen : { ...chosen, mine: false };
   const vorschauAppointment = appointmentVorschauId(param(sp.vorschau));
-  const layersOpen = await getUiState("calendarLayers");
+  const _layersOpen = await getUiState("calendarLayers");
 
   // View: an explicit `?ansicht=` always wins. Without one phones (below md) open in Liste and wider
   // screens in Monat (decision 2026-10-28); the width comes from a cookie that `ViewDefault` keeps in
@@ -625,7 +625,6 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
         label={t("view")}
         items={[
           { key: "monat", label: t("views.monat"), href: monthHref, active: view === "monat" },
-          { key: "liste", label: t("views.liste"), href: listHref, active: view === "liste" },
           { key: "jahr", label: t("views.jahr"), href: yearHref, active: view === "jahr" },
         ]}
       />
@@ -795,7 +794,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
 
       <LayerPanel
         toolbar={toolbar}
-        defaultOpen={layersOpen}
+        defaultOpen={false}
         layers={layers}
         counts={counts}
         typeKeys={[...EVENT_TYPE_KEYS]}

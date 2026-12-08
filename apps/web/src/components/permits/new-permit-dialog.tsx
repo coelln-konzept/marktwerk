@@ -194,9 +194,22 @@ export function NewPermitDialog({
 
           {!forEvent && scope === "season_bundle" && markets.length > 0 && (
             <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
-              <legend className="mb-1 font-medium text-foreground-2 text-tiny">
-                {t("coveredMarkets")}
-              </legend>
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <legend className="font-medium text-foreground-2 text-tiny">
+                  {t("coveredMarkets")}
+                </legend>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBundleMarkets(
+                      bundleMarkets.length === markets.length ? [] : markets.map((m) => m.id),
+                    )
+                  }
+                  className="cursor-pointer text-accent-soft-foreground text-tiny hover:underline"
+                >
+                  {bundleMarkets.length === markets.length ? "Keine" : "Alle"}
+                </button>
+              </div>
               <div className="grid max-h-36 grid-cols-2 gap-1.5 overflow-y-auto rounded-md border bg-surface-2 p-2">
                 {markets.map((m) => (
                   <label key={m.id} className="flex cursor-pointer items-center gap-2 text-tiny">

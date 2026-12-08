@@ -1,9 +1,4 @@
-import {
-  businessDate,
-  can,
-  OBLIGATION_DISPLAY_ORDER,
-  type ObligationDisplayStatus,
-} from "@marktwerk/core";
+import { businessDate, can, OBLIGATION_DISPLAY_ORDER } from "@marktwerk/core";
 import { ClipboardList, Plus, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -53,8 +48,16 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
 
   const all = await listObligations(today);
   const byScope = scope ? all.filter((o) => o.scope === scope) : all;
-  const rows = status ? byScope.filter((o) => o.status === status) : byScope;
-  const count = (s: ObligationDisplayStatus) => byScope.filter((o) => o.status === s).length;
+  const needsAction = (o: (typeof all)[number]) =>
+    o.status === "overdue" || o.status === "due" || o.status === "missing";
+  const rows =
+    statusParam === "handlungsbedarf"
+      ? byScope.filter(needsAction)
+      : status
+        ? byScope.filter((o) => o.status === status)
+        : byScope;
+  const needsActionCount = byScope.filter(needsAction).length;
+  const okCount = byScope.filter((o) => o.status === "ok" || o.status === "soon").length;
 
   return (
     <Page crumbs={[{ label: t("title") }]}>
@@ -78,21 +81,25 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
         <nav aria-label={to("filterStatus")} className="flex flex-wrap gap-2">
           <FilterChip
             href={hrefWith(PATH, sp, { status: undefined })}
-            active={!status}
+            active={!status && statusParam !== "handlungsbedarf"}
             count={byScope.length}
           >
             {to("all")}
           </FilterChip>
-          {OBLIGATION_DISPLAY_ORDER.map((s) => (
-            <FilterChip
-              key={s}
-              href={hrefWith(PATH, sp, { status: s })}
-              active={status === s}
-              count={count(s)}
-            >
-              {t(`status.${s}`)}
-            </FilterChip>
-          ))}
+          <FilterChip
+            href={hrefWith(PATH, sp, { status: "handlungsbedarf" })}
+            active={statusParam === "handlungsbedarf"}
+            count={needsActionCount}
+          >
+            {t("status.due")} / {t("status.overdue")}
+          </FilterChip>
+          <FilterChip
+            href={hrefWith(PATH, sp, { status: "ok" })}
+            active={status === "ok"}
+            count={okCount}
+          >
+            {t("status.ok")}
+          </FilterChip>
         </nav>
         <form method="get" action={PATH} className="ml-auto">
           {status && <input type="hidden" name="status" value={status} />}

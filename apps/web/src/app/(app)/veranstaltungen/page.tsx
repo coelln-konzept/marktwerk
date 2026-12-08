@@ -1,6 +1,6 @@
 import { businessDate, can } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
-import { CalendarPlus, CalendarRange, History, SearchX } from "lucide-react";
+import { CalendarPlus, History, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -60,7 +60,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   const actor = await getActor();
   const sp = await searchParams;
   const t = await getTranslations("events");
-  const tSeason = await getTranslations("seasonPlan");
+  const _tSeason = await getTranslations("seasonPlan");
   const tNav = await getTranslations("nav");
   const tStatus = await getTranslations("status.event");
   const locale = await getLocale();
@@ -276,23 +276,14 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
         }
         actions={
           canWrite && (
-            <>
-              <Link
-                href={"/veranstaltungen/saison-planen" as never}
-                className="inline-flex min-h-8 items-center gap-2 rounded-lg border border-input bg-card px-3 font-medium hover:bg-hover"
-              >
-                <CalendarRange aria-hidden className="size-4" />
-                {tSeason("entry")}
-              </Link>
-              <Link
-                href={hrefWith(PATH, sp, { erzeugen: 1, vorschau: undefined }) as never}
-                scroll={false}
-                className="inline-flex min-h-8 items-center gap-2 rounded-lg border border-primary bg-primary px-3 font-medium text-primary-foreground hover:bg-primary-hover"
-              >
-                <CalendarPlus aria-hidden className="size-4" />
-                {t("generate")}
-              </Link>
-            </>
+            <Link
+              href={hrefWith(PATH, sp, { erzeugen: 1, vorschau: undefined }) as never}
+              scroll={false}
+              className="inline-flex min-h-8 items-center gap-2 rounded-lg border border-primary bg-primary px-3 font-medium text-primary-foreground hover:bg-primary-hover"
+            >
+              <CalendarPlus aria-hidden className="size-4" />
+              {t("generate")}
+            </Link>
           )
         }
       />
@@ -540,9 +531,6 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
       )}
 
       <SearchHotkey inputId="q" />
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-tiny touch:hidden">
-        <span>{t("keys")}</span>
-      </p>
 
       {vorschauId && (
         <EventVorschau id={vorschauId} closeHref={hrefWith(PATH, sp, { vorschau: undefined })} />
