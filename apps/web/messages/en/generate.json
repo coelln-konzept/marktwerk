@@ -57,7 +57,7 @@
       "span": "further days of the event",
       "own": "already planned (this market)"
     },
-    "shiftHint": "+ click: same weekday in between",
+    "shiftHint": "+ click: same weekdays in between",
     "summary": "{count, plural, =0 {No dates selected yet} one {# date selected} other {# dates selected}}",
     "clearAll": "Clear all",
     "merge": {

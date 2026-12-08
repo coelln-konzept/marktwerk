@@ -144,7 +144,9 @@ export function KeyboardRows({
       if (event.ctrlKey || event.metaKey || event.altKey || isTyping(event.target)) return;
       const focused = document.activeElement;
       if (focused && focused !== document.body && focused !== document.documentElement) return;
-      if (document.querySelector("[role=dialog], [role=menu]")) return;
+      // A modal dialog or a menu takes the keys; the Vorschau and the drawers are non-modal
+      // (`aria-modal="false"`) and keep the list behind them usable (AU25).
+      if (document.querySelector("[role=dialog]:not([aria-modal=false]), [role=menu]")) return;
       const first = visibleRows(container)[0];
       if (!first) return;
       event.preventDefault();
