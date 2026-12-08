@@ -503,7 +503,9 @@ test("Verschieben: a week later, the preview names the new „Antrag bis“ of t
   try {
     await first.day.fill(plusWeek(first.from));
     const moving = first.dialog.locator("[data-permits-moving]");
-    await expect(moving).toContainText(/„Antrag bis“ (von \d+ Genehmigungen )?verschiebt sich mit:/);
+    await expect(moving).toContainText(
+      /„Antrag bis“ (von \d+ Genehmigungen )?verschiebt sich mit:/,
+    );
     await expect(moving).toContainText("Halteverbot");
     await expect(moving).toContainText(after);
     await first.dialog.getByRole("button", { name: "Verschieben", exact: true }).click();

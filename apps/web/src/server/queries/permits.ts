@@ -545,6 +545,8 @@ export type PermitDetail = {
   referenceNo: string | null;
   datesChangedAt: string | null;
   notes: string | null;
+  /** Set when the permit is archived: the drawer shows it read-only, with "Wiederherstellen" (Archiv only). */
+  archivedAt: Date | null;
   overdue: boolean;
   answerOverdue: boolean;
   expiring: boolean;
@@ -566,6 +568,7 @@ export async function getPermit(
   actor: Actor,
   id: string,
   today: string,
+  options: { includeArchived?: boolean } = {},
 ): Promise<PermitDetail | null> {
   if (!can(actor.role, "permit", "read") || !isUuid(id)) return null;
   const [row] = await db
@@ -588,6 +591,7 @@ export async function getPermit(
       referenceNo: permit.referenceNo,
       datesChangedAt: permit.datesChangedAt,
       notes: permit.notes,
+      archivedAt: permit.archivedAt,
       presetName: eventPreset.name,
       eventName: event.name,
       eventStartsOn: event.startsOn,
@@ -595,7 +599,7 @@ export async function getPermit(
     .from(permit)
     .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
     .leftJoin(event, eq(event.id, permit.eventId))
-    .where(and(eq(permit.id, id), isNull(permit.archivedAt)));
+    .where(and(eq(permit.id, id), options.includeArchived ? undefined : isNull(permit.archivedAt)));
   if (!row) return null;
 
   const [auth] = row.authorityContactId
@@ -727,6 +731,7 @@ export async function getPermit(
     referenceNo: row.referenceNo,
     datesChangedAt: row.datesChangedAt ? row.datesChangedAt.toISOString() : null,
     notes: row.notes,
+    archivedAt: row.archivedAt,
     overdue: isPermitOverdue(row, today),
     answerOverdue: isAnswerOverdue(row, today),
     expiring: isPermitExpiring(row, today),

@@ -671,10 +671,12 @@ export type OldPermit = {
   marketName: string | null;
   referenceNo: string | null;
   validUntil: string | null;
+  /** Archived by hand or by an undone run; the drawer here can restore it (decided 2026-12-08). */
+  archived: boolean;
 };
 
 /**
- * Permits that are history: not needed, or granted and run out (valid until before today).
+ * Permits that are history: archived, not needed, or granted and run out (valid until before today).
  * Newest validity first; `q` searches title, market and reference number.
  */
 export async function listOldPermits(
@@ -684,8 +686,8 @@ export async function listOldPermits(
 ): Promise<Paged<OldPermit>> {
   if (!can(actor.role, "permit", "read")) return { rows: [], total: 0 };
   const where: (SQL | undefined)[] = [
-    isNull(permit.archivedAt),
     or(
+      isNotNull(permit.archivedAt),
       eq(permit.status, "not_required"),
       and(eq(permit.status, "granted"), lt(permit.validUntil, today)),
     ),
@@ -712,11 +714,16 @@ export async function listOldPermits(
         marketName: eventPreset.name,
         referenceNo: permit.referenceNo,
         validUntil: permit.validUntil,
+        archived: sql<boolean>`${permit.archivedAt} is not null`,
       })
       .from(permit)
       .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
       .where(condition)
-      .orderBy(sql`${permit.validUntil} desc nulls last`, desc(permit.season), desc(permit.id))
+      .orderBy(
+        sql`coalesce(${permit.validUntil}, (${permit.archivedAt} at time zone 'Europe/Berlin')::date) desc nulls last`,
+        desc(permit.season),
+        desc(permit.id),
+      )
       .limit(filters.size)
       .offset((filters.page - 1) * filters.size),
     db

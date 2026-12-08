@@ -1247,7 +1247,7 @@ describe("recurring work on three levels (ADR 0024)", () => {
     expect(title("no_parking")).toBe("Halteverbot (PVBT)");
   });
 
-  it("books toilets as company work (a Pflicht), never as a permit of an Ort", () => {
+  it("books toilets once: as the season bundle (ADR 0026), never as a Pflicht or a permit of an Ort", () => {
     const types = new Set<string>([
       ...data.permitRequirements.map((r) => r.permitType),
       ...data.permits.map((p) => p.permitType),
@@ -1256,7 +1256,7 @@ describe("recurring work on three levels (ADR 0024)", () => {
     const pflicht = data.obligations.filter(
       (o) => o.scope === "company" && o.title === "Toiletten für die Saison buchen",
     );
-    expect(pflicht).toHaveLength(1);
+    expect(pflicht).toHaveLength(0);
   });
 
   it("gives Orte with drinks the Ausschankgenehmigung and plays GEMA only where there is music", () => {
@@ -1442,20 +1442,18 @@ describe("money", () => {
     const byTitle = new Map(company.map((o) => [o.title, o]));
     const planning = byTitle.get("Termine für die neue Saison planen");
     const insurance = byTitle.get("Versicherung für alle Märkte erneuern");
-    const toilets = byTitle.get("Toiletten für die Saison buchen");
     const power = byTitle.get("Stromvertrag prüfen und verlängern");
     const marketing = byTitle.get("Marketing: Saisonwerbung");
-    for (const o of [planning, insurance, toilets, power, marketing]) {
+    for (const o of [planning, insurance, power, marketing]) {
       expect(o).toBeDefined();
       expect(o?.vehicleId).toBeNull();
       expect(o?.venueId).toBeNull();
       expect(o?.notes).toBeTruthy();
     }
-    // fixed calendar points: dates before the season applications (~September), insurance and toilets in January
+    // fixed calendar points: dates before the season applications (~September), insurance in January
     expect(planning?.nextDueOn.slice(5)).toBe("08-01");
     expect(insurance?.nextDueOn.slice(5)).toBe("01-01");
-    expect(toilets?.nextDueOn.slice(5)).toBe("01-31");
-    for (const o of [planning, insurance, toilets, power]) expect(o?.intervalMonths).toBe(12);
+    for (const o of [planning, insurance, power]) expect(o?.intervalMonths).toBe(12);
     // marketing every 4 months: start, middle and end of the season
     expect(marketing?.intervalMonths).toBe(4);
     expect(["02-15", "06-15", "10-15"]).toContain(marketing?.nextDueOn.slice(5));
@@ -1463,15 +1461,12 @@ describe("money", () => {
     expect(company.filter((o) => o.createsPayable).map((o) => o.title)).toEqual(
       expect.arrayContaining(["Versicherung für alle Märkte erneuern"]),
     );
-    expect(toilets?.createsPayable).toBe(false);
     // responsible: fictional office staff from the dataset, each a different person where it fits
     const staffIds = new Set(data.staffMembers.map((m) => m.id));
     for (const o of company) expect(staffIds.has(o.responsibleStaffMemberId)).toBe(true);
     expect(
-      new Set(
-        [planning, insurance, toilets, power, marketing].map((o) => o?.responsibleStaffMemberId),
-      ).size,
-    ).toBe(5);
+      new Set([planning, insurance, power, marketing].map((o) => o?.responsibleStaffMemberId)).size,
+    ).toBe(4);
     // last done one interval before the next due date
     expect(marketing?.lastDoneOn).toBeDefined();
     expect(planning?.lastDoneOn?.slice(5)).toBe("08-01");

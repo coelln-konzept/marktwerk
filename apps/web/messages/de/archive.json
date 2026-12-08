@@ -244,17 +244,18 @@
       }
     },
     "permits": {
-      "search": "Bezeichnung, Ort oder Aktenzeichen",
-      "caption": "Ersetzte, nicht nötige und abgelaufene Genehmigungen",
+      "search": "Bezeichnung, Markt oder Aktenzeichen",
+      "caption": "Archivierte, nicht nötige und abgelaufene Genehmigungen",
       "cols": {
         "permit": "Genehmigung",
-        "venue": "Ort",
+        "venue": "Markt",
         "state": "Status",
         "validUntil": "Gültig bis",
         "season": "Saison"
       },
       "empty": "Keine alten Genehmigungen gefunden.",
-      "reset": "Suche zurücksetzen"
+      "reset": "Suche zurücksetzen",
+      "archived": "Archiviert"
     }
   },
   "pager": {

@@ -19,18 +19,28 @@ import { DrawerFrame } from "./drawer-frame";
 import { PermitEditForm } from "./permit-edit-form";
 import { DatesChangedBadge, PermitStateBadge } from "./permit-state-badge";
 import { PermitStatusFlow } from "./permit-status-flow";
+import { RestorePermitButton } from "./restore-permit-button";
 
 /**
  * Permit drawer (`?genehmigung=<id>`): 3-step status flow, date-change alert,
  * details, covered Termine (with quiet "Termine kopieren"), documents, and linked fees.
+ * `includeArchived` (Archiv › Alte Genehmigungen): an archived permit opens read-only, with "Wiederherstellen".
  */
-export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: string }) {
+export async function PermitDrawer({
+  id,
+  closeHref,
+  includeArchived = false,
+}: {
+  id: string;
+  closeHref: string;
+  includeArchived?: boolean;
+}) {
   const actor = await getActor();
   const t = await getTranslations("permitDrawer");
   const tScope = await getTranslations("permitScopes");
   const locale = await getLocale();
   const today = businessDate();
-  const permit = await getPermit(actor, id, today);
+  const permit = await getPermit(actor, id, today, { includeArchived });
 
   if (!permit) {
     return (
@@ -45,7 +55,8 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
     );
   }
 
-  const canWrite = can(actor.role, "permit", "write");
+  const archived = permit.archivedAt !== null;
+  const canWrite = can(actor.role, "permit", "write") && !archived;
   const canDelete = can(actor.role, "permit", "delete");
   const canOpenEvents = can(actor.role, "event", "read");
   const [contacts, markets, docMap] = await Promise.all([
@@ -335,7 +346,20 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
         </section>
       )}
 
-      {canDelete && (
+      {canDelete && archived && (
+        <div className="flex items-center justify-between gap-2 border-t pt-3">
+          <span className="text-muted-foreground text-small">
+            {t("archivedOn", { date: formatDate(businessDate(permit.archivedAt as Date), locale) })}
+          </span>
+          <RestorePermitButton
+            key={permit.id}
+            permitId={permit.id}
+            title={permit.title}
+            closeHref={closeHref}
+          />
+        </div>
+      )}
+      {canDelete && !archived && (
         <div className="flex justify-end border-t pt-3">
           <ArchivePermitButton
             key={permit.id}

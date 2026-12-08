@@ -25,8 +25,8 @@ export async function generateMetadata(): Promise<Metadata> {
 const PATH = "/archiv/genehmigungen";
 
 /**
- * Archiv › Alte Genehmigungen: superseded, not required and run-out permits, newest validity first, 50 per page,
- * searchable. A row opens the permit drawer here (`?genehmigung=<id>`), where "Ersetzt" can be taken back.
+ * Archiv › Alte Genehmigungen: archived, not required and run-out permits, newest first, 50 per page, searchable.
+ * A row opens the permit drawer here (`?genehmigung=<id>`); an archived permit opens read-only with "Wiederherstellen".
  */
 export default async function ArchivePermitsPage({
   searchParams,
@@ -114,7 +114,12 @@ export default async function ArchivePermitsPage({
                       </TD>
                       <TD className="text-foreground-2 text-small">{r.marketName ?? none}</TD>
                       <TD>
-                        <PermitStateBadge status={r.status} category={r.category} />
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <PermitStateBadge status={r.status} category={r.category} />
+                          {r.archived && (
+                            <span className="text-muted-foreground text-tiny">{t("archived")}</span>
+                          )}
+                        </div>
                       </TD>
                       <TD className="tabular text-small">
                         {r.validUntil ? formatDate(r.validUntil, locale) : none}
@@ -134,7 +139,11 @@ export default async function ArchivePermitsPage({
         href={(n) => hrefWith(PATH, sp, { seite: n === 1 ? undefined : n, genehmigung: undefined })}
       />
       {drawerId && (
-        <PermitDrawer id={drawerId} closeHref={hrefWith(PATH, sp, { genehmigung: undefined })} />
+        <PermitDrawer
+          id={drawerId}
+          closeHref={hrefWith(PATH, sp, { genehmigung: undefined })}
+          includeArchived
+        />
       )}
     </ArchiveFrame>
   );

@@ -272,18 +272,8 @@ export function buildCompanyObligations(rng: Rng, ctx: CompanyObligationContext)
       "Veranstalterhaftpflicht für alle Märkte der Saison. Die Jahresprämie wird als Zahlung angelegt.",
   });
 
-  const toilets = yearlyAround(today, "01-31");
-  add({
-    ...yearly,
-    title: "Toiletten für die Saison buchen",
-    nextDueOn: toilets.next,
-    leadDays: 30,
-    responsibleStaffMemberId: ctx.bookingsStaffId,
-    createsPayable: false,
-    lastDoneOn: toilets.last,
-    notes:
-      "Toilettenwagen für alle Märkte der Saison buchen. Bei Planänderungen einzeln nachbuchen.",
-  });
+  // Booking the toilets for the season is the "Toiletten Saison …" season bundle (ADR 0026), not a Pflicht
+  // (decided 2026-12-08: keep one).
 
   const power = addDays(today, POWER_CONTRACT_DAYS_AHEAD);
   add({

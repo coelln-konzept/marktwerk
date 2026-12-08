@@ -8,8 +8,14 @@ import {
   listArchiveDocuments,
   listOldPermits,
 } from "@/server/queries/archive";
+import { getPermit } from "@/server/queries/permits";
 import { createEventsFromPreset } from "@/server/services/events";
-import { createPermit, setPermitStatus } from "@/server/services/permits";
+import {
+  archivePermit,
+  createPermit,
+  restorePermit,
+  setPermitStatus,
+} from "@/server/services/permits";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
@@ -225,5 +231,22 @@ describe("Archiv: Alte Genehmigungen", () => {
       size: 50,
     });
     expect(searched.total).toBe(1);
+  });
+
+  it("lists archived permits too; their drawer opens only from here, and restoring takes them out (2026-12-08)", async () => {
+    const gone = await newPermit("Archiviert");
+    await archivePermit(owner, gone.id);
+    await newPermit("Offen");
+
+    const old = await listOldPermits(owner, "2026-11-03", { page: 1, size: 50 });
+    expect(old.rows.map((r) => [r.title, r.archived])).toEqual([["Archiviert", true]]);
+    expect(await getPermit(owner, gone.id, "2026-11-03")).toBeNull();
+    expect(
+      (await getPermit(owner, gone.id, "2026-11-03", { includeArchived: true }))?.archivedAt,
+    ).toBeInstanceOf(Date);
+
+    await restorePermit(owner, gone.id);
+    expect((await listOldPermits(owner, "2026-11-03", { page: 1, size: 50 })).total).toBe(0);
+    expect((await getPermit(owner, gone.id, "2026-11-03"))?.archivedAt).toBeNull();
   });
 });
