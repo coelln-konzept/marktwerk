@@ -91,7 +91,6 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 | Kalender (Ebenen) | Calendar (layers) | route `/kalender`, `user_preference.saved_views` | Company-wide calendar; layers (events by type, deadlines, shifts, holidays) switched on per person. |
 | Vorschau | Preview | `?vorschau=<type>:<id>` | Small read-only card for a list row (👁 or Space); Enter opens the page, Esc closes. |
 | Drawer (Detailansicht) | Detail drawer | `?detail=<type>:<id>` | Panel from the right for real work on one record (task, permit, payable) while the list stays visible. |
-| Dichte: Standard / Kompakt | Density: standard / compact | `user_preference.density` | 40 px vs 32 px rows; per person. |
 | Design: System / Hell / Dunkel | Theme: system / light / dark | `user_preference.theme` | |
 | Befehlspalette (Strg+K) | Command palette | — | Search and commands; opened from the search field or Strg+K / Ctrl+K. |
 
