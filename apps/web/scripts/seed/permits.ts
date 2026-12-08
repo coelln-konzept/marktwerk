@@ -263,6 +263,9 @@ export async function seedPermits(tx: Tx, { data }: SeedContext) {
           applyBy,
           appliedAt: status !== "open" ? applyBy : null,
           grantedAt: status === "granted" ? applyBy : null,
+          // A date's permit is valid for its days: once they are over it is history (Archiv › Alte Genehmigungen).
+          validFrom: status === "granted" ? ev.startsOn : null,
+          validUntil: status === "granted" ? ev.endsOn : null,
         });
       }
     }

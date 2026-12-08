@@ -5,6 +5,7 @@ import {
   eventAnchor,
   eventPreset,
   eventType,
+  marketPermitBlueprint,
   permit,
   task,
   venue,
@@ -290,6 +291,54 @@ describe("moving an event", () => {
       .from(permit)
       .where(eq(permit.id, seasonPermit?.id as string));
     expect(after?.datesChangedAt).not.toBeNull();
+  });
+
+  it("the date's own open permits from a blueprint follow the new first day; the preview names the same (UX-D3, ADR 0026)", async () => {
+    await db.insert(marketPermitBlueprint).values({
+      presetId: cat.presets.flea.id,
+      category: "city",
+      title: "Halteverbot",
+      scope: "per_event",
+      leadTimeDays: 21,
+    });
+    const id = await oneEvent(); // Sa 2026-11-14 → Halteverbot "Antrag bis" 2026-10-24
+    const [own] = await db.select().from(permit).where(eq(permit.eventId, id));
+    expect(own).toMatchObject({ title: "Halteverbot", applyBy: "2026-10-24", status: "open" });
+    // Made by hand on the date, without a blueprint: its "Antrag bis" stays.
+    await db.insert(permit).values({
+      scope: "event",
+      eventId: id,
+      season: 2026,
+      category: "external",
+      title: "Bühne",
+      status: "open",
+      applyBy: "2026-10-01",
+    });
+
+    const preview = await previewEventMove(owner, id, "2026-11-21");
+    expect(preview.permitsMoving).toEqual([
+      { id: own?.id, title: "Halteverbot", from: "2026-10-24", to: "2026-10-31" },
+    ]);
+    expect(preview.permitsKept).toEqual([
+      expect.objectContaining({ title: "Bühne", applyBy: "2026-10-01" }),
+    ]);
+
+    expect(await moveEvent(owner, id, "2026-11-21", "2026-11-14")).toMatchObject({
+      permitsShifted: 1,
+    });
+    const after = await db.select().from(permit).where(eq(permit.eventId, id));
+    expect(Object.fromEntries(after.map((p) => [p.title, p.applyBy]))).toEqual({
+      Halteverbot: "2026-10-31",
+      Bühne: "2026-10-01",
+    });
+
+    // The undo is a move back: the blueprint date comes back.
+    await moveEvent(owner, id, "2026-11-14", "2026-11-21", { undo: true });
+    const [back] = await db
+      .select()
+      .from(permit)
+      .where(eq(permit.id, own?.id as string));
+    expect(back?.applyBy).toBe("2026-10-24");
   });
 
   it("is forbidden for staff", async () => {

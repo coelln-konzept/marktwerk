@@ -28,7 +28,11 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { scheduledEventsBetween } from "./events";
-import { flagPermitsOnDateChange, updateEventPermitsOnMove } from "./permit-sync";
+import {
+  flagPermitsOnDateChange,
+  planEventPermitsOnMove,
+  updateEventPermitsOnMove,
+} from "./permit-sync";
 import {
   notifyDatesShifted,
   planTaskShift,
@@ -231,11 +235,11 @@ export type EventSchedulePreview = {
   /** Names of the people told in-app about their moved tasks (never the person who moves). */
   notified: string[];
   /**
-   * Permits of this event still to apply for whose "Antrag bis" follows the new first day (UX-D3, 2026-12-01), old →
-   * new; their "… beantragen" tasks follow too. Empty when the first day stays.
+   * The date's own permits still to apply for whose "Antrag bis" follows the new first day (UX-D3, ADR 0026), old →
+   * new. Empty when the first day stays.
    */
   permitsMoving: { id: string; title: string; from: string | null; to: string }[];
-  /** Permits still to apply for whose "Antrag bis" stays: set by hand, or made by hand without a rule. */
+  /** The date's own permits still to apply for whose "Antrag bis" stays: made by hand, without a Markt blueprint. */
   permitsKept: { id: string; title: string; applyBy: string }[];
 };
 
@@ -372,6 +376,10 @@ export async function previewEventSchedule(
         staffNames(shiftedTaskRecipients(actor, shifted)),
       ])
     : [{ manual: 0, noRule: 0, afterEnd: 0 }, []];
+  const permits =
+    next.startsOn !== current.startsOn
+      ? await planEventPermitsOnMove(db, id, next.startsOn)
+      : { moving: [], kept: [] };
 
   return {
     status: current.status,
@@ -386,8 +394,8 @@ export async function previewEventSchedule(
     tasksOverdueAfter: shifting.filter((s) => s.overdue).length,
     kept,
     notified,
-    permitsMoving: [],
-    permitsKept: [],
+    permitsMoving: permits.moving,
+    permitsKept: permits.kept,
   };
 }
 
@@ -454,9 +462,9 @@ async function applySchedule(
  * move's notices that are still unread instead of sending a second one (UX-046); people who already read
  * theirs are told about the way back.
  *
- * UX-D3 (2026-12-01): the "Antrag bis" of the date's permits still to apply for follows the new first day
- * (`planApplyByShift`), with their open "… beantragen" tasks; hand-set ones stay. The audit entry keeps the changes
- * (`permits`), and the undo puts them back from there instead of computing them again.
+ * UX-D3 / ADR 0026: the "Antrag bis" of the date's own open permits from a Markt blueprint follows the new first day
+ * (`updateEventPermitsOnMove`); permits made by hand keep theirs. The undo is a move back, so it computes them again
+ * from the blueprint. Season permits and bundles are flagged "Termine geändert" instead.
  */
 export async function moveEvent(
   actor: Actor,
@@ -493,7 +501,7 @@ export async function moveEvent(
     const next = target(current, { startsOn });
     const nextSeason = seasonOf(next.startsOn);
     const { anchors, shifted } = await applySchedule(tx, actor.id, current, next);
-    await updateEventPermitsOnMove(tx, id, next.startsOn, nextSeason);
+    const permitsMoved = await updateEventPermitsOnMove(tx, id, next.startsOn, nextSeason);
     await flagPermitsOnDateChange(tx, current.presetId, current.season);
     if (nextSeason !== current.season) {
       await flagPermitsOnDateChange(tx, current.presetId, nextSeason);
@@ -512,6 +520,7 @@ export async function moveEvent(
           to: { startsOn: next.startsOn, endsOn: next.endsOn },
           anchors,
           ...(shifted.length > 0 ? { tasksShifted: shifted.length } : {}),
+          ...(permitsMoved.length > 0 ? { permits: permitsMoved } : {}),
           ...(options.undo ? { undo: true } : {}),
         },
       },
@@ -521,7 +530,7 @@ export async function moveEvent(
       from: current.startsOn,
       to: next.startsOn,
       tasksShifted: shifted.length,
-      permitsShifted: 0,
+      permitsShifted: permitsMoved.length,
     };
   });
 }

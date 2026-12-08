@@ -484,13 +484,13 @@ export async function countEventDeleteBlockers(
 }
 
 /**
- * What a deletion takes with it that people work with (UX-061). The permits and "Fürs nächste Mal" stay, except
- * the permits nobody has touched that no other date needs: they are archived (`permits`, SAI7).
+ * What a deletion takes with it that people work with (UX-061). The date's own permits (scope `event`) go with it;
+ * the Markt's season permits and "Fürs nächste Mal" stay (ADR 0026).
  */
 export type EventDeleteLosses = {
   tasks: number;
   permitLinks: number;
-  /** Untouched permits of only this date, archived with it (restorable in the logbook). */
+  /** Permits of only this date (scope `event`), deleted with it. */
   permits: number;
   duties: number;
   checklists: number;

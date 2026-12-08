@@ -15,20 +15,27 @@ the user test and handwritten notes ([research 11](../archive/research/11-user-t
 (Besprechungen, Übersicht layout, task notification setting, market colours, A–Z), user test 2
 ([research 12](../archive/research/12-user-test-2026-11-13.md): subtasks ADR 0021, Zeitplan ADR 0022), the client's own
 checklists and wall calendar ([research 13](../research/13-client-checklists-and-wall-calendar.md)), UX audit round 1
-([archive/ux-audit/round-1.md](../archive/ux-audit/round-1.md)) and the recurring-work model on three levels
-([ADR 0024](../architecture/adr/0024-recurring-work-three-levels.md)). Decisions: [open-questions.md](../open-questions.md).
+([archive/ux-audit/round-1.md](../archive/ux-audit/round-1.md)), the recurring-work model on three levels
+([ADR 0024](../architecture/adr/0024-recurring-work-three-levels.md)) and the simplification of 2026-12-08:
+market-owned permits and season bookings ([ADR 0026](../architecture/adr/0026-market-owned-permits-and-season-bundles.md)),
+the Kanban and the notification center retired. Decisions: [open-questions.md](../open-questions.md).
 
 **Hidden for now** (UI only; data, services and tests stay; one switch `HIDDEN_MODULES` in
 `apps/web/src/lib/modules.ts`, the source of truth for this list):
 - **Team** and **Finanzen**, plus time **estimates**: client feedback 2026-10-22, marktwerk is a task monitoring panel
   for one main user. Team allocation returns in Phase 4, finance later.
 - **Buchung** (vendor booking): Phase 2.
-- **Kernaufgaben**, the **global Board**, the **notification bell** and the Kalender's **Aufgaben** layer: user test
-  2026-11-03 (less complexity; every task belongs to an event, so the Übersicht and the event's Checkliste cover it).
-  The Benachrichtigungen page itself stays reachable.
+- **Kernaufgaben** and the Kalender's **Aufgaben** layer: user test 2026-11-03 (less complexity; every task belongs
+  to an event, so the Übersicht and the event's Checkliste cover it).
 - **Wissen** (knowledge base): its sidebar entry, cleanup 2026-11-10 (the page is still a placeholder).
 
-The milestone text below still describes the full scope; *(UI hidden for now)* marks the parts above.
+**Retired** (product owner 2026-12-08, removed from the code, not just hidden): the global **Board** with its
+column, matrix, swimlane and people-rail views and drag-and-drop (`/board` redirects to `/`; the event's Checkliste
+stays), the **notification bell** and company-wide **notification center** (`/benachrichtigungen` redirects to `/`;
+personal notifications and the daily digest stay for e-mail later), the venue-based **permit logbook** and permit
+tasks (replaced by ADR 0026).
+
+The milestone text below still describes the full scope; *(UI hidden for now)* and *(retired)* mark the parts above.
 
 **Left for the M6 exit (pilot):** production hosting (Scalingo candidate) with backups; S3 file storage and phone photo
 uploads; user invitations / magic link; "Passwort vergessen" (needs SMTP); the DATEV export format; real client data
@@ -106,20 +113,20 @@ tasks, permits, hours, payments due, company duties. Reminders go to **office us
 office tracks field crew tasks and hours on their behalf (staff messaging comes in Phase 2).
 
 ### M1: Events, presets, locations, vendors (≈ 3 weeks)
-- **App shell** (ADR 0019, [UX concept v2](./ux-concept.md)): sidebar, top bar with search/Strg+K + Neu + notifications,
+- **App shell** (ADR 0019, [UX concept v2](./ux-concept.md)): sidebar, top bar with search/Strg+K + Neu + notifications *(bell retired)*,
   pages with Vorschau and detail drawers, event tabs, theme (light/dark/system) and density switch (Kompakt removed 2026-12-02, UXF2), design tokens +
   base components from the Claude Design output ([`docs/archive/claude-design/a-classic/`](../archive/claude-design/a-classic/INDEX.md))
 - **Übersicht** (start screen, `/`): KPI strip and Dieses Wochenende from events; Heute fällig and the season strip
   fill up as M2–M5 add tasks, permits, hours and payables *(KPI and season strip removed 2026-10-22/29; the Übersicht
-  is now Heute & nächste Tage, a Dieses Wochenende info box and Genehmigungen (Saison-Anträge, Demnächst); see the UX concept)*
+  is now Heute & nächste Tage, a Dieses Wochenende info box and Genehmigungen (Handlungsbedarf, Demnächst); see the UX concept)*
 - **Kalender** module (`/kalender`): month view with KW + "Liste · 6 Wochen", layer panel saved per person; M1 ships the
   **events + NRW holidays** layers, the other layers arrive with their modules (tasks M2, permits M3, hours/shifts M4,
   instalments M5, vehicles & obligations M6, rental returns M12)
 - **Event types** (data, extensible): **Flohmarkt, Antikmarkt, Stadtfest, Food & Wine**, with rules (new-goods
   share, banned goods, online booking allowed, default price/m, booking fee)
 - **Event presets** (the old website's "presets", extended): type + location + public texts + price + templates
-  + permit needs + default team + optional recurrence. **Generate events from a preset** (pick dates → preview → create)
-- **Events** with lifecycle `planned (announced, permit pending; start state) → confirmed (automatic when all permits granted) → live → completed → closed`
+  + permit needs (since ADR 0026 the Markt's permit blueprints) + default team + optional recurrence. **Generate events from a preset** (pick dates → preview → create)
+- **Events** with lifecycle `planned (announced, permit pending; start state) → confirmed (set by hand; the automatic confirmation was dropped with ADR 0026) → live → completed → closed`
   (+ `cancelled`; UI: Entwurf · geplant · bestätigt · läuft · abgeschlossen · abgesagt, "abgerechnet" from M10)
   and separate booking flags (bookable, fully booked, car spaces sold out); multi-day events (Stadtfest)
 - **Locations** with zones/rows (metres), access info, custom fields; **contacts** (authorities, landowners,
@@ -140,25 +147,29 @@ office tracks field crew tasks and hours on their behalf (staff messaging comes 
 - Instantiation on event creation (one service path); anchor change → preview → recalc → grouped notice
 - **Kanban board per event** (Vorbereitung · Diese Woche · Heute · Erledigt) + **people rail**: drop a card on a
   person to assign (undo toast); swimlanes by person; **load bars** (estimated hours vs. capacity)
-  *(UI hidden for now: the event tab is the Checkliste without Spalten; people rail and load bars go with Team)*
+  *(retired 2026-12-08: the event tab is the Checkliste, a list without columns or drag-and-drop)*
 - **Carry-over:** overdue unfinished tasks roll into "Heute" with ↻n; flagged to the manager after 3
 - **Task detail drawer** (description, check items, evidence, activity, status incl. "Wartet · Amt"; comments were dropped and snooze added on 2026-10-22)
 - My tasks, cross-event board, unassigned queue, keyboard shortcuts, Strg+K; Kalender layer *Aufgaben*
-  *(cross-event board, Kernaufgaben and the Aufgaben layer: UI hidden for now)*
-- **Workload & hiring view:** board "Arbeitslast" toggle (estimated hours per person/week), hours per event and per
+  *(cross-event board retired 2026-12-08; Kernaufgaben and the Aufgaben layer: UI hidden for now)*
+- **Workload & hiring view:** board "Arbeitslast" toggle *(the board is retired; would need a new home)* (estimated hours per person/week), hours per event and per
   season; the **season strip** on Übersicht with the hiring signal ("≈ x Minijobber/Monat zusätzlich")
   *(UI hidden for now, with estimates and Team)*
 - *Inspiration:* Linear swimlanes, Asana workload, Sunsama rollover, Paperless Pipeline anchors, Process Street versions
 - **Exit:** the workshop timelines run for every upcoming event; the boss sees hours per event.
 
 ### M3: Permit logbook & reminders (≈ 3 weeks)
+*(Reshaped by [ADR 0026](../architecture/adr/0026-market-owned-permits-and-season-bundles.md), 2026-12-08: permits
+belong to a Markt (per season or per Termin) plus cross-market Saison-Buchungen such as Toiletten, shown in
+"Genehmigungen & Buchungen"; three statuses and a "Termine geändert" flag; no permit tasks, no Auflagen tasks, no
+auto-confirm, no responsible person per permit. The text below is the original scope.)*
 - **Company logbook ("Status quo"):** all permits/OKs by location and category (**city**: market permit, water,
   signage/posters with stickers, no-parking; **external**: toilets, landowner OK…), validity, documents, fees
 - Requirements per location/type with lead times (2–6 months), **application windows**, **expected decision dates**
   (e.g. Altstadt: city decides in January); coverage (one permit → many events)
 - **Creating an event auto-fills the logbook:** covered items ticked with document links; missing ones become
   tasks by urgency; conditions (Auflagen) → tasks; sticker counts
-- **Deadline sweep** + escalation **to the manager**; notification center; email + daily digest (office users)
+- **Deadline sweep** + escalation **to the manager**; notification center *(retired)*; email + daily digest (office users)
 - **Exit:** every permit for next season is in the logbook with owner and deadline.
 
 ### M4: Staff hours & Minijob (≈ 3 weeks)

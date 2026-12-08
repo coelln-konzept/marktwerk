@@ -100,7 +100,8 @@ test("Einstellungen → Genehmigungen shows starter items and season bundle temp
 
 test("Permit drawer: opening another permit drops the open edit form (AU12)", async ({ page }) => {
   await page.goto("/genehmigungen?saison=alle");
-  const rows = page.locator("main a[href*='genehmigung=']");
+  // List rows only: once a drawer is open, the filter links keep its `genehmigung=` too.
+  const rows = page.locator("main li a[href*='genehmigung=']");
   const hrefA = (await rows.nth(0).getAttribute("href")) as string;
   const hrefB = (await rows.nth(1).getAttribute("href")) as string;
   expect(hrefA).not.toBe(hrefB);

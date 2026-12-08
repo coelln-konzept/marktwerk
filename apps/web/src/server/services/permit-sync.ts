@@ -339,23 +339,32 @@ export async function flagPermitsOnDateChange(
   return ids.length;
 }
 
+export type PermitMovePlan = {
+  /** Open date permits from a blueprint: their "Antrag bis" follows the new first day (old → new). */
+  moving: { id: string; title: string; from: string | null; to: string }[];
+  /** Open date permits made by hand (no blueprint): their "Antrag bis" stays. */
+  kept: { id: string; title: string; applyBy: string }[];
+};
+
 /**
- * Updates `applyBy` for open per-event permits derived from a blueprint when a Termin moves.
+ * What a move of a Termin to `newStartsOn` does to its own open permits (scope `event`), nothing written. Used by
+ * the "Verschieben" preview and by `updateEventPermitsOnMove`, so both always agree (UX-D3, ADR 0026).
  */
-export async function updateEventPermitsOnMove(
-  tx: Tx,
+export async function planEventPermitsOnMove(
+  q: Pick<Tx, "select">,
   eventId: string,
   newStartsOn: string,
-  newSeason: number,
-): Promise<void> {
-  const rows = await tx
+): Promise<PermitMovePlan> {
+  const rows = await q
     .select({
       id: permit.id,
+      title: permit.title,
+      applyBy: permit.applyBy,
       leadTimeDays: marketPermitBlueprint.leadTimeDays,
       applyByMd: marketPermitBlueprint.applyByMd,
     })
     .from(permit)
-    .innerJoin(marketPermitBlueprint, eq(marketPermitBlueprint.id, permit.blueprintId))
+    .leftJoin(marketPermitBlueprint, eq(marketPermitBlueprint.id, permit.blueprintId))
     .where(
       and(
         eq(permit.scope, "event"),
@@ -363,11 +372,46 @@ export async function updateEventPermitsOnMove(
         eq(permit.status, "open"),
         isNull(permit.archivedAt),
       ),
-    );
-  for (const row of rows) {
-    const applyBy = computeApplyBy(newStartsOn, row.leadTimeDays, row.applyByMd);
-    await tx.update(permit).set({ applyBy, season: newSeason }).where(eq(permit.id, row.id));
+    )
+    .orderBy(asc(permit.title), asc(permit.id));
+  const plan: PermitMovePlan = { moving: [], kept: [] };
+  for (const r of rows) {
+    if (r.leadTimeDays === null) {
+      if (r.applyBy) plan.kept.push({ id: r.id, title: r.title, applyBy: r.applyBy });
+      continue;
+    }
+    const to = computeApplyBy(newStartsOn, r.leadTimeDays, r.applyByMd);
+    if (to !== r.applyBy) plan.moving.push({ id: r.id, title: r.title, from: r.applyBy, to });
   }
+  return plan;
+}
+
+/**
+ * Updates `applyBy` (and the season) of the open per-event permits derived from a blueprint when a Termin moves.
+ * Returns the permits whose "Antrag bis" changed.
+ */
+export async function updateEventPermitsOnMove(
+  tx: Tx,
+  eventId: string,
+  newStartsOn: string,
+  newSeason: number,
+): Promise<PermitMovePlan["moving"]> {
+  const { moving } = await planEventPermitsOnMove(tx, eventId, newStartsOn);
+  for (const row of moving) {
+    await tx.update(permit).set({ applyBy: row.to }).where(eq(permit.id, row.id));
+  }
+  await tx
+    .update(permit)
+    .set({ season: newSeason })
+    .where(
+      and(
+        eq(permit.scope, "event"),
+        eq(permit.eventId, eventId),
+        isNull(permit.archivedAt),
+        ne(permit.season, newSeason),
+      ),
+    );
+  return moving;
 }
 
 /**

@@ -40,8 +40,8 @@ Vitest project `integration`, node environment, config in `apps/web/vitest.confi
 ## Browser smoke test (Playwright)
 `@playwright/test` is pinned to the same version as the Chromium in the sandbox image. Tests log in as the seeded
 owner (`e2e/auth.setup.ts`), then the spec files walk the main pages and flows: Übersicht, Veranstaltungen,
-the event page and its Checkliste, task drawer, Kalender, Genehmigungen, Archiv, Markt planen, Besprechungen,
-Kontakte, Benachrichtigungen, the hidden modules and the command palette. The app is **not** started by Playwright.
+the event page and its Checkliste, task drawer, Kalender, Genehmigungen & Buchungen, Archiv, Markt planen,
+Besprechungen, Kontakte, the hidden modules and the command palette. The app is **not** started by Playwright.
 
 One spec file per area, numbered so the run order is explicit (`workers: 1`, files in name order, tests in file order):
 
@@ -51,12 +51,13 @@ One spec file per area, numbered so the run order is explicit (`workers: 1`, fil
 | `01-overview.spec.ts` | Übersicht |
 | `02-navigation.spec.ts` | module pages, hidden modules, sidebar, + Neu, command palette, back arrow |
 | `03-events.spec.ts` | Veranstaltungen, event page, Markt planen, Saison planen, Löschen, Verschieben |
-| `04-tasks-board.spec.ts` | task drawer, Board, Checkliste, Verlauf |
+| `04-tasks-board.spec.ts` | task drawer, the retired `/board` redirect, Checkliste, Verlauf |
 | `05-kalender.spec.ts` | Kalender views and popover, Besprechungen |
-| `06-permits.spec.ts` | Genehmigungen, permit drawer, the event's Genehmigungen tab, `/logbuch` |
-| `07-notifications.spec.ts` | Benachrichtigungen folded into the Übersicht: redirect, no links, no Strg+K entry (UX-D11) |
+| `06-permits.spec.ts` | `/logbuch` redirect, Genehmigungen & Buchungen, permit drawer, the event's Genehmigungen tab, Einstellungen → Genehmigungen (ADR 0026) |
 | `08-archive.spec.ts` | Archiv |
 | `09-orte-kontakte.spec.ts` | Ort page, Kontakte |
+
+(There is no `07-…` file any more: the Benachrichtigungen spec went with the notification center, 2026-12-08.)
 | `10-templates.spec.ts` | Märkte & Vorlagen, Typvorlage, carry-forward flows (TV10–TV14) |
 
 Helpers used by more than one file live in `e2e/helpers.ts`. All files share one seeded database, and some tests
@@ -71,7 +72,7 @@ change data that others read, so keep these rules when adding tests:
   none on purpose).
 
 ```bash
-pnpm db:up && pnpm db:migrate && pnpm db:seed   # once (the seed also runs one deadline sweep: the notification center needs its notifications)
+pnpm db:up && pnpm db:migrate && pnpm db:seed   # once
 pnpm dev                                        # or: pnpm build && pnpm --filter @marktwerk/web start
 pnpm test:e2e                                   # other terminal
 pnpm --filter @marktwerk/web exec playwright install chromium   # first time on a new machine
