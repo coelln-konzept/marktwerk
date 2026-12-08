@@ -31,7 +31,7 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
-import { fillLogbookForEvents } from "./permit-logbook";
+import { ensurePermitsForNewEvents } from "./permit-sync";
 import { instantiateTemplatesForEvents } from "./task-instantiation";
 import { parseStartWith, resolveStartTemplate, type StartWith } from "./task-sources";
 import { type CatchUpPick, carryInTx, cleanPicks } from "./template-carry-forward";
@@ -187,8 +187,8 @@ export async function instantiateEvents(
     created.map((c) => c.id),
     { sourceTemplateId: links.startFromTemplateId ?? null },
   );
-  // M3: logbook fill for the new events (covering permits, missing ones + their tasks).
-  await fillLogbookForEvents(
+  // M3: ensure market_season, per_event, and season_bundle permits exist and flag already-filed ones (ADR 0026).
+  await ensurePermitsForNewEvents(
     tx,
     created.map((c) => c.id),
     actor,

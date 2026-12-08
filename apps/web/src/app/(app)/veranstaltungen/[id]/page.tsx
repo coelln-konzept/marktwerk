@@ -43,7 +43,17 @@ export default async function EventOverviewPage({
   const canWrite = can(actor.role, "event", "write");
   const canWriteTasks = can(actor.role, "task", "write");
   const [overview, nextTime] = await Promise.all([
-    getEventOverview(actor, event, today),
+    getEventOverview(
+      actor,
+      {
+        id: event.id,
+        presetId: event.preset?.id ?? null,
+        season: Number(event.startsOn.slice(0, 4)),
+        startsOn: event.startsOn,
+        endsOn: event.endsOn,
+      },
+      today,
+    ),
     getEventNextTimeNotes(actor, event, today),
   ]);
 

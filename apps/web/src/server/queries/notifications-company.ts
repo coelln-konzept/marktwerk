@@ -8,22 +8,13 @@ import {
   compareCenterOrder,
   isPastMarketLeftover,
   isSupersededNotification,
-  isUnfiled,
   latestPerSubject,
   parseCompanyDedupeKey,
   resolveRelativeDue,
   taskLink,
 } from "@marktwerk/core";
 import { subtaskAggregates } from "@marktwerk/db";
-import {
-  event,
-  eventPermit,
-  eventPreset,
-  eventType,
-  notification,
-  permit,
-  task,
-} from "@marktwerk/db/schema";
+import { event, eventPreset, eventType, notification, permit, task } from "@marktwerk/db/schema";
 import { and, desc, eq, inArray, isNull, like, ne } from "drizzle-orm";
 import type { ModuleHide } from "@/lib/modules";
 import type { Actor } from "../actor";
@@ -190,7 +181,7 @@ async function loadCompanyRows(
     color: eventPreset.color,
     typeKey: eventType.key,
   };
-  const [tasks, permits, permitEvents] = await Promise.all([
+  const [tasks, permits] = await Promise.all([
     taskIds.length === 0
       ? []
       : db
@@ -225,22 +216,9 @@ async function loadCompanyRows(
           })
           .from(permit)
           .where(inArray(permit.id, permitIds)),
-    permitIds.length === 0
-      ? []
-      : db
-          .select({ permitId: eventPermit.permitId, required: eventPermit.required, ...marketCols })
-          .from(eventPermit)
-          .innerJoin(event, eq(event.id, eventPermit.eventId))
-          .leftJoin(eventPreset, eq(eventPreset.id, event.presetId))
-          .leftJoin(eventType, eq(eventType.id, event.eventTypeId))
-          .where(inArray(eventPermit.permitId, permitIds))
-          .orderBy(event.startsOn),
   ]);
   const taskById = new Map(tasks.map((t) => [t.id, t]));
   const permitById = new Map(permits.map((p) => [p.id, p]));
-  const eventsOfPermit = new Map<string, typeof permitEvents>();
-  for (const e of permitEvents)
-    eventsOfPermit.set(e.permitId, [...(eventsOfPermit.get(e.permitId) ?? []), e]);
 
   const newestOfSubject = new Map<string, number>();
   for (const { n, key } of parsed)
@@ -290,27 +268,14 @@ async function loadCompanyRows(
       const p = permitById.get(key.subjectId);
       if (p) {
         title = p.title;
-        const evs = eventsOfPermit.get(p.id) ?? [];
-        const upcoming = evs.filter(
-          (e) =>
-            e.required &&
-            e.eventStatus !== "cancelled" &&
-            !e.eventArchived &&
-            e.endsOn !== null &&
-            e.endsOn >= today,
-        );
-        // Events come ordered by start, so upcoming[0] is the next market. A permit counts by its own dates
-        // (apply-by within the horizon, decision, expiry), not by how far away the market is (2026-10-29).
-        const relevant = evs.length === 0 || upcoming.length > 0;
         let current: string | null = null;
-        if (key.kind === "permit_apply_by") current = isUnfiled(p.status) ? p.applyBy : null;
+        if (key.kind === "permit_apply_by") current = p.status === "open" ? p.applyBy : null;
         else if (key.kind === "permit_decision")
           current = p.status === "applied" ? p.expectedDecisionOn : null;
         else current = p.status === "granted" ? p.validUntil : null;
-        subjectActive = !p.archivedAt && relevant && current !== null;
+        subjectActive = !p.archivedAt && current !== null;
         keyCurrent = current === key.dueOn;
         isLive = subjectActive && keyCurrent;
-        market = upcoming[0] ? marketOf(upcoming[0]) : null;
         href = `/genehmigungen?genehmigung=${p.id}`;
       }
     }

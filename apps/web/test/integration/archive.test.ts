@@ -9,8 +9,7 @@ import {
   listOldPermits,
 } from "@/server/queries/archive";
 import { createEventsFromPreset } from "@/server/services/events";
-import { createPermit } from "@/server/services/permit-edit";
-import { setPermitStatus } from "@/server/services/permit-status";
+import { createPermit, setPermitStatus } from "@/server/services/permits";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
@@ -28,9 +27,9 @@ afterAll(async () => {
 
 const newPermit = (title: string) =>
   createPermit(owner, {
-    venueId: cat.venue.id,
+    scope: "market_season",
+    presetId: cat.presets.flea.id,
     category: "city",
-    permitType: "other",
     title,
     season: 2026,
     applyBy: null,
@@ -204,10 +203,7 @@ describe("Archiv: Aktivität, Betrifft", () => {
 });
 
 describe("Archiv: Alte Genehmigungen", () => {
-  it("lists superseded, not required and run-out permits; current ones stay out", async () => {
-    const replaced = await newPermit("Alt ersetzt");
-    await setPermitStatus(owner, replaced.id, "granted");
-    await setPermitStatus(owner, replaced.id, "superseded");
+  it("lists not_required and run-out permits; current ones stay out", async () => {
     const skipped = await newPermit("Nicht nötig");
     await setPermitStatus(owner, skipped.id, "not_required");
     const expired = await newPermit("Abgelaufen");
@@ -217,12 +213,15 @@ describe("Archiv: Alte Genehmigungen", () => {
     await setPermitStatus(owner, current.id, "granted");
 
     const old = await listOldPermits(owner, "2026-11-03", { page: 1, size: 50 });
-    expect(old.rows.map((r) => [r.title, r.state]).sort()).toEqual([
-      ["Abgelaufen", "expired"],
-      ["Alt ersetzt", "superseded"],
+    expect(old.rows.map((r) => [r.title, r.status]).sort()).toEqual([
+      ["Abgelaufen", "granted"],
       ["Nicht nötig", "not_required"],
     ]);
-    const searched = await listOldPermits(owner, "2026-11-03", { q: "ersetzt", page: 1, size: 50 });
+    const searched = await listOldPermits(owner, "2026-11-03", {
+      q: "Abgelaufen",
+      page: 1,
+      size: 50,
+    });
     expect(searched.total).toBe(1);
   });
 });

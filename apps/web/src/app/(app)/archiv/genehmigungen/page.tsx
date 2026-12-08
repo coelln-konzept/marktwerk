@@ -6,7 +6,6 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { ArchiveFrame } from "@/components/archive/archive-frame";
 import { PermitDrawer } from "@/components/permits/permit-drawer";
 import { PermitStateBadge } from "@/components/permits/permit-state-badge";
-import { formatPermitTitle } from "@/components/permits/permit-title";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
 import { LiveSearch } from "@/components/ui/live-search";
 import { PAGE_SIZE, Pager, pageOf } from "@/components/ui/pager";
@@ -36,7 +35,7 @@ export default async function ArchivePermitsPage({
   const actor = await getActor();
   const sp = await searchParams;
   const t = await getTranslations("archive.permits");
-  const tTypes = await getTranslations("permitTypes");
+  const tCat = await getTranslations("permitCategories");
   const locale = await getLocale();
   const today = businessDate();
   const q = param(sp.q)?.slice(0, 100);
@@ -106,16 +105,16 @@ export default async function ArchivePermitsPage({
                           tabIndex={-1}
                           className="font-semibold text-accent-soft-foreground hover:underline"
                         >
-                          {formatPermitTitle(r.title, locale)}
+                          {r.title}
                         </Link>
                         <div className="text-muted-foreground text-tiny">
-                          {tTypes(r.permitType as never)}
+                          {tCat(r.category)}
                           {r.referenceNo ? ` · ${r.referenceNo}` : ""}
                         </div>
                       </TD>
-                      <TD className="text-foreground-2 text-small">{r.venueName ?? none}</TD>
+                      <TD className="text-foreground-2 text-small">{r.marketName ?? none}</TD>
                       <TD>
-                        <PermitStateBadge state={r.state} />
+                        <PermitStateBadge status={r.status} category={r.category} />
                       </TD>
                       <TD className="tabular text-small">
                         {r.validUntil ? formatDate(r.validUntil, locale) : none}

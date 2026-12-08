@@ -9,7 +9,7 @@ import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import type { AppointmentView } from "@/server/queries/appointments";
 import type { OtherTask, OverviewDue } from "@/server/queries/overview";
-import type { SeasonApplicationsLine } from "@/server/queries/permits";
+import type { OverviewPermitItem } from "@/server/queries/permits";
 import { DueGroups } from "./due-groups";
 import { OtherTasks } from "./other-tasks";
 import { SeasonApplicationsGroup } from "./season-applications";
@@ -158,19 +158,19 @@ async function AppointmentsToday({
  */
 export async function PermitsCard({
   due,
-  seasonApplications,
+  overviewPermits,
   today,
   canSnooze,
   className,
 }: {
   due: OverviewDue;
-  seasonApplications: SeasonApplicationsLine[];
+  overviewPermits: OverviewPermitItem[];
   today: string;
   canSnooze: boolean;
   className?: string;
 }) {
   const t = await getTranslations("overview.due");
-  const upcoming = due.later.filter((i) => i.urgency === "upcoming" && !i.seasonApplication);
+  const upcoming = due.later.filter((i) => i.urgency === "upcoming" && i.kind !== "permit");
   return (
     <Panel
       title={
@@ -188,11 +188,11 @@ export async function PermitsCard({
       className={className}
       cardClassName="overflow-hidden"
     >
-      {upcoming.length === 0 && seasonApplications.length === 0 ? (
+      {upcoming.length === 0 && overviewPermits.length === 0 ? (
         <p className="m-0 px-4 py-3 text-muted-foreground text-small">{t("upcomingEmpty")}</p>
       ) : (
         <>
-          <SeasonApplicationsGroup lines={seasonApplications} today={today} />
+          <SeasonApplicationsGroup items={overviewPermits} today={today} />
           {upcoming.length > 0 && (
             <DueGroups items={upcoming} groups={["upcoming"]} today={today} canSnooze={canSnooze} />
           )}

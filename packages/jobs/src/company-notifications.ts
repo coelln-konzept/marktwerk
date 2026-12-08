@@ -4,21 +4,17 @@ import {
   type CompanySeverity,
   companyDedupeKey,
   flaggedDueAt,
-  isUnfiled,
   PERMIT_HORIZON_DEFAULT_DAYS,
   permitApplyKind,
   permitDecisionKind,
-  permitExpiryKind,
   resolveRelativeDue,
   taskKind,
   taskLink,
   taskSeverity,
-  WATCHED_PERMIT_STATUSES,
 } from "@marktwerk/core";
 import {
   type Database,
   event,
-  eventPermit,
   insertCompanyNotifications,
   isTopLevel,
   type NewCompanyNotification,
@@ -151,15 +147,6 @@ async function wantTasks(db: Database, today: string, out: Wanted[]) {
 }
 
 async function wantPermits(db: Database, today: string, horizon: number, out: Wanted[]) {
-  const upcoming = sql<number>`(select count(*) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = app.permit.id and ep.required and e.archived_at is null and e.status <> 'cancelled' and e.ends_on >= ${today})`;
-  const linked = sql<number>`(select count(*) from ${eventPermit} ep where ep.permit_id = app.permit.id)`;
-  // First upcoming market that starts after the permit has ended.
-  const uncovered = sql<
-    string | null
-  >`(select min(e.starts_on) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = app.permit.id and ep.required and e.archived_at is null and e.status <> 'cancelled'
-      and e.ends_on >= ${today} and e.starts_on > app.permit.valid_until)`;
   const rows = await db
     .select({
       id: permit.id,
@@ -168,16 +155,9 @@ async function wantPermits(db: Database, today: string, horizon: number, out: Wa
       applyBy: permit.applyBy,
       expectedDecisionOn: permit.expectedDecisionOn,
       validUntil: permit.validUntil,
-      uncoveredFrom: uncovered,
     })
     .from(permit)
-    .where(
-      and(
-        isNull(permit.archivedAt),
-        inArray(permit.status, [...WATCHED_PERMIT_STATUSES]),
-        sql`(${linked} = 0 or ${upcoming} > 0)`,
-      ),
-    );
+    .where(and(isNull(permit.archivedAt), inArray(permit.status, ["open", "applied", "granted"])));
   const make = (
     p: (typeof rows)[number],
     kind: CompanyKind,
@@ -196,7 +176,7 @@ async function wantPermits(db: Database, today: string, horizon: number, out: Wa
     snoozed: false,
   });
   for (const p of rows) {
-    if (isUnfiled(p.status) && p.applyBy) {
+    if (p.status === "open" && p.applyBy) {
       const hit = permitApplyKind(p.applyBy, today, horizon);
       if (hit) out.push(make(p, "permit_apply_by", p.applyBy, hit.severity, "permit_apply_by"));
     }
@@ -206,10 +186,6 @@ async function wantPermits(db: Database, today: string, horizon: number, out: Wa
         out.push(
           make(p, "permit_decision", p.expectedDecisionOn, hit.severity, "permit_decision_due"),
         );
-    }
-    if (p.status === "granted" && p.validUntil && p.uncoveredFrom) {
-      const hit = permitExpiryKind(p.validUntil, p.uncoveredFrom, today, horizon);
-      if (hit) out.push(make(p, "permit_expiry", p.validUntil, hit.severity, "due_soon"));
     }
   }
 }

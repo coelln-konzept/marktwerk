@@ -1,36 +1,33 @@
-import { businessDate, can, isAnswerUnwatched, isUnfiled } from "@marktwerk/core";
-import { Building2, EyeOff, FileQuestion, Landmark } from "lucide-react";
+import { businessDate, can, formatPermitDatesForClipboard } from "@marktwerk/core";
+import { ChevronDown, FileQuestion } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { DocumentList } from "@/components/documents/document-list";
 import { DocumentUpload } from "@/components/documents/upload";
 import { DueBadge } from "@/components/ui/due-badge";
 import { EmptyState } from "@/components/ui/states";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { Facts } from "@/components/ui/vorschau";
-import { formatDate, formatDateShort, formatMoney } from "@/lib/format";
+import { formatDate, formatMoney } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { listContactOptions } from "@/server/queries/contacts";
 import { listLinkedDocuments } from "@/server/queries/documents";
-import { getPermit, listStaffOptions } from "@/server/queries/permits";
+import { getPermit } from "@/server/queries/permits";
+import { listActivePresetOptions } from "@/server/queries/presets";
 import { ArchivePermitButton } from "./archive-permit-button";
+import { CopyDatesButton } from "./copy-dates-button";
 import { DrawerFrame } from "./drawer-frame";
 import { PermitEditForm } from "./permit-edit-form";
-import { PermitEvents } from "./permit-events";
-import { PermitStateBadge } from "./permit-state-badge";
+import { DatesChangedBadge, PermitStateBadge } from "./permit-state-badge";
 import { PermitStatusFlow } from "./permit-status-flow";
-import { formatPermitTitle } from "./permit-title";
 
 /**
- * Permit drawer (`?genehmigung=<id>` on the Logbuch): status flow, details, conditions, the events it
- * covers, tasks and fees. Everything that changes data is a client island; this part only reads.
+ * Permit drawer (`?genehmigung=<id>`): 3-step status flow, date-change alert,
+ * details, covered Termine (with quiet "Termine kopieren"), documents, and linked fees.
  */
 export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: string }) {
   const actor = await getActor();
   const t = await getTranslations("permitDrawer");
-  const tTypes = await getTranslations("permitTypes");
-  const tCat = await getTranslations("permitCategories");
-  const tCad = await getTranslations("permitCadences");
+  const tScope = await getTranslations("permitScopes");
   const locale = await getLocale();
   const today = businessDate();
   const permit = await getPermit(actor, id, today);
@@ -48,17 +45,18 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
     );
   }
 
-  const canWrite = can(actor.role, "permit", "write") && permit.status !== "superseded";
+  const canWrite = can(actor.role, "permit", "write");
   const canDelete = can(actor.role, "permit", "delete");
   const canOpenEvents = can(actor.role, "event", "read");
-  const [contacts, staff] = canWrite
-    ? await Promise.all([listContactOptions(), listStaffOptions()])
-    : [[], []];
-  const documents =
-    (await listLinkedDocuments(actor, "permitId", [permit.id])).get(permit.id) ?? [];
-  const none = <span className="text-faint-foreground">{t("none")}</span>;
-  const date = (value: string | null) => (value ? formatDate(value, locale) : none);
+  const [contacts, markets, docMap] = await Promise.all([
+    canWrite ? listContactOptions() : Promise.resolve([]),
+    canWrite && permit.scope === "season_bundle" ? listActivePresetOptions() : Promise.resolve([]),
+    listLinkedDocuments(actor, "permitId", [permit.id]),
+  ]);
+  const documents = docMap.get(permit.id) ?? [];
 
+  const none = <span className="text-faint-foreground">{t("none")}</span>;
+  const dateCell = (value: string | null) => (value ? formatDate(value, locale) : none);
   const validity =
     permit.validFrom && permit.validUntil
       ? `${formatDate(permit.validFrom, locale)} – ${formatDate(permit.validUntil, locale)}`
@@ -67,30 +65,34 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
         : permit.validFrom
           ? formatDate(permit.validFrom, locale)
           : null;
-  const stickers = permit.deliverablesReceived.stickers;
-  const title = formatPermitTitle(permit.title, locale);
+
+  const copyText = formatPermitDatesForClipboard(permit.title, permit.season, permit.copyGroups);
 
   return (
     <DrawerFrame
       label={t("label")}
-      title={title}
+      title={permit.title}
       closeHref={closeHref}
       closeLabel={t("close")}
       badges={
         <>
-          <PermitStateBadge state={permit.state} />
-          <StatusBadge tone="neutral" icon={permit.category === "city" ? Landmark : Building2}>
-            {tCat(permit.category)} · {tTypes(permit.permitType)}
-          </StatusBadge>
+          <PermitStateBadge status={permit.status} category={permit.category} />
+          {permit.datesChangedAt && <DatesChangedBadge />}
+          <span className="text-muted-foreground text-tiny">
+            {tScope(permit.scope)}
+            {permit.season ? ` · ${permit.season}` : ""}
+          </span>
         </>
       }
     >
-      {/* A superseded permit is read-only, except that "Ersetzt" can be taken back in the flow. */}
       <PermitStatusFlow
         permitId={permit.id}
         status={permit.status}
-        canWrite={can(actor.role, "permit", "write")}
+        category={permit.category}
+        canWrite={canWrite}
         today={today}
+        datesChangedAt={permit.datesChangedAt}
+        eventId={permit.eventId}
         dates={{
           appliedAt: permit.appliedAt,
           expectedDecisionOn: permit.expectedDecisionOn,
@@ -99,274 +101,243 @@ export async function PermitDrawer({ id, closeHref }: { id: string; closeHref: s
           validUntil: permit.validUntil,
           referenceNo: permit.referenceNo,
         }}
-        typicalDecisionMd={permit.requirement?.expectedDecisionMd ?? null}
-        answerOverdue={permit.state === "answer_overdue"}
-        rejectedOn={permit.rejectedOn}
       />
 
       <section aria-labelledby="permit-facts-title" className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="permit-facts-title" className="font-semibold text-foreground-2 text-small">
+          <h3 id="permit-facts-title" className="m-0 font-semibold text-foreground-2 text-small">
             {t("facts")}
           </h3>
           {canWrite && (
             <PermitEditForm
               permitId={permit.id}
-              status={permit.status}
-              today={today}
+              scope={permit.scope}
+              eventId={permit.eventId}
+              contacts={contacts}
+              markets={markets}
               initial={{
                 title: permit.title,
-                referenceNo: permit.referenceNo ?? "",
+                category: permit.category,
                 authorityContactId: permit.authorityContactId ?? "",
-                responsibleStaffMemberId: permit.responsibleStaffMemberId ?? "",
                 applyBy: permit.applyBy ?? "",
                 appliedAt: permit.appliedAt ?? "",
                 expectedDecisionOn: permit.expectedDecisionOn ?? "",
                 grantedAt: permit.grantedAt ?? "",
                 validFrom: permit.validFrom ?? "",
                 validUntil: permit.validUntil ?? "",
-                stickers: stickers === undefined ? "" : String(stickers),
-                conditions: permit.conditions.join("\n"),
+                referenceNo: permit.referenceNo ?? "",
                 notes: permit.notes ?? "",
+                bundleMarketIds: permit.bundleMarketIds,
               }}
-              deliverables={permit.deliverablesReceived}
-              contacts={contacts.map((c) => ({ id: c.id, name: c.name, city: c.city }))}
-              canCreateContact={can(actor.role, "contact", "write")}
-              staff={staff}
             />
           )}
         </div>
+
         <Facts
           items={[
+            ...(permit.presetName ? [{ label: t("fields.market"), value: permit.presetName }] : []),
             {
-              label: t("venue"),
-              value:
-                permit.venueId && permit.venueName ? (
-                  <Link
-                    href={`/orte/${permit.venueId}` as never}
-                    className="font-medium text-accent-soft-foreground hover:underline"
-                  >
-                    {permit.venueName}
-                  </Link>
-                ) : (
-                  none
-                ),
-            },
-            {
-              label: t("authority"),
+              label: t("fields.contact"),
               value: permit.authority ? (
-                <Link
-                  href={`/kontakte?vorschau=${permit.authority.id}` as never}
-                  className="font-medium text-accent-soft-foreground hover:underline"
-                >
-                  {permit.authority.name}
-                </Link>
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-medium">{permit.authority.name}</span>
+                  {permit.authority.contactPerson && (
+                    <span className="text-muted-foreground text-tiny">
+                      {permit.authority.contactPerson}
+                    </span>
+                  )}
+                  <div className="flex flex-wrap gap-2 text-tiny">
+                    {permit.authority.email && (
+                      <a
+                        href={`mailto:${permit.authority.email}`}
+                        className="text-primary hover:underline"
+                      >
+                        {permit.authority.email}
+                      </a>
+                    )}
+                    {permit.authority.phoneE164 && (
+                      <a
+                        href={`tel:${permit.authority.phoneE164}`}
+                        className="text-primary hover:underline"
+                      >
+                        {permit.authority.phoneE164}
+                      </a>
+                    )}
+                  </div>
+                </div>
               ) : (
                 none
               ),
             },
-            { label: t("reference"), value: permit.referenceNo ?? none },
-            {
-              label: t("season"),
-              value: permit.season ?? none,
-            },
-            {
-              label: t("cadence"),
-              value: permit.requirement ? tCad(permit.requirement.cadence) : none,
-            },
-            {
-              label: t("applyBy"),
-              value:
-                permit.applyBy && isUnfiled(permit.status) ? (
-                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                    <span className="tabular">{date(permit.applyBy)}</span>
-                    <DueBadge dueOn={permit.applyBy} today={today} />
-                  </span>
-                ) : (
-                  <span className="tabular">{date(permit.applyBy)}</span>
-                ),
-            },
-            {
-              label: t("appliedAt"),
-              value: <span className="tabular">{date(permit.appliedAt)}</span>,
-            },
-            {
-              label: t("decision"),
-              // Filed: how the wait stands ("3 Tage überfällig"), or that nobody watches it (UX-017).
-              value:
-                permit.status === "applied" && permit.expectedDecisionOn ? (
-                  <DueBadge dueOn={permit.expectedDecisionOn} today={today} withDate />
-                ) : isAnswerUnwatched(permit) ? (
-                  <StatusBadge tone="warn" icon={EyeOff}>
-                    {t("decisionUnwatched")}
-                  </StatusBadge>
-                ) : (
-                  <span className="tabular">{date(permit.expectedDecisionOn)}</span>
-                ),
-            },
-            {
-              label: t("grantedAt"),
-              value: <span className="tabular">{date(permit.grantedAt)}</span>,
-            },
-            {
-              label: t("validity"),
-              value: validity ? (
-                <span className="tabular">{validity}</span>
-              ) : (
-                <span className="text-muted-foreground">{t("validityOpen")}</span>
-              ),
-            },
-            {
-              label: t("fee"),
-              value:
-                permit.fees.length > 0 ? (
-                  <span className="tabular">{formatMoney(permit.feeCents, locale)}</span>
-                ) : permit.requirement?.typicalFeeCents ? (
-                  <span className="tabular text-muted-foreground">
-                    {t("feeTypical", {
-                      amount: formatMoney(permit.requirement.typicalFeeCents, locale),
-                    })}
-                  </span>
-                ) : (
-                  none
-                ),
-            },
-            { label: t("stickers"), value: stickers ?? none },
-            { label: t("responsible"), value: permit.responsibleName ?? none },
-            ...(permit.supersedes
+            ...(permit.applyBy
               ? [
                   {
-                    label: t("replaces"),
-                    value: (
-                      <Link
-                        href={`/genehmigungen?genehmigung=${permit.supersedes.id}` as never}
-                        className="font-medium text-accent-soft-foreground hover:underline"
-                      >
-                        {permit.supersedes.title}
-                      </Link>
-                    ),
+                    label: t("fields.applyBy"),
+                    value: <DueBadge dueOn={permit.applyBy} today={today} withDate />,
                   },
                 ]
               : []),
-            ...(permit.notes
+            ...(permit.appliedAt
+              ? [{ label: t("fields.appliedAt"), value: dateCell(permit.appliedAt) }]
+              : []),
+            ...(permit.expectedDecisionOn
               ? [
                   {
-                    label: t("notes"),
-                    value: <span className="whitespace-pre-line">{permit.notes}</span>,
+                    label: t("fields.expectedDecisionOn"),
+                    value: dateCell(permit.expectedDecisionOn),
                   },
                 ]
+              : []),
+            ...(permit.grantedAt
+              ? [{ label: t("fields.grantedAt"), value: dateCell(permit.grantedAt) }]
+              : []),
+            ...(validity ? [{ label: t("fields.validity"), value: validity }] : []),
+            ...(permit.referenceNo
+              ? [{ label: t("fields.referenceNo"), value: permit.referenceNo }]
               : []),
           ]}
         />
-      </section>
 
-      <section aria-labelledby="permit-conditions-title" className="flex flex-col gap-2">
-        <h3 id="permit-conditions-title" className="font-semibold text-foreground-2 text-small">
-          {t("conditions")}
-        </h3>
-        {permit.conditions.length === 0 ? (
-          <p className="text-muted-foreground text-small">{t("conditionsEmpty")}</p>
-        ) : (
-          <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-small">
-            {permit.conditions.map((c) => (
-              <li key={c}>{c}</li>
-            ))}
-          </ul>
+        {permit.notes && (
+          <p className="m-0 whitespace-pre-wrap rounded-md border bg-surface-2 px-3 py-2 text-small">
+            {permit.notes}
+          </p>
         )}
       </section>
 
-      <PermitEvents
-        permitId={permit.id}
-        events={permit.events.map((e) => ({
-          id: e.id,
-          name: e.name,
-          startsOn: e.startsOn,
-          required: e.required,
-        }))}
-        candidates={permit.linkableEvents}
-        canWrite={canWrite}
-        canOpenEvents={canOpenEvents}
-      />
-
-      <section aria-labelledby="permit-tasks-title" className="flex flex-col gap-2">
-        <h3 id="permit-tasks-title" className="font-semibold text-foreground-2 text-small">
-          {t("tasks")}
-        </h3>
-        {permit.tasks.length === 0 ? (
-          <p className="text-muted-foreground text-small">{t("tasksEmpty")}</p>
-        ) : (
-          <ul className="m-0 flex list-none flex-col p-0">
-            {permit.tasks.map((task) => (
-              <li
-                key={task.id}
-                className="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-0.5 border-border-subtle border-b py-1.5 text-small last:border-b-0"
+      {/* Covered Termine + quiet "Termine kopieren" helper */}
+      <section aria-labelledby="permit-events-title" className="flex flex-col gap-2">
+        {permit.coveredEvents.length === 0 ? (
+          <>
+            <h3 id="permit-events-title" className="m-0 font-semibold text-foreground-2 text-small">
+              {t("coveredEvents", { count: 0 })}
+            </h3>
+            <p className="m-0 text-muted-foreground text-small">{t("noCoveredEvents")}</p>
+          </>
+        ) : permit.coveredEvents.length > 5 ? (
+          <details className="group rounded-md border">
+            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-small transition-colors hover:bg-hover [&::-webkit-details-marker]:hidden">
+              <span
+                id="permit-events-title"
+                className="inline-flex items-center gap-1.5 font-semibold text-foreground-2"
               >
-                <span className="flex min-w-0 flex-col">
-                  <Link
-                    href={
-                      (task.eventId
-                        ? `/veranstaltungen/${task.eventId}/board?detail=task:${task.id}`
-                        : `/?aufgabe=${task.id}`) as never
-                    }
-                    className="font-medium text-accent-soft-foreground hover:underline"
-                  >
-                    {task.title}
-                  </Link>
-                  {task.eventName && task.eventStartsOn && (
-                    <span className="text-muted-foreground text-tiny">
-                      {task.eventName} · {formatDateShort(task.eventStartsOn, locale)}
-                    </span>
-                  )}
-                </span>
-                <span className="tabular text-muted-foreground text-tiny">
-                  {t(`taskStatus.${task.status}` as never)} ·{" "}
-                  {task.dueAt
-                    ? t("taskDue", {
-                        date: formatDate(businessDate(new Date(task.dueAt)), locale),
-                      })
-                    : t("taskNoDue")}
-                  {task.assigneeName ? ` · ${task.assigneeName}` : ""}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
-      <section aria-labelledby="permit-fees-title" className="flex flex-col gap-2">
-        <h3 id="permit-fees-title" className="font-semibold text-foreground-2 text-small">
-          {t("fees")}
-        </h3>
-        {permit.fees.length === 0 ? (
-          <p className="text-muted-foreground text-small">{t("feesEmpty")}</p>
+                <ChevronDown
+                  className="size-4 text-muted-foreground transition-transform duration-150 group-open:rotate-180"
+                  aria-hidden
+                />
+                {t("coveredEvents", { count: permit.coveredEvents.length })}
+              </span>
+              {copyText && <CopyDatesButton text={copyText} />}
+            </summary>
+            <ul className="m-0 flex max-h-56 list-none flex-col divide-y overflow-y-auto border-t p-0 text-small">
+              {permit.coveredEvents.map((ev) => (
+                <li key={ev.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                  <span className="min-w-0 truncate">
+                    {canOpenEvents ? (
+                      <Link
+                        href={`/veranstaltungen/${ev.id}` as never}
+                        className="font-medium hover:underline"
+                      >
+                        {permit.scope === "season_bundle" ? ev.presetName : ev.name}
+                      </Link>
+                    ) : (
+                      <span>{permit.scope === "season_bundle" ? ev.presetName : ev.name}</span>
+                    )}
+                  </span>
+                  <span className="shrink-0 tabular text-muted-foreground text-tiny">
+                    {ev.startsOn === ev.endsOn
+                      ? formatDate(ev.startsOn, locale)
+                      : `${formatDate(ev.startsOn, locale)} – ${formatDate(ev.endsOn, locale)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </details>
         ) : (
-          <ul className="m-0 flex list-none flex-col p-0 text-small">
-            {permit.fees.map((fee) => (
-              <li key={fee.id} className="flex justify-between gap-2 py-1">
-                <span>{fee.title}</span>
-                <span className="tabular">{formatMoney(fee.totalGrossCents, locale)}</span>
-              </li>
-            ))}
-          </ul>
+          <>
+            <div className="flex items-center justify-between gap-2">
+              <h3
+                id="permit-events-title"
+                className="m-0 font-semibold text-foreground-2 text-small"
+              >
+                {t("coveredEvents", { count: permit.coveredEvents.length })}
+              </h3>
+              {copyText && <CopyDatesButton text={copyText} />}
+            </div>
+            <ul className="m-0 flex list-none flex-col divide-y rounded-md border p-0 text-small">
+              {permit.coveredEvents.map((ev) => (
+                <li key={ev.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                  <span className="min-w-0 truncate">
+                    {canOpenEvents ? (
+                      <Link
+                        href={`/veranstaltungen/${ev.id}` as never}
+                        className="font-medium hover:underline"
+                      >
+                        {permit.scope === "season_bundle" ? ev.presetName : ev.name}
+                      </Link>
+                    ) : (
+                      <span>{permit.scope === "season_bundle" ? ev.presetName : ev.name}</span>
+                    )}
+                  </span>
+                  <span className="shrink-0 tabular text-muted-foreground text-tiny">
+                    {ev.startsOn === ev.endsOn
+                      ? formatDate(ev.startsOn, locale)
+                      : `${formatDate(ev.startsOn, locale)} – ${formatDate(ev.endsOn, locale)}`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
         )}
       </section>
 
-      <section aria-labelledby="permit-documents-title" className="flex flex-col gap-2">
-        <h3 id="permit-documents-title" className="font-semibold text-foreground-2 text-small">
+      {/* Documents */}
+      <section aria-labelledby="permit-docs-title" className="flex flex-col gap-2">
+        <h3 id="permit-docs-title" className="m-0 font-semibold text-foreground-2 text-small">
           {t("documents")}
         </h3>
-        {documents.length === 0 && (
-          <p className="text-muted-foreground text-small">{t("documentsEmpty")}</p>
-        )}
         <DocumentList documents={documents} canWrite={canWrite} />
         {canWrite && (
-          <DocumentUpload link={{ permitId: permit.id }} kind="permit" label={t("addDocument")} />
+          <DocumentUpload
+            link={{ permitId: permit.id }}
+            kind="permit"
+            label={t("uploadDocument")}
+          />
         )}
       </section>
 
+      {/* Linked Payables */}
+      {permit.payables.length > 0 && (
+        <section aria-labelledby="permit-payables-title" className="flex flex-col gap-2">
+          <h3 id="permit-payables-title" className="m-0 font-semibold text-foreground-2 text-small">
+            {t("payables")}
+          </h3>
+          <ul className="m-0 flex list-none flex-col divide-y rounded-md border p-0 text-small">
+            {permit.payables.map((pay) => (
+              <li key={pay.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                <Link
+                  href={`/finanzen/posten/${pay.id}` as never}
+                  className="truncate font-medium hover:underline"
+                >
+                  {pay.title}
+                </Link>
+                <span className="shrink-0 tabular text-muted-foreground text-tiny">
+                  {formatMoney(pay.totalGrossCents, locale)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       {canDelete && (
-        <div className="border-border-subtle border-t pt-3">
-          <ArchivePermitButton permitId={permit.id} title={title} closeHref={closeHref} />
+        <div className="flex justify-end border-t pt-3">
+          <ArchivePermitButton
+            permitId={permit.id}
+            title={permit.title}
+            closeHref={closeHref}
+            eventId={permit.eventId}
+          />
         </div>
       )}
     </DrawerFrame>

@@ -1,148 +1,215 @@
 import { sql } from "drizzle-orm";
 import {
-  type AnyPgColumn,
-  boolean,
   check,
   date,
   index,
   integer,
-  jsonb,
   primaryKey,
   text,
+  timestamp,
   uuid,
 } from "drizzle-orm/pg-core";
 import { archivedAt, id, timestamps } from "./_columns";
 import { app } from "./_schema";
-import { contact, eventType, venue } from "./catalogue";
-import { event } from "./events";
-import { staffMember } from "./people";
-import { permitType } from "./permit-type";
-import { checklistTemplate } from "./templates";
+import { contact } from "./catalogue";
+import { event, eventPreset } from "./events";
 
+/** Authority / city permit vs. external service provider (toilets, landowner, security, …). */
 export const permitCategory = app.enum("permit_category", ["city", "external"]);
 
-export const permitCadence = app.enum("permit_cadence", [
-  "per_event",
-  "per_season",
-  "per_year",
-  "multi_year",
-  "standing",
+/** Whether a market blueprint spawns one permit per season or one per Termin. */
+export const permitBlueprintScope = app.enum("permit_blueprint_scope", ["per_season", "per_event"]);
+
+/** Which venues a starter item is pre-selected for when creating a new Markt. */
+export const permitStarterDefault = app.enum("permit_starter_default", [
+  "all",
+  "municipal",
+  "private",
+  "none",
 ]);
 
+/** Concrete permit scope: one market's season, one Termin, or a cross-market season bundle (e.g. Toiletten). */
+export const permitScope = app.enum("permit_scope", ["market_season", "event", "season_bundle"]);
+
+/** Clean 3-step workflow + optional `not_required` exception (ADR 0026). */
 export const permitStatus = app.enum("permit_status", [
-  "not_started",
-  "preparing",
+  "open",
   "applied",
   "granted",
-  "rejected",
   "not_required",
-  "superseded",
 ]);
-
-/** Things a permit hands out, e.g. `{ stickers: 100 }`. */
-export type PermitDeliverables = { stickers?: number } & Record<string, number | undefined>;
 
 /** "MM-DD" (a month-day without year, e.g. "11-30"). */
 const MONTH_DAY = "^(0[1-9]|1[0-2])-(0[1-9]|[12][0-9]|3[01])$";
 
 /**
- * Blueprint per venue (optionally narrowed by event type): which permits/OKs an event there needs, how
- * far ahead to apply, when the authority collects applications and decides.
+ * Customizable starter list of common permits shown when creating a new Markt (ADR 0026).
+ * Editable in Einstellungen so Festsetzung, Erlaubnis, Halteverbot, or any custom item can be tailored.
  */
-export const permitRequirement = app.table(
-  "permit_requirement",
+export const permitStarterItem = app.table(
+  "permit_starter_item",
   {
     id: id(),
-    venueId: uuid()
-      .notNull()
-      .references(() => venue.id, { onDelete: "restrict" }),
-    eventTypeId: uuid().references(() => eventType.id, { onDelete: "restrict" }),
-    category: permitCategory().notNull(),
-    permitType: permitType().notNull(),
     title: text().notNull(),
-    authorityContactId: uuid().references(() => contact.id, { onDelete: "set null" }),
-    cadence: permitCadence().notNull(),
-    leadTimeDays: integer().notNull().default(0),
-    /** Application window, month-day ("10-01" … "11-30"), e.g. a city collecting applications in autumn. */
-    submissionWindowStartMd: text(),
-    submissionWindowEndMd: text(),
-    /** When the authority usually decides, month-day ("01-15"). */
-    expectedDecisionMd: text(),
-    typicalFeeCents: integer(),
-    deliverables: jsonb().$type<PermitDeliverables>().notNull().default({}),
-    /** Preparation checklist (kind `permit`) instantiated with each new permit. */
-    prepTemplateId: uuid().references(() => checklistTemplate.id, { onDelete: "set null" }),
-    notes: text(),
+    category: permitCategory().notNull().default("city"),
+    scope: permitBlueprintScope().notNull().default("per_season"),
+    defaultForVenueKind: permitStarterDefault().notNull().default("none"),
+    leadTimeDays: integer().notNull().default(180),
+    /** Optional fixed calendar deadline ("MM-DD", e.g. "11-30"). */
+    applyByMd: text(),
+    sort: integer().notNull().default(0),
     ...timestamps,
     archivedAt: archivedAt(),
   },
   (t) => [
-    index().on(t.venueId),
-    index().on(t.eventTypeId),
-    index().on(t.authorityContactId),
-    check("permit_requirement_lead_time", sql`${t.leadTimeDays} >= 0`),
-    check("permit_requirement_fee", sql`${t.typicalFeeCents} is null or ${t.typicalFeeCents} >= 0`),
+    check("permit_starter_lead_time", sql`${t.leadTimeDays} >= 0`),
     check(
-      "permit_requirement_month_days",
-      sql`(${t.submissionWindowStartMd} is null or ${t.submissionWindowStartMd} ~ ${sql.raw(`'${MONTH_DAY}'`)})
-        and (${t.submissionWindowEndMd} is null or ${t.submissionWindowEndMd} ~ ${sql.raw(`'${MONTH_DAY}'`)})
-        and (${t.expectedDecisionMd} is null or ${t.expectedDecisionMd} ~ ${sql.raw(`'${MONTH_DAY}'`)})`,
+      "permit_starter_apply_by_md",
+      sql`${t.applyByMd} is null or ${t.applyByMd} ~ ${sql.raw(`'${MONTH_DAY}'`)}`,
     ),
   ],
 );
 
 /**
- * A concrete permit/OK. One permit can cover many events (`event_permit`). Fees are `payable`s
- * (`payable.permit_id`); Auflagen and preparation steps are tasks (`task.permit_id`).
+ * Permit blueprint owned by a Markt (`event_preset`, ADR 0026): what this market needs per season or per Termin.
+ * Free-text title so any specialized permit works without a schema enum.
+ */
+export const marketPermitBlueprint = app.table(
+  "market_permit_blueprint",
+  {
+    id: id(),
+    presetId: uuid()
+      .notNull()
+      .references(() => eventPreset.id, { onDelete: "cascade" }),
+    title: text().notNull(),
+    category: permitCategory().notNull().default("city"),
+    scope: permitBlueprintScope().notNull().default("per_season"),
+    authorityContactId: uuid().references(() => contact.id, { onDelete: "set null" }),
+    leadTimeDays: integer().notNull().default(180),
+    /** Optional fixed calendar deadline ("MM-DD", e.g. "11-30"). */
+    applyByMd: text(),
+    typicalFeeCents: integer(),
+    notes: text(),
+    sort: integer().notNull().default(0),
+    ...timestamps,
+    archivedAt: archivedAt(),
+  },
+  (t) => [
+    index().on(t.presetId),
+    index().on(t.authorityContactId),
+    check("market_permit_blueprint_lead_time", sql`${t.leadTimeDays} >= 0`),
+    check(
+      "market_permit_blueprint_fee",
+      sql`${t.typicalFeeCents} is null or ${t.typicalFeeCents} >= 0`,
+    ),
+    check(
+      "market_permit_blueprint_apply_by_md",
+      sql`${t.applyByMd} is null or ${t.applyByMd} ~ ${sql.raw(`'${MONTH_DAY}'`)}`,
+    ),
+  ],
+);
+
+/**
+ * Reusable template for cross-market seasonal bookings (e.g. "Toiletten", "Veranstalter-Haftpflicht", ADR 0026).
+ * When a season's dates are planned for any linked market, one `season_bundle` permit is created for that season.
+ */
+export const seasonBundleTemplate = app.table(
+  "season_bundle_template",
+  {
+    id: id(),
+    title: text().notNull(),
+    category: permitCategory().notNull().default("external"),
+    authorityContactId: uuid().references(() => contact.id, { onDelete: "set null" }),
+    leadTimeDays: integer().notNull().default(60),
+    applyByMd: text(),
+    typicalFeeCents: integer(),
+    notes: text(),
+    sort: integer().notNull().default(0),
+    ...timestamps,
+    archivedAt: archivedAt(),
+  },
+  (t) => [
+    index().on(t.authorityContactId),
+    check("season_bundle_template_lead_time", sql`${t.leadTimeDays} >= 0`),
+    check(
+      "season_bundle_template_fee",
+      sql`${t.typicalFeeCents} is null or ${t.typicalFeeCents} >= 0`,
+    ),
+    check(
+      "season_bundle_template_apply_by_md",
+      sql`${t.applyByMd} is null or ${t.applyByMd} ~ ${sql.raw(`'${MONTH_DAY}'`)}`,
+    ),
+  ],
+);
+
+/** Default markets covered by a reusable `season_bundle_template`. */
+export const seasonBundleTemplateMarket = app.table(
+  "season_bundle_template_market",
+  {
+    templateId: uuid()
+      .notNull()
+      .references(() => seasonBundleTemplate.id, { onDelete: "cascade" }),
+    presetId: uuid()
+      .notNull()
+      .references(() => eventPreset.id, { onDelete: "cascade" }),
+    ...timestamps,
+  },
+  (t) => [primaryKey({ columns: [t.templateId, t.presetId] }), index().on(t.presetId)],
+);
+
+/**
+ * A concrete permit or seasonal booking (ADR 0026).
+ * - `market_season`: belongs to (`preset_id`, `season`), covers all non-cancelled Termine of that market in that season.
+ * - `event`: belongs to `event_id` (e.g. Halteverbot / PVBT for one Termin); cascades on event delete.
+ * - `season_bundle`: belongs to `season`, covers the markets listed in `permit_market` (e.g. Toiletten 2027).
+ *
+ * Fees live in `payable` (`payable.permit_id`) and PDFs in `document` (`document.permit_id`).
  */
 export const permit = app.table(
   "permit",
   {
     id: id(),
-    requirementId: uuid().references(() => permitRequirement.id, { onDelete: "set null" }),
-    /** Denormalised from the requirement so the logbook can group by location without a join (and ad-hoc permits work). */
-    venueId: uuid().references(() => venue.id, { onDelete: "restrict" }),
-    /** Season (year) the permit is for; null for multi-year / standing permits. */
+    scope: permitScope().notNull(),
+    presetId: uuid().references(() => eventPreset.id, { onDelete: "cascade" }),
+    eventId: uuid().references(() => event.id, { onDelete: "cascade" }),
+    /** Season (calendar year) for `market_season` and `season_bundle` permits. */
     season: integer(),
-    category: permitCategory().notNull(),
-    permitType: permitType().notNull(),
+    blueprintId: uuid().references(() => marketPermitBlueprint.id, { onDelete: "set null" }),
+    bundleTemplateId: uuid().references(() => seasonBundleTemplate.id, { onDelete: "set null" }),
     title: text().notNull(),
+    category: permitCategory().notNull().default("city"),
     authorityContactId: uuid().references(() => contact.id, { onDelete: "set null" }),
-    referenceNo: text(),
-    status: permitStatus().notNull().default("not_started"),
+    status: permitStatus().notNull().default("open"),
     applyBy: date(),
-    /**
-     * "Antrag bis" was set by a person (UX-D3, 2026-12-01): a moved Termin no longer moves it. Set by `updatePermit`;
-     * migration 0031 marked the permits whose apply-by the audit log shows edited.
-     */
-    applyByOverridden: boolean().notNull().default(false),
     appliedAt: date(),
     expectedDecisionOn: date(),
     grantedAt: date(),
     validFrom: date(),
     validUntil: date(),
+    referenceNo: text(),
     /**
-     * The day the authority turned the application down ("Abgelehnt", 2026-12-01): the permit is back to Fehlt
-     * (`not_started`) and shows "abgelehnt am …" until it is applied for again, which clears it.
+     * Set when a covered Termin is added, moved, or cancelled while the permit is already `applied` or `granted`.
+     * Cleared when the user marks it "Nachgemeldet".
      */
-    rejectedOn: date(),
-    /** Auflagen (conditions); each may become a task with source `permit_condition`. */
-    conditions: text().array().notNull().default([]),
-    /** What was handed out, e.g. `{ stickers: 100 }`. */
-    deliverablesReceived: jsonb().$type<PermitDeliverables>().notNull().default({}),
-    responsibleStaffMemberId: uuid().references(() => staffMember.id, { onDelete: "set null" }),
-    /** Renewal chain: the permit this one replaces. */
-    supersedesId: uuid().references((): AnyPgColumn => permit.id, { onDelete: "set null" }),
+    datesChangedAt: timestamp({ withTimezone: true }),
     notes: text(),
     ...timestamps,
     archivedAt: archivedAt(),
   },
   (t) => [
-    index().on(t.venueId, t.season),
-    index().on(t.requirementId),
+    index().on(t.presetId, t.season),
+    index().on(t.eventId),
+    index().on(t.season),
+    index().on(t.blueprintId),
+    index().on(t.bundleTemplateId),
     index().on(t.status, t.applyBy),
-    index().on(t.responsibleStaffMemberId),
     index().on(t.validUntil),
+    check(
+      "permit_scope_owner",
+      sql`(${t.scope} = 'market_season' and ${t.presetId} is not null and ${t.season} is not null and ${t.eventId} is null)
+        or (${t.scope} = 'event' and ${t.eventId} is not null)
+        or (${t.scope} = 'season_bundle' and ${t.season} is not null and ${t.presetId} is null and ${t.eventId} is null)`,
+    ),
     check(
       "permit_validity",
       sql`${t.validFrom} is null or ${t.validUntil} is null or ${t.validUntil} >= ${t.validFrom}`,
@@ -150,18 +217,17 @@ export const permit = app.table(
   ],
 );
 
-/** The events a permit covers, and whether the event needs it at all (`required = false` → not applicable). */
-export const eventPermit = app.table(
-  "event_permit",
+/** Markets covered by a `season_bundle` permit (e.g. Toiletten Saison 2027). */
+export const permitMarket = app.table(
+  "permit_market",
   {
-    eventId: uuid()
-      .notNull()
-      .references(() => event.id, { onDelete: "cascade" }),
     permitId: uuid()
       .notNull()
       .references(() => permit.id, { onDelete: "cascade" }),
-    required: boolean().notNull().default(true),
+    presetId: uuid()
+      .notNull()
+      .references(() => eventPreset.id, { onDelete: "cascade" }),
     ...timestamps,
   },
-  (t) => [primaryKey({ columns: [t.eventId, t.permitId] }), index().on(t.permitId)],
+  (t) => [primaryKey({ columns: [t.permitId, t.presetId] }), index().on(t.presetId)],
 );

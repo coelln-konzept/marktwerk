@@ -50,7 +50,6 @@ const origin = (patch: Partial<CarryOrigin> = {}): CarryOrigin => ({
   offsetDays: -14,
   dayMode: "calendar",
   dueTime: null,
-  permitType: null,
   contactRole: null,
   approverDutyRoleId: null,
   condition: null,
@@ -166,7 +165,6 @@ describe("taskToTemplateItem", () => {
         dutyRoleId: "role-lead",
       }),
       origin({
-        permitType: "market_permit",
         contactRole: "authority",
         dueTime: "10:00",
         approverDutyRoleId: "role-owner",
@@ -190,7 +188,6 @@ describe("taskToTemplateItem", () => {
       requiresNote: false,
       requiresAttachment: false,
       isKey: true,
-      permitType: "market_permit",
       contactRole: "authority",
       approverDutyRoleId: "role-owner",
       parentKey: null,
@@ -217,21 +214,11 @@ describe("taskToTemplateItem", () => {
     expect(manual(new Date("2027-04-05T07:00:00Z"))).toBe("post");
   });
 
-  it("a manual task has no permit, contact role or condition", () => {
+  it("a manual task has no contact role or condition", () => {
     const item = taskToTemplateItem(task(), null, spring);
-    expect(item.permitType).toBeNull();
     expect(item.contactRole).toBeNull();
     expect(item.condition).toBeNull();
     expect(item.dueTime).toBeNull();
-  });
-
-  it("a task without an item keeps its own permit type; an item's wins (TV15)", () => {
-    expect(taskToTemplateItem(task({ permitType: "no_parking" }), null, spring).permitType).toBe(
-      "no_parking",
-    );
-    expect(
-      taskToTemplateItem(task({ permitType: "no_parking" }), origin(), spring).permitType,
-    ).toBeNull();
   });
 });
 

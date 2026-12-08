@@ -405,7 +405,7 @@ export async function CalendarList({
                             <TD className="hidden @3xl:table-cell" />
                             <TD>
                               <span className="flex flex-wrap gap-1">
-                                {permitState && <PermitStateBadge state={permitState} />}
+                                {permitState && <PermitStateBadge status={permitState} />}
                                 {/* Only urgent deadlines get an urgency; a calm one is no "Geplant" (UT-11 #3). */}
                                 {badge && (
                                   <StatusBadge

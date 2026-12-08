@@ -3,7 +3,6 @@ import {
   daysBetween,
   isHappening,
   type OverviewPermit,
-  permitStateForEvent,
   splitTimeline,
 } from "@marktwerk/core";
 import {
@@ -19,7 +18,6 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { PermitStateBadge } from "@/components/permits/permit-state-badge";
-import { formatPermitTitle } from "@/components/permits/permit-title";
 import { formatVisitorHours } from "@/components/schedule/schedule-format";
 import { ScheduleView } from "@/components/schedule/schedule-view";
 import { useDueText } from "@/components/ui/due-badge";
@@ -214,9 +212,9 @@ export async function MissingPanel({
                 >
                   <ShieldCheck aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                   <span className="sr-only">{t("permitKind")}: </span>
-                  {formatPermitTitle(p.title, locale)}
+                  {p.title}
                 </Link>
-                <PermitStateBadge state={permitStateForEvent(p, event, today)} />
+                <PermitStateBadge status={p.status} />
                 {p.applyBy && (
                   <span className="tabular text-muted-foreground text-small">
                     {t("permitApplyBy", { date: formatDateShort(p.applyBy, locale) })}

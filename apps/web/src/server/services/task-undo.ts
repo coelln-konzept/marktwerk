@@ -4,7 +4,7 @@ import { auditLog, notification, task } from "@marktwerk/db/schema";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import type { Actor } from "../actor";
 import { db } from "../db";
-import { openSubtaskCount, type PermitFiled, unfileOwnPermit } from "./task-status";
+import { openSubtaskCount } from "./task-status";
 import {
   cancelOpenSubtasks,
   cancelSubtasks,
@@ -175,7 +175,6 @@ async function undoEntry(
     before?: Partial<TaskState>;
     after?: Partial<TaskState>;
     subtasks?: SubtaskChange[];
-    permitFiled?: PermitFiled;
   } | null;
   if (!entry?.entityId || !diff?.before || !diff.after) throw new TaskInputError("not_undoable");
   if ("assigneeId" in diff.before) need(actor, "assign");
@@ -196,8 +195,6 @@ async function undoEntry(
   // A delete took the open subtasks with it, a restore brought them back: undo does the reverse.
   if (entry.action === "task.delete") await reopenSubtasks(tx, row.id, diff.subtasks ?? []);
   if (entry.action === "task.restore") await cancelSubtasks(tx, row.id, diff.subtasks ?? []);
-  // Marking the task done filed its permit (SAI8): undo takes that back too.
-  if (diff.permitFiled) await unfileOwnPermit(tx, actor, row.id, diff.permitFiled);
   if (entry.action === "task.assign") {
     // the person was told "assigned"; take that back while they have not read it
     await tx

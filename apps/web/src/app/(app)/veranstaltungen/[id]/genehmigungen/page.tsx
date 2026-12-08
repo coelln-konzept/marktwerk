@@ -3,34 +3,78 @@ import { FileCheck2 } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
-import { NewTaskButton } from "@/components/board/new-task-dialog";
 import { NewPermitDialog } from "@/components/permits/new-permit-dialog";
 import { PermitDrawer } from "@/components/permits/permit-drawer";
-import { PermitStateBadge } from "@/components/permits/permit-state-badge";
-import { formatPermitTitle } from "@/components/permits/permit-title";
+import { DatesChangedBadge, PermitStateBadge } from "@/components/permits/permit-state-badge";
 import { buttonVariants } from "@/components/ui/button";
+import { DueBadge } from "@/components/ui/due-badge";
 import { Health } from "@/components/ui/health";
-import { KeyboardRows } from "@/components/ui/keyboard-rows";
-import { Panel, panelActionLink } from "@/components/ui/panel";
+import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
-import { rowFocus, Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDate } from "@/lib/format";
-import { isModuleHidden } from "@/lib/modules";
 import { hrefWith, param } from "@/lib/url";
-import { cn } from "@/lib/utils";
 import { getActor } from "@/server/actor";
+import { listContactOptions } from "@/server/queries/contacts";
 import { getEvent } from "@/server/queries/events";
-import { listEventPermits } from "@/server/queries/permits";
-import { getNotifySelf, listStaffOptions } from "@/server/queries/tasks";
+import { type EventPermitRow, listEventPermits } from "@/server/queries/permits";
 import { requirePermission } from "@/server/session";
 
-// No own title: like the other tabs it inherits "<Name> · marktwerk" from the event layout.
+function EventPermitList({
+  rows,
+  path,
+  sp,
+  today,
+  locale,
+}: {
+  rows: EventPermitRow[];
+  path: string;
+  sp: Record<string, string | string[] | undefined>;
+  today: string;
+  locale: string;
+}) {
+  return (
+    <ul className="m-0 list-none divide-y p-0">
+      {rows.map((p) => {
+        const href = hrefWith(path, sp, { genehmigung: p.id });
+        const secondary = [p.authorityName, p.referenceNo].filter(Boolean).join(" · ");
+        return (
+          <li
+            key={p.id}
+            className="flex items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 transition-colors hover:bg-hover"
+          >
+            <div className="min-w-0 flex-1">
+              <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+                <Link href={href as never} className="truncate font-medium hover:underline">
+                  {p.title}
+                </Link>
+                {secondary && (
+                  <span className="truncate text-muted-foreground text-tiny">{secondary}</span>
+                )}
+              </div>
+            </div>
+            <div className="flex shrink-0 flex-wrap items-center gap-2">
+              {p.datesChangedAt && <DatesChangedBadge />}
+              {p.status === "open" && p.applyBy && (
+                <DueBadge dueOn={p.applyBy} today={today} withDate />
+              )}
+              {p.status === "granted" && p.validUntil && (
+                <span className="tabular text-muted-foreground text-tiny">
+                  {formatDate(p.validUntil, locale)}
+                </span>
+              )}
+              <PermitStateBadge status={p.status} category={p.category} />
+            </div>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
 
 /**
- * Tab "Genehmigungen": the permits this event needs (`event_permit`) with their state; the whole row opens the
- * permit in its drawer right here (`?genehmigung=<id>`), so the event stays in view. Permits are created by the
- * venue's requirements when the event is made; "Genehmigung anlegen" adds one for this event only and
- * "+ Aufgabe" a task of the category Genehmigungen (handwritten notes HN-16).
+ * Tab "Genehmigungen" on a Termin (ADR 0026):
+ * 1. Gilt für die ganze Saison (inherited market_season permits + season_bundle bookings like Toiletten)
+ * 2. Nur für diesen Termin (event-scoped permits like Halteverbot + ad-hoc creation)
  */
 export default async function EventPermitsPage({
   params,
@@ -41,168 +85,111 @@ export default async function EventPermitsPage({
   const sp = await searchParams;
   const drawerId = param(sp.genehmigung);
   const actor = await getActor();
-  const event = await getEvent(actor, id);
-  if (!event) notFound();
+  const ev = await getEvent(actor, id);
+  if (!ev) notFound();
+
   const t = await getTranslations("eventPermits");
-  const tHealth = await getTranslations("health");
-  const tTypes = await getTranslations("permitTypes");
   const locale = await getLocale();
-  const permits = await listEventPermits(actor, event, businessDate());
-  const level = permits.health ?? "none";
-  const none = <span className="text-faint-foreground">–</span>;
-  const path = `/veranstaltungen/${event.id}/genehmigungen`;
-  const canWritePermits = can(actor.role, "permit", "write");
-  const canWriteTasks = can(actor.role, "task", "write");
-  const staff = canWriteTasks ? await listStaffOptions() : [];
   const today = businessDate();
-  const adders =
-    canWritePermits || canWriteTasks ? (
-      <span className="flex flex-wrap items-center gap-2">
-        {canWriteTasks && (
-          <NewTaskButton
-            eventId={event.id}
-            staff={staff}
-            notifySelf={await getNotifySelf(actor)}
-            canAssign={!isModuleHidden("team") && can(actor.role, "task", "assign")}
-            today={today}
-            defaultCategory="permits"
-            shortcut={false}
-            openPath={`/veranstaltungen/${event.id}`}
-          />
-        )}
-        {canWritePermits && (
-          <NewPermitDialog
-            venues={[{ id: event.venue.id, name: event.venue.name }]}
-            defaultSeason={Number(event.startsOn.slice(0, 4))}
-            forEvent={{ id: event.id, venueId: event.venue.id, path }}
-          />
-        )}
-      </span>
-    ) : null;
-  const drawer = drawerId ? (
-    <PermitDrawer id={drawerId} closeHref={hrefWith(path, sp, { genehmigung: undefined })} />
+  const canWrite = can(actor.role, "permit", "write");
+
+  const [permits, contacts] = await Promise.all([
+    listEventPermits(
+      actor,
+      {
+        id: ev.id,
+        presetId: ev.preset?.id ?? null,
+        season: Number(ev.startsOn.slice(0, 4)),
+        startsOn: ev.startsOn,
+        endsOn: ev.endsOn,
+      },
+      today,
+    ),
+    canWrite ? listContactOptions() : Promise.resolve([]),
+  ]);
+
+  const path = `/veranstaltungen/${ev.id}/genehmigungen`;
+  const level = permits.health ?? "none";
+
+  const addButton = canWrite ? (
+    <NewPermitDialog
+      markets={[]}
+      contacts={contacts}
+      defaultSeason={Number(ev.startsOn.slice(0, 4))}
+      forEvent={{ id: ev.id, name: ev.name }}
+      label={t("addForEvent")}
+    />
   ) : null;
 
-  if (permits.rows.length === 0) {
-    return (
-      <Panel>
-        <EmptyState
-          icon={FileCheck2}
-          title={t("empty")}
-          hint={t("emptyHint", { venue: event.venue.name })}
-        >
-          <span className="flex flex-wrap items-center justify-center gap-2">
-            {adders}
-            <Link
-              href={`/orte/${event.venue.id}` as never}
-              className={buttonVariants({ variant: "outline" })}
-            >
-              {t("emptyAction")}
-            </Link>
-          </span>
-        </EmptyState>
-      </Panel>
-    );
-  }
-
   return (
-    <>
-      <Panel
-        title={t("title")}
-        titleId="permits-title"
-        cardClassName="overflow-hidden"
-        meta={
-          <Health
-            level={level}
-            label={`${
-              permits.required === 0
-                ? t("summaryNone")
-                : t("summary", { held: permits.held, required: permits.required })
-            } · ${tHealth(level)}`}
-          />
-        }
-        actions={
-          <>
-            <Link href={"/genehmigungen" as never} className={panelActionLink}>
-              {t("logbook")}
+    <div className="flex flex-col gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <Health
+          level={level}
+          label={
+            permits.required === 0
+              ? t("summaryNone")
+              : t("summary", { held: permits.held, required: permits.required })
+          }
+        />
+        <div className="flex flex-wrap items-center gap-2">
+          {ev.preset && (
+            <Link
+              href={`/vorlagen/${ev.preset.id}` as never}
+              className={buttonVariants({ variant: "ghost", size: "sm" })}
+            >
+              {t("configureMarket")}
             </Link>
-            {adders}
-          </>
-        }
-      >
-        <KeyboardRows>
-          <Table>
-            <caption className="sr-only">{t("caption")}</caption>
-            <THead>
-              <tr>
-                <TH>{t("cols.permit")}</TH>
-                <TH>{t("cols.status")}</TH>
-                <TH>{t("cols.applyBy")}</TH>
-                <TH>{t("cols.validity")}</TH>
-                <TH>{t("cols.covers")}</TH>
-              </tr>
-            </THead>
-            <tbody>
-              {permits.rows.map((r) => {
-                const peek = hrefWith(path, sp, { genehmigung: r.permitId });
-                return (
-                  <TR
-                    key={r.permitId}
-                    data-row
-                    data-href={peek}
-                    aria-current={drawerId === r.permitId}
-                    className={cn(
-                      "cursor-pointer",
-                      rowFocus,
-                      !r.required && "text-muted-foreground",
-                    )}
-                  >
-                    <TD className="max-w-64">
-                      <Link
-                        href={peek as never}
-                        scroll={false}
-                        className="font-semibold text-accent-soft-foreground hover:underline"
-                      >
-                        {formatPermitTitle(r.title, locale)}
-                      </Link>
-                      <div className="text-muted-foreground text-tiny">
-                        {tTypes(r.permitType)}
-                        {r.referenceNo ? ` · ${r.referenceNo}` : ""}
-                        {!r.required ? ` · ${t("notRequired")}` : ""}
-                      </div>
-                    </TD>
-                    <TD>
-                      <PermitStateBadge state={r.state} />
-                      {r.status === "applied" && r.expectedDecisionOn && (
-                        <div className="tabular mt-1 text-muted-foreground text-tiny">
-                          {t("applied", { date: formatDate(r.expectedDecisionOn, locale) })}
-                        </div>
-                      )}
-                    </TD>
-                    <TD className="tabular whitespace-nowrap">
-                      {r.applyBy ? formatDate(r.applyBy, locale) : none}
-                    </TD>
-                    <TD className="tabular whitespace-nowrap">
-                      {r.validFrom && r.validUntil
-                        ? t("validity", {
-                            from: formatDate(r.validFrom, locale),
-                            until: formatDate(r.validUntil, locale),
-                          })
-                        : r.validUntil
-                          ? t("validityUntil", { until: formatDate(r.validUntil, locale) })
-                          : none}
-                    </TD>
-                    <TD className="tabular whitespace-nowrap">
-                      {r.coversEvents > 1 ? t("covers", { count: r.coversEvents }) : none}
-                    </TD>
-                  </TR>
-                );
-              })}
-            </tbody>
-          </Table>
-        </KeyboardRows>
-      </Panel>
-      {drawer}
-    </>
+          )}
+          {addButton}
+        </div>
+      </div>
+
+      {permits.all.length === 0 ? (
+        <Panel>
+          <EmptyState icon={FileCheck2} title={t("empty")} hint={t("emptyHint")}>
+            {addButton}
+          </EmptyState>
+        </Panel>
+      ) : (
+        <>
+          {permits.seasonPermits.length > 0 && (
+            <Panel
+              title={t("seasonSection")}
+              titleId="event-season-permits"
+              cardClassName="overflow-hidden"
+            >
+              <EventPermitList
+                rows={permits.seasonPermits}
+                path={path}
+                sp={sp}
+                today={today}
+                locale={locale}
+              />
+            </Panel>
+          )}
+
+          {permits.eventPermits.length > 0 && (
+            <Panel
+              title={t("eventSection")}
+              titleId="event-own-permits"
+              cardClassName="overflow-hidden"
+            >
+              <EventPermitList
+                rows={permits.eventPermits}
+                path={path}
+                sp={sp}
+                today={today}
+                locale={locale}
+              />
+            </Panel>
+          )}
+        </>
+      )}
+
+      {drawerId && (
+        <PermitDrawer id={drawerId} closeHref={hrefWith(path, sp, { genehmigung: undefined })} />
+      )}
+    </div>
   );
 }

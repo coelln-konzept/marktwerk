@@ -10,16 +10,14 @@ import {
   dueState,
   ESCALATION_AFTER_DAYS,
   flaggedDueAt,
-  isUnfiled,
   reminderDedupeKey,
   resolveRelativeDue,
-  WATCHED_PERMIT_STATUSES,
 } from "@marktwerk/core";
 import {
   type Database,
   escalationLog,
   event,
-  eventPermit,
+  eventPreset,
   insertNotifications,
   isOwnWorkItem,
   isTopLevel,
@@ -28,7 +26,6 @@ import {
   permit,
   staffMember,
   task,
-  venue,
 } from "@marktwerk/db";
 import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { type CompanySweepResult, companySweep } from "./company-notifications";
@@ -190,23 +187,13 @@ type OpenPermit = {
   applyBy: string | null;
   expectedDecisionOn: string | null;
   validUntil: string | null;
-  responsibleStaffMemberId: string | null;
-  responsibleName: string | null;
-  venueName: string | null;
+  marketName: string | null;
 };
 
-/** The permit as reminders name it: with its Ort, which tells the many "Standrohr" of a season apart (SAI8). */
-const permitName = (p: Pick<OpenPermit, "title" | "venueName">) =>
-  p.venueName ? `${p.title} · ${p.venueName}` : p.title;
+const permitName = (p: Pick<OpenPermit, "title" | "marketName">) =>
+  p.marketName ? `${p.title} · ${p.marketName}` : p.title;
 
-/**
- * Permits worth reminding about: not archived, and either without events (a one-off) or covering at least
- * one upcoming event that needs them. A permit whose events are all over or cancelled is history.
- */
-async function relevantPermits(db: Database, today: string): Promise<OpenPermit[]> {
-  const upcoming = sql<number>`(select count(*) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled' and e.ends_on >= ${today})`;
-  const linked = sql<number>`(select count(*) from ${eventPermit} ep where ep.permit_id = ${permit.id})`;
+async function relevantPermits(db: Database): Promise<OpenPermit[]> {
   return db
     .select({
       id: permit.id,
@@ -215,20 +202,11 @@ async function relevantPermits(db: Database, today: string): Promise<OpenPermit[
       applyBy: permit.applyBy,
       expectedDecisionOn: permit.expectedDecisionOn,
       validUntil: permit.validUntil,
-      responsibleStaffMemberId: permit.responsibleStaffMemberId,
-      responsibleName: staffMember.displayName,
-      venueName: venue.name,
+      marketName: eventPreset.name,
     })
     .from(permit)
-    .leftJoin(staffMember, eq(staffMember.id, permit.responsibleStaffMemberId))
-    .leftJoin(venue, eq(venue.id, permit.venueId))
-    .where(
-      and(
-        isNull(permit.archivedAt),
-        inArray(permit.status, [...WATCHED_PERMIT_STATUSES]),
-        sql`(${linked} = 0 or ${upcoming} > 0)`,
-      ),
-    );
+    .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
+    .where(and(isNull(permit.archivedAt), inArray(permit.status, ["open", "applied", "granted"])));
 }
 
 /** Overdue for so long that it is left to the digest. */
@@ -250,14 +228,12 @@ async function stagePermits(
   managers: { id: string }[],
   out: Staged[],
 ) {
-  const permits = await relevantPermits(db, today);
+  const permits = await relevantPermits(db);
+  const recipients = managers.map((m) => m.id);
   for (const p of permits) {
-    const recipients = p.responsibleStaffMemberId
-      ? [p.responsibleStaffMemberId]
-      : managers.map((m) => m.id);
     const link = `/genehmigungen?genehmigung=${p.id}`;
 
-    if (isUnfiled(p.status) && p.applyBy) {
+    if (p.status === "open" && p.applyBy) {
       const dueAt = endOfDay(p.applyBy);
       const state = dueState(dueAt, now, DEFAULT_PERMIT_APPLY_REMINDER_DAYS);
       if (state.kind !== "none" && !isBacklog(state, p.applyBy, today)) {
@@ -391,14 +367,14 @@ async function escalate(
         link: taskLink(t),
       });
   }
-  for (const p of await relevantPermits(db, today)) {
-    if (isUnfiled(p.status) && p.applyBy)
+  for (const p of await relevantPermits(db)) {
+    if (p.status === "open" && p.applyBy)
       targets.push({
         type: "permit",
         id: p.id,
         title: permitName(p),
         dueAt: endOfDay(p.applyBy),
-        who: p.responsibleName,
+        who: null,
         link: `/genehmigungen?genehmigung=${p.id}`,
       });
   }

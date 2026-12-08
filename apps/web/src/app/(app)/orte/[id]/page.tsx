@@ -8,7 +8,6 @@ import { AgreementsSection } from "@/components/agreements/agreements-section";
 import { VenueKindBadge } from "@/components/catalogue/kinds";
 import { PresetStatusBadge } from "@/components/catalogue/preset-status";
 import { EventStatusBadge } from "@/components/events/event-status";
-import { RequirementsSection } from "@/components/permits/requirements-section";
 import { Page, PageHeader } from "@/components/shell/page";
 import { buttonVariants } from "@/components/ui/button";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
@@ -46,7 +45,6 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
   const t = await getTranslations("venues");
   const td = await getTranslations("venues.detail");
   const tm = await getTranslations("venues.manage");
-  const tp = await getTranslations("requirements");
   const locale = await getLocale();
   const today = businessDate();
   const canWrite = can(actor.role, "venue", "write");
@@ -203,7 +201,7 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
           className="inline-flex w-fit items-center gap-1.5 font-medium text-accent-soft-foreground text-small hover:underline"
         >
           <FileCheck2 aria-hidden className="size-4" />
-          {tp("venuePermits")}
+          {(await getTranslations("nav"))("permits")}
         </Link>
       )}
 
@@ -417,7 +415,6 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
       </section>
 
       <AgreementsSection venueId={id} />
-      <RequirementsSection venueId={id} venueName={venue.name} venueKind={venue.kind} />
     </Page>
   );
 }

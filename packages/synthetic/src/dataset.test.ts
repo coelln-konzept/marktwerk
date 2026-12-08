@@ -768,7 +768,9 @@ describe("tasks", () => {
         t.items.filter((i) => i.isKey).map((i) => i.stableKey),
       ),
     );
-    expect([...keyKeys].sort()).toEqual(["bringto_einladen", "schichtplan"].sort());
+    expect([...keyKeys].sort()).toEqual(
+      ["bringto_einladen", "genehmigungen_pruefen", "schichtplan"].sort(),
+    );
     for (const task of data.tasks) expect(task.isKey).toBe(keyKeys.has(task.templateStableKey));
     expect(data.tasks.some((task) => task.isKey)).toBe(true);
   });
@@ -828,6 +830,7 @@ describe("templates and subtasks (ADR 0021)", () => {
     const master = data.checklistTemplates.find((t) => t.isMaster);
     expect(master?.items.filter((i) => i.parentKey === null).map((i) => i.stableKey)).toEqual([
       "schichtplan",
+      "genehmigungen_pruefen",
       "einzeichnen",
       "bringto_einladen",
       "einweisen",

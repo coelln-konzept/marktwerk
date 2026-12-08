@@ -75,12 +75,12 @@ beforeEach(async () => {
     dueAt: dueOn("2026-10-28"),
   });
   await db.insert(permit).values({
-    venueId: cat.venue.id,
+    scope: "market_season",
+    presetId: cat.presets.flea.id,
     category: "city",
-    permitType: "water",
     title: "Wasser",
     season: 2026,
-    status: "not_started",
+    status: "open",
     applyBy: "2026-10-19",
   });
   await createPayable(
@@ -123,24 +123,15 @@ describe("listCalendarDeadlines", () => {
     for (const item of items) expect(item.href).toMatch(/^\//);
   });
 
-  it("gives each permit entry the logbook's state for the Liste badge (UX-051)", async () => {
+  it("gives each permit entry its status for the Liste badge (UX-051)", async () => {
     await db.insert(permit).values([
       {
-        venueId: cat.venue.id,
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
         category: "city",
-        permitType: "signage",
-        title: "Schilder",
-        season: 2026,
-        status: "applied",
-        expectedDecisionOn: "2026-10-16",
-      },
-      {
-        venueId: cat.venue.id,
-        category: "city",
-        permitType: "toilets",
         title: "Toiletten",
         season: 2026,
-        status: "not_started",
+        status: "open",
         applyBy: "2026-10-29",
       },
     ]);
@@ -154,13 +145,10 @@ describe("listCalendarDeadlines", () => {
       items.map((i) => [`${i.permitStep}: ${i.title}`, i.permitState]),
     );
     expect(states).toMatchObject({
-      // Not started, apply-by passed: "Fehlt".
-      "apply: Wasser": "missing",
-      // Filed, the expected decision date has passed: "Antwort überfällig".
-      "decision: Schilder": "answer_overdue",
-      "apply: Toiletten": "missing",
+      "apply: Wasser": "open",
+      "apply: Toiletten": "open",
     });
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(2);
   });
 
   it("only fetches the layers that are switched on", async () => {

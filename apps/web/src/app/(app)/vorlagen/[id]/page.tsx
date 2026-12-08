@@ -5,12 +5,15 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PresetStatusBadge } from "@/components/catalogue/preset-status";
 import { MarketNextTimeNotesPanel } from "@/components/next-time-notes/next-time-note-panels";
+import { MarketBlueprintsSection } from "@/components/permits/market-blueprints-section";
 import { PresetForm } from "@/components/presets/preset-form";
 import { Page, PageHeader } from "@/components/shell/page";
 import { getActor } from "@/server/actor";
+import { listContactOptions } from "@/server/queries/contacts";
 import { listMarketColorUsage } from "@/server/queries/market-colors";
 import { listShortCodeMarkets } from "@/server/queries/market-short-codes";
 import { listNextTimeNotes } from "@/server/queries/next-time-notes";
+import { listMarketBlueprints } from "@/server/queries/permits";
 import {
   getPresetForEdit,
   getPresetFormOptions,
@@ -34,6 +37,13 @@ export default async function EditPresetPage({ params }: PageProps<"/vorlagen/[i
   if (!preset) notFound();
   const actor = await getActor();
   const nextTimeNotes = await listNextTimeNotes(actor, preset.id);
+  const canReadPermits = can(actor.role, "permit", "read");
+  const canWritePermits = can(actor.role, "permit", "write");
+  const canDeletePermits = can(actor.role, "permit", "delete");
+  const [blueprints, permitContacts] = await Promise.all([
+    canReadPermits ? listMarketBlueprints(preset.id) : Promise.resolve([]),
+    canWritePermits ? listContactOptions() : Promise.resolve([]),
+  ]);
 
   const t = await getTranslations("templates");
   const tLib = await getTranslations("settings");
@@ -124,6 +134,15 @@ export default async function EditPresetPage({ params }: PageProps<"/vorlagen/[i
           shortCode: preset.shortCode,
         }}
       />
+      {canReadPermits && (
+        <MarketBlueprintsSection
+          presetId={preset.id}
+          rows={blueprints}
+          contacts={permitContacts}
+          canWrite={canWritePermits}
+          canDelete={canDeletePermits}
+        />
+      )}
     </Page>
   );
 }

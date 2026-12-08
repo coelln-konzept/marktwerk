@@ -1,4 +1,4 @@
-import { event, eventPermit, obligation, permit, shift, vehicle } from "@marktwerk/db/schema";
+import { event, obligation, permit, shift, vehicle } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/actor";
@@ -79,12 +79,12 @@ beforeEach(async () => {
 
   // A permit whose application deadline has passed.
   await db.insert(permit).values({
-    venueId: cat.venue.id,
+    scope: "market_season",
+    presetId: cat.presets.flea.id,
     category: "city",
-    permitType: "water",
     title: "Wassergenehmigung",
     season: 2026,
-    status: "not_started",
+    status: "open",
     applyBy: "2026-10-19",
   });
 
@@ -505,33 +505,25 @@ describe("Dieses Wochenende", () => {
   it('counts missing permits by the rule of "Was fehlt"', async () => {
     // No permit yet: nothing is missing.
     expect((await getOverview(owner, TODAY)).weekend.markets[0]?.permitsMissing).toBe(0);
-    const link = async (patch: Partial<typeof permit.$inferInsert>, required = true) => {
-      const [row] = await db
-        .insert(permit)
-        .values({
-          venueId: cat.venue.id,
-          category: "city",
-          permitType: "water",
-          title: "Wasser",
-          season: 2026,
-          ...patch,
-        })
-        .returning();
-      await db
-        .insert(eventPermit)
-        .values({ eventId: weekendEvent, permitId: row?.id as string, required });
+    const link = async (patch: Partial<typeof permit.$inferInsert>) => {
+      await db.insert(permit).values({
+        scope: "event",
+        eventId: weekendEvent,
+        category: "city",
+        title: "Wasser",
+        season: 2026,
+        ...patch,
+      });
     };
     // Missing: not filed; granted but ending before the market; filed but not granted three days before
     // the market (within 14 days of it, a filed permit counts too).
-    await link({ title: "Offen", status: "not_started" });
+    await link({ title: "Offen", status: "open" });
     await link({ title: "Zu kurz", status: "granted", validUntil: "2026-10-23" });
     await link({ title: "Beantragt", status: "applied", applyBy: "2026-10-30" });
-    // Not missing: granted, optional, not required, superseded, archived.
+    // Not missing: granted, not required, archived.
     await link({ title: "Erteilt", status: "granted" });
-    await link({ title: "Optional", status: "not_started" }, false);
     await link({ title: "Nicht nötig", status: "not_required" });
-    await link({ title: "Abgelöst", status: "superseded" });
-    await link({ title: "Archiviert", status: "not_started", archivedAt: new Date() });
+    await link({ title: "Archiviert", status: "open", archivedAt: new Date() });
 
     const [market] = (await getOverview(owner, TODAY)).weekend.markets;
     expect(market?.permitsMissing).toBe(3);
@@ -545,20 +537,14 @@ describe("Dieses Wochenende", () => {
       (await getOverview(actor, TODAY)).weekend.markets[0]?.permitStatus;
     // No permit linked yet: "noch nicht geklärt", never "keine nötig".
     expect(await status()).toBe("open");
-    const [held] = await db
-      .insert(permit)
-      .values({
-        venueId: cat.venue.id,
-        category: "city",
-        permitType: "water",
-        title: "Wasser",
-        season: 2026,
-        status: "not_started",
-      })
-      .returning();
-    await db
-      .insert(eventPermit)
-      .values({ eventId: weekendEvent, permitId: held?.id as string, required: true });
+    await db.insert(permit).values({
+      scope: "event",
+      eventId: weekendEvent,
+      category: "city",
+      title: "Wasser",
+      season: 2026,
+      status: "open",
+    });
     expect(await status()).toBe("missing");
     await db.update(permit).set({ status: "granted" });
     expect(await status()).toBe("ok");
@@ -582,17 +568,14 @@ describe("Dieses Wochenende", () => {
       const [row] = await db
         .insert(permit)
         .values({
-          venueId: cat.venue.id,
+          scope: "event",
+          eventId: laterEvent,
           category: "city",
-          permitType: "market_permit",
           title: "Sondernutzung",
           season: 2026,
           ...patch,
         })
         .returning();
-      await db
-        .insert(eventPermit)
-        .values({ eventId: laterEvent, permitId: row?.id as string, required: true });
       return row?.id as string;
     };
     const status = async () => {
@@ -611,7 +594,7 @@ describe("Dieses Wochenende", () => {
     // Not filed, apply-by beyond the permit horizon: the same.
     await db
       .update(permit)
-      .set({ status: "not_started", applyBy: "2026-12-31", expectedDecisionOn: null })
+      .set({ status: "open", applyBy: "2026-12-31", expectedDecisionOn: null })
       .where(eq(permit.id, applied));
     expect(await status()).toEqual({ line: "pending", missing: 0 });
     // Granted as well: now complete.

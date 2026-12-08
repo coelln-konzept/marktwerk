@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { businessDate } from "../dates/business-date";
-import type { EventPermitInput } from "../permits/status";
+import type { EventPermitHealthInput } from "../permits/status";
 import {
   eventCountdown,
   eventPermitLine,
@@ -81,11 +81,10 @@ describe("taskProgress", () => {
 });
 
 describe("permits", () => {
-  const permit = (partial: Partial<EventPermitInput>): EventPermitInput => ({
+  const permit = (partial: Partial<EventPermitHealthInput>): EventPermitHealthInput => ({
     status: "granted",
     applyBy: null,
     validUntil: null,
-    required: true,
     ...partial,
   });
 
@@ -101,15 +100,9 @@ describe("permits", () => {
     expect(permitCoversEvent(permit({ status: "applied" }), "2026-11-14", TODAY)).toBe(false);
   });
 
-  it("ignores optional, not-needed and replaced permits in a/b", () => {
+  it("ignores not-needed permits in a/b", () => {
     const p = permitProgress(
-      [
-        permit({}),
-        permit({ status: "applied" }),
-        permit({ required: false, status: "not_started" }),
-        permit({ status: "not_required" }),
-        permit({ status: "superseded" }),
-      ],
+      [permit({}), permit({ status: "applied" }), permit({ status: "not_required" })],
       "2026-11-14",
       TODAY,
     );
@@ -118,19 +111,16 @@ describe("permits", () => {
 
   it("lists the missing permits, earliest apply-by first, without date last", () => {
     const rows: OverviewPermit[] = [
-      { id: "z", title: "Zebra", ...permit({ status: "not_started" }) },
-      { id: "a", title: "Alpha", ...permit({ status: "not_started", applyBy: "2026-11-01" }) },
-      // filed and waiting: not missing; once the expected decision has passed: missing
+      { id: "z", title: "Zebra", ...permit({ status: "open" }) },
+      { id: "a", title: "Alpha", ...permit({ status: "open", applyBy: "2026-11-01" }) },
       { id: "w", title: "Wartet", ...permit({ status: "applied", applyBy: "2026-10-01" }) },
       {
         id: "b",
         title: "Beta",
         ...permit({ status: "applied", applyBy: "2026-10-01", expectedDecisionOn: "2026-10-20" }),
       },
-      // unfiled but not due yet (apply-by beyond the 30-day horizon): not missing
-      { id: "l", title: "Später", ...permit({ status: "not_started", applyBy: "2026-12-30" }) },
+      { id: "l", title: "Später", ...permit({ status: "open", applyBy: "2026-12-30" }) },
       { id: "ok", title: "Fertig", ...permit({}) },
-      { id: "no", title: "Optional", ...permit({ required: false, status: "not_started" }) },
       { id: "x", title: "Abgelaufen", ...permit({ validUntil: "2026-10-01" }) },
     ];
     expect(missingPermits(rows, "2026-11-14", TODAY).map((p) => p.id)).toEqual([
@@ -143,16 +133,14 @@ describe("permits", () => {
 });
 
 describe("eventPermitLine", () => {
-  const permit = (id: string, partial: Partial<EventPermitInput>): OverviewPermit => ({
+  const permit = (id: string, partial: Partial<EventPermitHealthInput>): OverviewPermit => ({
     id,
     title: id,
     status: "granted",
     applyBy: null,
     validUntil: null,
-    required: true,
     ...partial,
   });
-  // A two-day market more than 14 days out (the critical window does not apply).
   const line = (permits: OverviewPermit[], startsOn = "2026-11-28", endsOn = "2026-11-29") =>
     eventPermitLine(permits, startsOn, TODAY, endsOn);
 
@@ -165,40 +153,27 @@ describe("eventPermitLine", () => {
       line: "ok",
       missing: 0,
     });
-    // Optional, not needed and replaced permits do not keep it from being complete.
-    expect(
-      line([
-        permit("a", {}),
-        permit("o", { required: false, status: "not_started" }),
-        permit("n", { status: "not_required" }),
-        permit("s", { status: "superseded" }),
-      ]).line,
-    ).toBe("ok");
-    // Only optional or "nicht nötig" ones linked: nothing to get, so complete.
+    expect(line([permit("a", {}), permit("n", { status: "not_required" })]).line).toBe("ok");
     expect(line([permit("n", { status: "not_required" })]).line).toBe("ok");
   });
 
   it("is pending, never ok, while a permit is filed and waiting or not due yet", () => {
-    // Filed, expected decision still ahead: not missing ("Was fehlt"), but not in hand either.
     const applied = permit("w", { status: "applied", expectedDecisionOn: "2026-11-10" });
     expect(line([permit("a", {}), applied])).toEqual({ line: "pending", missing: 0 });
-    // Not filed, apply-by beyond the 30-day horizon.
     expect(
-      line([permit("a", {}), permit("l", { status: "not_started", applyBy: "2026-12-30" })]).line,
+      line([permit("a", {}), permit("l", { status: "open", applyBy: "2026-12-30" })]).line,
     ).toBe("pending");
-    // Granted, but it ends before the first day: missing, not pending.
     expect(line([permit("x", { validUntil: "2026-11-27" })]).line).toBe("missing");
   });
 
   it("is missing when the office has to act, with the count", () => {
     expect(
       line([
-        permit("a", { status: "not_started" }),
+        permit("a", { status: "open" }),
         permit("b", { status: "applied", expectedDecisionOn: "2026-10-20" }),
         permit("w", { status: "applied" }),
       ]),
     ).toEqual({ line: "missing", missing: 2 });
-    // Within 14 days of the market a filed permit counts as missing too.
     expect(line([permit("w", { status: "applied" })], "2026-10-31", "2026-11-01")).toEqual({
       line: "missing",
       missing: 1,
@@ -210,7 +185,6 @@ describe("eventPermitLine", () => {
       line: "ending",
       missing: 0,
     });
-    // A pending one outranks it.
     expect(
       line([permit("e", { validUntil: "2026-11-28" }), permit("w", { status: "applied" })]).line,
     ).toBe("pending");

@@ -3,7 +3,6 @@ import {
   addDays,
   businessDate,
   daysBetween,
-  type EventPermitInput,
   MATRIX_MAX_COLUMNS,
   type MatrixCellState,
   type MatrixColumn,
@@ -17,7 +16,7 @@ import {
   type TaskStatusKey,
 } from "@marktwerk/core";
 import { isTopLevel, subtaskAggregates } from "@marktwerk/db";
-import { event, eventPermit, eventPreset, eventType, permit, task } from "@marktwerk/db/schema";
+import { event, eventPreset, eventType, task } from "@marktwerk/db/schema";
 import {
   and,
   asc,
@@ -33,7 +32,7 @@ import {
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { visibleTasks } from "../task-scope";
-import { getPermitHorizonDays } from "./permits";
+import { permitHorizonDays, permitsForEvents } from "./permits";
 
 /*
  * The two cross-event board views: Bereitschaftsliste (one row per upcoming market) and the
@@ -79,6 +78,8 @@ async function upcomingEvents(
   const rows = await db
     .select({
       id: event.id,
+      presetId: event.presetId,
+      season: event.season,
       name: event.name,
       typeKey: eventType.key,
       color: eventPreset.color,
@@ -149,19 +150,8 @@ export async function getReadinessList(
           ]),
         ),
       ),
-    db
-      .select({
-        eventId: eventPermit.eventId,
-        required: eventPermit.required,
-        status: permit.status,
-        applyBy: permit.applyBy,
-        validUntil: permit.validUntil,
-        expectedDecisionOn: permit.expectedDecisionOn,
-      })
-      .from(eventPermit)
-      .innerJoin(permit, eq(permit.id, eventPermit.permitId))
-      .where(and(inArray(eventPermit.eventId, ids), isNull(permit.archivedAt))),
-    getPermitHorizonDays(),
+    permitsForEvents(events, today),
+    permitHorizonDays(),
   ]);
 
   const tasksBy = new Map<string, ReturnType<typeof toTask>[]>();
@@ -175,12 +165,6 @@ export async function getReadinessList(
     if (r.status !== "done" && r.status !== "skipped")
       categoryCounts[r.category] = (categoryCounts[r.category] ?? 0) + 1;
   }
-  const permitsBy = new Map<string, EventPermitInput[]>();
-  for (const p of permitRows) {
-    const list = permitsBy.get(p.eventId) ?? [];
-    list.push(p);
-    permitsBy.set(p.eventId, list);
-  }
 
   const rows = events.map((e): ReadinessRow => {
     const own = (tasksBy.get(e.id) ?? []).filter(
@@ -190,7 +174,7 @@ export async function getReadinessList(
       ...e,
       ...summarizeReadiness(
         own,
-        permitsBy.get(e.id) ?? [],
+        permitRows.get(e.id) ?? [],
         e.startsOn,
         today,
         e.endsOn,

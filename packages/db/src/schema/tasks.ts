@@ -20,8 +20,6 @@ import { obligation } from "./company";
 import { event } from "./events";
 import { payable } from "./money";
 import { dutyRole, staffMember } from "./people";
-import { permitType } from "./permit-type";
-import { permit } from "./permits";
 import {
   checklistTemplate,
   dayMode,
@@ -33,15 +31,13 @@ import {
 } from "./templates";
 
 /**
- * A named list of tasks: the timeline of one event or the preparation steps of one permit. Never both
- * (check `checklist_one_owner`).
+ * A named list of tasks: the timeline of one event (ADR 0026: permits no longer own task checklists).
  */
 export const checklist = app.table(
   "checklist",
   {
     id: id(),
     eventId: uuid().references(() => event.id, { onDelete: "cascade" }),
-    permitId: uuid().references(() => permit.id, { onDelete: "cascade" }),
     /** Template and the exact version it was instantiated from (null = hand-made). */
     templateId: uuid().references(() => checklistTemplate.id, { onDelete: "set null" }),
     templateVersionId: uuid().references(() => templateVersion.id, { onDelete: "set null" }),
@@ -52,7 +48,6 @@ export const checklist = app.table(
   },
   (t) => [
     index().on(t.eventId),
-    index().on(t.permitId),
     index().on(t.templateVersionId),
     index().on(t.templateId),
     // One live checklist per (event, template): `ensureChecklist` inserts with `on conflict do nothing` and
@@ -60,7 +55,6 @@ export const checklist = app.table(
     uniqueIndex("checklist_event_template")
       .on(t.eventId, t.templateId)
       .where(sql`${t.archivedAt} is null`),
-    check("checklist_one_owner", sql`not (${t.eventId} is not null and ${t.permitId} is not null)`),
   ],
 );
 
@@ -113,14 +107,6 @@ export const task = app.table(
     templateItemId: uuid().references(() => templateItem.id, { onDelete: "set null" }),
     /** Survives template versions (the item row differs per version). */
     templateStableKey: text(),
-    permitId: uuid().references(() => permit.id, { onDelete: "set null" }),
-    /**
-     * The permit type this task applies for, for tasks without a template item: an unlinked copy (Einzeltermin
-     * "Starten mit …", spec B1) or a task imported from another date (spec B2) keeps its item's `permit_type` here,
-     * so it is linked to the date's permit like a template task (`linkPermitTasks`) and the logbook fill adds no
-     * second "… beantragen" task (TV15). A task linked to an item reads the item's value instead.
-     */
-    permitType: permitType(),
     payableId: uuid().references(() => payable.id, { onDelete: "set null" }),
     obligationId: uuid().references(() => obligation.id, { onDelete: "set null" }),
     /**
@@ -216,7 +202,6 @@ export const task = app.table(
     index().on(t.assigneeId, t.status, t.dueAt),
     index().on(t.status, t.dueAt),
     index().on(t.checklistId),
-    index().on(t.permitId),
     index().on(t.payableId),
     index().on(t.obligationId),
     index().on(t.parentTaskId),

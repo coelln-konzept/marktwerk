@@ -18,7 +18,7 @@ import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { visibleTasks } from "../task-scope";
-import { fileOwnPermit, parentReadyAfter, statusPatch } from "./task-status";
+import { parentReadyAfter, statusPatch } from "./task-status";
 import {
   activeStaff,
   assignedKey,
@@ -124,16 +124,14 @@ export async function moveTask(
     if (diff.keys.length === 0) return { changed: false, auditId: null, column, parentReady: null };
 
     await tx.update(task).set(columnsOf(patch)).where(eq(task.id, row.id));
-    const filed = column === "done" ? await fileOwnPermit(tx, actor, row, today) : null;
     const auditId = await writeAudit(tx, actor, "task.move", row.id, {
       column,
       before: diff.before,
       after: diff.after,
       ...(note ? { note } : {}),
-      ...(filed ? { permitFiled: filed } : {}),
     });
     const parentReady = column === "done" ? await parentReadyAfter(tx, row, "done") : null;
-    return { changed: true, auditId, column, parentReady, permitFiled: filed?.title ?? null };
+    return { changed: true, auditId, column, parentReady };
   });
 }
 

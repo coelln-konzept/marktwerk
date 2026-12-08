@@ -7,50 +7,54 @@ import { useTransition } from "react";
 import { archivePermitAction, restorePermitAction } from "@/app/(app)/genehmigungen/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
-import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 
-/** "Aus dem Logbuch entfernen": soft delete with an undo toast, then the drawer closes. */
 export function ArchivePermitButton({
   permitId,
   title,
   closeHref,
+  eventId,
 }: {
   permitId: string;
   title: string;
   closeHref: string;
+  eventId?: string | null;
 }) {
   const t = useTranslations("permitDrawer");
+  const { showToast } = useShell();
   const router = useRouter();
-  const tErrors = useTranslations("errors");
-  const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
-  const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
 
-  function archive() {
+  function handleArchive() {
     startTransition(async () => {
-      const result = await callAction(() => archivePermitAction(permitId));
-      if (!result.ok)
-        return showError(result.error === NETWORK_ERROR ? tErrors("network") : t("errors.generic"));
-      router.replace(closeHref as never, { scroll: false });
+      const res = await archivePermitAction(permitId, eventId);
+      if (!res.ok) {
+        showToast({ message: t("errorGeneric"), tone: "error" });
+        return;
+      }
+      router.push(closeHref as never);
+      router.refresh();
       showToast({
-        message: t("archived", { title }),
-        actionLabel: t("undoArchive"),
+        message: t("archivedToast", { title }),
+        key: `permit:${permitId}`,
+        actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await callAction(() => restorePermitAction(permitId));
-          if (undone.ok) showToast({ message: t("restored") });
-          else
-            showError(
-              undone.error === NETWORK_ERROR ? tErrors("network") : errorText(undone.error),
-            );
+          await restorePermitAction(permitId);
+          router.refresh();
         },
       });
     });
   }
 
   return (
-    <Button size="sm" variant="ghost" disabled={pending} aria-busy={pending} onClick={archive}>
-      <Trash2 aria-hidden />
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      disabled={pending}
+      onClick={handleArchive}
+      className="gap-1.5 text-muted-foreground hover:text-critical-foreground"
+    >
+      <Trash2 className="size-3.5" aria-hidden />
       {t("archive")}
     </Button>
   );

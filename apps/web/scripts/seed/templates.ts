@@ -85,7 +85,6 @@ export async function seedTemplates(tx: Tx, { data, roleIdByKey }: SeedContext) 
       estimateMinutes: item.estimateMinutes,
       requiresPhoto: item.requiresPhoto,
       isKey: item.isKey,
-      permitType: item.permitType,
       parentKey: item.parentKey,
       ownDue: item.ownDue,
     })),

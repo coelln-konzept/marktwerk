@@ -1,1108 +1,1157 @@
 import "server-only";
 import {
-  businessDate,
+  type CopyDateGroup,
   can,
-  countMissingPermits,
-  DISPLAY_STATE_SEVERITY,
-  daysBetween,
   type EventPermitLine,
   eventPermitHealth,
   eventPermitLine,
   type HealthLevel,
   isAnswerOverdue,
-  isPermitHistory,
-  isUnfiled,
-  logbookDisplayState,
-  OPEN_PERMIT_STATUSES,
+  isPermitActionable,
+  isPermitExpired,
+  isPermitExpiring,
+  isPermitHeld,
+  isPermitOverdue,
+  marketSeasonPermitCovers,
   PERMIT_HORIZON_DEFAULT_DAYS,
-  type PermitActionTier,
-  type PermitDisplayState,
+  type PermitBlueprintScope,
+  type PermitCategory,
+  type PermitScope,
+  type PermitStarterDefault,
   type PermitStatus,
-  permitActionTier,
-  permitDisplayState,
-  permitExpiryMatters,
-  permitHorizonEnd,
-  permitStateForEvent,
+  permitEndsBeforeEvent,
   permitUrgency,
-  UNFILED_PERMIT_STATUSES,
 } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   contact,
   event,
-  eventPermit,
-  eventType,
-  type PermitDeliverables,
+  eventPreset,
+  marketPermitBlueprint,
   payable,
   permit,
-  permitRequirement,
+  permitMarket,
+  permitStarterItem,
+  seasonBundleTemplate,
+  seasonBundleTemplateMarket,
   settings,
-  staffMember,
-  task,
-  venue,
 } from "@marktwerk/db/schema";
-import {
-  and,
-  asc,
-  desc,
-  eq,
-  gte,
-  inArray,
-  isNotNull,
-  isNull,
-  lte,
-  ne,
-  or,
-  type SQL,
-  sql,
-} from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import type { Actor } from "../actor";
 import { db } from "../db";
-import type { CalendarItem, DueItem } from "./due";
+import type { CalendarItem, DueItem, DueUrgency } from "./due";
 
-export const isPermitId = (value: string | undefined): value is string =>
-  typeof value === "string" && isUuid(value);
+export const isPermitId = isUuid;
 
-type Category = (typeof permit.category.enumValues)[number];
-type PermitType = (typeof permit.permitType.enumValues)[number];
-type Cadence = (typeof permitRequirement.cadence.enumValues)[number];
+export async function permitHorizonDays(): Promise<number> {
+  const [row] = await db.select({ days: settings.permitHorizonDays }).from(settings).limit(1);
+  return row?.days ?? PERMIT_HORIZON_DEFAULT_DAYS;
+}
 
 // ---------------------------------------------------------------------------------------------
-// The logbook
+// Blueprints, Starter Items, and Season Bundle Templates
 
-/** Required events that still lie ahead and are not cancelled: the ones a permit is needed for. */
-const upcomingCount = (today: string) =>
-  sql<number>`(select count(*)::int from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled' and e.ends_on >= ${today})`;
-const linkedCount = sql<number>`(select count(*)::int from ${eventPermit} ep where ep.permit_id = ${permit.id})`;
-/** Ids of the upcoming events a permit is required for (what the weekend table needs). */
-const upcomingEventIds = (today: string) =>
-  sql<
-    string[]
-  >`coalesce((select array_agg(e.id::text) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled' and e.ends_on >= ${today}), '{}'::text[])`;
-const nextEventOn = (today: string) =>
-  sql<
-    string | null
-  >`(select min(e.starts_on) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled' and e.ends_on >= ${today})`;
-/**
- * The first upcoming market (not cancelled) the permit is required for that starts after the permit ends: a
- * granted permit is missing for it (AU14, core `permitEndsBeforeEvent`). Null when there is none (or no end date).
- */
-const uncoveredFrom = (today: string) =>
-  sql<
-    string | null
-  >`(select min(e.starts_on) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled'
-      and e.ends_on >= ${today} and e.starts_on > ${permit.validUntil})`;
-/** Last day of the latest market (not cancelled) the permit is required for; null if none. */
-const latestEventEnd = sql<
-  string | null
->`(select max(e.ends_on) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled')`;
-const feeCents = sql<number>`coalesce((select sum(p.total_gross_cents)::int from ${payable} p
-    where p.permit_id = ${permit.id} and p.archived_at is null), 0)`;
-
-export type LogbookRow = {
+export type StarterItemRow = {
   id: string;
   title: string;
-  category: Category;
-  permitType: PermitType;
-  status: PermitStatus;
-  state: PermitDisplayState;
-  season: number | null;
-  venueId: string | null;
-  venueName: string | null;
-  referenceNo: string | null;
-  applyBy: string | null;
-  expectedDecisionOn: string | null;
-  validFrom: string | null;
-  validUntil: string | null;
-  /** The day the last application was turned down; shown as "abgelehnt am …" while the permit is Fehlt. */
-  rejectedOn: string | null;
-  responsibleId: string | null;
-  responsibleName: string | null;
-  authorityName: string | null;
-  cadence: Cadence | null;
-  /** Sum of the permit's payables; null when none exists yet. */
-  feeCents: number | null;
-  typicalFeeCents: number | null;
-  stickers: number | null;
-  deliverablesReceived: PermitDeliverables;
-  upcomingEvents: number;
-  linkedEvents: number;
-  nextEventOn: string | null;
-  conditions: number;
-  /** By apply-by date: overdue / apply now / not due yet; null when the permit needs nothing from us. */
-  tier: PermitActionTier | null;
+  category: PermitCategory;
+  scope: PermitBlueprintScope;
+  defaultForVenueKind: PermitStarterDefault;
+  leadTimeDays: number;
+  applyByMd: string | null;
+  sort: number;
 };
 
-/**
- * The state shown in the logbook: the permit's own state, except that one which only runs out after the
- * last market it is needed for is simply "Genehmigt", and one which ran out after all its markets are over
- * is "Vergangen" (history), not an "Abgelaufen" warning.
- */
-function logbookState(
-  r: Pick<LogbookRow, "status" | "validUntil" | "linkedEvents" | "upcomingEvents"> & {
-    lastEventEnd: string | null;
-  },
-  today: string,
-): PermitDisplayState {
-  const state = permitDisplayState(r, today);
-  if (
-    state === "expiring" &&
-    r.validUntil !== null &&
-    r.lastEventEnd !== null &&
-    !permitExpiryMatters(r.validUntil, r.lastEventEnd)
-  )
-    return "granted";
-  return isPermitHistory({
-    state,
-    linkedEvents: r.linkedEvents,
-    upcomingEvents: r.upcomingEvents,
-  })
-    ? "past"
-    : state;
-}
-
-/** The one focus filter: permits to act on now (= the sidebar badge, "Jetzt zu tun"). */
-export const LOGBOOK_FOCUS = ["fehlt"] as const;
-export type LogbookFocus = (typeof LOGBOOK_FOCUS)[number];
-
-/**
- * "Jetzt zu tun": a permit that at least one upcoming (not cancelled) event requires and that is either
- * still to be applied for, overdue or due within the company's permit horizon (`permitActionTier`,
- * product owner 2026-10-29), granted but ending before one of those events starts (AU14), or applied with its decision overdue ("Antwort überfällig": time to chase
- * the authority, product owner 2026-11-13). Later applications are "noch nicht fällig". One definition
- * for the sidebar badge and the Genehmigungen focus chip.
- */
-const needsAction = (
-  row: Pick<LogbookRow, "tier" | "upcomingEvents"> & { answerOverdue: boolean },
-) =>
-  row.upcomingEvents > 0 &&
-  (row.tier === "overdue" || row.tier === "apply_now" || row.answerOverdue);
-/** Still to be applied for, but later than the horizon: shown, not counted. */
-const notDue = (row: Pick<LogbookRow, "tier" | "upcomingEvents">) =>
-  row.upcomingEvents > 0 && row.tier === "not_due";
-
-export type LogbookFilters = {
-  venueId?: string;
-  category?: Category;
-  /**
-   * null / undefined = every season; a year = that season; "upcoming" = "Kommend": the permits that
-   * cover an upcoming market, whatever their season (and open ones no market uses yet).
-   */
-  season?: number | null | "upcoming";
-  state?: PermitDisplayState;
-  focus?: LogbookFocus;
-  /** A permit the drawer is open for: `drawerHidden` tells when the filters hide it. */
-  revealId?: string;
-};
-
-const yearStart = (y: number) => `${y}-01-01`;
-const yearEnd = (y: number) => `${y}-12-31`;
-
-/** In the season: for that year, or (multi-year / standing) valid during it. */
-function inSeason(row: Pick<LogbookRow, "season" | "validFrom" | "validUntil">, season: number) {
-  if (row.season !== null) return row.season === season;
-  return (
-    (row.validUntil === null || row.validUntil >= yearStart(season)) &&
-    (row.validFrom === null || row.validFrom <= yearEnd(season))
-  );
-}
-
-/** "Kommend": a permit some upcoming market needs, or an open one no market uses (yet). */
-function isUpcoming(row: Pick<LogbookRow, "upcomingEvents" | "linkedEvents" | "state">) {
-  if (row.upcomingEvents > 0) return true;
-  return row.linkedEvents === 0 && !["past", "superseded", "not_required"].includes(row.state);
-}
-
-export type Logbook = {
-  rows: LogbookRow[];
-  /** Counts over the rows that pass venue / category / season (not the state filter). */
-  counts: Record<PermitDisplayState, number>;
-  seasons: number[];
-  venues: { id: string; name: string }[];
-  total: number;
-  /** Permits to act on now (apply-by overdue or within the horizon), across seasons (venue and category narrowing apply). */
-  needsAction: number;
-  /** Permits for upcoming markets still to be applied for, but not due yet (no badge). */
-  notDue: number;
-  /** The permit horizon the tiers were judged with (days). */
-  horizonDays: number;
-  /** `filters.revealId` exists but the filters hide it: the page should show everything. */
-  drawerHidden: boolean;
-  /**
-   * Orte with an upcoming event but no requirement and no permit: which permits they need is
-   * "noch nicht geklärt" (UX-011), never "keine Genehmigung nötig". Respects the Ort filter.
-   */
-  unclearVenues: { id: string; name: string; nextEventOn: string }[];
-};
-
-/** Everything the Genehmigungen page shows: permits with their derived state, filtered, plus counts. */
-export async function listLogbook(
-  actor: Actor,
-  filters: LogbookFilters,
-  today: string,
-  horizonDays?: number,
-): Promise<Logbook> {
-  const empty: Logbook = {
-    rows: [],
-    counts: Object.fromEntries(
-      Object.keys(DISPLAY_STATE_SEVERITY).map((k) => [k, 0]),
-    ) as Logbook["counts"],
-    seasons: [],
-    venues: [],
-    total: 0,
-    needsAction: 0,
-    notDue: 0,
-    horizonDays: horizonDays ?? PERMIT_HORIZON_DEFAULT_DAYS,
-    drawerHidden: false,
-    unclearVenues: [],
-  };
-  if (!can(actor.role, "permit", "read")) return empty;
-  const horizon = horizonDays ?? (await getPermitHorizonDays());
-  empty.horizonDays = horizon;
-
-  const where: (SQL | undefined)[] = [isNull(permit.archivedAt), ne(permit.status, "superseded")];
-  if (filters.venueId) where.push(eq(permit.venueId, filters.venueId));
-  if (filters.category) where.push(eq(permit.category, filters.category));
-
-  const raw = await db
+export async function listPermitStarterItems(): Promise<StarterItemRow[]> {
+  return db
     .select({
-      id: permit.id,
-      title: permit.title,
-      category: permit.category,
-      permitType: permit.permitType,
-      status: permit.status,
-      season: permit.season,
-      venueId: permit.venueId,
-      venueName: venue.name,
-      referenceNo: permit.referenceNo,
-      applyBy: permit.applyBy,
-      expectedDecisionOn: permit.expectedDecisionOn,
-      validFrom: permit.validFrom,
-      validUntil: permit.validUntil,
-      rejectedOn: permit.rejectedOn,
-      responsibleId: permit.responsibleStaffMemberId,
-      responsibleName: staffMember.displayName,
-      authorityName: contact.name,
-      cadence: permitRequirement.cadence,
-      typicalFeeCents: permitRequirement.typicalFeeCents,
-      deliverablesReceived: permit.deliverablesReceived,
-      conditions: sql<number>`coalesce(array_length(${permit.conditions}, 1), 0)::int`,
-      feeCents,
-      upcomingEvents: upcomingCount(today),
-      linkedEvents: linkedCount,
-      nextEventOn: nextEventOn(today),
-      lastEventEnd: latestEventEnd,
-      uncoveredFrom: uncoveredFrom(today),
+      id: permitStarterItem.id,
+      title: permitStarterItem.title,
+      category: permitStarterItem.category,
+      scope: permitStarterItem.scope,
+      defaultForVenueKind: permitStarterItem.defaultForVenueKind,
+      leadTimeDays: permitStarterItem.leadTimeDays,
+      applyByMd: permitStarterItem.applyByMd,
+      sort: permitStarterItem.sort,
     })
-    .from(permit)
-    .leftJoin(venue, eq(venue.id, permit.venueId))
-    .leftJoin(staffMember, eq(staffMember.id, permit.responsibleStaffMemberId))
-    .leftJoin(contact, eq(contact.id, permit.authorityContactId))
-    .leftJoin(permitRequirement, eq(permitRequirement.id, permit.requirementId))
-    .where(and(...where))
-    .orderBy(asc(venue.name), asc(permit.permitType), asc(permit.season), asc(permit.applyBy));
-
-  const all: LogbookRow[] = raw.map(({ lastEventEnd, uncoveredFrom, ...r }) => {
-    const derived = logbookState({ ...r, lastEventEnd }, today);
-    const tier = permitActionTier(
-      {
-        state: derived,
-        applyBy: r.applyBy,
-        endsBeforeUpcoming: r.status === "granted" && uncoveredFrom !== null,
-      },
-      today,
-      horizon,
-    );
-    return {
-      ...r,
-      // "Noch nicht fällig" instead of "Fehlt" when the apply-by date lies beyond the horizon,
-      // "Antwort überfällig" instead of "Beantragt" once the expected decision date has passed.
-      state: logbookDisplayState(derived, tier, {
-        expectedDecisionOn: r.expectedDecisionOn,
-        today,
-      }),
-      tier,
-      feeCents: r.feeCents > 0 ? r.feeCents : null,
-      stickers: r.deliverablesReceived.stickers ?? null,
-    };
-  });
-
-  const seasons = [
-    ...new Set(all.map((r) => r.season).filter((s): s is number => s !== null)),
-  ].sort((a, b) => b - a);
-  const venues = [
-    ...new Map(
-      all.filter((r) => r.venueId && r.venueName).map((r) => [r.venueId, r.venueName]),
-    ).entries(),
-  ].map(([id, name]) => ({ id: id as string, name: name as string }));
-
-  const scoped =
-    filters.season === null || filters.season === undefined
-      ? all
-      : filters.season === "upcoming"
-        ? all.filter(isUpcoming)
-        : all.filter((r) => inSeason(r, filters.season as number));
-  // A permit that only concerns events long gone is history; it stays out of the "all seasons" noise
-  // only when the person narrows to a scope.
-  const counts = { ...empty.counts };
-  for (const r of scoped) counts[r.state] += 1;
-
-  // Needing action depends on upcoming markets, not on the season, so this focus looks across seasons.
-  const urgent = all.filter((r) =>
-    needsAction({ ...r, answerOverdue: r.state === "answer_overdue" }),
-  );
-  let rows = filters.focus === "fehlt" ? urgent : scoped;
-  if (filters.state) rows = rows.filter((r) => r.state === filters.state);
-  const drawerHidden =
-    filters.revealId !== undefined &&
-    all.some((r) => r.id === filters.revealId) &&
-    !rows.some((r) => r.id === filters.revealId);
-  return {
-    rows,
-    counts,
-    seasons,
-    venues,
-    total: scoped.length,
-    needsAction: urgent.length,
-    notDue: all.filter(notDue).length,
-    horizonDays: horizon,
-    drawerHidden,
-    unclearVenues: await listUnclearVenues(today, filters.venueId),
-  };
+    .from(permitStarterItem)
+    .where(isNull(permitStarterItem.archivedAt))
+    .orderBy(asc(permitStarterItem.sort), asc(permitStarterItem.title));
 }
 
-/**
- * Orte with an upcoming (not cancelled) event that have neither a requirement nor a permit yet: nobody
- * has said which permits they need. A städtisches Ort without requirements is a missed permit waiting to
- * happen (UX-011), so the Genehmigungen page names them with a link to add requirements.
- */
-async function listUnclearVenues(
-  today: string,
-  venueId?: string,
-): Promise<{ id: string; name: string; nextEventOn: string }[]> {
-  const next = sql<string>`min(${event.startsOn})`;
+export type MarketBlueprintRow = {
+  id: string;
+  presetId: string;
+  title: string;
+  category: PermitCategory;
+  scope: PermitBlueprintScope;
+  authorityContactId: string | null;
+  authorityName: string | null;
+  leadTimeDays: number;
+  applyByMd: string | null;
+  typicalFeeCents: number | null;
+  notes: string | null;
+  sort: number;
+};
+
+export async function listMarketBlueprints(presetId: string): Promise<MarketBlueprintRow[]> {
+  if (!isUuid(presetId)) return [];
   const rows = await db
-    .select({ id: venue.id, name: venue.name, nextEventOn: next })
-    .from(venue)
-    .innerJoin(event, eq(event.venueId, venue.id))
+    .select({
+      id: marketPermitBlueprint.id,
+      presetId: marketPermitBlueprint.presetId,
+      title: marketPermitBlueprint.title,
+      category: marketPermitBlueprint.category,
+      scope: marketPermitBlueprint.scope,
+      authorityContactId: marketPermitBlueprint.authorityContactId,
+      authorityName: contact.name,
+      leadTimeDays: marketPermitBlueprint.leadTimeDays,
+      applyByMd: marketPermitBlueprint.applyByMd,
+      typicalFeeCents: marketPermitBlueprint.typicalFeeCents,
+      notes: marketPermitBlueprint.notes,
+      sort: marketPermitBlueprint.sort,
+    })
+    .from(marketPermitBlueprint)
+    .leftJoin(contact, eq(contact.id, marketPermitBlueprint.authorityContactId))
     .where(
-      and(
-        isNull(venue.archivedAt),
-        isNull(event.archivedAt),
-        ne(event.status, "cancelled"),
-        gte(event.endsOn, today),
-        venueId ? eq(venue.id, venueId) : undefined,
-        sql`not exists (select 1 from ${permitRequirement} r where r.venue_id = ${venue.id} and r.archived_at is null)`,
-        sql`not exists (select 1 from ${permit} p where p.venue_id = ${venue.id} and p.archived_at is null)`,
-      ),
+      and(eq(marketPermitBlueprint.presetId, presetId), isNull(marketPermitBlueprint.archivedAt)),
     )
-    .groupBy(venue.id, venue.name)
-    .orderBy(asc(venue.name));
+    .orderBy(asc(marketPermitBlueprint.sort), asc(marketPermitBlueprint.title));
   return rows;
 }
 
-/**
- * The sidebar badge: permits to act on now, i.e. an application that is overdue or due within the permit
- * horizon (`permitActionTier`), a granted permit that ends before an upcoming date it is required for (AU14), or
- * a decision that is overdue ("Antwort überfällig"). Equals the "Jetzt zu tun" chip on the Genehmigungen page
- * (`Logbook.needsAction`), same definition.
- */
-export async function missingPermitCount(
-  actor: Actor,
-  today: string,
-  horizonDays?: number,
-): Promise<number> {
-  if (!can(actor.role, "permit", "read")) return 0;
-  const horizon = horizonDays ?? (await getPermitHorizonDays());
-  const raw = await db
-    .select({
-      status: permit.status,
-      validUntil: permit.validUntil,
-      applyBy: permit.applyBy,
-      expectedDecisionOn: permit.expectedDecisionOn,
-      upcoming: upcomingCount(today),
-      uncoveredFrom: uncoveredFrom(today),
-    })
-    .from(permit)
-    // The join makes Drizzle qualify `permit.id` inside the correlated subquery of upcomingCount.
-    .leftJoin(venue, eq(venue.id, permit.venueId))
-    .where(and(isNull(permit.archivedAt), ne(permit.status, "superseded")));
-  return raw.filter((r) => {
-    const state = permitDisplayState(r, today);
-    return needsAction({
-      tier: permitActionTier(
-        {
-          state,
-          applyBy: r.applyBy,
-          endsBeforeUpcoming: r.status === "granted" && r.uncoveredFrom !== null,
-        },
-        today,
-        horizon,
-      ),
-      upcomingEvents: r.upcoming,
-      answerOverdue: isAnswerOverdue(r, today),
-    });
-  }).length;
-}
-
-// ---------------------------------------------------------------------------------------------
-// One permit (drawer)
-
-export async function getPermit(actor: Actor, id: string, today: string) {
-  if (!can(actor.role, "permit", "read") || !isPermitId(id)) return null;
-  const [row] = await db
-    .select({
-      permit,
-      venueName: venue.name,
-      responsibleName: staffMember.displayName,
-      authorityName: contact.name,
-      authorityId: contact.id,
-      authorityPhone: contact.phoneE164,
-      authorityEmail: contact.email,
-      requirementId: permitRequirement.id,
-      cadence: permitRequirement.cadence,
-      typicalFeeCents: permitRequirement.typicalFeeCents,
-      leadTimeDays: permitRequirement.leadTimeDays,
-      expectedDecisionMd: permitRequirement.expectedDecisionMd,
-    })
-    .from(permit)
-    .leftJoin(venue, eq(venue.id, permit.venueId))
-    .leftJoin(staffMember, eq(staffMember.id, permit.responsibleStaffMemberId))
-    .leftJoin(contact, eq(contact.id, permit.authorityContactId))
-    .leftJoin(permitRequirement, eq(permitRequirement.id, permit.requirementId))
-    .where(eq(permit.id, id));
-  if (!row) return null;
-
-  const [events, tasks, fees, replaces] = await Promise.all([
-    db
-      .select({
-        id: event.id,
-        name: event.name,
-        startsOn: event.startsOn,
-        endsOn: event.endsOn,
-        status: event.status,
-        required: eventPermit.required,
-      })
-      .from(eventPermit)
-      .innerJoin(event, eq(event.id, eventPermit.eventId))
-      .where(and(eq(eventPermit.permitId, id), isNull(event.archivedAt)))
-      .orderBy(asc(event.startsOn)),
-    db
-      .select({
-        id: task.id,
-        title: task.title,
-        status: task.status,
-        source: task.source,
-        dueAt: task.dueAt,
-        eventId: task.eventId,
-        eventName: event.name,
-        eventStartsOn: event.startsOn,
-        assigneeName: staffMember.displayName,
-      })
-      .from(task)
-      .leftJoin(staffMember, eq(staffMember.id, task.assigneeId))
-      .leftJoin(event, eq(event.id, task.eventId))
-      // Deleted tasks (cancelled) are left out like everywhere.
-      .where(and(eq(task.permitId, id), ne(task.status, "cancelled")))
-      .orderBy(asc(task.dueAt), asc(task.title)),
-    db
-      .select({ id: payable.id, title: payable.title, totalGrossCents: payable.totalGrossCents })
-      .from(payable)
-      .where(and(eq(payable.permitId, id), isNull(payable.archivedAt))),
-    row.permit.supersedesId
-      ? db
-          .select({ id: permit.id, title: permit.title, season: permit.season })
-          .from(permit)
-          .where(eq(permit.id, row.permit.supersedesId))
-      : Promise.resolve([]),
-  ]);
-  const venueEvents =
-    row.permit.venueId && can(actor.role, "event", "read")
-      ? await db
-          .select({ id: event.id, name: event.name, startsOn: event.startsOn })
-          .from(event)
-          .where(
-            and(
-              eq(event.venueId, row.permit.venueId),
-              isNull(event.archivedAt),
-              ne(event.status, "cancelled"),
-              gte(event.endsOn, today),
-              sql`not exists (select 1 from ${eventPermit} ep where ep.permit_id = ${id} and ep.event_id = ${event.id})`,
-            ),
-          )
-          .orderBy(asc(event.startsOn))
-          .limit(40)
-      : [];
-
-  const derived = logbookState(
-    {
-      status: row.permit.status,
-      validUntil: row.permit.validUntil,
-      linkedEvents: events.length,
-      upcomingEvents: events.filter(
-        (e) => e.required && e.status !== "cancelled" && e.endsOn >= today,
-      ).length,
-      lastEventEnd:
-        events
-          .filter((e) => e.required && e.status !== "cancelled")
-          .map((e) => e.endsOn)
-          .sort()
-          .at(-1) ?? null,
-    },
-    today,
-  );
-  // Same reading as the logbook row: not started and beyond the horizon is "Noch nicht fällig", filed
-  // and past the expected decision is "Antwort überfällig".
-  const horizon = await getPermitHorizonDays();
-  const state = logbookDisplayState(
-    derived,
-    permitActionTier({ state: derived, applyBy: row.permit.applyBy }, today, horizon),
-    { expectedDecisionOn: row.permit.expectedDecisionOn, today },
-  );
-
-  return {
-    ...row.permit,
-    state,
-    venueName: row.venueName,
-    responsibleName: row.responsibleName,
-    authority: row.authorityId
-      ? {
-          id: row.authorityId,
-          name: row.authorityName ?? "",
-          phone: row.authorityPhone,
-          email: row.authorityEmail,
-        }
-      : null,
-    requirement: row.requirementId
-      ? {
-          id: row.requirementId,
-          cadence: row.cadence as Cadence,
-          typicalFeeCents: row.typicalFeeCents,
-          leadTimeDays: row.leadTimeDays as number,
-          /** "MM-DD" the authority usually decides on: prefills "Entscheidung erwartet bis". */
-          expectedDecisionMd: row.expectedDecisionMd,
-        }
-      : null,
-    updatedAtIso: row.permit.updatedAt.toISOString(),
-    events,
-    tasks: tasks.map((t) => ({ ...t, dueAt: t.dueAt?.toISOString() ?? null })),
-    fees,
-    feeCents: fees.reduce((sum, f) => sum + f.totalGrossCents, 0),
-    supersedes: replaces[0] ?? null,
-    linkableEvents: venueEvents,
-  };
-}
-
-// ---------------------------------------------------------------------------------------------
-// The Genehmigungen tab of an event
-
-export type EventPermitRow = {
-  permitId: string;
+export type SeasonBundleTemplateRow = {
+  id: string;
   title: string;
-  category: Category;
-  permitType: PermitType;
-  status: PermitStatus;
-  state: PermitDisplayState;
-  required: boolean;
-  applyBy: string | null;
-  validFrom: string | null;
-  validUntil: string | null;
-  expectedDecisionOn: string | null;
-  referenceNo: string | null;
-  responsibleName: string | null;
+  category: PermitCategory;
+  authorityContactId: string | null;
   authorityName: string | null;
-  /** How many events the permit covers (so "gilt für 9 Veranstaltungen" can be shown). */
-  coversEvents: number;
-  stickers: number | null;
+  leadTimeDays: number;
+  applyByMd: string | null;
+  typicalFeeCents: number | null;
+  notes: string | null;
+  markets: { id: string; name: string }[];
 };
 
-export type EventPermits = {
-  rows: EventPermitRow[];
-  /** Required permits that are in hand / required in total. */
-  held: number;
-  required: number;
-  health: HealthLevel | null;
-};
-
-/** Held counts for the tab label ("4/5") and the health shape. Includes only permits the event needs. */
-export function summarizeEventPermits(
-  rows: EventPermitRow[],
-  startsOn: string,
-  today: string,
-  endsOn: string = startsOn,
-  horizonDays: number = PERMIT_HORIZON_DEFAULT_DAYS,
-): Pick<EventPermits, "held" | "required" | "health"> {
-  const needed = rows.filter((r) => r.required && r.status !== "not_required");
-  return {
-    held: needed.filter((r) => r.state === "granted" || r.state === "expiring").length,
-    required: needed.length,
-    health: eventPermitHealth(
-      rows.map((r) => ({
-        status: r.status,
-        applyBy: r.applyBy,
-        validUntil: r.validUntil,
-        required: r.required,
-        expectedDecisionOn: r.expectedDecisionOn,
-      })),
-      startsOn,
-      today,
-      endsOn,
-      horizonDays,
-    ),
-  };
-}
-
-export async function listEventPermits(
-  actor: Actor,
-  event_: { id: string; startsOn: string; endsOn: string },
-  today: string,
-): Promise<EventPermits> {
-  if (!can(actor.role, "permit", "read")) return { rows: [], held: 0, required: 0, health: null };
-  const horizonDays = await getPermitHorizonDays();
-  const rows = await db
+export async function listSeasonBundleTemplates(): Promise<SeasonBundleTemplateRow[]> {
+  const templates = await db
     .select({
-      permitId: permit.id,
-      title: permit.title,
-      category: permit.category,
-      permitType: permit.permitType,
-      status: permit.status,
-      required: eventPermit.required,
-      applyBy: permit.applyBy,
-      validFrom: permit.validFrom,
-      validUntil: permit.validUntil,
-      expectedDecisionOn: permit.expectedDecisionOn,
-      referenceNo: permit.referenceNo,
-      responsibleName: staffMember.displayName,
+      id: seasonBundleTemplate.id,
+      title: seasonBundleTemplate.title,
+      category: seasonBundleTemplate.category,
+      authorityContactId: seasonBundleTemplate.authorityContactId,
       authorityName: contact.name,
-      deliverables: permit.deliverablesReceived,
-      coversEvents: sql<number>`(select count(*)::int from ${eventPermit} ep where ep.permit_id = ${permit.id})`,
+      leadTimeDays: seasonBundleTemplate.leadTimeDays,
+      applyByMd: seasonBundleTemplate.applyByMd,
+      typicalFeeCents: seasonBundleTemplate.typicalFeeCents,
+      notes: seasonBundleTemplate.notes,
     })
-    .from(eventPermit)
-    .innerJoin(permit, eq(permit.id, eventPermit.permitId))
-    .leftJoin(staffMember, eq(staffMember.id, permit.responsibleStaffMemberId))
-    .leftJoin(contact, eq(contact.id, permit.authorityContactId))
-    .where(and(eq(eventPermit.eventId, event_.id), isNull(permit.archivedAt)))
-    .orderBy(asc(permit.category), asc(permit.permitType), asc(permit.title));
-  const mapped: EventPermitRow[] = rows.map(({ deliverables, ...r }) => ({
-    ...r,
-    // Judged for this event: a permit valid through the market's last day is fine for it.
-    state: permitStateForEvent(r, event_, today),
-    stickers: deliverables.stickers ?? null,
-  }));
-  return {
-    rows: mapped,
-    ...summarizeEventPermits(mapped, event_.startsOn, today, event_.endsOn, horizonDays),
-  };
-}
+    .from(seasonBundleTemplate)
+    .leftJoin(contact, eq(contact.id, seasonBundleTemplate.authorityContactId))
+    .where(isNull(seasonBundleTemplate.archivedAt))
+    .orderBy(asc(seasonBundleTemplate.sort), asc(seasonBundleTemplate.title));
 
-export type EventPermitSummary = {
-  /** null = nothing tracked. */
-  health: HealthLevel | null;
-  /** Required permits not held for the event ("1 Genehmigung fehlt"). */
-  missing: number;
-};
-
-/** Permit health of several events at once (calendar, lists); null = nothing tracked. */
-export async function permitHealthByEvent(
-  events: { id: string; startsOn: string; endsOn?: string }[],
-  today: string,
-): Promise<Map<string, HealthLevel | null>> {
-  const summary = await permitSummaryByEvent(
-    events.map((e) => ({ ...e, endsOn: e.endsOn ?? e.startsOn })),
-    today,
-  );
-  return new Map([...summary].map(([id, s]) => [id, s.health]));
-}
-
-/** Permit health and the number of missing permits of several events at once (reasons in lists). */
-export async function permitSummaryByEvent(
-  events: { id: string; startsOn: string; endsOn: string }[],
-  today: string,
-): Promise<Map<string, EventPermitSummary>> {
-  const result = new Map<string, EventPermitSummary>();
-  if (events.length === 0) return result;
-  const horizonDays = await getPermitHorizonDays();
-  const rows = await db
+  if (templates.length === 0) return [];
+  const links = await db
     .select({
-      eventId: eventPermit.eventId,
-      required: eventPermit.required,
-      status: permit.status,
-      applyBy: permit.applyBy,
-      expectedDecisionOn: permit.expectedDecisionOn,
-      validUntil: permit.validUntil,
+      templateId: seasonBundleTemplateMarket.templateId,
+      presetId: eventPreset.id,
+      presetName: eventPreset.name,
     })
-    .from(eventPermit)
-    .innerJoin(permit, eq(permit.id, eventPermit.permitId))
+    .from(seasonBundleTemplateMarket)
+    .innerJoin(eventPreset, eq(eventPreset.id, seasonBundleTemplateMarket.presetId))
     .where(
       and(
         inArray(
-          eventPermit.eventId,
-          events.map((e) => e.id),
+          seasonBundleTemplateMarket.templateId,
+          templates.map((t) => t.id),
         ),
-        isNull(permit.archivedAt),
+        isNull(eventPreset.archivedAt),
       ),
-    );
-  for (const e of events) {
-    const own = rows.filter((r) => r.eventId === e.id);
-    result.set(e.id, {
-      health:
-        own.length === 0 ? null : eventPermitHealth(own, e.startsOn, today, e.endsOn, horizonDays),
-      missing: countMissingPermits(own, e.startsOn, today, e.endsOn, horizonDays),
-    });
+    )
+    .orderBy(asc(eventPreset.name));
+
+  return templates.map((t) => ({
+    ...t,
+    markets: links
+      .filter((l) => l.templateId === t.id)
+      .map((l) => ({ id: l.presetId, name: l.presetName })),
+  }));
+}
+
+// ---------------------------------------------------------------------------------------------
+// Permit Hub (/genehmigungen)
+
+export type PermitListItem = {
+  id: string;
+  scope: PermitScope;
+  title: string;
+  category: PermitCategory;
+  status: PermitStatus;
+  season: number | null;
+  presetId: string | null;
+  presetName: string | null;
+  presetColor: string | null;
+  presetShortCode: string | null;
+  eventId: string | null;
+  eventName: string | null;
+  eventStartsOn: string | null;
+  authorityName: string | null;
+  applyBy: string | null;
+  appliedAt: string | null;
+  expectedDecisionOn: string | null;
+  grantedAt: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  referenceNo: string | null;
+  datesChangedAt: string | null;
+  overdue: boolean;
+  answerOverdue: boolean;
+  expiring: boolean;
+  expired: boolean;
+  actionable: boolean;
+  /** For season_bundle: covered market names. */
+  bundleMarkets: { id: string; name: string }[];
+  /** Number of non-cancelled Termine covered by this permit. */
+  coveredEventCount: number;
+};
+
+export type PermitMarketGroup = {
+  presetId: string;
+  presetName: string;
+  presetColor: string | null;
+  presetShortCode: string | null;
+  seasonPermits: PermitListItem[];
+  eventPermits: PermitListItem[];
+  coveredEventCount: number;
+};
+
+export type PermitsHubResult = {
+  seasons: number[];
+  selectedSeason: number | "all";
+  bundles: PermitListItem[];
+  marketGroups: PermitMarketGroup[];
+  unassignedEventPermits: PermitListItem[];
+  counts: {
+    total: number;
+    actionable: number;
+    datesChanged: number;
+    open: number;
+    applied: number;
+    granted: number;
+  };
+  drawerHidden: boolean;
+};
+
+export type PermitsHubFilter = {
+  season?: number | "all";
+  category?: PermitCategory;
+  status?: PermitStatus;
+  focus?: "actionable" | "dates_changed";
+  presetId?: string;
+  revealId?: string;
+};
+
+export async function listPermitsHub(
+  actor: Actor,
+  filter: PermitsHubFilter,
+  today: string,
+): Promise<PermitsHubResult> {
+  if (!can(actor.role, "permit", "read")) {
+    return {
+      seasons: [],
+      selectedSeason: "all",
+      bundles: [],
+      marketGroups: [],
+      unassignedEventPermits: [],
+      counts: { total: 0, actionable: 0, datesChanged: 0, open: 0, applied: 0, granted: 0 },
+      drawerHidden: false,
+    };
   }
-  return result;
+
+  const horizon = await permitHorizonDays();
+  const rawPermits = await db
+    .select({
+      id: permit.id,
+      scope: permit.scope,
+      title: permit.title,
+      category: permit.category,
+      status: permit.status,
+      season: permit.season,
+      presetId: permit.presetId,
+      eventId: permit.eventId,
+      authorityName: contact.name,
+      applyBy: permit.applyBy,
+      appliedAt: permit.appliedAt,
+      expectedDecisionOn: permit.expectedDecisionOn,
+      grantedAt: permit.grantedAt,
+      validFrom: permit.validFrom,
+      validUntil: permit.validUntil,
+      referenceNo: permit.referenceNo,
+      datesChangedAt: permit.datesChangedAt,
+      presetName: eventPreset.name,
+      presetColor: eventPreset.color,
+      presetShortCode: eventPreset.shortCode,
+      eventName: event.name,
+      eventStartsOn: event.startsOn,
+      eventPresetId: event.presetId,
+    })
+    .from(permit)
+    .leftJoin(contact, eq(contact.id, permit.authorityContactId))
+    .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
+    .leftJoin(event, eq(event.id, permit.eventId))
+    .where(isNull(permit.archivedAt))
+    .orderBy(asc(permit.applyBy), asc(permit.title));
+
+  // Load presets for event-scoped permits so they group under their market
+  const eventPresetIds = [
+    ...new Set(rawPermits.flatMap((r) => (r.eventPresetId ? [r.eventPresetId] : []))),
+  ];
+  const presetLookupRows =
+    eventPresetIds.length > 0
+      ? await db
+          .select({
+            id: eventPreset.id,
+            name: eventPreset.name,
+            color: eventPreset.color,
+            shortCode: eventPreset.shortCode,
+          })
+          .from(eventPreset)
+          .where(inArray(eventPreset.id, eventPresetIds))
+      : [];
+  const presetById = new Map(presetLookupRows.map((p) => [p.id, p]));
+
+  // Load bundle market links
+  const bundleIds = rawPermits.filter((r) => r.scope === "season_bundle").map((r) => r.id);
+  const bundleMarketRows =
+    bundleIds.length > 0
+      ? await db
+          .select({
+            permitId: permitMarket.permitId,
+            presetId: eventPreset.id,
+            presetName: eventPreset.name,
+          })
+          .from(permitMarket)
+          .innerJoin(eventPreset, eq(eventPreset.id, permitMarket.presetId))
+          .where(inArray(permitMarket.permitId, bundleIds))
+          .orderBy(asc(eventPreset.name))
+      : [];
+
+  // Count non-cancelled events per (presetId, season)
+  const activeEvents = await db
+    .select({
+      presetId: event.presetId,
+      season: event.season,
+    })
+    .from(event)
+    .where(and(isNull(event.archivedAt), ne(event.status, "cancelled")));
+  const eventCountByPair = new Map<string, number>();
+  const allSeasons = new Set<number>();
+  for (const e of activeEvents) {
+    allSeasons.add(e.season);
+    if (e.presetId) {
+      const k = `${e.presetId}:${e.season}`;
+      eventCountByPair.set(k, (eventCountByPair.get(k) ?? 0) + 1);
+    }
+  }
+  for (const p of rawPermits) {
+    if (p.season !== null) allSeasons.add(p.season);
+  }
+
+  const seasons = [...allSeasons].sort((a, b) => b - a);
+  const currentYear = Number(today.slice(0, 4));
+  const defaultSeason = seasons.find((s) => s >= currentYear) ?? seasons[0] ?? currentYear;
+  const selectedSeason: number | "all" =
+    filter.season === "all"
+      ? "all"
+      : typeof filter.season === "number"
+        ? filter.season
+        : defaultSeason;
+
+  const enriched: PermitListItem[] = rawPermits.map((r) => {
+    const effectivePresetId = r.presetId ?? r.eventPresetId ?? null;
+    const evPreset = r.eventPresetId ? presetById.get(r.eventPresetId) : null;
+    const bMarkets = bundleMarketRows
+      .filter((m) => m.permitId === r.id)
+      .map((m) => ({ id: m.presetId, name: m.presetName }));
+    let coveredEventCount = 0;
+    if (r.scope === "event") {
+      coveredEventCount = r.eventId ? 1 : 0;
+    } else if (r.scope === "market_season" && r.presetId && r.season !== null) {
+      coveredEventCount = eventCountByPair.get(`${r.presetId}:${r.season}`) ?? 0;
+    } else if (r.scope === "season_bundle" && r.season !== null) {
+      coveredEventCount = bMarkets.reduce(
+        (sum, m) => sum + (eventCountByPair.get(`${m.id}:${r.season}`) ?? 0),
+        0,
+      );
+    }
+
+    const overdue = isPermitOverdue(r, today);
+    const answerOverdue = isAnswerOverdue(r, today);
+    const expiring = isPermitExpiring(r, today);
+    const expired = isPermitExpired(r, today);
+    const actionable = isPermitActionable(r, today, horizon);
+
+    return {
+      id: r.id,
+      scope: r.scope,
+      title: r.title,
+      category: r.category,
+      status: r.status,
+      season: r.season,
+      presetId: effectivePresetId,
+      presetName: r.presetName ?? evPreset?.name ?? null,
+      presetColor: r.presetColor ?? evPreset?.color ?? null,
+      presetShortCode: r.presetShortCode ?? evPreset?.shortCode ?? null,
+      eventId: r.eventId,
+      eventName: r.eventName,
+      eventStartsOn: r.eventStartsOn,
+      authorityName: r.authorityName,
+      applyBy: r.applyBy,
+      appliedAt: r.appliedAt,
+      expectedDecisionOn: r.expectedDecisionOn,
+      grantedAt: r.grantedAt,
+      validFrom: r.validFrom,
+      validUntil: r.validUntil,
+      referenceNo: r.referenceNo,
+      datesChangedAt: r.datesChangedAt ? r.datesChangedAt.toISOString() : null,
+      overdue,
+      answerOverdue,
+      expiring,
+      expired,
+      actionable,
+      bundleMarkets: bMarkets,
+      coveredEventCount,
+    };
+  });
+
+  // Season filter
+  const inSeason =
+    selectedSeason === "all"
+      ? enriched
+      : enriched.filter((p) => {
+          if (p.season === selectedSeason) return true;
+          if (p.scope === "market_season" && marketSeasonPermitCovers(p, selectedSeason))
+            return true;
+          return false;
+        });
+
+  const counts = {
+    total: inSeason.length,
+    actionable: inSeason.filter((p) => p.actionable).length,
+    datesChanged: inSeason.filter((p) => p.datesChangedAt !== null).length,
+    open: inSeason.filter((p) => p.status === "open").length,
+    applied: inSeason.filter((p) => p.status === "applied").length,
+    granted: inSeason.filter((p) => p.status === "granted").length,
+  };
+
+  // Additional filters
+  const filtered = inSeason.filter((p) => {
+    if (filter.category && p.category !== filter.category) return false;
+    if (filter.status && p.status !== filter.status) return false;
+    if (filter.focus === "actionable" && !p.actionable) return false;
+    if (filter.focus === "dates_changed" && p.datesChangedAt === null) return false;
+    if (filter.presetId) {
+      if (p.scope === "season_bundle") {
+        if (!p.bundleMarkets.some((m) => m.id === filter.presetId)) return false;
+      } else if (p.presetId !== filter.presetId) {
+        return false;
+      }
+    }
+    return true;
+  });
+
+  const bundles = filtered.filter((p) => p.scope === "season_bundle");
+  const marketMap = new Map<string, PermitMarketGroup>();
+  const unassignedEventPermits: PermitListItem[] = [];
+
+  for (const p of filtered) {
+    if (p.scope === "season_bundle") continue;
+    if (!p.presetId) {
+      unassignedEventPermits.push(p);
+      continue;
+    }
+    const g = marketMap.get(p.presetId) ?? {
+      presetId: p.presetId,
+      presetName: p.presetName ?? "Markt",
+      presetColor: p.presetColor,
+      presetShortCode: p.presetShortCode,
+      seasonPermits: [],
+      eventPermits: [],
+      coveredEventCount:
+        selectedSeason !== "all"
+          ? (eventCountByPair.get(`${p.presetId}:${selectedSeason}`) ?? 0)
+          : 0,
+    };
+    if (p.scope === "market_season") g.seasonPermits.push(p);
+    else g.eventPermits.push(p);
+    marketMap.set(p.presetId, g);
+  }
+
+  const marketGroups = [...marketMap.values()].sort((a, b) =>
+    a.presetName.localeCompare(b.presetName, "de"),
+  );
+  for (const g of marketGroups) {
+    g.eventPermits.sort((a, b) => (a.eventStartsOn ?? "").localeCompare(b.eventStartsOn ?? ""));
+  }
+
+  const drawerHidden =
+    Boolean(filter.revealId) &&
+    !filtered.some((p) => p.id === filter.revealId) &&
+    enriched.some((p) => p.id === filter.revealId);
+
+  return {
+    seasons,
+    selectedSeason,
+    bundles,
+    marketGroups,
+    unassignedEventPermits,
+    counts,
+    drawerHidden,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Permit Detail (Drawer)
+
+export type PermitDetail = {
+  id: string;
+  scope: PermitScope;
+  title: string;
+  category: PermitCategory;
+  status: PermitStatus;
+  season: number | null;
+  presetId: string | null;
+  presetName: string | null;
+  eventId: string | null;
+  eventName: string | null;
+  eventStartsOn: string | null;
+  authorityContactId: string | null;
+  authority: {
+    id: string;
+    name: string;
+    contactPerson: string | null;
+    email: string | null;
+    phoneE164: string | null;
+  } | null;
+  applyBy: string | null;
+  appliedAt: string | null;
+  expectedDecisionOn: string | null;
+  grantedAt: string | null;
+  validFrom: string | null;
+  validUntil: string | null;
+  referenceNo: string | null;
+  datesChangedAt: string | null;
+  notes: string | null;
+  overdue: boolean;
+  answerOverdue: boolean;
+  expiring: boolean;
+  expired: boolean;
+  bundleMarketIds: string[];
+  coveredEvents: {
+    id: string;
+    name: string;
+    presetName: string;
+    startsOn: string;
+    endsOn: string;
+    status: string;
+  }[];
+  copyGroups: CopyDateGroup[];
+  payables: { id: string; title: string; totalGrossCents: number }[];
+};
+
+export async function getPermit(
+  actor: Actor,
+  id: string,
+  today: string,
+): Promise<PermitDetail | null> {
+  if (!can(actor.role, "permit", "read") || !isUuid(id)) return null;
+  const [row] = await db
+    .select({
+      id: permit.id,
+      scope: permit.scope,
+      title: permit.title,
+      category: permit.category,
+      status: permit.status,
+      season: permit.season,
+      presetId: permit.presetId,
+      eventId: permit.eventId,
+      authorityContactId: permit.authorityContactId,
+      applyBy: permit.applyBy,
+      appliedAt: permit.appliedAt,
+      expectedDecisionOn: permit.expectedDecisionOn,
+      grantedAt: permit.grantedAt,
+      validFrom: permit.validFrom,
+      validUntil: permit.validUntil,
+      referenceNo: permit.referenceNo,
+      datesChangedAt: permit.datesChangedAt,
+      notes: permit.notes,
+      presetName: eventPreset.name,
+      eventName: event.name,
+      eventStartsOn: event.startsOn,
+    })
+    .from(permit)
+    .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
+    .leftJoin(event, eq(event.id, permit.eventId))
+    .where(and(eq(permit.id, id), isNull(permit.archivedAt)));
+  if (!row) return null;
+
+  const [auth] = row.authorityContactId
+    ? await db
+        .select({
+          id: contact.id,
+          name: contact.name,
+          contactPerson: contact.contactPerson,
+          email: contact.email,
+          phoneE164: contact.phoneE164,
+        })
+        .from(contact)
+        .where(eq(contact.id, row.authorityContactId))
+    : [null];
+
+  let bundleMarketIds: string[] = [];
+  let coveredEvents: PermitDetail["coveredEvents"] = [];
+
+  if (row.scope === "event" && row.eventId) {
+    const evs = await db
+      .select({
+        id: event.id,
+        name: event.name,
+        presetName: eventPreset.name,
+        startsOn: event.startsOn,
+        endsOn: event.endsOn,
+        status: event.status,
+      })
+      .from(event)
+      .leftJoin(eventPreset, eq(eventPreset.id, event.presetId))
+      .where(and(eq(event.id, row.eventId), isNull(event.archivedAt)));
+    coveredEvents = evs.map((e) => ({ ...e, presetName: e.presetName ?? e.name }));
+  } else if (row.scope === "market_season" && row.presetId && row.season !== null) {
+    const evs = await db
+      .select({
+        id: event.id,
+        name: event.name,
+        presetName: eventPreset.name,
+        startsOn: event.startsOn,
+        endsOn: event.endsOn,
+        status: event.status,
+      })
+      .from(event)
+      .leftJoin(eventPreset, eq(eventPreset.id, event.presetId))
+      .where(
+        and(
+          eq(event.presetId, row.presetId),
+          eq(event.season, row.season),
+          isNull(event.archivedAt),
+          ne(event.status, "cancelled"),
+        ),
+      )
+      .orderBy(asc(event.startsOn));
+    coveredEvents = evs.map((e) => ({ ...e, presetName: e.presetName ?? e.name }));
+  } else if (row.scope === "season_bundle" && row.season !== null) {
+    const links = await db
+      .select({ presetId: permitMarket.presetId })
+      .from(permitMarket)
+      .where(eq(permitMarket.permitId, row.id));
+    bundleMarketIds = links.map((l) => l.presetId);
+    if (bundleMarketIds.length > 0) {
+      const evs = await db
+        .select({
+          id: event.id,
+          name: event.name,
+          presetName: eventPreset.name,
+          startsOn: event.startsOn,
+          endsOn: event.endsOn,
+          status: event.status,
+        })
+        .from(event)
+        .leftJoin(eventPreset, eq(eventPreset.id, event.presetId))
+        .where(
+          and(
+            inArray(event.presetId, bundleMarketIds),
+            eq(event.season, row.season),
+            isNull(event.archivedAt),
+            ne(event.status, "cancelled"),
+          ),
+        )
+        .orderBy(asc(eventPreset.name), asc(event.startsOn));
+      coveredEvents = evs.map((e) => ({ ...e, presetName: e.presetName ?? e.name }));
+    }
+  }
+
+  // Group covered events by market for the "Termine kopieren" helper
+  const byMarket = new Map<string, CopyDateGroup>();
+  for (const ev of coveredEvents) {
+    const g = byMarket.get(ev.presetName) ?? { marketName: ev.presetName, dates: [] };
+    (g.dates as { startsOn: string; endsOn: string }[]).push({
+      startsOn: ev.startsOn,
+      endsOn: ev.endsOn,
+    });
+    byMarket.set(ev.presetName, g);
+  }
+
+  const linkedPayables = can(actor.role, "finance", "read")
+    ? await db
+        .select({
+          id: payable.id,
+          title: payable.title,
+          totalGrossCents: payable.totalGrossCents,
+        })
+        .from(payable)
+        .where(and(eq(payable.permitId, row.id), isNull(payable.archivedAt)))
+        .orderBy(desc(payable.createdAt))
+    : [];
+
+  return {
+    id: row.id,
+    scope: row.scope,
+    title: row.title,
+    category: row.category,
+    status: row.status,
+    season: row.season,
+    presetId: row.presetId,
+    presetName: row.presetName,
+    eventId: row.eventId,
+    eventName: row.eventName,
+    eventStartsOn: row.eventStartsOn,
+    authorityContactId: row.authorityContactId,
+    authority: auth ?? null,
+    applyBy: row.applyBy,
+    appliedAt: row.appliedAt,
+    expectedDecisionOn: row.expectedDecisionOn,
+    grantedAt: row.grantedAt,
+    validFrom: row.validFrom,
+    validUntil: row.validUntil,
+    referenceNo: row.referenceNo,
+    datesChangedAt: row.datesChangedAt ? row.datesChangedAt.toISOString() : null,
+    notes: row.notes,
+    overdue: isPermitOverdue(row, today),
+    answerOverdue: isAnswerOverdue(row, today),
+    expiring: isPermitExpiring(row, today),
+    expired: isPermitExpired(row, today),
+    bundleMarketIds,
+    coveredEvents,
+    copyGroups: [...byMarket.values()],
+    payables: linkedPayables,
+  };
+}
+
+// ---------------------------------------------------------------------------------------------
+// Event Permits (Termin-Tab & batch loader for Overview / Board)
+
+export type EventPermitRow = {
+  id: string;
+  scope: PermitScope;
+  title: string;
+  category: PermitCategory;
+  status: PermitStatus;
+  applyBy: string | null;
+  expectedDecisionOn: string | null;
+  validUntil: string | null;
+  referenceNo: string | null;
+  authorityName: string | null;
+  datesChangedAt: string | null;
+  overdue: boolean;
+  answerOverdue: boolean;
+  endsBeforeEvent: boolean;
+};
+
+export type EventPermitsSummary = {
+  seasonPermits: EventPermitRow[];
+  eventPermits: EventPermitRow[];
+  all: EventPermitRow[];
+  health: HealthLevel | null;
+  held: number;
+  required: number;
+};
+
+export async function listEventPermits(
+  actor: Actor,
+  ev: { id: string; presetId: string | null; season: number; startsOn: string; endsOn: string },
+  today: string,
+): Promise<EventPermitsSummary> {
+  if (!can(actor.role, "permit", "read")) {
+    return { seasonPermits: [], eventPermits: [], all: [], health: null, held: 0, required: 0 };
+  }
+  const map = await permitsForEvents([ev], today);
+  const rows = map.get(ev.id) ?? [];
+  const horizon = await permitHorizonDays();
+  const seasonPermits = rows.filter((r) => r.scope !== "event");
+  const eventPermits = rows.filter((r) => r.scope === "event");
+  const needed = rows.filter((r) => r.status !== "not_required");
+  const held = needed.filter(
+    (r) => !permitEndsBeforeEvent(r, ev.startsOn) && isPermitHeld(r, today, ev.startsOn),
+  ).length;
+  const health = eventPermitHealth(rows, ev.startsOn, today, ev.endsOn, horizon);
+  return { seasonPermits, eventPermits, all: rows, health, held, required: needed.length };
 }
 
 /**
- * The permit line of each event (`eventPermitLine`, the Übersicht's weekend box, UX-064) with how many permits
- * it is missing by the rule of the event Zusammenfassung's "Was fehlt" (`missingPermits`: needed, not covering
- * the event yet and needing action), one query for all events. Without `permit:read` every event maps to
- * "open" and 0, as "Was fehlt" shows no permits then (the caller shows no line).
+ * Batch-fetches all active permits covering a set of events (event-scoped, market_season, and season_bundle).
+ * Single clean replacement for the old `event_permit` join queries.
  */
-export async function permitLinesByEvent(
-  actor: Actor,
-  events: { id: string; startsOn: string; endsOn: string }[],
+export async function permitsForEvents(
+  rawEvents: readonly {
+    id: string;
+    presetId?: string | null;
+    season?: number;
+    startsOn: string;
+    endsOn: string;
+  }[],
   today: string,
-): Promise<Map<string, { line: EventPermitLine; missing: number }>> {
-  const result = new Map<string, { line: EventPermitLine; missing: number }>(
-    events.map((e) => [e.id, { line: "open", missing: 0 }]),
-  );
-  if (events.length === 0 || !can(actor.role, "permit", "read")) return result;
-  const [rows, horizonDays] = await Promise.all([
+): Promise<Map<string, EventPermitRow[]>> {
+  const result = new Map<string, EventPermitRow[]>();
+  if (rawEvents.length === 0) return result;
+  for (const ev of rawEvents) result.set(ev.id, []);
+
+  const missingPresetIds = rawEvents.filter((e) => e.presetId === undefined).map((e) => e.id);
+  const fetchedPresets =
+    missingPresetIds.length > 0
+      ? new Map(
+          (
+            await db
+              .select({ id: event.id, presetId: event.presetId, season: event.season })
+              .from(event)
+              .where(inArray(event.id, missingPresetIds))
+          ).map((r) => [r.id, r]),
+        )
+      : new Map<string, { id: string; presetId: string | null; season: number }>();
+
+  const events = rawEvents.map((e) => ({
+    id: e.id,
+    presetId: e.presetId !== undefined ? e.presetId : (fetchedPresets.get(e.id)?.presetId ?? null),
+    season: e.season ?? fetchedPresets.get(e.id)?.season ?? Number(e.startsOn.slice(0, 4)),
+    startsOn: e.startsOn,
+    endsOn: e.endsOn,
+  }));
+
+  const eventIds = events.map((e) => e.id);
+  const presetIds = [...new Set(events.flatMap((e) => (e.presetId ? [e.presetId] : [])))];
+  const seasons = [...new Set(events.map((e) => e.season))];
+
+  const [evPermits, marketPermits, bundleRows] = await Promise.all([
     db
       .select({
-        eventId: eventPermit.eventId,
         id: permit.id,
+        scope: permit.scope,
+        eventId: permit.eventId,
         title: permit.title,
-        required: eventPermit.required,
+        category: permit.category,
         status: permit.status,
         applyBy: permit.applyBy,
         expectedDecisionOn: permit.expectedDecisionOn,
         validUntil: permit.validUntil,
+        referenceNo: permit.referenceNo,
+        datesChangedAt: permit.datesChangedAt,
+        authorityName: contact.name,
       })
-      .from(eventPermit)
-      .innerJoin(permit, eq(permit.id, eventPermit.permitId))
+      .from(permit)
+      .leftJoin(contact, eq(contact.id, permit.authorityContactId))
       .where(
         and(
-          inArray(
-            eventPermit.eventId,
-            events.map((e) => e.id),
-          ),
+          eq(permit.scope, "event"),
+          inArray(permit.eventId, eventIds),
           isNull(permit.archivedAt),
         ),
-      ),
-    getPermitHorizonDays(),
+      )
+      .orderBy(asc(permit.applyBy), asc(permit.title)),
+
+    presetIds.length > 0
+      ? db
+          .select({
+            id: permit.id,
+            scope: permit.scope,
+            presetId: permit.presetId,
+            season: permit.season,
+            title: permit.title,
+            category: permit.category,
+            status: permit.status,
+            applyBy: permit.applyBy,
+            expectedDecisionOn: permit.expectedDecisionOn,
+            validUntil: permit.validUntil,
+            referenceNo: permit.referenceNo,
+            datesChangedAt: permit.datesChangedAt,
+            authorityName: contact.name,
+          })
+          .from(permit)
+          .leftJoin(contact, eq(contact.id, permit.authorityContactId))
+          .where(
+            and(
+              eq(permit.scope, "market_season"),
+              inArray(permit.presetId, presetIds),
+              isNull(permit.archivedAt),
+            ),
+          )
+          .orderBy(asc(permit.title))
+      : [],
+
+    presetIds.length > 0 && seasons.length > 0
+      ? db
+          .select({
+            id: permit.id,
+            scope: permit.scope,
+            presetId: permitMarket.presetId,
+            season: permit.season,
+            title: permit.title,
+            category: permit.category,
+            status: permit.status,
+            applyBy: permit.applyBy,
+            expectedDecisionOn: permit.expectedDecisionOn,
+            validUntil: permit.validUntil,
+            referenceNo: permit.referenceNo,
+            datesChangedAt: permit.datesChangedAt,
+            authorityName: contact.name,
+          })
+          .from(permitMarket)
+          .innerJoin(permit, eq(permit.id, permitMarket.permitId))
+          .leftJoin(contact, eq(contact.id, permit.authorityContactId))
+          .where(
+            and(
+              inArray(permitMarket.presetId, presetIds),
+              eq(permit.scope, "season_bundle"),
+              inArray(permit.season, seasons),
+              isNull(permit.archivedAt),
+            ),
+          )
+          .orderBy(asc(permit.title))
+      : [],
   ]);
-  for (const e of events) {
-    const own = rows.filter((r) => r.eventId === e.id);
-    result.set(e.id, eventPermitLine(own, e.startsOn, today, e.endsOn, horizonDays));
+
+  const toRow = (
+    r: {
+      id: string;
+      scope: PermitScope;
+      title: string;
+      category: PermitCategory;
+      status: PermitStatus;
+      applyBy: string | null;
+      expectedDecisionOn: string | null;
+      validUntil: string | null;
+      referenceNo: string | null;
+      datesChangedAt: Date | null;
+      authorityName: string | null;
+    },
+    startsOn: string,
+  ): EventPermitRow => ({
+    id: r.id,
+    scope: r.scope,
+    title: r.title,
+    category: r.category,
+    status: r.status,
+    applyBy: r.applyBy,
+    expectedDecisionOn: r.expectedDecisionOn,
+    validUntil: r.validUntil,
+    referenceNo: r.referenceNo,
+    authorityName: r.authorityName,
+    datesChangedAt: r.datesChangedAt ? r.datesChangedAt.toISOString() : null,
+    overdue: isPermitOverdue(r, today),
+    answerOverdue: isAnswerOverdue(r, today),
+    endsBeforeEvent: permitEndsBeforeEvent(r, startsOn),
+  });
+
+  for (const ev of events) {
+    const list: EventPermitRow[] = [];
+    for (const p of marketPermits) {
+      if (p.presetId === ev.presetId && marketSeasonPermitCovers(p, ev.season, ev.endsOn)) {
+        list.push(toRow(p, ev.startsOn));
+      }
+    }
+    for (const b of bundleRows) {
+      if (b.presetId === ev.presetId && b.season === ev.season) {
+        list.push(toRow(b, ev.startsOn));
+      }
+    }
+    for (const ep of evPermits) {
+      if (ep.eventId === ev.id) {
+        list.push(toRow(ep, ev.startsOn));
+      }
+    }
+    result.set(ev.id, list);
   }
   return result;
 }
 
 // ---------------------------------------------------------------------------------------------
-// Venue page: requirements
+// Overview & Sidebar Badge
 
-export type RequirementRow = Awaited<ReturnType<typeof listVenueRequirements>>[number];
+export type OverviewPermitItem = {
+  id: string;
+  scope: PermitScope;
+  title: string;
+  category: PermitCategory;
+  status: PermitStatus;
+  season: number | null;
+  contextLabel: string;
+  applyBy: string | null;
+  expectedDecisionOn: string | null;
+  datesChangedAt: string | null;
+  reason: "dates_changed" | "overdue" | "answer_overdue" | "due_soon" | "expiring";
+};
 
-export async function listVenueRequirements(venueId: string) {
-  if (!isPermitId(venueId)) return [];
-  return db
-    .select({
-      id: permitRequirement.id,
-      category: permitRequirement.category,
-      permitType: permitRequirement.permitType,
-      title: permitRequirement.title,
-      eventTypeId: permitRequirement.eventTypeId,
-      eventTypeNameDe: eventType.nameDe,
-      eventTypeNameEn: eventType.nameEn,
-      authorityContactId: permitRequirement.authorityContactId,
-      authorityName: contact.name,
-      cadence: permitRequirement.cadence,
-      leadTimeDays: permitRequirement.leadTimeDays,
-      submissionWindowStartMd: permitRequirement.submissionWindowStartMd,
-      submissionWindowEndMd: permitRequirement.submissionWindowEndMd,
-      expectedDecisionMd: permitRequirement.expectedDecisionMd,
-      typicalFeeCents: permitRequirement.typicalFeeCents,
-      deliverables: permitRequirement.deliverables,
-      notes: permitRequirement.notes,
-      updatedAt: permitRequirement.updatedAt,
-    })
-    .from(permitRequirement)
-    .leftJoin(eventType, eq(eventType.id, permitRequirement.eventTypeId))
-    .leftJoin(contact, eq(contact.id, permitRequirement.authorityContactId))
-    .where(and(eq(permitRequirement.venueId, venueId), isNull(permitRequirement.archivedAt)))
-    .orderBy(
-      asc(permitRequirement.category),
-      asc(permitRequirement.permitType),
-      asc(permitRequirement.title),
-    );
-}
-
-export async function getRequirement(id: string) {
-  if (!isPermitId(id)) return null;
-  const [row] = await db
-    .select({ requirement: permitRequirement, venueName: venue.name })
-    .from(permitRequirement)
-    .innerJoin(venue, eq(venue.id, permitRequirement.venueId))
-    .where(and(eq(permitRequirement.id, id), isNull(permitRequirement.archivedAt)));
-  return row ?? null;
-}
-
-/** Active staff for the "zuständig" picker. */
-export async function listStaffOptions() {
-  return db
-    .select({ id: staffMember.id, name: staffMember.displayName })
-    .from(staffMember)
-    .where(and(eq(staffMember.active, true), isNull(staffMember.archivedAt)))
-    .orderBy(asc(staffMember.displayName));
-}
-
-// ---------------------------------------------------------------------------------------------
-// Übersicht and Kalender feeds
-
-/** Company setting: how many days ahead permits show up in the Übersicht (default 30). */
-export async function getPermitHorizonDays(): Promise<number> {
-  const [row] = await db
-    .select({ days: settings.permitHorizonDays })
-    .from(settings)
-    .where(eq(settings.id, 1));
-  return row?.days ?? PERMIT_HORIZON_DEFAULT_DAYS;
-}
-
-/**
- * Permits to act on: unfiled ones by their apply-by date, applied ones by the expected decision, granted ones that
- * end before an upcoming date they are required for by that date's first day (AU14). They
- * appear up to the company's permit horizon ahead (`settings.permit_horizon_days`, default 30 days, not
- * the 7 days of tasks); beyond a week they are "upcoming" (the group "Demnächst" of the Übersicht's "Genehmigungen").
- */
-export async function dueItems(
+export async function listOverviewPermits(
   actor: Actor,
   today: string,
-  horizonDays?: number,
-): Promise<DueItem[]> {
+): Promise<OverviewPermitItem[]> {
   if (!can(actor.role, "permit", "read")) return [];
-  const days = horizonDays ?? (await getPermitHorizonDays());
-  const horizon = permitHorizonEnd(today, days);
-  const rows = await db
-    .select({
-      id: permit.id,
-      title: permit.title,
-      status: permit.status,
-      applyBy: permit.applyBy,
-      expectedDecisionOn: permit.expectedDecisionOn,
-      venueName: venue.name,
-      responsibleName: staffMember.displayName,
-      upcoming: upcomingCount(today),
-      linked: linkedCount,
-      eventIds: upcomingEventIds(today),
-      nextEventOn: nextEventOn(today),
-      cadence: permitRequirement.cadence,
+  const hub = await listPermitsHub(actor, { season: "all", focus: "actionable" }, today);
+  const all = [
+    ...hub.bundles,
+    ...hub.marketGroups.flatMap((g) => [...g.seasonPermits, ...g.eventPermits]),
+    ...hub.unassignedEventPermits,
+  ];
+  const rank = (reason: OverviewPermitItem["reason"]) => {
+    switch (reason) {
+      case "dates_changed":
+        return 0;
+      case "overdue":
+        return 1;
+      case "answer_overdue":
+        return 2;
+      case "due_soon":
+        return 3;
+      case "expiring":
+        return 4;
+    }
+  };
+  return all
+    .map((p): OverviewPermitItem => {
+      const reason: OverviewPermitItem["reason"] = p.datesChangedAt
+        ? "dates_changed"
+        : p.overdue
+          ? "overdue"
+          : p.answerOverdue
+            ? "answer_overdue"
+            : p.status === "open"
+              ? "due_soon"
+              : "expiring";
+      const contextLabel =
+        p.scope === "season_bundle"
+          ? `Saison ${p.season ?? ""} · ${p.bundleMarkets.length} Märkte`
+          : p.scope === "event"
+            ? `${p.presetName ?? p.eventName ?? "Termin"}${p.eventStartsOn ? ` · ${p.eventStartsOn}` : ""}`
+            : `${p.presetName ?? "Markt"} · Saison ${p.season ?? ""}`;
+      return {
+        id: p.id,
+        scope: p.scope,
+        title: p.title,
+        category: p.category,
+        status: p.status,
+        season: p.season,
+        contextLabel,
+        applyBy: p.applyBy,
+        expectedDecisionOn: p.expectedDecisionOn,
+        datesChangedAt: p.datesChangedAt,
+        reason,
+      };
     })
-    .from(permit)
-    .leftJoin(venue, eq(venue.id, permit.venueId))
-    .leftJoin(staffMember, eq(staffMember.id, permit.responsibleStaffMemberId))
-    .leftJoin(permitRequirement, eq(permitRequirement.id, permit.requirementId))
-    .where(
-      and(
-        isNull(permit.archivedAt),
-        inArray(permit.status, [...OPEN_PERMIT_STATUSES]),
-        or(
-          and(
-            inArray(permit.status, [...UNFILED_PERMIT_STATUSES]),
-            isNotNull(permit.applyBy),
-            lte(permit.applyBy, horizon),
-          ),
-          and(
-            eq(permit.status, "applied"),
-            isNotNull(permit.expectedDecisionOn),
-            lte(permit.expectedDecisionOn, horizon),
-          ),
-        ),
-      ),
+    .sort(
+      (a, b) =>
+        rank(a.reason) - rank(b.reason) ||
+        (a.applyBy ?? "9999").localeCompare(b.applyBy ?? "9999") ||
+        a.title.localeCompare(b.title, "de"),
     );
-  const items: DueItem[] = [];
-  // Granted, but ending before an upcoming date it is required for (AU14): missing for that date, listed by the
-  // date's first day once it is within the horizon.
-  const ending = await db
-    .select({
-      id: permit.id,
-      title: permit.title,
-      venueName: venue.name,
-      responsibleName: staffMember.displayName,
-      eventIds: upcomingEventIds(today),
-      uncoveredFrom: uncoveredFrom(today),
-    })
-    .from(permit)
-    .leftJoin(venue, eq(venue.id, permit.venueId))
-    .leftJoin(staffMember, eq(staffMember.id, permit.responsibleStaffMemberId))
-    .where(
-      and(isNull(permit.archivedAt), eq(permit.status, "granted"), isNotNull(permit.validUntil)),
-    );
-  for (const r of ending) {
-    if (!r.uncoveredFrom) continue;
-    const urgency = permitUrgency(r.uncoveredFrom, today, days);
-    if (!urgency) continue;
-    items.push({
+}
+
+export async function countActionablePermits(actor: Actor, today: string): Promise<number> {
+  if (!can(actor.role, "permit", "read")) return 0;
+  const items = await listOverviewPermits(actor, today);
+  return items.length;
+}
+
+export const missingPermitCount = countActionablePermits;
+
+/**
+ * Permit feed for the Übersicht & due lists (`DueItem[]`): surfaces date-change alerts,
+ * overdue / due-soon applications, and overdue authority answers.
+ */
+export async function dueItems(actor: Actor, today: string): Promise<DueItem[]> {
+  if (!can(actor.role, "permit", "read")) return [];
+  const horizon = await permitHorizonDays();
+  const items = await listOverviewPermits(actor, today);
+  return items.map((p): DueItem => {
+    const dueOn =
+      p.reason === "dates_changed"
+        ? today
+        : p.reason === "answer_overdue"
+          ? (p.expectedDecisionOn ?? today)
+          : (p.applyBy ?? today);
+    const rawUrgency = permitUrgency(dueOn, today, horizon);
+    const urgency: DueUrgency =
+      p.reason === "dates_changed" || p.reason === "overdue" || p.reason === "answer_overdue"
+        ? "overdue"
+        : rawUrgency === "today" || rawUrgency === "soon" || rawUrgency === "overdue"
+          ? rawUrgency
+          : "upcoming";
+    return {
       kind: "permit",
-      id: r.id,
-      title: r.title,
-      dueOn: r.uncoveredFrom,
-      urgency,
-      href: `/genehmigungen?genehmigung=${r.id}`,
-      permitStep: "endsBefore",
-      meta: r.venueName ?? undefined,
-      assigneeName: r.responsibleName,
-      eventIds: r.eventIds ?? [],
-      eventStartsOn: r.uncoveredFrom,
-    });
-  }
-  for (const r of rows) {
-    if (r.linked > 0 && r.upcoming === 0) continue;
-    const unfiled = isUnfiled(r.status);
-    const dueOn = unfiled ? r.applyBy : r.expectedDecisionOn;
-    if (!dueOn) continue;
-    const urgency = permitUrgency(dueOn, today, days);
-    if (!urgency) continue;
-    items.push({
-      kind: "permit",
-      id: r.id,
-      title: r.title,
+      id: p.id,
+      title: p.title,
       dueOn,
       urgency,
-      href: `/genehmigungen?genehmigung=${r.id}`,
-      permitStep: unfiled ? "apply" : "decision",
-      meta: r.venueName ?? undefined,
-      assigneeName: r.responsibleName,
-      eventIds: r.eventIds ?? [],
-      eventStartsOn: r.nextEventOn,
-      ...(unfiled && isSeasonCadence(r.cadence) ? { seasonApplication: true } : {}),
-    });
-  }
-  return items.sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.title.localeCompare(b.title));
+      href: `/genehmigungen?genehmigung=${p.id}`,
+      meta: p.contextLabel,
+    };
+  });
 }
-
-/** A requirement whose permit covers several dates: one per Ort and season (ADR 0024). */
-const isSeasonCadence = (cadence: Cadence | null): boolean =>
-  cadence !== null && cadence !== "per_event";
-
-/** One open application of "Saison-Anträge" (SAI8). */
-export type SeasonApplication = {
-  id: string;
-  title: string;
-  /** As the logbook shows it: "Fehlt", "In Vorbereitung", "Noch nicht fällig". */
-  state: PermitDisplayState;
-  applyBy: string | null;
-  responsibleName: string | null;
-  overdue: boolean;
-};
-
-/** One line of "Saison-Anträge": an Ort and season with the applications still to file there. */
-export type SeasonApplicationsLine = {
-  venueId: string;
-  venueName: string;
-  /** Null for a multi-year or standing permit whose dates have no season in common. */
-  season: number | null;
-  permits: SeasonApplication[];
-  overdue: number;
-  /** The soonest apply-by of the line. */
-  nextApplyBy: string | null;
-};
 
 /**
- * "Saison-Anträge" on the Übersicht (Fahrplan SAI8): the season permits (a requirement covering several dates, one
- * per Ort and season) not filed yet (`not_started`, `preparing`), whatever their deadline, so next season's
- * applications are visible from the day the dates are planned. One line per Ort and season, lines with an overdue
- * application first, then by the soonest apply-by. A permit whose dates are all over or cancelled is history and
- * left out (as in `dueItems`). Their own "… beantragen" tasks stay out of the Übersicht's task lists.
+ * Computes the compact permit line ("ok" | "missing" | "pending" | "ending" | "open")
+ * for each event shown on the Übersicht weekend cards.
  */
-export async function seasonApplications(
+export async function permitLinesByEvent(
   actor: Actor,
+  events: readonly {
+    id: string;
+    presetId: string | null;
+    season: number;
+    startsOn: string;
+    endsOn: string;
+  }[],
   today: string,
-): Promise<SeasonApplicationsLine[]> {
-  if (!can(actor.role, "permit", "read")) return [];
-  const rows = await db
-    .select({
-      id: permit.id,
-      title: permit.title,
-      status: permit.status,
-      season: permit.season,
-      applyBy: permit.applyBy,
-      validUntil: permit.validUntil,
-      venueId: venue.id,
-      venueName: venue.name,
-      responsibleName: staffMember.displayName,
-      upcoming: upcomingCount(today),
-      linked: linkedCount,
-      nextEventOn: nextEventOn(today),
-    })
-    .from(permit)
-    .innerJoin(permitRequirement, eq(permitRequirement.id, permit.requirementId))
-    .innerJoin(venue, eq(venue.id, permit.venueId))
-    .leftJoin(staffMember, eq(staffMember.id, permit.responsibleStaffMemberId))
-    .where(
-      and(
-        isNull(permit.archivedAt),
-        inArray(permit.status, [...UNFILED_PERMIT_STATUSES]),
-        ne(permitRequirement.cadence, "per_event"),
-      ),
-    );
-  const horizon = rows.length > 0 ? await getPermitHorizonDays() : PERMIT_HORIZON_DEFAULT_DAYS;
-  const lines = new Map<string, SeasonApplicationsLine>();
-  for (const r of rows) {
-    if (r.linked > 0 && r.upcoming === 0) continue;
-    const season = r.season ?? (r.nextEventOn ? Number(r.nextEventOn.slice(0, 4)) : null);
-    const key = `${r.venueId}|${season ?? ""}`;
-    const line = lines.get(key) ?? {
-      venueId: r.venueId,
-      venueName: r.venueName,
-      season,
-      permits: [],
-      overdue: 0,
-      nextApplyBy: null,
-    };
-    const overdue = r.applyBy !== null && r.applyBy < today;
-    const derived = permitDisplayState(r, today);
-    line.permits.push({
-      id: r.id,
-      title: r.title,
-      state: logbookDisplayState(
-        derived,
-        permitActionTier({ state: derived, applyBy: r.applyBy }, today, horizon),
-      ),
-      applyBy: r.applyBy,
-      responsibleName: r.responsibleName,
-      overdue,
-    });
-    if (overdue) line.overdue += 1;
-    if (r.applyBy && (!line.nextApplyBy || r.applyBy < line.nextApplyBy))
-      line.nextApplyBy = r.applyBy;
-    lines.set(key, line);
+): Promise<Map<string, { line: EventPermitLine; missing: number }>> {
+  const out = new Map<string, { line: EventPermitLine; missing: number }>();
+  if (!can(actor.role, "permit", "read") || events.length === 0) return out;
+  const [map, horizon] = await Promise.all([permitsForEvents(events, today), permitHorizonDays()]);
+  for (const ev of events) {
+    const rows = map.get(ev.id) ?? [];
+    out.set(ev.id, eventPermitLine(rows, ev.startsOn, today, ev.endsOn, horizon));
   }
-  const byDeadline = (a: string | null, b: string | null) =>
-    a === b ? 0 : a === null ? 1 : b === null ? -1 : a.localeCompare(b);
-  for (const line of lines.values())
-    line.permits.sort((a, b) => byDeadline(a.applyBy, b.applyBy) || a.title.localeCompare(b.title));
-  return [...lines.values()].sort(
-    (a, b) =>
-      Number(b.overdue > 0) - Number(a.overdue > 0) ||
-      byDeadline(a.nextApplyBy, b.nextApplyBy) ||
-      a.venueName.localeCompare(b.venueName, "de") ||
-      (a.season ?? 0) - (b.season ?? 0),
-  );
+  return out;
 }
 
-/** Application deadlines, expected decisions and expiries in [from, to] for the calendar's permit layer. */
+/**
+ * Permit health and missing count per event (used by `listEvents` / event cards).
+ */
+export async function permitSummaryByEvent(
+  events: readonly {
+    id: string;
+    presetId?: string | null;
+    season?: number;
+    startsOn: string;
+    endsOn: string;
+  }[],
+  today: string,
+): Promise<Map<string, { health: HealthLevel | null; missing: number }>> {
+  const out = new Map<string, { health: HealthLevel | null; missing: number }>();
+  if (events.length === 0) return out;
+  const [map, horizon] = await Promise.all([permitsForEvents(events, today), permitHorizonDays()]);
+  for (const ev of events) {
+    const rows = map.get(ev.id) ?? [];
+    const health = eventPermitHealth(rows, ev.startsOn, today, ev.endsOn, horizon);
+    const { missing } = eventPermitLine(rows, ev.startsOn, today, ev.endsOn, horizon);
+    out.set(ev.id, { health, missing });
+  }
+  return out;
+}
+
+/**
+ * Permit apply-by deadlines for the Kalender layer (`queries/kalender.ts`).
+ */
 export async function calendarItems(
   actor: Actor,
   from: string,
   to: string,
-  today: string = businessDate(),
+  today: string,
 ): Promise<CalendarItem[]> {
   if (!can(actor.role, "permit", "read")) return [];
   const rows = await db
@@ -1111,94 +1160,36 @@ export async function calendarItems(
       title: permit.title,
       status: permit.status,
       applyBy: permit.applyBy,
-      expectedDecisionOn: permit.expectedDecisionOn,
-      validUntil: permit.validUntil,
-      venueName: venue.name,
-      lastEventEnd: latestEventEnd,
+      marketName: eventPreset.name,
     })
     .from(permit)
-    .leftJoin(venue, eq(venue.id, permit.venueId))
+    .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
     .where(
       and(
         isNull(permit.archivedAt),
-        or(
-          and(
-            inArray(permit.status, [...UNFILED_PERMIT_STATUSES]),
-            gte(permit.applyBy, from),
-            lte(permit.applyBy, to),
-          ),
-          and(
-            eq(permit.status, "applied"),
-            gte(permit.expectedDecisionOn, from),
-            lte(permit.expectedDecisionOn, to),
-          ),
-          and(
-            eq(permit.status, "granted"),
-            gte(permit.validUntil, from),
-            lte(permit.validUntil, to),
-          ),
-        ),
+        eq(permit.status, "open"),
+        gte(permit.applyBy, from),
+        lte(permit.applyBy, to),
       ),
     )
-    .orderBy(desc(permit.applyBy));
-  const items: CalendarItem[] = [];
-  const horizon = rows.length > 0 ? await getPermitHorizonDays() : PERMIT_HORIZON_DEFAULT_DAYS;
-  for (const r of rows) {
-    const meta = r.venueName ?? undefined;
-    const href = `/genehmigungen?genehmigung=${r.id}`;
-    // The permit's state as the logbook shows it ("Noch nicht fällig", "Antwort überfällig", …), for the
-    // badge of the Kalender's Liste (UX-051).
-    const derived = permitDisplayState(r, today);
-    const permitState = logbookDisplayState(
-      derived,
-      permitActionTier({ state: derived, applyBy: r.applyBy }, today, horizon),
-      { expectedDecisionOn: r.expectedDecisionOn, today },
-    );
-    if (isUnfiled(r.status) && r.applyBy && r.applyBy >= from && r.applyBy <= to) {
-      const days = daysBetween(today, r.applyBy);
-      items.push({
+    .orderBy(asc(permit.applyBy), asc(permit.title));
+
+  return rows.flatMap((r): CalendarItem[] => {
+    if (!r.applyBy) return [];
+    const tone: CalendarItem["tone"] =
+      r.applyBy < today ? "critical" : r.applyBy === today ? "warn" : "neutral";
+    return [
+      {
         layer: "permits",
-        id: `${r.id}:apply`,
+        id: r.id,
         date: r.applyBy,
         title: r.title,
+        meta: r.marketName ?? undefined,
+        href: `/genehmigungen?genehmigung=${r.id}`,
+        tone,
+        permitState: r.status,
         permitStep: "apply",
-        meta,
-        href,
-        permitState,
-        tone: days < 0 ? "critical" : days <= 7 ? "warn" : "neutral",
-      });
-    }
-    if (r.status === "applied" && r.expectedDecisionOn) {
-      items.push({
-        layer: "permits",
-        id: `${r.id}:decision`,
-        date: r.expectedDecisionOn,
-        title: r.title,
-        permitStep: "decision",
-        meta,
-        href,
-        permitState,
-        tone: "neutral",
-      });
-    }
-    // "Läuft ab" only when the permit runs out before the last market it is needed for is over.
-    if (
-      r.status === "granted" &&
-      r.validUntil &&
-      permitExpiryMatters(r.validUntil, r.lastEventEnd)
-    ) {
-      items.push({
-        layer: "permits",
-        id: `${r.id}:expires`,
-        date: r.validUntil,
-        title: r.title,
-        permitStep: "expires",
-        meta,
-        href,
-        permitState,
-        tone: "warn",
-      });
-    }
-  }
-  return items.sort((a, b) => a.date.localeCompare(b.date) || a.title.localeCompare(b.title));
+      },
+    ];
+  });
 }

@@ -133,7 +133,7 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
         />
         <PermitsCard
           due={overview.due}
-          seasonApplications={overview.seasonApplications}
+          overviewPermits={overview.overviewPermits}
           today={today}
           canSnooze={canWrite}
           className="lg:col-span-2"

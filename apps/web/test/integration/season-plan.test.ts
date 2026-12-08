@@ -1,12 +1,4 @@
-import {
-  auditLog,
-  event,
-  eventPermit,
-  eventPreset,
-  permit,
-  permitRequirement,
-  task,
-} from "@marktwerk/db/schema";
+import { auditLog, event, eventPreset, marketPermitBlueprint, permit } from "@marktwerk/db/schema";
 import { and, asc, eq, inArray } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/actor";
@@ -140,18 +132,17 @@ describe("getSeasonPlan", () => {
 describe("planSeason", () => {
   it("creates the ticked dates of two markets in one run, with tasks, season permits and audit entries", async () => {
     await season2026();
-    const [requirement] = await db
-      .insert(permitRequirement)
+    const [bp] = await db
+      .insert(marketPermitBlueprint)
       .values({
-        venueId: cat.venue.id,
+        presetId: cat.presets.flea.id,
         category: "city",
-        permitType: "market_permit",
         title: "Ordnungsbehördliche Erlaubnis",
-        cadence: "per_season",
+        scope: "per_season",
         leadTimeDays: 120,
       })
       .returning();
-    if (!requirement) throw new Error("no requirement");
+    if (!bp) throw new Error("no blueprint");
 
     const result = await planSeason(
       owner,
@@ -202,22 +193,13 @@ describe("planSeason", () => {
     expect(audits).toHaveLength(3);
     for (const a of audits) expect(a.diff).toMatchObject({ source: "season" });
 
-    // The logbook fill made the Ort's 2027 season permit once, linked to all three new dates, with its own task.
+    // Sync made the market's 2027 season permit once (no event_permit join, no permit task).
     const permits = await db
       .select()
       .from(permit)
-      .where(and(eq(permit.requirementId, requirement.id), eq(permit.season, 2027)));
+      .where(and(eq(permit.blueprintId, bp.id), eq(permit.season, 2027)));
     expect(permits).toHaveLength(1);
-    const links = await db
-      .select({ eventId: eventPermit.eventId })
-      .from(eventPermit)
-      .where(eq(eventPermit.permitId, permits[0]?.id as string));
-    expect(links.map((l) => l.eventId)).toEqual(expect.arrayContaining(ids));
-    const applyTasks = await db
-      .select()
-      .from(task)
-      .where(eq(task.permitId, permits[0]?.id as string));
-    expect(applyTasks).toHaveLength(1);
+    expect(permits[0]?.presetId).toBe(cat.presets.flea.id);
 
     // A second run with the same ticks creates nothing: every week has its date now.
     const again = await planSeason(

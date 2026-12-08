@@ -3,7 +3,6 @@ import {
   auditLog,
   event,
   eventAnchor,
-  eventPermit,
   eventPreset,
   eventType,
   permit,
@@ -270,46 +269,27 @@ describe("moving an event", () => {
     ).resolves.toMatchObject({ changed: true, to: "2020-06-06" });
   });
 
-  it("names the hand-made permits still to apply for, whose Antrag bis has no rule and stays (UX-D3)", async () => {
+  it("flags applied season permits with datesChangedAt when an event moves (ADR 0026)", async () => {
     const id = await oneEvent();
-    const permits = await db
+    const [seasonPermit] = await db
       .insert(permit)
-      .values(
-        (
-          [
-            ["Halteverbot", "not_started", "2026-10-20"],
-            ["Marktgenehmigung", "not_started", "2026-09-30"],
-            ["Wasser", "applied", "2026-10-01"],
-            ["Plakate", "not_started", null],
-          ] as const
-        ).map(([title, status, applyBy]) => ({
-          venueId: cat.venue.id,
-          season: 2026,
-          category: "city" as const,
-          permitType: "market_permit" as const,
-          title,
-          status,
-          applyBy,
-        })),
-      )
+      .values({
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
+        season: 2026,
+        category: "city",
+        title: "Festsetzung (§ 69 GewO)",
+        status: "applied",
+        appliedAt: "2026-09-01",
+      })
       .returning();
-    await db.insert(eventPermit).values(permits.map((p) => ({ eventId: id, permitId: p.id })));
-
-    const preview = await previewEventMove(owner, id, "2026-11-21");
-    expect(preview.permitsMoving).toEqual([]);
-    expect(preview.permitsKept.map((p) => [p.title, p.applyBy])).toEqual([
-      ["Marktgenehmigung", "2026-09-30"],
-      ["Halteverbot", "2026-10-20"],
-    ]);
-    // A change of length keeps the first day, so the permits are not named there.
-    expect((await previewEventSchedule(owner, id, { durationDays: 2 })).permitsKept).toEqual([]);
+    await db.update(event).set({ presetId: cat.presets.flea.id }).where(eq(event.id, id));
     await moveEvent(owner, id, "2026-11-21", "2026-11-14");
-    expect((await db.select().from(permit).orderBy(permit.title)).map((p) => p.applyBy)).toEqual([
-      "2026-10-20",
-      "2026-09-30",
-      null,
-      "2026-10-01",
-    ]);
+    const [after] = await db
+      .select()
+      .from(permit)
+      .where(eq(permit.id, seasonPermit?.id as string));
+    expect(after?.datesChangedAt).not.toBeNull();
   });
 
   it("is forbidden for staff", async () => {

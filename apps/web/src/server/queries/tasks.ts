@@ -42,7 +42,7 @@ import {
   eventDuty,
   eventPreset,
   eventType,
-  permit,
+  type permit,
   staffMember,
   task,
   user,
@@ -979,50 +979,36 @@ export async function getTaskDetail(
   const notifySelf = await getNotifySelf(actor);
   const t = row.t;
 
-  const [subtasks, parent, activity, completedBy, documents, contactInfo, permitOf] =
-    await Promise.all([
-      listSubtasks(taskId, today),
-      t.parentTaskId
-        ? db
-            .select({ id: task.id, title: task.title, status: task.status })
-            .from(task)
-            .where(eq(task.id, t.parentTaskId))
-        : Promise.resolve([]),
-      db
-        .select({
-          id: auditLog.id,
-          action: auditLog.action,
-          at: auditLog.at,
-          actorName: user.name,
-          diff: auditLog.diff,
-        })
-        .from(auditLog)
-        .leftJoin(user, eq(user.id, auditLog.actorId))
-        .where(and(eq(auditLog.entityType, "task"), eq(auditLog.entityId, taskId)))
-        .orderBy(desc(auditLog.at), desc(auditLog.id))
-        .limit(100),
-      t.completedByStaffMemberId
-        ? db
-            .select({ name: staffMember.displayName })
-            .from(staffMember)
-            .where(eq(staffMember.id, t.completedByStaffMemberId))
-        : Promise.resolve([]),
-      listLinkedDocuments(actor, "taskId", [taskId]),
-      taskContactInfo(actor, t),
-      t.permitId && can(actor.role, "permit", "read")
-        ? db
-            .select({
-              id: permit.id,
-              title: permit.title,
-              venueName: venue.name,
-              season: permit.season,
-              status: permit.status,
-            })
-            .from(permit)
-            .leftJoin(venue, eq(venue.id, permit.venueId))
-            .where(eq(permit.id, t.permitId))
-        : Promise.resolve([]),
-    ]);
+  const [subtasks, parent, activity, completedBy, documents, contactInfo] = await Promise.all([
+    listSubtasks(taskId, today),
+    t.parentTaskId
+      ? db
+          .select({ id: task.id, title: task.title, status: task.status })
+          .from(task)
+          .where(eq(task.id, t.parentTaskId))
+      : Promise.resolve([]),
+    db
+      .select({
+        id: auditLog.id,
+        action: auditLog.action,
+        at: auditLog.at,
+        actorName: user.name,
+        diff: auditLog.diff,
+      })
+      .from(auditLog)
+      .leftJoin(user, eq(user.id, auditLog.actorId))
+      .where(and(eq(auditLog.entityType, "task"), eq(auditLog.entityId, taskId)))
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(100),
+    t.completedByStaffMemberId
+      ? db
+          .select({ name: staffMember.displayName })
+          .from(staffMember)
+          .where(eq(staffMember.id, t.completedByStaffMemberId))
+      : Promise.resolve([]),
+    listLinkedDocuments(actor, "taskId", [taskId]),
+    taskContactInfo(actor, t),
+  ]);
   const files = documents.get(taskId) ?? [];
   const evidence = fileEvidenceOf(files.map((f) => f.kind));
 
@@ -1091,7 +1077,7 @@ export async function getTaskDetail(
     removedFromTemplate: t.removedFromTemplate,
     completionNote: typeof completionNote === "string" ? completionNote : null,
     contact: contactInfo,
-    permit: permitOf[0] ?? null,
+    permit: null,
     activity: activity.map((a) => ({ ...a, at: a.at.toISOString() })),
     link: taskLink(t.id, t.eventId),
   };

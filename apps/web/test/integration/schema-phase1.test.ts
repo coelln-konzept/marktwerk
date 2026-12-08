@@ -10,9 +10,9 @@ import {
   document,
   employmentContract,
   event,
-  eventPermit,
   expense,
   installment,
+  marketPermitBlueprint,
   notification,
   obligation,
   obligationCompletion,
@@ -20,7 +20,7 @@ import {
   payable,
   payrollPeriod,
   permit,
-  permitRequirement,
+  permitMarket,
   shift,
   shiftRevision,
   staffMember,
@@ -267,95 +267,90 @@ describe("templates and tasks (M2)", () => {
   });
 });
 
-describe("permits (M3)", () => {
-  it("links requirement → permit → event_permit and cascades from the event", async () => {
-    const [req] = await db
-      .insert(permitRequirement)
+describe("permits (M3, ADR 0026)", () => {
+  it("links market_permit_blueprint → permit and season_bundle → permit_market, and cascades event permits", async () => {
+    const [bp] = await db
+      .insert(marketPermitBlueprint)
       .values({
-        venueId: cat.venue.id,
+        presetId: cat.presets.flea.id,
         category: "city",
-        permitType: "market_permit",
-        title: "Marktgenehmigung",
-        cadence: "per_season",
+        title: "Festsetzung (§ 69 GewO)",
+        scope: "per_season",
         leadTimeDays: 120,
-        submissionWindowStartMd: "10-01",
-        submissionWindowEndMd: "11-30",
-        expectedDecisionMd: "01-15",
-        deliverables: { stickers: 100 },
+        applyByMd: "11-30",
       })
       .returning();
-    if (!req) throw new Error("requirement insert failed");
+    if (!bp) throw new Error("blueprint insert failed");
     const [p] = await db
       .insert(permit)
       .values({
-        requirementId: req.id,
-        venueId: cat.venue.id,
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
+        blueprintId: bp.id,
         season: 2027,
-        category: req.category,
-        permitType: req.permitType,
-        title: req.title,
+        category: bp.category,
+        title: bp.title,
         applyBy: "2026-11-30",
         validFrom: "2027-01-01",
         validUntil: "2027-12-31",
-        conditions: ["Müll bis 18 Uhr entfernen"],
       })
       .returning();
     if (!p) throw new Error("permit insert failed");
-    expect(p.status).toBe("not_started");
+    expect(p.status).toBe("open");
 
-    const e1 = await insertEvent("Flohmarkt 1", "2027-05-02");
-    const e2 = await insertEvent("Flohmarkt 2", "2027-06-06");
-    await db.insert(eventPermit).values([
-      { eventId: e1.id, permitId: p.id },
-      { eventId: e2.id, permitId: p.id, required: false },
-    ]);
-    expect(await violation(db.insert(eventPermit).values({ eventId: e1.id, permitId: p.id }))).toBe(
-      "event_permit_event_id_permit_id_pk",
-    );
-
-    await db.delete(eventPermit).where(eq(eventPermit.eventId, e1.id));
-    expect(await db.select().from(eventPermit)).toHaveLength(1);
-
-    // A renewal can point at the permit it replaces; deleting the old one just detaches it.
-    const [renewal] = await db
+    const [bundle] = await db
       .insert(permit)
       .values({
-        supersedesId: p.id,
-        category: "city",
-        permitType: "market_permit",
-        title: "Marktgenehmigung 2028",
+        scope: "season_bundle",
+        season: 2027,
+        category: "external",
+        title: "Toiletten Saison 2027",
       })
       .returning();
-    await db.delete(eventPermit);
-    await db.delete(permit).where(eq(permit.id, p.id));
-    const [kept] = await db
-      .select()
-      .from(permit)
-      .where(eq(permit.id, renewal?.id ?? ""));
-    expect(kept?.supersedesId).toBeNull();
-  });
-
-  it("refuses malformed month-days and a validity range that ends before it starts", async () => {
-    const base = {
-      venueId: cat.venue.id,
-      category: "city" as const,
-      permitType: "water" as const,
-      title: "Wasser",
-      cadence: "per_event" as const,
-    };
+    if (!bundle) throw new Error("bundle insert failed");
+    await db.insert(permitMarket).values({ permitId: bundle.id, presetId: cat.presets.flea.id });
     expect(
       await violation(
-        db.insert(permitRequirement).values({ ...base, submissionWindowEndMd: "13-01" }),
+        db.insert(permitMarket).values({ permitId: bundle.id, presetId: cat.presets.flea.id }),
       ),
-    ).toBe("permit_requirement_month_days");
+    ).toBe("permit_market_permit_id_preset_id_pk");
+
+    const e1 = await insertEvent("Flohmarkt 1", "2027-05-02");
+    const [evPermit] = await db
+      .insert(permit)
+      .values({
+        scope: "event",
+        eventId: e1.id,
+        season: 2027,
+        category: "city",
+        title: "Halteverbot",
+      })
+      .returning();
+    if (!evPermit) throw new Error("event permit failed");
+    await db.delete(event).where(eq(event.id, e1.id));
+    expect(await db.select().from(permit).where(eq(permit.id, evPermit.id))).toHaveLength(0);
+  });
+
+  it("refuses malformed month-days, negative lead time and inverted validity range", async () => {
+    const base = {
+      presetId: cat.presets.flea.id,
+      category: "city" as const,
+      title: "Wasser",
+      scope: "per_event" as const,
+    };
     expect(
-      await violation(db.insert(permitRequirement).values({ ...base, leadTimeDays: -1 })),
-    ).toBe("permit_requirement_lead_time");
+      await violation(db.insert(marketPermitBlueprint).values({ ...base, applyByMd: "13-01" })),
+    ).toBe("market_permit_blueprint_apply_by_md");
+    expect(
+      await violation(db.insert(marketPermitBlueprint).values({ ...base, leadTimeDays: -1 })),
+    ).toBe("market_permit_blueprint_lead_time");
     expect(
       await violation(
         db.insert(permit).values({
+          scope: "market_season",
+          presetId: cat.presets.flea.id,
+          season: 2027,
           category: "city",
-          permitType: "water",
           title: "Wasser",
           validFrom: "2027-02-01",
           validUntil: "2027-01-01",

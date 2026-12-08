@@ -1,4 +1,4 @@
-import { event, eventPermit, permit } from "@marktwerk/db/schema";
+import { event, permit } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
@@ -20,13 +20,19 @@ afterAll(async () => {
   await db.$client.end();
 });
 
-async function addPermit(eventId: string, status: "not_started" | "granted", required = true) {
+async function addPermit(eventId: string, status: "open" | "granted" | "not_required") {
   const [p] = await db
     .insert(permit)
-    .values({ category: "city", permitType: "market_permit", title: "Marktgenehmigung", status })
+    .values({
+      scope: "event",
+      eventId,
+      season: 2026,
+      category: "city",
+      title: "Marktgenehmigung",
+      status,
+    })
     .returning();
   if (!p) throw new Error("permit failed");
-  await db.insert(eventPermit).values({ eventId, permitId: p.id, required });
 }
 
 describe("getReadinessList", () => {
@@ -44,9 +50,9 @@ describe("getReadinessList", () => {
     await insertTask({ title: "Kern", eventId: soon.id, dueAt: dueOn("2026-10-30"), isKey: true });
     await insertTask({ title: "abgesagt", eventId: soon.id, status: "cancelled" });
     await insertTask({ title: "irgendwann", eventId: later.id });
-    await addPermit(soon.id, "not_started");
+    await addPermit(soon.id, "open");
     await addPermit(soon.id, "granted");
-    await addPermit(soon.id, "not_started", false);
+    await addPermit(soon.id, "not_required");
 
     const { rows } = await getReadinessList(owner, { horizonDays: null }, TODAY);
     expect(rows.map((r) => r.name)).toEqual(["Bald", "Später"]);
@@ -74,15 +80,16 @@ describe("getReadinessList", () => {
     const [p] = await db
       .insert(permit)
       .values({
+        scope: "event",
+        eventId: soon.id,
+        season: 2026,
         category: "city",
-        permitType: "market_permit",
         title: "Tag",
         status: "granted",
         validUntil: "2026-11-07",
       })
       .returning();
     if (!p) throw new Error("permit failed");
-    await db.insert(eventPermit).values({ eventId: soon.id, permitId: p.id });
 
     const { rows } = await getReadinessList(owner, { horizonDays: null }, TODAY);
     expect(rows[0]).toMatchObject({

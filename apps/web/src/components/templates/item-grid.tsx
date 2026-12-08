@@ -100,14 +100,13 @@ export function ItemGrid({
   selectedKey: string | undefined;
 }) {
   const t = useTranslations("taskTemplates");
-  const tPermitTypes = useTranslations("permitTypes");
   const tNet = useTranslations("errors");
   const offsetText = useOffsetText();
   const roleName = new Map(roles.map((r) => [r.id, r.name]));
   const titleOf = new Map(items.map((i) => [i.key, i.title]));
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
-  const permitRows = items.filter((i) => i.permitType !== null).length;
+  const permitRows = 0;
   const [onlyPermits, setOnlyPermits] = useState(false);
   // The filter only applies while there is something to filter (the last permit row may have gone).
   const filtering = onlyPermits && permitRows > 0;
@@ -268,7 +267,7 @@ export function ItemGrid({
             const { rows: allRows, tops } = phaseRows(items, phase, topCount);
             topCount += tops;
             // The filter keeps the numbers of the whole version, so "3.1" stays "3.1".
-            const rows = filtering ? allRows.filter((r) => r.item.permitType !== null) : allRows;
+            const rows = allRows;
             if (filtering && rows.length === 0) return null;
             const total = rows.reduce((sum, r) => sum + r.item.estimateMinutes, 0);
             return (
@@ -348,12 +347,6 @@ export function ItemGrid({
                               <span className="sr-only">
                                 {t("grid.children", { count: children })}
                               </span>
-                            </span>
-                          )}
-                          {item.permitType && (
-                            <span className="inline-flex h-5 items-center gap-1 whitespace-nowrap rounded-full bg-status-neutral-bg px-1.5 font-medium text-foreground-2">
-                              <Landmark aria-hidden className="size-3" />
-                              {t("grid.permit", { type: tPermitTypes(item.permitType) })}
                             </span>
                           )}
                           {conditionText && (

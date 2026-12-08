@@ -20,7 +20,6 @@ import {
   type CreatedContact,
 } from "@/components/contacts/contact-quick-create";
 import { SimilarHint, useSimilar } from "@/components/contacts/similar-hint";
-import { VenueNeedsDialog } from "@/components/permits/venue-needs-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
@@ -162,21 +161,11 @@ export function VenueQuickCreate({
       };
       onCreated(created);
       onOpenChange(false);
-      setNeedsFor({ ...created, kind });
     });
   }
 
   return (
     <>
-      <VenueNeedsDialog
-        open={needsFor !== null}
-        onOpenChange={(next) => !next && setNeedsFor(null)}
-        venueId={needsFor?.id ?? ""}
-        venueName={needsFor?.name ?? ""}
-        kind={needsFor?.kind ?? "municipal"}
-        current={[]}
-        reason="created"
-      />
       <QuickCreateDialog
         open={open}
         onOpenChange={onOpenChange}

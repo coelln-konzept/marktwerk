@@ -6,20 +6,21 @@ import {
   suggestTaskContact,
 } from "./contact";
 
-const NO_CONTACT_CONTEXT: ContactContext = { venueOwner: null, requirements: [] };
+const NO_CONTACT_CONTEXT: ContactContext = { venueOwner: null, authorityIds: [] };
 
-const city: ContactContext = {
+const cityOne: ContactContext = {
   venueOwner: { id: "stadt", kind: "authority" },
-  requirements: [
-    { permitType: "market_permit", authorityId: "ordnungsamt" },
-    { permitType: "traffic_order", authorityId: "strassenverkehr" },
-    { permitType: "gema", authorityId: null },
-  ],
+  authorityIds: ["ordnungsamt"],
+};
+
+const cityTwo: ContactContext = {
+  venueOwner: { id: "stadt", kind: "authority" },
+  authorityIds: ["ordnungsamt", "strassenverkehr"],
 };
 
 const privateGround: ContactContext = {
   venueOwner: { id: "eigentuemer", kind: "landowner" },
-  requirements: [{ permitType: "landowner_ok", authorityId: null }],
+  authorityIds: [],
 };
 
 describe("isTaskContactRole", () => {
@@ -33,133 +34,54 @@ describe("isTaskContactRole", () => {
 
 describe("contactForRole", () => {
   it("Eigentümer is the Ort's owner, whatever its kind", () => {
-    expect(contactForRole("landowner", city)).toBe("stadt");
+    expect(contactForRole("landowner", cityOne)).toBe("stadt");
     expect(contactForRole("landowner", privateGround)).toBe("eigentuemer");
     expect(contactForRole("landowner", NO_CONTACT_CONTEXT)).toBeNull();
   });
 
-  it("Behörde with a permit type is the authority of that requirement", () => {
-    expect(contactForRole("authority", city, "market_permit")).toBe("ordnungsamt");
-    expect(contactForRole("authority", city, "traffic_order")).toBe("strassenverkehr");
-  });
-
-  it("a requirement without an authority falls back to an owner that is a Behörde, never to another permit's", () => {
-    expect(contactForRole("authority", city, "gema")).toBe("stadt");
+  it("Behörde returns the single named authority if unambiguous", () => {
+    expect(contactForRole("authority", cityOne)).toBe("ordnungsamt");
     expect(
-      contactForRole(
-        "authority",
-        { ...city, venueOwner: { id: "privat", kind: "landowner" } },
-        "gema",
-      ),
-    ).toBeNull();
+      contactForRole("authority", {
+        venueOwner: null,
+        authorityIds: ["ordnungsamt", "ordnungsamt"],
+      }),
+    ).toBe("ordnungsamt");
   });
 
-  it("a type the Ort does not require falls back to the one Behörde its requirements name", () => {
-    const withAuthority: ContactContext = {
-      venueOwner: { id: "eigentuemer", kind: "landowner" },
-      requirements: [{ permitType: "landowner_ok", authorityId: "verwalter" }],
-    };
-    expect(contactForRole("authority", withAuthority, "market_permit")).toBe("verwalter");
-  });
-
-  it("without a permit type: the one authority all requirements name", () => {
-    const one: ContactContext = {
-      venueOwner: null,
-      requirements: [
-        { permitType: "market_permit", authorityId: "ordnungsamt" },
-        { permitType: "fixing", authorityId: "ordnungsamt" },
-        { permitType: "gema", authorityId: null },
-      ],
-    };
-    expect(contactForRole("authority", one)).toBe("ordnungsamt");
-  });
-
-  it("never guesses between two authorities: then the owner if a Behörde, else none", () => {
-    expect(contactForRole("authority", city)).toBe("stadt");
+  it("never guesses between two authorities: falls back to venue owner if authority, else null", () => {
+    expect(contactForRole("authority", cityTwo)).toBe("stadt");
     expect(
-      contactForRole("authority", { ...city, venueOwner: { id: "p", kind: "landowner" } }),
+      contactForRole("authority", {
+        venueOwner: { id: "p", kind: "landowner" },
+        authorityIds: ["a", "b"],
+      }),
     ).toBeNull();
-  });
-
-  it("an unknown permit type at the Ort works like no permit type", () => {
-    const one: ContactContext = {
-      venueOwner: null,
-      requirements: [{ permitType: "market_permit", authorityId: "ordnungsamt" }],
-    };
-    expect(contactForRole("authority", one, "water_pipe")).toBe("ordnungsamt");
-  });
-
-  it("an event-type-specific requirement wins (it comes first)", () => {
-    const both: ContactContext = {
-      venueOwner: null,
-      requirements: [
-        { permitType: "market_permit", authorityId: "special" },
-        { permitType: "market_permit", authorityId: "general" },
-      ],
-    };
-    expect(contactForRole("authority", both, "market_permit")).toBe("special");
   });
 });
 
 describe("suggestTaskContact", () => {
-  const base = {
-    category: "general",
-    permitType: null,
-    permitAuthorityId: null,
-    role: null,
-    context: city,
-  } as const;
+  const base = { category: "general", role: null, context: cityOne } as const;
 
-  it("a task of a permit suggests the permit's Behörde first", () => {
-    expect(suggestTaskContact({ ...base, permitAuthorityId: "amt", category: "permits" })).toEqual({
-      contactId: "amt",
-      reason: "permit",
-    });
-    // even without an Ort (a permit's own task)
-    expect(suggestTaskContact({ ...base, permitAuthorityId: "amt", context: null })).toEqual({
-      contactId: "amt",
-      reason: "permit",
-    });
-  });
-
-  it("a permit task without a linked permit asks the Ort's Behörde", () => {
-    expect(suggestTaskContact({ ...base, permitType: "traffic_order" })).toEqual({
-      contactId: "strassenverkehr",
+  it("suggests authority for permits category and owner on private ground", () => {
+    expect(suggestTaskContact({ ...base, category: "permits" })).toEqual({
+      contactId: "ordnungsamt",
       reason: "authority",
     });
-    expect(suggestTaskContact({ ...base, category: "permits" })).toEqual({
-      contactId: "stadt",
+    expect(suggestTaskContact({ ...base, category: "permits", context: privateGround })).toEqual({
+      contactId: "eigentuemer",
       reason: "landowner",
     });
   });
 
-  it("on private ground a permit task suggests the owner (the owner's OK is the permit)", () => {
-    expect(
-      suggestTaskContact({
-        ...base,
-        category: "permits",
-        permitType: "market_permit",
-        context: privateGround,
-      }),
-    ).toEqual({ contactId: "eigentuemer", reason: "landowner" });
-  });
-
-  it("a Logistik task suggests the Ort's owner", () => {
+  it("suggests Ort owner for logistics tasks", () => {
     expect(suggestTaskContact({ ...base, category: "logistics", context: privateGround })).toEqual({
       contactId: "eigentuemer",
       reason: "landowner",
     });
   });
 
-  it("other categories get no suggestion, nor tasks without an Ort", () => {
-    expect(suggestTaskContact({ ...base, category: "communication" })).toBeNull();
-    expect(suggestTaskContact({ ...base, category: "permits", context: null })).toBeNull();
-    expect(
-      suggestTaskContact({ ...base, category: "logistics", context: NO_CONTACT_CONTEXT }),
-    ).toBeNull();
-  });
-
-  it("the template item's role counts, also in a category that would suggest nothing", () => {
+  it("uses template item role when set", () => {
     expect(
       suggestTaskContact({
         ...base,
@@ -168,24 +90,9 @@ describe("suggestTaskContact", () => {
         context: privateGround,
       }),
     ).toEqual({ contactId: "eigentuemer", reason: "landowner" });
-    expect(
-      suggestTaskContact({
-        ...base,
-        category: "office",
-        role: "authority",
-        permitType: "market_permit",
-      }),
-    ).toEqual({ contactId: "ordnungsamt", reason: "authority" });
-  });
-
-  it("a role that finds nobody falls back to the category rules", () => {
-    expect(
-      suggestTaskContact({
-        ...base,
-        category: "logistics",
-        role: "authority",
-        context: privateGround,
-      }),
-    ).toEqual({ contactId: "eigentuemer", reason: "landowner" });
+    expect(suggestTaskContact({ ...base, category: "office", role: "authority" })).toEqual({
+      contactId: "ordnungsamt",
+      reason: "authority",
+    });
   });
 });

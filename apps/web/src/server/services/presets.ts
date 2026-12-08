@@ -17,6 +17,7 @@ import {
   type Schedule,
   type ScheduleRow,
   sameMarketRules,
+  starterItemPreselected,
 } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import {
@@ -26,6 +27,7 @@ import {
   eventPreset,
   eventPresetTemplate,
   eventType,
+  permitStarterItem,
   staffMember,
   venue,
 } from "@marktwerk/db/schema";
@@ -34,6 +36,7 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
+import { seedMarketBlueprintsTx } from "./permit-blueprints";
 import { copyTemplateForMarket, type MarketTaskSource } from "./templates";
 
 export type PresetError =
@@ -376,6 +379,31 @@ async function insertPreset(
     })
     .returning({ id: eventPreset.id });
   if (!row) throw new Error("insert failed");
+  // ADR 0026: seed starter permit blueprints on the new market from the customizable starter list.
+  const [venueRow] = await tx
+    .select({ kind: venue.kind })
+    .from(venue)
+    .where(eq(venue.id, input.venueId));
+  if (venueRow) {
+    const starters = await tx
+      .select()
+      .from(permitStarterItem)
+      .where(isNull(permitStarterItem.archivedAt));
+    const chosen = starters.filter((s) =>
+      starterItemPreselected(s.defaultForVenueKind, venueRow.kind),
+    );
+    await seedMarketBlueprintsTx(
+      tx,
+      row.id,
+      chosen.map((s) => ({
+        title: s.title,
+        category: s.category,
+        scope: s.scope,
+        leadTimeDays: s.leadTimeDays,
+        applyByMd: s.applyByMd,
+      })),
+    );
+  }
   await audit(tx, actor.id, [
     {
       action: "preset.create",

@@ -3,15 +3,13 @@ import {
   type DigestItem,
   digestUrgency,
   flaggedDueAt,
-  isUnfiled,
-  OPEN_PERMIT_STATUSES,
   renderDigest,
   resolveRelativeDue,
 } from "@marktwerk/core";
 import {
   type Database,
   event,
-  eventPermit,
+  eventPreset,
   isOwnWorkItem,
   outboundMessage,
   parentIsOpen,
@@ -19,7 +17,6 @@ import {
   staffMember,
   task,
   user,
-  venue,
 } from "@marktwerk/db";
 import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
 import {
@@ -149,9 +146,6 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
     });
   }
 
-  const upcoming = sql<number>`(select count(*) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled' and e.ends_on >= ${today})`;
-  const linked = sql<number>`(select count(*) from ${eventPermit} ep where ep.permit_id = ${permit.id})`;
   const permits = await db
     .select({
       id: permit.id,
@@ -159,71 +153,49 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
       status: permit.status,
       applyBy: permit.applyBy,
       expectedDecisionOn: permit.expectedDecisionOn,
-      venueName: venue.name,
+      datesChangedAt: permit.datesChangedAt,
+      marketName: eventPreset.name,
     })
     .from(permit)
-    .leftJoin(venue, eq(venue.id, permit.venueId))
-    .where(
-      and(
-        eq(permit.responsibleStaffMemberId, staffMemberId),
-        isNull(permit.archivedAt),
-        inArray(permit.status, [...OPEN_PERMIT_STATUSES]),
-        sql`(${linked} = 0 or ${upcoming} > 0)`,
-      ),
-    );
+    .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
+    .where(and(isNull(permit.archivedAt), inArray(permit.status, ["open", "applied", "granted"])));
   for (const p of permits) {
-    const unfiled = isUnfiled(p.status);
-    const dueOn = unfiled ? p.applyBy : p.expectedDecisionOn;
-    if (!dueOn) continue;
-    const urgency = digestUrgency(dueOn, today);
-    if (!urgency) continue;
-    items.push({
-      kind: "permit",
-      title: unfiled ? p.title : `${p.title} (Entscheidung erwartet)`,
-      dueOn,
-      urgency,
-      href: `/genehmigungen?genehmigung=${p.id}`,
-      // The Ort tells the many "Standrohr" of a season apart (SAI8).
-      context: p.venueName,
-    });
-  }
-
-  // Granted, but ending before an upcoming date it is required for (AU14): missing for that date. Listed by the
-  // first such date's first day.
-  const uncoveredFrom = sql<
-    string | null
-  >`(select min(e.starts_on) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled'
-      and e.ends_on >= ${today} and e.starts_on > ${permit.validUntil})`;
-  const ending = await db
-    .select({
-      id: permit.id,
-      title: permit.title,
-      venueName: venue.name,
-      uncoveredFrom,
-    })
-    .from(permit)
-    .leftJoin(venue, eq(venue.id, permit.venueId))
-    .where(
-      and(
-        eq(permit.responsibleStaffMemberId, staffMemberId),
-        isNull(permit.archivedAt),
-        eq(permit.status, "granted"),
-        isNotNull(permit.validUntil),
-      ),
-    );
-  for (const p of ending) {
-    if (!p.uncoveredFrom) continue;
-    const urgency = digestUrgency(p.uncoveredFrom, today);
-    if (!urgency) continue;
-    items.push({
-      kind: "permit",
-      title: `${p.title} (endet vor dem Termin)`,
-      dueOn: p.uncoveredFrom,
-      urgency,
-      href: `/genehmigungen?genehmigung=${p.id}`,
-      context: p.venueName,
-    });
+    if (p.datesChangedAt) {
+      items.push({
+        kind: "permit",
+        title: `${p.title} (Termine geändert – nachmelden)`,
+        dueOn: today,
+        urgency: "today",
+        href: `/genehmigungen?genehmigung=${p.id}`,
+        context: p.marketName,
+      });
+      continue;
+    }
+    if (p.status === "open" && p.applyBy) {
+      const urgency = digestUrgency(p.applyBy, today);
+      if (urgency) {
+        items.push({
+          kind: "permit",
+          title: p.title,
+          dueOn: p.applyBy,
+          urgency,
+          href: `/genehmigungen?genehmigung=${p.id}`,
+          context: p.marketName,
+        });
+      }
+    } else if (p.status === "applied" && p.expectedDecisionOn) {
+      const urgency = digestUrgency(p.expectedDecisionOn, today);
+      if (urgency) {
+        items.push({
+          kind: "permit",
+          title: `${p.title} (Entscheidung erwartet)`,
+          dueOn: p.expectedDecisionOn,
+          urgency,
+          href: `/genehmigungen?genehmigung=${p.id}`,
+          context: p.marketName,
+        });
+      }
+    }
   }
   return items;
 }

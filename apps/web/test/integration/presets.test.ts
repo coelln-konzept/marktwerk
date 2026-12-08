@@ -4,7 +4,7 @@ import {
   event,
   eventPreset,
   eventType,
-  permitRequirement,
+  marketPermitBlueprint,
   staffMember,
   venue,
 } from "@marktwerk/db/schema";
@@ -685,12 +685,11 @@ describe("previewGeneration: an Ort without requirements (UX-011)", () => {
     const before = await previewGeneration(cat.presets.flea.id, ["2027-04-04"]);
     expect(before.noRequirements).toBe(true);
 
-    await db.insert(permitRequirement).values({
-      venueId: cat.venue.id,
+    await db.insert(marketPermitBlueprint).values({
+      presetId: cat.presets.flea.id,
       category: "city",
-      permitType: "market_permit",
       title: "Marktgenehmigung",
-      cadence: "per_season",
+      scope: "per_season",
       leadTimeDays: 120,
     });
     const after = await previewGeneration(cat.presets.flea.id, ["2027-04-04"]);

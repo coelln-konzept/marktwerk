@@ -1,12 +1,5 @@
 import { companyDedupeKey } from "@marktwerk/core";
-import {
-  auditLog,
-  eventPermit,
-  notification,
-  outboundMessage,
-  permit,
-  task,
-} from "@marktwerk/db/schema";
+import { auditLog, notification, outboundMessage, permit, task } from "@marktwerk/db/schema";
 import { deadlineSweep } from "@marktwerk/jobs";
 import { and, eq, isNull } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
@@ -63,9 +56,10 @@ const addPermit = async (values: Partial<typeof permit.$inferInsert> = {}) => {
   const [row] = await db
     .insert(permit)
     .values({
-      venueId: cat.venue.id,
+      scope: "market_season",
+      presetId: cat.presets.flea.id,
+      season: 2026,
       category: "city",
-      permitType: "water",
       title: "Wasser 2027",
       ...values,
     })
@@ -167,10 +161,10 @@ describe("sweep: company-wide generation", () => {
   it("lists permits by apply-by within the horizon, decisions due and permits ending before a market", async () => {
     const applyBy = await addPermit({
       title: "Antrag",
-      status: "not_started",
+      status: "open",
       applyBy: "2026-10-30",
     });
-    await addPermit({ title: "Zu früh", status: "not_started", applyBy: "2026-12-30" });
+    await addPermit({ title: "Zu früh", status: "open", applyBy: "2026-12-30" });
     const decision = await addPermit({
       title: "Entscheidung",
       status: "applied",
@@ -178,49 +172,58 @@ describe("sweep: company-wide generation", () => {
     });
     const market = await insertEvent(cat, "Markt im November", "2026-11-14");
     const expiring = await addPermit({
+      scope: "event",
+      presetId: null,
+      eventId: market.id,
       title: "Läuft ab",
       status: "granted",
       validUntil: "2026-11-01",
     });
-    await db
-      .insert(eventPermit)
-      .values({ eventId: market.id, permitId: expiring.id, required: true });
-    const fine = await addPermit({ title: "Gültig", status: "granted", validUntil: "2026-12-31" });
-    await db.insert(eventPermit).values({ eventId: market.id, permitId: fine.id, required: true });
+    await addPermit({
+      scope: "event",
+      presetId: null,
+      eventId: market.id,
+      title: "Gültig",
+      status: "granted",
+      validUntil: "2026-12-31",
+    });
 
     const result = await deadlineSweep(db, NOW);
-    expect(result.company.created).toBe(3);
+    expect(result.company.created).toBe(2);
     const rows = await companyRows();
-    expect(rows.map((r) => r.subjectId).sort()).toEqual(
-      [applyBy.id, decision.id, expiring.id].sort(),
-    );
+    expect(rows.map((r) => r.subjectId).sort()).toEqual([applyBy.id, decision.id].sort());
     const center = await listCompanyNotifications(owner, { ...OPEN, art: "permits" }, NOW);
-    expect(center.rows.map((r) => r.kind).sort()).toEqual([
-      "permit_apply_by",
-      "permit_decision",
-      "permit_expiry",
-    ]);
-    expect(center.rows.find((r) => r.kind === "permit_expiry")?.market?.name).toBe(
-      "Markt im November",
-    );
+    expect(center.rows.map((r) => r.kind).sort()).toEqual(["permit_apply_by", "permit_decision"]);
   });
 
   it("notifies by the permit's own dates, however far away its market is (decision 2026-10-29)", async () => {
     const near = await insertEvent(cat, "Markt im April", "2027-04-21");
     const far = await insertEvent(cat, "Markt im September", "2027-09-05");
-    const nah = await addPermit({ title: "Nah", status: "not_started", applyBy: "2026-10-19" });
-    const fern = await addPermit({ title: "Fern", status: "not_started", applyBy: "2026-10-19" });
+    const nah = await addPermit({
+      scope: "event",
+      presetId: null,
+      eventId: near.id,
+      title: "Nah",
+      status: "open",
+      applyBy: "2026-10-19",
+    });
+    const fern = await addPermit({
+      scope: "event",
+      presetId: null,
+      eventId: far.id,
+      title: "Fern",
+      status: "open",
+      applyBy: "2026-10-19",
+    });
     // Apply-by beyond the 30-day horizon: not due yet, so no notification.
-    const spaet = await addPermit({
+    await addPermit({
+      scope: "event",
+      presetId: null,
+      eventId: far.id,
       title: "Später",
-      status: "not_started",
+      status: "open",
       applyBy: "2026-12-30",
     });
-    await db.insert(eventPermit).values([
-      { eventId: near.id, permitId: nah.id, required: true },
-      { eventId: far.id, permitId: fern.id, required: true },
-      { eventId: far.id, permitId: spaet.id, required: true },
-    ]);
 
     await deadlineSweep(db, NOW);
     expect((await companyRows()).map((r) => r.subjectId).sort()).toEqual([nah.id, fern.id].sort());
@@ -265,7 +268,7 @@ describe("auto-resolve", () => {
   });
 
   it("a granted or no longer required permit resolves its notification", async () => {
-    const p = await addPermit({ status: "not_started", applyBy: "2026-10-25" });
+    const p = await addPermit({ status: "open", applyBy: "2026-10-25" });
     await deadlineSweep(db, NOW);
     expect((await listCompanyNotifications(owner, OPEN, NOW)).rows).toHaveLength(1);
     await db
@@ -277,7 +280,7 @@ describe("auto-resolve", () => {
 
     const q = await addPermit({
       title: "Nicht nötig",
-      status: "not_started",
+      status: "open",
       applyBy: "2026-10-25",
     });
     await deadlineSweep(db, NOW);
@@ -293,7 +296,7 @@ describe("center: actions, undo and audit", () => {
   };
 
   it("marks done and restores", async () => {
-    await addPermit({ status: "not_started", applyBy: "2026-10-25" });
+    await addPermit({ status: "open", applyBy: "2026-10-25" });
     await deadlineSweep(db, NOW);
     const id = await idOf();
     const done = await setCompanyNotificationState(owner, id, "done", NOW);
@@ -312,7 +315,7 @@ describe("center: actions, undo and audit", () => {
   });
 
   it("snoozes until a date, reopens, and rejects a date that is not after today", async () => {
-    await addPermit({ status: "not_started", applyBy: "2026-10-25" });
+    await addPermit({ status: "open", applyBy: "2026-10-25" });
     await deadlineSweep(db, NOW);
     const id = await idOf();
     await expect(snoozeCompanyNotification(owner, id, "2026-10-21", NOW)).rejects.toMatchObject({
@@ -336,7 +339,7 @@ describe("center: actions, undo and audit", () => {
   });
 
   it("marks everything read and undoes it; the bell counts unread open items", async () => {
-    await addPermit({ status: "not_started", applyBy: "2026-10-25" });
+    await addPermit({ status: "open", applyBy: "2026-10-25" });
     await addTask({ title: "A", dueAt: daysFromNow(-1) });
     await deadlineSweep(db, NOW);
     expect((await companyBell(manager, 5, NOW)).unread).toBe(2);
@@ -352,7 +355,7 @@ describe("center: actions, undo and audit", () => {
     const market = await insertEvent(cat, "Flohmarkt A", "2026-11-08");
     await addTask({ title: "Spät", dueAt: daysFromNow(-1), eventId: market.id });
     await addTask({ title: "Kern früh", dueAt: daysFromNow(-5), isKey: true });
-    await addPermit({ status: "not_started", applyBy: "2026-10-25" });
+    await addPermit({ status: "open", applyBy: "2026-10-25" });
     await deadlineSweep(db, NOW);
     const all = await listCompanyNotifications(owner, OPEN, NOW);
     expect(all.rows.map((r) => r.title)).toEqual(["Kern früh", "Spät", "Wasser 2027"]);

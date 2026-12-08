@@ -117,8 +117,8 @@ export type Overview = {
   otherTasks: OtherTask[];
   /** Open tasks of markets that ended more than 7 days ago (in none of the lists above): the "Aufräumen" line. */
   pastMarketTasks: number;
-  /** "Saison-Anträge" (Fahrplan SAI8): the season permits not filed yet, one line per Ort and season. */
-  seasonApplications: permits.SeasonApplicationsLine[];
+  /** Actionable permits & seasonal bookings (ADR 0026: date changes, overdue/due-soon, overdue answers). */
+  overviewPermits: permits.OverviewPermitItem[];
 };
 
 /**
@@ -165,14 +165,14 @@ export async function getOverview(
   hide: ModuleHide = {},
 ): Promise<Overview> {
   const weekend = upcomingWeekend(today);
-  const [all, dueItems, past, otherTasks, seasonApplications] = await Promise.all([
+  const [all, dueItems, past, otherTasks, overviewPermits] = await Promise.all([
     listEvents(actor, {}).then((rows) =>
       rows.map((r) => ({ ...r, health: maskHealth(r.health, hide) })),
     ),
     listDueItems(actor, today, hide).then(withWaiting),
     tasks.pastEventCleanup(actor, today),
     listOtherTasks(actor, today, hide),
-    permits.seasonApplications(actor, today),
+    permits.listOverviewPermits(actor, today),
   ]);
   const active = all.filter((e) => e.status !== "cancelled");
   const onWeekend = active.filter(
@@ -215,7 +215,7 @@ export async function getOverview(
     },
     otherTasks,
     pastMarketTasks: past.total,
-    seasonApplications,
+    overviewPermits,
   };
 }
 

@@ -1,129 +1,142 @@
 "use server";
 
-import { refresh } from "next/cache";
+import { revalidatePath } from "next/cache";
 import { getActor } from "@/server/actor";
-import { archivePermit, restorePermit } from "@/server/services/permit-archive";
 import {
+  archivePermit,
+  type CreatePermitInput,
   createPermit,
-  type NewPermitInput,
-  type PermitPatch,
-  updatePermit,
-} from "@/server/services/permit-edit";
-import {
-  linkEventsToPermit,
-  setEventPermitRequired,
-  unlinkEventFromPermit,
-} from "@/server/services/permit-event-links";
-import {
+  markPermitDatesNotified,
+  PermitInputError,
   type PermitStatusState,
   type PermitStepDetails,
-  reinstatePermit,
-  rejectPermit,
+  restorePermit,
   restorePermitStatus,
   setPermitStatus,
-} from "@/server/services/permit-status";
-import { PermitInputError } from "@/server/services/permits";
+  type UpdatePermitInput,
+  updatePermit,
+} from "@/server/services/permits";
 import { requirePermission } from "@/server/session";
 
-export type ActionResult<T> = { ok: true; data: T } | { ok: false; error: string };
+export type ActionResult<T = undefined> =
+  | { ok: true; data: T }
+  | { ok: false; code: string; field?: string };
 
-/** Typed input errors become codes the drawer shows; the page is refreshed so it never shows stale data. */
-async function guarded<T>(run: () => Promise<T>): Promise<ActionResult<T>> {
+function revalidatePermitViews(eventId?: string | null) {
+  revalidatePath("/genehmigungen");
+  revalidatePath("/");
+  revalidatePath("/archiv/genehmigungen");
+  if (eventId) revalidatePath(`/veranstaltungen/${eventId}/genehmigungen`);
+}
+
+function handleError(error: unknown): { ok: false; code: string; field?: string } {
+  if (error instanceof PermitInputError) {
+    return { ok: false, code: error.code, field: error.field };
+  }
+  throw error;
+}
+
+export async function createPermitAction(
+  input: CreatePermitInput,
+): Promise<ActionResult<{ id: string }>> {
+  await requirePermission("permit", "write");
+  const actor = await getActor();
   try {
-    const data = await run();
-    refresh();
-    return { ok: true, data };
+    const created = await createPermit(actor, input);
+    revalidatePermitViews(input.eventId);
+    return { ok: true, data: created };
   } catch (error) {
-    if (error instanceof PermitInputError) {
-      if (error.code === "conflict" || error.code === "not_found") refresh();
-      return { ok: false, error: error.code };
-    }
-    throw error;
+    return handleError(error);
   }
 }
 
-/** "Genehmigung anlegen". */
-export async function createPermitAction(input: NewPermitInput) {
-  await requirePermission("permit", "write");
-  const actor = await getActor();
-  return guarded(() => createPermit(actor, input));
-}
-
-/** Drawer: fields of a permit; `undo` is set by the undo toast. */
-export async function savePermitAction(id: string, patch: PermitPatch, undo = false) {
-  await requirePermission("permit", "write");
-  const actor = await getActor();
-  return guarded(() => updatePermit(actor, id, patch, { undo }));
-}
-
-/**
- * Drawer: next step of the status flow, with what the step asks for (beantragt: dates of application and
- * expected decision; genehmigt: Aktenzeichen, Erteilt am, validity).
- */
-export async function changePermitStatus(id: string, to: string, details?: PermitStepDetails) {
-  await requirePermission("permit", "write");
-  const actor = await getActor();
-  return guarded(() => setPermitStatus(actor, id, to, details));
-}
-
-/** Undo toast of changePermitStatus. */
-export async function undoPermitStatus(
+export async function updatePermitAction(
   id: string,
-  expected: PermitStatusState["status"],
+  input: UpdatePermitInput,
+  eventId?: string | null,
+): Promise<ActionResult<null>> {
+  await requirePermission("permit", "write");
+  const actor = await getActor();
+  try {
+    await updatePermit(actor, id, input);
+    revalidatePermitViews(eventId);
+    return { ok: true, data: null };
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+export async function setPermitStatusAction(
+  id: string,
+  to: string,
+  details?: PermitStepDetails,
+  eventId?: string | null,
+): Promise<ActionResult<{ changed: boolean; previous: PermitStatusState }>> {
+  await requirePermission("permit", "write");
+  const actor = await getActor();
+  try {
+    const res = await setPermitStatus(actor, id, to, details);
+    revalidatePermitViews(eventId);
+    return { ok: true, data: res };
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+export async function restorePermitStatusAction(
+  id: string,
   previous: PermitStatusState,
-  closedTaskIds: string[],
-) {
+  eventId?: string | null,
+): Promise<ActionResult<null>> {
   await requirePermission("permit", "write");
   const actor = await getActor();
-  return guarded(() => restorePermitStatus(actor, id, expected, previous, closedTaskIds));
+  try {
+    await restorePermitStatus(actor, id, previous);
+    revalidatePermitViews(eventId);
+    return { ok: true, data: null };
+  } catch (error) {
+    return handleError(error);
+  }
 }
 
-/** "Abgelehnt" in the "…" menu: back to Fehlt with `rejected_on`; the undo toast uses `undoPermitStatus`. */
-export async function rejectPermitAction(id: string) {
+export async function markPermitDatesNotifiedAction(
+  id: string,
+  eventId?: string | null,
+): Promise<ActionResult<null>> {
   await requirePermission("permit", "write");
   const actor = await getActor();
-  return guarded(() => rejectPermit(actor, id));
+  try {
+    await markPermitDatesNotified(actor, id);
+    revalidatePermitViews(eventId);
+    return { ok: true, data: null };
+  } catch (error) {
+    return handleError(error);
+  }
 }
 
-/** "Ersetzt" clicked again: the permit is valid again (status before, tasks reopened). */
-export async function reinstatePermitAction(id: string) {
-  await requirePermission("permit", "write");
-  const actor = await getActor();
-  return guarded(() => reinstatePermit(actor, id));
-}
-
-/** Adds dates to a permit; `relinkTaskIds` is the undo of `unlinkEventAction` (the tasks it unlinked). */
-export async function linkEventsAction(
-  permitId: string,
-  eventIds: string[],
-  relinkTaskIds: string[] = [],
-) {
-  await requirePermission("permit", "write");
-  const actor = await getActor();
-  return guarded(() => linkEventsToPermit(actor, permitId, eventIds, relinkTaskIds));
-}
-
-export async function unlinkEventAction(permitId: string, eventId: string) {
-  await requirePermission("permit", "write");
-  const actor = await getActor();
-  return guarded(() => unlinkEventFromPermit(actor, permitId, eventId));
-}
-
-export async function setEventRequiredAction(permitId: string, eventId: string, required: boolean) {
-  await requirePermission("permit", "write");
-  const actor = await getActor();
-  return guarded(() => setEventPermitRequired(actor, permitId, eventId, required));
-}
-
-/** Removes a permit from the logbook (undo toast restores it). */
-export async function archivePermitAction(id: string) {
+export async function archivePermitAction(
+  id: string,
+  eventId?: string | null,
+): Promise<ActionResult<null>> {
   await requirePermission("permit", "delete");
   const actor = await getActor();
-  return guarded(() => archivePermit(actor, id));
+  try {
+    await archivePermit(actor, id);
+    revalidatePermitViews(eventId);
+    return { ok: true, data: null };
+  } catch (error) {
+    return handleError(error);
+  }
 }
 
-export async function restorePermitAction(id: string) {
+export async function restorePermitAction(id: string): Promise<ActionResult<null>> {
   await requirePermission("permit", "delete");
   const actor = await getActor();
-  return guarded(() => restorePermit(actor, id));
+  try {
+    await restorePermit(actor, id);
+    revalidatePermitViews();
+    return { ok: true, data: null };
+  } catch (error) {
+    return handleError(error);
+  }
 }

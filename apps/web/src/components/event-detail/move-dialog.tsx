@@ -17,7 +17,6 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { moveToDate, previewMove, undoMove } from "@/app/(app)/veranstaltungen/[id]/actions";
 import { HolidayNote } from "@/components/events/candidate-notes";
-import { formatPermitTitle } from "@/components/permits/permit-title";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -337,7 +336,7 @@ export function MoveDialog({
                         {preview.permitsMoving.map((p) => (
                           <li key={p.id} className="break-words">
                             {t("permitMoving", {
-                              title: formatPermitTitle(p.title, locale),
+                              title: p.title,
                               from: p.from ? short(p.from) : "–",
                               to: short(p.to),
                             })}
@@ -356,7 +355,7 @@ export function MoveDialog({
                         {preview.permitsKept.map((p) => (
                           <li key={p.id} className="break-words">
                             {t("permitKept", {
-                              title: formatPermitTitle(p.title, locale),
+                              title: p.title,
                               date: short(p.applyBy),
                             })}
                           </li>

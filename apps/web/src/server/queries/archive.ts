@@ -1,5 +1,5 @@
 import "server-only";
-import { can, type PermitStatus, permitDisplayState } from "@marktwerk/core";
+import { can, type PermitStatus } from "@marktwerk/core";
 import {
   appointment,
   auditLog,
@@ -12,12 +12,12 @@ import {
   expense,
   installment,
   locationAgreement,
+  marketPermitBlueprint,
   nextTimeNote,
   notification,
   obligation,
   payable,
   permit,
-  permitRequirement,
   staffMember,
   task,
   templateVersion,
@@ -338,7 +338,7 @@ export type ActivityArea = (typeof ACTIVITY_AREAS)[number];
 const AREA_TYPES: Record<ActivityArea, string[]> = {
   event: ["event", "checklist"],
   task: ["task"],
-  permit: ["permit", "permit_requirement"],
+  permit: ["permit", "market_permit_blueprint", "permit_starter_item", "season_bundle_template"],
   document: ["document"],
   // A "Notiz fürs nächste Mal" belongs to a Markt (its page is /vorlagen/<id>); "event_season" entries are the
   // history of the Saison records removed by ADR 0024 (no link any more).
@@ -417,20 +417,20 @@ const TARGETS: Record<string, (ids: string[]) => Promise<Named[]>> = {
         .innerJoin(venue, eq(venue.id, locationAgreement.venueId))
         .where(inArray(locationAgreement.id, ids))
     ).map((r) => ({ id: r.id, label: r.label, href: `/orte/${r.venueId}` })),
-  permit_requirement: async (ids) =>
+  market_permit_blueprint: async (ids) =>
     (
       await db
         .select({
-          id: permitRequirement.id,
-          label: permitRequirement.title,
-          venueId: permitRequirement.venueId,
+          id: marketPermitBlueprint.id,
+          label: marketPermitBlueprint.title,
+          presetId: marketPermitBlueprint.presetId,
         })
-        .from(permitRequirement)
-        .where(inArray(permitRequirement.id, ids))
+        .from(marketPermitBlueprint)
+        .where(inArray(marketPermitBlueprint.id, ids))
     ).map((r) => ({
       id: r.id,
       label: r.label,
-      href: `/orte/${r.venueId}/genehmigungen/${r.id}`,
+      href: `/vorlagen/${r.presetId}`,
     })),
   vehicle: async (ids) =>
     (
@@ -679,18 +679,17 @@ export async function listActivity(
 export type OldPermit = {
   id: string;
   title: string;
-  permitType: string;
+  category: "city" | "external";
   status: PermitStatus;
-  state: ReturnType<typeof permitDisplayState>;
   season: number | null;
-  venueName: string | null;
+  marketName: string | null;
   referenceNo: string | null;
   validUntil: string | null;
 };
 
 /**
- * Permits that are history: replaced (Ersetzt), not needed, or granted and run out (valid until before today).
- * Newest validity first; `q` searches title, venue and reference number.
+ * Permits that are history: not needed, or granted and run out (valid until before today).
+ * Newest validity first; `q` searches title, market and reference number.
  */
 export async function listOldPermits(
   actor: Actor,
@@ -701,7 +700,7 @@ export async function listOldPermits(
   const where: (SQL | undefined)[] = [
     isNull(permit.archivedAt),
     or(
-      inArray(permit.status, ["superseded", "not_required"]),
+      eq(permit.status, "not_required"),
       and(eq(permit.status, "granted"), lt(permit.validUntil, today)),
     ),
   ];
@@ -710,7 +709,7 @@ export async function listOldPermits(
     where.push(
       or(
         ilike(permit.title, pattern),
-        ilike(venue.name, pattern),
+        ilike(eventPreset.name, pattern),
         ilike(permit.referenceNo, pattern),
       ),
     );
@@ -721,15 +720,15 @@ export async function listOldPermits(
       .select({
         id: permit.id,
         title: permit.title,
-        permitType: permit.permitType,
+        category: permit.category,
         status: permit.status,
         season: permit.season,
-        venueName: venue.name,
+        marketName: eventPreset.name,
         referenceNo: permit.referenceNo,
         validUntil: permit.validUntil,
       })
       .from(permit)
-      .leftJoin(venue, eq(venue.id, permit.venueId))
+      .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
       .where(condition)
       .orderBy(sql`${permit.validUntil} desc nulls last`, desc(permit.season), desc(permit.id))
       .limit(filters.size)
@@ -737,18 +736,11 @@ export async function listOldPermits(
     db
       .select({ n: count() })
       .from(permit)
-      .leftJoin(venue, eq(venue.id, permit.venueId))
+      .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
       .where(condition),
   ]);
   return {
-    rows: rows.map((r) => ({
-      ...r,
-      status: r.status as PermitStatus,
-      state: permitDisplayState(
-        { status: r.status as PermitStatus, validUntil: r.validUntil },
-        today,
-      ),
-    })),
+    rows,
     total: totals?.n ?? 0,
   };
 }
