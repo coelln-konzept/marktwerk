@@ -4,6 +4,35 @@ import { expect, type Page, test } from "@playwright/test";
 const toastUndo = (page: Page) =>
   page.getByRole("region", { name: "Hinweise" }).getByRole("button", { name: "Rückgängig" });
 
+/**
+ * Open the Veranstaltungen list on a season that has an upcoming event in the default "Aktuell & kommend"
+ * view: this year's, or next year's once this year's last market is past. The seed is relative to the seed
+ * day, so no fixed season works on every date.
+ */
+async function gotoUpcomingEvents(page: Page) {
+  const year = new Date().getFullYear();
+  for (const saison of [year, year + 1]) {
+    await page.goto(`/veranstaltungen?saison=${saison}`);
+    await expect(page.getByRole("heading", { level: 1, name: "Veranstaltungen" })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    if ((await page.locator("tbody tr[data-row]").count()) > 0) return;
+  }
+  throw new Error(`no upcoming event in ${year} or ${year + 1}`);
+}
+
+/** Open the Kalender (Monat) on the first of the next 14 months that shows an event chip; `query` is appended. */
+async function gotoKalenderMonthWithEvent(page: Page, query: string) {
+  const start = new Date();
+  for (let i = 0; i < 14; i++) {
+    const d = new Date(start.getFullYear(), start.getMonth() + i, 1);
+    const month = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    await page.goto(`/kalender?ansicht=monat&monat=${month}&${query}`);
+    await page.waitForLoadState("networkidle");
+    if ((await page.locator("table a[data-event-trigger]").count()) > 0) return;
+  }
+  throw new Error("no event in the Kalender within the next 14 months");
+}
+
 test("Übersicht loads after login", async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/$/);
@@ -200,7 +229,7 @@ test("Finanzen is hidden, Team (people and shifts) is visible: nav entry, pages 
 test("Event page: Team tab is back (staffPlanning), no Geld tab, Dokumente is a tab, Notizen/Verlauf sit under Mehr", async ({
   page,
 }) => {
-  await page.goto("/veranstaltungen?saison=2026");
+  await gotoUpcomingEvents(page);
   const first = page.locator("tbody tr[data-row]").first();
   const href = (await first.getAttribute("data-href")) as string;
   await page.goto(href);
@@ -223,7 +252,7 @@ test("Event page: Team tab is back (staffPlanning), no Geld tab, Dokumente is a 
 test("Event page: the Mehr menu opens Notizen and Verlauf, each on its own URL", async ({
   page,
 }) => {
-  await page.goto("/veranstaltungen?saison=2026");
+  await gotoUpcomingEvents(page);
   const href = (await page
     .locator("tbody tr[data-row]")
     .first()
@@ -245,7 +274,7 @@ test("Event page: the Mehr menu opens Notizen and Verlauf, each on its own URL",
 test('Event page: one "…" menu holds Bearbeiten, Verschieben and Status ändern (keyboard reachable)', async ({
   page,
 }) => {
-  await page.goto("/veranstaltungen?saison=2026");
+  await gotoUpcomingEvents(page);
   const href = (await page
     .locator("tbody tr[data-row]")
     .first()
@@ -371,7 +400,7 @@ test("Kalender: Ebenen collapsed by default, two presets, tasks off, full market
 
   // Event chips stay links to the Überblick (new tab; a plain click opens the popover, see below) and show
   // the whole market name.
-  await page.goto("/kalender?ebenen=1&typ=flea,antique,city_festival,food_wine");
+  await gotoKalenderMonthWithEvent(page, "ebenen=1&typ=flea,antique,city_festival,food_wine");
   const chip = page.locator("table a[href^='/veranstaltungen/']").first();
   await expect(chip).toBeVisible();
   await expect(chip).toHaveAttribute("href", /^\/veranstaltungen\/[0-9a-f-]{36}$/);
@@ -417,8 +446,7 @@ test("Kalender: an event opens its popover in place (Monat and Liste); linkable,
   page,
 }) => {
   const all = "ebenen=1&typ=flea,antique,city_festival,food_wine";
-  await page.goto(`/kalender?ansicht=monat&${all}`);
-  await page.waitForLoadState("networkidle"); // hydrated, so a click opens the popover
+  await gotoKalenderMonthWithEvent(page, all); // hydrated too, so a click opens the popover
   const chip = page.locator("table a[data-event-trigger]").first();
   await expect(chip).toBeVisible();
   const href = (await chip.getAttribute("href")) as string;
@@ -1125,9 +1153,8 @@ test("+ Neu offers task, permit, defect and shift to the owner (no payment while
 test("Veranstaltungen: Space previews a row, Enter opens it, back returns to the list", async ({
   page,
 }) => {
-  // The seed holds 2026 and 2027; pin the season so the test does not depend on the current date.
-  await page.goto("/veranstaltungen?saison=2026");
-  await expect(page.getByRole("heading", { level: 1, name: "Veranstaltungen" })).toBeVisible();
+  // The seed is relative to the seed day: pick the season that still has an upcoming event.
+  await gotoUpcomingEvents(page);
 
   const rows = page.locator("tbody tr[data-row]");
   await expect(rows.first()).toBeVisible();
@@ -1320,7 +1347,7 @@ test("Veranstaltungen: opens at the current week (past ones one select away), no
 test("Veranstaltung Zusammenfassung: shows Was fehlt, no Kernaufgaben and no Zustand panel", async ({
   page,
 }) => {
-  await page.goto("/veranstaltungen?saison=2026");
+  await gotoUpcomingEvents(page);
   const href = await page.locator("tbody tr[data-row]").first().getAttribute("data-href");
   expect(href).toMatch(/^\/veranstaltungen\/[0-9a-f-]{36}$/);
   await page.goto(href as string);
@@ -1633,6 +1660,7 @@ test("Kalender: a day's + opens the Besprechung dialog with that date", async ({
 test("Besprechung: appears in the Kalender (Monat and Liste) and under Besprechungen heute; its Vorschau shows the contact; archiving has an undo", async ({
   page,
 }) => {
+  await resetKalenderLayers(page); // an earlier test may have saved a selection without the Besprechungen layer
   const name = `E2E-Besprechung ${Date.now()}`;
   await page.goto("/?neu=besprechung");
   const dialog = page.getByRole("dialog", { name: "Neue Besprechung" });
@@ -1670,8 +1698,20 @@ test("Besprechung: appears in the Kalender (Monat and Liste) and under Besprechu
   );
 
   // Monat: the chip is in today's cell (the Vorschau URL keeps the view).
+  // (a full day folds entries behind "+ N weitere", which opens the whole day in place)
   await page.goto("/kalender");
-  await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const chip = page.getByRole("link", { name: new RegExp(name) });
+  if ((await chip.count()) === 0) {
+    await page
+      .getByRole("button", { name: /weitere Einträge? am .* anzeigen$/ })
+      .first()
+      .click();
+    await expect(
+      page.getByRole("dialog").getByRole("link", { name: new RegExp(name) }),
+    ).toBeVisible();
+    await page.keyboard.press("Escape");
+  } else await expect(chip).toBeVisible();
 
   // Archive from the Vorschau: gone from the Übersicht, back with the undo.
   await page.goto("/?vorschau=besprechung:" + (await appointmentId(page, name)));
