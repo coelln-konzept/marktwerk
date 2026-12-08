@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { holidaysBetween } from "../dates/holidays";
 import {
+  catchUpDue,
   clockTime,
   dueDateFor,
   dueDateForNrw,
   dueInstantFor,
   holidayWindow,
   isBusinessDay,
+  isCaughtUpDue,
   taskDueInstant,
   wallClockTime,
 } from "./due";
@@ -166,5 +168,60 @@ describe("due instants", () => {
     ).toBeNull();
     expect(taskDueInstant(anchors, { ...rule, anchorKey: null }, new Set(), defaults)).toBeNull();
     expect(taskDueInstant(anchors, { ...rule, offsetDays: null }, new Set(), defaults)).toBeNull();
+  });
+});
+
+describe("catchUpDue (UX-D17: passed due dates become due today)", () => {
+  const at = (iso: string) => Date.parse(iso);
+
+  it("moves a due date before today to today, keeping the wall-clock time", () => {
+    // 20.11.2026 14:30 Berlin (CET) → 02.12.2026 14:30 Berlin.
+    expect(catchUpDue(at("2026-11-20T13:30:00Z"), "2026-12-02")).toEqual({
+      dueAt: at("2026-12-02T13:30:00Z"),
+      caughtUp: true,
+    });
+  });
+
+  it("leaves today and later alone, even a time earlier today (passed = day before today)", () => {
+    const earlierToday = at("2026-12-02T05:00:00Z"); // 06:00 Berlin
+    expect(catchUpDue(earlierToday, "2026-12-02")).toEqual({
+      dueAt: earlierToday,
+      caughtUp: false,
+    });
+    const later = at("2026-12-10T08:00:00Z");
+    expect(catchUpDue(later, "2026-12-02")).toEqual({ dueAt: later, caughtUp: false });
+  });
+
+  it("uses the Berlin day, not UTC", () => {
+    // 01.12.2026 23:30 UTC is already 02.12. in Berlin: due today, not passed.
+    expect(catchUpDue(at("2026-12-01T23:30:00Z"), "2026-12-02").caughtUp).toBe(false);
+    // 01.12.2026 22:30 UTC is 23:30 on 01.12. in Berlin: passed.
+    expect(catchUpDue(at("2026-12-01T22:30:00Z"), "2026-12-02")).toEqual({
+      dueAt: at("2026-12-02T22:30:00Z"),
+      caughtUp: true,
+    });
+  });
+
+  it("keeps the local time across a DST change", () => {
+    // 20.03.2026 09:00 CET (08:00Z) → 30.03.2026 09:00 CEST (07:00Z).
+    expect(catchUpDue(at("2026-03-20T08:00:00Z"), "2026-03-30").dueAt).toBe(
+      at("2026-03-30T07:00:00Z"),
+    );
+    // 20.10.2026 09:00 CEST (07:00Z) → 26.10.2026 09:00 CET (08:00Z).
+    expect(catchUpDue(at("2026-10-20T07:00:00Z"), "2026-10-26").dueAt).toBe(
+      at("2026-10-26T08:00:00Z"),
+    );
+  });
+
+  it("leaves a task without due date alone", () => {
+    expect(catchUpDue(null, "2026-12-02")).toEqual({ dueAt: null, caughtUp: false });
+  });
+
+  it("recognises a task that was caught up on the day it was created", () => {
+    const item = at("2026-11-20T08:00:00Z");
+    expect(isCaughtUpDue(at("2026-12-02T08:00:00Z"), "2026-12-02", item)).toBe(true);
+    expect(isCaughtUpDue(at("2026-12-02T09:00:00Z"), "2026-12-02", item)).toBe(false);
+    expect(isCaughtUpDue(item, "2026-11-15", item)).toBe(false);
+    expect(isCaughtUpDue(null, "2026-12-02", item)).toBe(false);
   });
 });

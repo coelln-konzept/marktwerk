@@ -261,6 +261,9 @@ export async function setTaskStatus(
   const { now, today } = clock(at);
   return db.transaction(async (tx) => {
     const row = await loadTask(tx, actor, taskId);
+    // Done already: marking it done again changes nothing, who and when stay (AU18, like `moveTask`).
+    if (to === "done" && row.status === "done")
+      return { changed: false, auditId: null, from: row.status, parentReady: null };
     const before = stateOf(row);
     const { patch, note } = await statusPatch(tx, actor, row, to, input, now);
     const after = { ...before, ...patch };

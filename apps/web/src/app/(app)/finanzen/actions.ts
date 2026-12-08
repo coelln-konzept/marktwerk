@@ -13,7 +13,6 @@ import {
   cancelInstallment,
   cancelPayable,
   createPayable,
-  type InstallmentSnapshot,
   markInstallmentPaid,
   type PayableInput,
   PayableInputError,
@@ -73,14 +72,8 @@ export async function payInstallmentAction(installmentId: string, input: Payment
 }
 
 /** Undo toast of `payInstallmentAction`. */
-export async function undoPaymentAction(
-  installmentId: string,
-  previous: InstallmentSnapshot,
-  expectedPaidAmountCents: number,
-) {
-  return run((actor) =>
-    undoInstallmentPayment(actor, installmentId, previous, expectedPaidAmountCents),
-  );
+export async function undoPaymentAction(installmentId: string, expectedPaidAmountCents: number) {
+  return run((actor) => undoInstallmentPayment(actor, installmentId, expectedPaidAmountCents));
 }
 
 /** "Rate entfällt". */

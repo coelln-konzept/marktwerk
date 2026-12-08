@@ -9,6 +9,7 @@ import {
 } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import {
+  auditLog,
   contact,
   document,
   event,
@@ -24,7 +25,7 @@ import {
   vehicle,
   venue,
 } from "@marktwerk/db/schema";
-import { and, asc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
@@ -686,6 +687,8 @@ export async function markInstallmentPaid(
           method,
           reference,
           paidByStaffMemberId: paidBy,
+          // What the undo toast writes back (AU11: never taken from the client).
+          previous,
         },
       },
     ]);
@@ -700,20 +703,41 @@ export async function markInstallmentPaid(
 }
 
 /**
- * Undo toast of `markInstallmentPaid`: puts the rate back to `previous`, but only while it still has
- * the amount the payment left (`expectedPaidAmountCents`), so a newer payment is never overwritten.
+ * Undo toast of `markInstallmentPaid`: puts the rate back to what it was before the payment, read from the newest
+ * `installment.pay` entry that left the rate at its current paid amount (AU11: the client names only the rate and
+ * the amount it expects, never the values to write back). Only while the rate still has that amount
+ * (`expectedPaidAmountCents`), so a newer payment is never overwritten. Entries from before AU11 carry no
+ * `previous` and are not undoable.
  */
 export async function undoInstallmentPayment(
   actor: Actor,
   installmentId: string,
-  previous: InstallmentSnapshot,
   expectedPaidAmountCents: number,
 ): Promise<{ payableId: string }> {
   if (!can(actor.role, "finance", "write")) forbidden();
   return db.transaction(async (tx) => {
     const current = await lockInstallment(tx, installmentId);
-    if (current.status === "cancelled" || current.paidAmountCents !== expectedPaidAmountCents)
+    if (
+      current.status === "cancelled" ||
+      current.paidAmountCents === null ||
+      current.paidAmountCents !== expectedPaidAmountCents
+    )
       throw new PayableInputError("conflict");
+    const [entry] = await tx
+      .select({ diff: auditLog.diff })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.action, "installment.pay"),
+          eq(auditLog.entityType, "installment"),
+          eq(auditLog.entityId, installmentId),
+          sql`(${auditLog.diff} ->> 'paidAmountCents')::integer = ${current.paidAmountCents}`,
+        ),
+      )
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(1);
+    const previous = (entry?.diff as { previous?: InstallmentSnapshot } | null)?.previous;
+    if (!previous) throw new PayableInputError("conflict");
     await tx
       .update(installment)
       .set({

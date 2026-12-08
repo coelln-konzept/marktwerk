@@ -7,6 +7,7 @@ import {
   ChevronRight,
   CircleAlert,
   CircleCheck,
+  Clock,
   Info,
   Lock,
   Minus,
@@ -122,9 +123,9 @@ export function ApplySheet({
       update: sum.update + e.update.length,
       remove: sum.remove + e.remove.length,
       cancel: sum.cancel + e.cancel.length,
-      overdue: sum.overdue + overdueAdds(e),
+      dueNow: sum.dueNow + dueNowAdds(e),
     }),
-    { add: 0, update: 0, remove: 0, cancel: 0, overdue: 0 },
+    { add: 0, update: 0, remove: 0, cancel: 0, dueNow: 0 },
   );
   const close = () => router.replace(closeHref as never, { scroll: false });
 
@@ -139,11 +140,9 @@ export function ApplySheet({
   function dueOn(dueAt: number | null) {
     return dueAt === null ? null : businessDate(new Date(dueAt));
   }
-  function overdueAdds(e: ApplyEventPlan) {
-    return e.add.filter((a) => {
-      const due = dueOn(a.dueAt);
-      return due !== null && due < today;
-    }).length;
+  /** New tasks whose date has passed: they are created due today (UX-D17). */
+  function dueNowAdds(e: ApplyEventPlan) {
+    return e.add.filter((a) => a.dueNow).length;
   }
   function toggle(key: string) {
     setSelected((current) => {
@@ -212,8 +211,8 @@ export function ApplySheet({
   }
 
   /** The non-zero counts of one target, each with its icon; `keep` only where it is not noise. */
-  const summary = (e: ApplyEventPlan, opts: { keep?: boolean; overdue?: boolean } = {}) => {
-    const overdue = opts.overdue ? overdueAdds(e) : 0;
+  const summary = (e: ApplyEventPlan, opts: { keep?: boolean } = {}) => {
+    const dueNow = dueNowAdds(e);
     return (
       <span className="flex flex-wrap items-center gap-x-3 gap-y-1 text-small">
         {e.add.length > 0 && (
@@ -240,10 +239,10 @@ export function ApplySheet({
             {t("summary.cancel", { count: e.cancel.length })}
           </span>
         )}
-        {overdue > 0 && (
-          <span className="inline-flex items-center gap-1 text-status-critical">
-            <CircleAlert aria-hidden className="size-3.5" />
-            {t("summary.overdue", { count: overdue })}
+        {dueNow > 0 && (
+          <span className="inline-flex items-center gap-1 text-status-warn">
+            <Clock aria-hidden className="size-3.5" />
+            {t("summary.dueNow", { count: dueNow })}
           </span>
         )}
         {opts.keep && e.keep.length > 0 && (
@@ -288,7 +287,7 @@ export function ApplySheet({
           {x.plan.size === 0 ? (
             <span className="text-muted-foreground text-small">{t("nothingToChange")}</span>
           ) : (
-            summary(x.plan, { overdue: true })
+            summary(x.plan)
           )}
         </span>
       </label>
@@ -462,10 +461,10 @@ export function ApplySheet({
                       })
                     : t("previewIntroNone", { targets: targets(chosenEvents.length) })}
                 </p>
-                {totals.overdue > 0 && (
-                  <p className="flex items-start gap-2 rounded-lg bg-status-critical-bg px-3 py-2 text-small text-status-critical">
-                    <CircleAlert aria-hidden className="mt-0.5 size-4 shrink-0" />
-                    {t("overdueTotal", { count: totals.overdue })}
+                {totals.dueNow > 0 && (
+                  <p className="flex items-start gap-2 rounded-lg bg-status-warn-bg px-3 py-2 text-small text-status-warn">
+                    <Clock aria-hidden className="mt-0.5 size-4 shrink-0" />
+                    {t("dueNowTotal", { count: totals.dueNow })}
                   </p>
                 )}
                 <ul className="flex flex-col gap-3">
@@ -481,7 +480,6 @@ export function ApplySheet({
                       <ul className="flex flex-col gap-1 px-3 py-2 text-small">
                         {e.add.map((a) => {
                           const due = dueOn(a.dueAt);
-                          const late = due !== null && due < today;
                           return (
                             <li key={`a-${a.key}`} className="flex items-start gap-2">
                               <Plus
@@ -498,9 +496,9 @@ export function ApplySheet({
                                     ? t("noDue")
                                     : t("dueOn", { date: formatDateShortYear(due, locale, today) })}
                                 </span>
-                                {late && (
-                                  <StatusBadge tone="critical" icon={CircleAlert}>
-                                    {t("wouldBeOverdue")}
+                                {a.dueNow && (
+                                  <StatusBadge tone="warn" icon={Clock}>
+                                    {t("dueNowBadge")}
                                   </StatusBadge>
                                 )}
                               </span>

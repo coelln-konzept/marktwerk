@@ -4,7 +4,7 @@ import type * as React from "react";
 import { cn } from "@/lib/utils";
 
 /**
- * Data table: sticky header, row height from the density token, tabular figures.
+ * Data table: sticky header, row height from the `--row-h` token, tabular figures.
  *
  * `cards` (UX-003): below 640 px every row becomes a card and every cell a line "Label  value", so
  * nothing needs a sideways scroll and row actions stay on screen. Give each `TD` its column name as
