@@ -357,12 +357,7 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
 
                 {group.eventPermits.length > 0 && (
                   <details
-                    open={
-                      perEventContainsSelected ||
-                      Boolean(focus) ||
-                      Boolean(status) ||
-                      perEventOpen > 0
-                    }
+                    open={perEventContainsSelected}
                     className={cn("group", group.seasonPermits.length > 0 && "border-t")}
                   >
                     <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-surface-2/40 px-4 py-2 text-muted-foreground text-tiny transition-colors hover:bg-hover [&::-webkit-details-marker]:hidden">
