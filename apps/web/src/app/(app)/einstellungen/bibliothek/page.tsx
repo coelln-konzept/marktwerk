@@ -110,74 +110,6 @@ export default async function LibraryPage({
     <Page crumbs={[{ label: tNav("marketsTemplates") }]}>
       <PageHeader title={tNav("marketsTemplates")} subtitle={t("subtitle")} />
 
-      <Panel title={t("master.title")} titleId="library-master-title">
-        <PanelBody className="flex flex-col gap-3">
-          {master ? (
-            <>
-              <p className="m-0 max-w-3xl text-foreground-2">{t("master.description")}</p>
-              <div className="flex flex-wrap items-center gap-2">
-                {master.published ? (
-                  <StatusBadge tone="ok" icon={GitBranch}>
-                    {t("master.published", {
-                      version: master.published.version,
-                      date: master.published.publishedAt
-                        ? formatDate(businessDate(master.published.publishedAt), locale)
-                        : "",
-                    })}
-                  </StatusBadge>
-                ) : (
-                  <StatusBadge tone="neutral" icon={GitBranch} outline>
-                    {t("master.notPublished")}
-                  </StatusBadge>
-                )}
-                {master.draft && (
-                  <StatusBadge tone="info" icon={FilePen} outline>
-                    {t("master.draft", { version: master.draft.version })}
-                  </StatusBadge>
-                )}
-                <span className="text-muted-foreground text-small">
-                  {t("master.items", { count: shown?.itemCount ?? 0 })}
-                </span>
-              </div>
-              <div>
-                <Link
-                  href={`/vorlagen/ablauf/${master.id}` as never}
-                  className={buttonVariants({ variant: canWrite ? "default" : "outline" })}
-                >
-                  {canWrite ? <Pencil aria-hidden /> : <Eye aria-hidden />}
-                  {canWrite ? t("master.edit") : t("master.view")}
-                </Link>
-              </div>
-              <p className="m-0 text-muted-foreground text-small">{t("master.rule")}</p>
-            </>
-          ) : (
-            <EmptyState icon={ListChecks} title={t("master.none")} hint={t("master.noneHint")}>
-              {canWrite && <CreateMasterButton />}
-            </EmptyState>
-          )}
-        </PanelBody>
-      </Panel>
-
-      {typeTemplates.length > 0 && (
-        <TypeTemplatesPanel
-          rows={typeTemplates}
-          canWrite={canWrite}
-          hasMaster={Boolean(master?.published)}
-        />
-      )}
-
-      {inUse.length > 0 && (
-        <section aria-labelledby="library-inuse-title" className="flex flex-col gap-2">
-          <div>
-            <PanelHeading id="library-inuse-title" className="mb-0">
-              {t("inUse.title")}
-            </PanelHeading>
-            <p className="m-0 max-w-3xl px-1 text-muted-foreground text-small">{t("inUse.hint")}</p>
-          </div>
-          <TimelineTable templates={inUse} canWrite={canWrite} />
-        </section>
-      )}
-
       <Panel
         title={t("markets.title")}
         titleId="library-markets-title"
@@ -393,26 +325,90 @@ export default async function LibraryPage({
             </Table>
           </KeyboardRows>
         )}
-        <p className="m-0 border-border-subtle border-t px-4 py-3 text-muted-foreground text-tiny">
-          {t("markets.hint")} {tTpl("keys")}
-        </p>
       </Panel>
 
       <details className="group rounded-xl border bg-card">
         <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <span className="font-semibold text-[15px]">{t("others.title")}</span>
+          <span className="font-semibold text-[15px]">Standard-Checklisten & Vorlagen</span>
           <span className="text-muted-foreground text-small">
-            {t("others.summary", { count: unused.length })}
+            {t("master.title")} · {typeTemplates.length} Typvorlagen ·{" "}
+            {inUse.length + unused.length} weitere
           </span>
         </summary>
-        <div className="flex flex-col gap-3 border-border-subtle border-t p-4">
-          <p className="m-0 max-w-3xl text-muted-foreground text-small">{t("others.hint")}</p>
-          {canWrite && (
-            <div>
-              <NewTemplateButton types={options.types} />
+        <div className="flex flex-col gap-4 border-border-subtle border-t p-4">
+          <Panel title={t("master.title")} titleId="library-master-title">
+            <PanelBody className="flex flex-col gap-3">
+              {master ? (
+                <>
+                  <p className="m-0 max-w-3xl text-foreground-2">{t("master.description")}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {master.published ? (
+                      <StatusBadge tone="ok" icon={GitBranch}>
+                        {t("master.published", {
+                          version: master.published.version,
+                          date: master.published.publishedAt
+                            ? formatDate(businessDate(master.published.publishedAt), locale)
+                            : "",
+                        })}
+                      </StatusBadge>
+                    ) : (
+                      <StatusBadge tone="neutral" icon={GitBranch} outline>
+                        {t("master.notPublished")}
+                      </StatusBadge>
+                    )}
+                    {master.draft && (
+                      <StatusBadge tone="info" icon={FilePen} outline>
+                        {t("master.draft", { version: master.draft.version })}
+                      </StatusBadge>
+                    )}
+                    <span className="text-muted-foreground text-small">
+                      {t("master.items", { count: shown?.itemCount ?? 0 })}
+                    </span>
+                  </div>
+                  <div>
+                    <Link
+                      href={`/vorlagen/ablauf/${master.id}` as never}
+                      className={buttonVariants({ variant: canWrite ? "default" : "outline" })}
+                    >
+                      {canWrite ? <Pencil aria-hidden /> : <Eye aria-hidden />}
+                      {canWrite ? t("master.edit") : t("master.view")}
+                    </Link>
+                  </div>
+                </>
+              ) : (
+                <EmptyState icon={ListChecks} title={t("master.none")} hint={t("master.noneHint")}>
+                  {canWrite && <CreateMasterButton />}
+                </EmptyState>
+              )}
+            </PanelBody>
+          </Panel>
+
+          {typeTemplates.length > 0 && (
+            <TypeTemplatesPanel
+              rows={typeTemplates}
+              canWrite={canWrite}
+              hasMaster={Boolean(master?.published)}
+            />
+          )}
+
+          {inUse.length > 0 && (
+            <section aria-labelledby="library-inuse-title" className="flex flex-col gap-2">
+              <PanelHeading id="library-inuse-title" className="mb-0">
+                {t("inUse.title")}
+              </PanelHeading>
+              <TimelineTable templates={inUse} canWrite={canWrite} />
+            </section>
+          )}
+
+          {unused.length > 0 && (
+            <div className="flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <span className="font-semibold text-small">{t("others.title")}</span>
+                {canWrite && <NewTemplateButton types={options.types} />}
+              </div>
+              <TimelineTable templates={unused} canWrite={canWrite} />
             </div>
           )}
-          <TimelineTable templates={unused} canWrite={canWrite} />
         </div>
       </details>
 

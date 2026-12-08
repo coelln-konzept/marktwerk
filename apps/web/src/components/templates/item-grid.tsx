@@ -2,17 +2,13 @@
 
 import { Menu } from "@base-ui/react/menu";
 import {
-  ArrowDown,
   ArrowUp,
-  Camera,
   ChevronDown,
   Copy,
   CornerDownRight,
-  FileText,
   Filter,
   ListChecks,
   MoreHorizontal,
-  Paperclip,
   Pencil,
   Plus,
   Star,
@@ -29,7 +25,6 @@ import {
 } from "@/app/(app)/vorlagen/ablauf/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
-import { StatusBadge } from "@/components/ui/status-badge";
 import { rowFocus, Table, TD, TGroup, TH, THead, TR } from "@/components/ui/table";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { isModuleVisible } from "@/lib/modules";
@@ -233,15 +228,8 @@ export function ItemGrid({
           <tr>
             <TH className="w-10 text-right">#</TH>
             <TH>{t("grid.cols.title")}</TH>
-            <TH>{t("grid.cols.category")}</TH>
             <TH>{t("grid.cols.due")}</TH>
-            <TH>{t("grid.cols.time")}</TH>
-            <TH>{t("grid.cols.role")}</TH>
-            <TH>{t("grid.cols.priority")}</TH>
-            {isModuleVisible("estimates") && (
-              <TH className="text-right">{t("grid.cols.effort")}</TH>
-            )}
-            <TH>{t("grid.cols.evidence")}</TH>
+            {isModuleVisible("team") && <TH>{t("grid.cols.role")}</TH>}
             <TH>
               <span className="sr-only">{t("grid.cols.actions")}</span>
             </TH>
@@ -256,7 +244,7 @@ export function ItemGrid({
           const total = rows.reduce((sum, r) => sum + r.item.estimateMinutes, 0);
           return (
             <tbody key={phase}>
-              <TGroup colSpan={10}>
+              <TGroup colSpan={isModuleVisible("team") ? 5 : 4}>
                 {t(`phases.${phase}`)} ·{" "}
                 {t("grid.count", { count: filtering ? rows.length : tops })}
                 {!filtering && rows.length > tops && (
@@ -346,7 +334,6 @@ export function ItemGrid({
                         )}
                       </span>
                     </TD>
-                    <TD className="whitespace-nowrap">{t(`categories.${item.category}`)}</TD>
                     <TD className="min-w-40">
                       {inherits ? (
                         <span className="text-muted-foreground text-small">
@@ -359,75 +346,23 @@ export function ItemGrid({
                           </span>
                           <span className="block text-muted-foreground text-tiny">
                             {anchorName(item.anchorKey)}
-                            {item.dayMode === "business" && <> · {t("grid.businessDays")}</>}
                           </span>
                         </>
                       )}
                     </TD>
-                    <TD className="tabular whitespace-nowrap">
-                      {inherits ? (
-                        <span className="text-faint-foreground">–</span>
-                      ) : (
-                        (item.dueTime ?? (
-                          <span className="text-faint-foreground">{t("grid.defaultTime")}</span>
-                        ))
-                      )}
-                    </TD>
-                    <TD className="whitespace-nowrap">
-                      {item.dutyRoleId ? (
-                        (roleName.get(item.dutyRoleId) ?? "?")
-                      ) : isChild ? (
-                        <span className="text-muted-foreground text-small">
-                          {t("grid.inherited")}
-                        </span>
-                      ) : (
-                        <span className="text-faint-foreground">–</span>
-                      )}
-                    </TD>
-                    <TD className="whitespace-nowrap">
-                      {item.priority === "high" ? (
-                        <StatusBadge tone="warn" icon={ArrowUp}>
-                          {t("priorities.high")}
-                        </StatusBadge>
-                      ) : item.priority === "low" ? (
-                        <StatusBadge tone="neutral" icon={ArrowDown}>
-                          {t("priorities.low")}
-                        </StatusBadge>
-                      ) : (
-                        <span className="text-muted-foreground">{t("priorities.normal")}</span>
-                      )}
-                    </TD>
-                    {isModuleVisible("estimates") && (
-                      <TD className="tabular whitespace-nowrap text-right">
-                        {minutes(item.estimateMinutes)}
+                    {isModuleVisible("team") && (
+                      <TD className="whitespace-nowrap">
+                        {item.dutyRoleId ? (
+                          (roleName.get(item.dutyRoleId) ?? "?")
+                        ) : isChild ? (
+                          <span className="text-muted-foreground text-small">
+                            {t("grid.inherited")}
+                          </span>
+                        ) : (
+                          <span className="text-faint-foreground">–</span>
+                        )}
                       </TD>
                     )}
-                    <TD>
-                      <span className="inline-flex items-center gap-1.5 text-muted-foreground">
-                        {item.requiresPhoto && (
-                          <span title={t("evidence.photo")}>
-                            <Camera aria-hidden className="size-4" />
-                            <span className="sr-only">{t("evidence.photo")}</span>
-                          </span>
-                        )}
-                        {item.requiresNote && (
-                          <span title={t("evidence.note")}>
-                            <FileText aria-hidden className="size-4" />
-                            <span className="sr-only">{t("evidence.note")}</span>
-                          </span>
-                        )}
-                        {item.requiresAttachment && (
-                          <span title={t("evidence.attachment")}>
-                            <Paperclip aria-hidden className="size-4" />
-                            <span className="sr-only">{t("evidence.attachment")}</span>
-                          </span>
-                        )}
-                        {!item.requiresPhoto &&
-                          !item.requiresNote &&
-                          !item.requiresAttachment &&
-                          "–"}
-                      </span>
-                    </TD>
                     <TD className="w-12">
                       <Menu.Root>
                         <Menu.Trigger
