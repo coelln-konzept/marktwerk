@@ -7,13 +7,11 @@ import {
   archiveVehicle,
   CompanyInputError,
   type CompletionInput,
-  type CompletionResult,
   completeObligation,
   createObligation,
   createVehicle,
   type IssueInput,
   type ObligationInput,
-  type ObligationSchedule,
   type OdometerSnapshot,
   recordOdometer,
   reportVehicleIssue,
@@ -121,16 +119,9 @@ export async function completeObligationAction(id: string, input: CompletionInpu
 }
 
 /** Undo toast of "Erledigt". */
-export async function undoCompletionAction(
-  completionId: string,
-  previous: ObligationSchedule,
-  odometer: CompletionResult["odometer"],
-  payableId: string | null = null,
-) {
+export async function undoCompletionAction(completionId: string) {
   await requirePermission("company", "write");
-  return run((actor) =>
-    undoObligationCompletion(actor, completionId, previous, odometer, payableId),
-  );
+  return run((actor) => undoObligationCompletion(actor, completionId));
 }
 
 // Issues --------------------------------------------------------------------------------------

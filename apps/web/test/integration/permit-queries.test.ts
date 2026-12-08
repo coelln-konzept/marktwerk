@@ -365,13 +365,17 @@ describe("event permits and health", () => {
     expect([summary.held, summary.required, summary.health]).toEqual([1, 2, "warn"]);
     expect((await listEventPermits(field, ev, TODAY)).rows).toEqual([]);
 
-    const healthy = await permitHealthByEvent([{ id: ev.id, startsOn: ev.startsOn }], TODAY);
+    const healthy = await permitHealthByEvent(owner, [{ id: ev.id, startsOn: ev.startsOn }], TODAY);
     expect(healthy.get(ev.id)).toBe("warn");
+    // AU13: without permit:read the health stays neutral, like permitLinesByEvent.
+    const blind = await permitHealthByEvent(field, [{ id: ev.id, startsOn: ev.startsOn }], TODAY);
+    expect(blind.get(ev.id)).toBeNull();
 
     // The events list carries it as the permit dimension. The list judges by the real today (not TODAY), so it
     // is compared with the same query for that day: a fixed date here turns critical once the event is near.
     const rows = await listEvents(owner, {});
     const asOfNow = await permitHealthByEvent(
+      owner,
       [{ id: ev.id, startsOn: ev.startsOn }],
       businessDate(),
     );
@@ -383,6 +387,7 @@ describe("event permits and health", () => {
     await db.insert(eventPermit).values({ eventId: soon.id, permitId: open.id });
     const other = await makeEvent("2027-03-07", "Ohne");
     const map = await permitHealthByEvent(
+      owner,
       [
         { id: soon.id, startsOn: soon.startsOn },
         { id: other.id, startsOn: other.startsOn },
@@ -645,7 +650,7 @@ describe("AU14: a granted permit that ends before a date starts is missing for t
     ]);
     const dates = [late, spring].map((e) => ({ id: e.id, startsOn: e.startsOn, endsOn: e.endsOn }));
 
-    const summary = await permitSummaryByEvent(dates, TODAY);
+    const summary = await permitSummaryByEvent(owner, dates, TODAY);
     expect(summary.get(late.id)).toEqual({ health: "critical", missing: 1 });
     expect(summary.get(spring.id)).toEqual({ health: "ok", missing: 0 });
 
@@ -683,7 +688,7 @@ describe("AU14: a granted permit that ends before a date starts is missing for t
 
     // Valid through the late-summer date: nothing is missing anywhere.
     await db.update(permit).set({ validUntil: "2027-09-05" }).where(eq(permit.id, p.id));
-    expect((await permitSummaryByEvent(dates, TODAY)).get(late.id)).toEqual({
+    expect((await permitSummaryByEvent(owner, dates, TODAY)).get(late.id)).toEqual({
       health: "ok",
       missing: 0,
     });

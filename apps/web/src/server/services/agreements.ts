@@ -196,11 +196,12 @@ export async function archiveAgreement(actor: Actor, id: string): Promise<void> 
   });
 }
 
-/** Undo of {@link archiveAgreement}. */
+/** Undo of {@link archiveAgreement}. One that is not archived is left as it is (nothing written, AU27). */
 export async function restoreAgreement(actor: Actor, id: string): Promise<void> {
   if (!can(actor.role, "venue", "write")) forbidden();
   await db.transaction(async (tx) => {
-    await lockAgreement(tx, id, true);
+    const current = await lockAgreement(tx, id, true);
+    if (!current.archivedAt) return;
     await tx
       .update(locationAgreement)
       .set({ archivedAt: null })

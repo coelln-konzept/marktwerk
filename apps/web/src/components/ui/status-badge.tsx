@@ -35,7 +35,7 @@ export function StatusBadge({
   return (
     <span
       className={cn(
-        "inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full py-0 pr-2 pl-1.5 font-semibold text-tiny leading-none in-data-[density=compact]:h-5",
+        "inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full py-0 pr-2 pl-1.5 font-semibold text-tiny leading-none",
         TONES[tone],
         outline && "bg-transparent shadow-[inset_0_0_0_1px_var(--input)]",
         strike && "line-through",

@@ -130,6 +130,8 @@ export function AgreementGenerateForm({
         onAction: async () => {
           const undone = await callAction(() => undoCreateEvents(ids));
           if (!undone.ok) showError(errorText(undone.error));
+          // Nothing undone (every date was worked on since) is no success (AU21).
+          else if (undone.data === 0) showError(tGen("undoTooLate"));
         },
       });
     });
