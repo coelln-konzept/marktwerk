@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Panel, PanelBody, PanelHeading } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
+import { callAction } from "@/lib/call-action";
 import type { MarketBlueprintRow } from "@/server/queries/permits";
 
 type Draft = {
@@ -58,6 +59,7 @@ export function MarketBlueprintsSection({
   const t = useTranslations("marketBlueprints");
   const tCat = useTranslations("permitCategories");
   const { showToast } = useShell();
+  const tErrors = useTranslations("errors");
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -96,11 +98,12 @@ export function MarketBlueprintsSection({
       notes: draft.notes.trim() || null,
     };
     startTransition(async () => {
-      const res = draft.id
-        ? await updateMarketBlueprintAction(presetId, draft.id, payload)
-        : await createMarketBlueprintAction(presetId, payload);
+      const id = draft.id;
+      const res = id
+        ? await callAction(() => updateMarketBlueprintAction(presetId, id, payload))
+        : await callAction(() => createMarketBlueprintAction(presetId, payload));
       if (!res.ok) {
-        setErrorCode(res.code);
+        setErrorCode("code" in res ? res.code : tErrors(res.error));
         return;
       }
       setDraft(null);
@@ -111,7 +114,7 @@ export function MarketBlueprintsSection({
 
   function handleArchive(id: string) {
     startTransition(async () => {
-      const res = await archiveMarketBlueprintAction(presetId, id);
+      const res = await callAction(() => archiveMarketBlueprintAction(presetId, id));
       if (!res.ok) {
         showToast({ message: t("errorGeneric"), tone: "error" });
         return;

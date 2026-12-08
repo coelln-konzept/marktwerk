@@ -9,6 +9,7 @@ import { updatePermitAction } from "@/app/(app)/genehmigungen/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { callAction } from "@/lib/call-action";
 
 export function PermitEditForm({
   permitId,
@@ -41,6 +42,7 @@ export function PermitEditForm({
   const t = useTranslations("permitDrawer");
   const tCat = useTranslations("permitCategories");
   const { showToast } = useShell();
+  const tErrors = useTranslations("errors");
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -84,26 +86,28 @@ export function PermitEditForm({
     e.preventDefault();
     setErrorCode(null);
     startTransition(async () => {
-      const res = await updatePermitAction(
-        permitId,
-        {
-          title,
-          category,
-          authorityContactId: authorityContactId || null,
-          applyBy: applyBy || null,
-          appliedAt: appliedAt || null,
-          expectedDecisionOn: expectedDecisionOn || null,
-          grantedAt: grantedAt || null,
-          validFrom: validFrom || null,
-          validUntil: validUntil || null,
-          referenceNo: referenceNo || null,
-          notes: notes || null,
-          ...(scope === "season_bundle" ? { presetIds: bundleMarketIds } : {}),
-        },
-        eventId,
+      const res = await callAction(() =>
+        updatePermitAction(
+          permitId,
+          {
+            title,
+            category,
+            authorityContactId: authorityContactId || null,
+            applyBy: applyBy || null,
+            appliedAt: appliedAt || null,
+            expectedDecisionOn: expectedDecisionOn || null,
+            grantedAt: grantedAt || null,
+            validFrom: validFrom || null,
+            validUntil: validUntil || null,
+            referenceNo: referenceNo || null,
+            notes: notes || null,
+            ...(scope === "season_bundle" ? { presetIds: bundleMarketIds } : {}),
+          },
+          eventId,
+        ),
       );
       if (!res.ok) {
-        setErrorCode(res.code);
+        setErrorCode("code" in res ? res.code : tErrors(res.error));
         return;
       }
       setOpen(false);

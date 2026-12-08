@@ -18,6 +18,7 @@ import {
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { callAction } from "@/lib/call-action";
 import { permitStatusKey } from "@/lib/permit-status";
 import { cn } from "@/lib/utils";
 
@@ -50,6 +51,7 @@ export function PermitStatusFlow({
   const t = useTranslations("permitDrawer");
   const tStatus = useTranslations("permitStatus");
   const { showToast } = useShell();
+  const tErrors = useTranslations("errors");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [detailStep, setDetailStep] = useState<"applied" | "granted" | null>(null);
@@ -77,9 +79,9 @@ export function PermitStatusFlow({
   ) {
     setErrorCode(null);
     startTransition(async () => {
-      const res = await setPermitStatusAction(permitId, to, stepDetails, eventId);
+      const res = await callAction(() => setPermitStatusAction(permitId, to, stepDetails, eventId));
       if (!res.ok) {
-        setErrorCode(res.code);
+        setErrorCode("code" in res ? res.code : tErrors(res.error));
         return;
       }
       setDetailStep(null);
@@ -91,7 +93,7 @@ export function PermitStatusFlow({
           key: `permit:${permitId}`,
           actionLabel: t("undo"),
           onAction: async () => {
-            const undone = await restorePermitStatusAction(permitId, to, eventId);
+            const undone = await callAction(() => restorePermitStatusAction(permitId, to, eventId));
             // Somebody changed the permit since: nothing is written back (AU11).
             if (!undone.ok) showToast({ message: t("undoConflict"), tone: "error" });
             router.refresh();
@@ -112,7 +114,7 @@ export function PermitStatusFlow({
 
   function handleMarkNotified() {
     startTransition(async () => {
-      const res = await markPermitDatesNotifiedAction(permitId, eventId);
+      const res = await callAction(() => markPermitDatesNotifiedAction(permitId, eventId));
       if (!res.ok) {
         showToast({ message: t("errorGeneric"), tone: "error" });
         return;

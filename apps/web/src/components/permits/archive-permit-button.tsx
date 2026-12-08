@@ -7,6 +7,7 @@ import { useTransition } from "react";
 import { archivePermitAction, restorePermitAction } from "@/app/(app)/genehmigungen/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { callAction } from "@/lib/call-action";
 
 export function ArchivePermitButton({
   permitId,
@@ -26,7 +27,7 @@ export function ArchivePermitButton({
 
   function handleArchive() {
     startTransition(async () => {
-      const res = await archivePermitAction(permitId, eventId);
+      const res = await callAction(() => archivePermitAction(permitId, eventId));
       if (!res.ok) {
         showToast({ message: t("errorGeneric"), tone: "error" });
         return;
@@ -38,7 +39,7 @@ export function ArchivePermitButton({
         key: `permit:${permitId}`,
         actionLabel: t("undo"),
         onAction: async () => {
-          await restorePermitAction(permitId);
+          await callAction(() => restorePermitAction(permitId));
           router.refresh();
         },
       });

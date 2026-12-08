@@ -18,6 +18,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Panel, PanelBody, PanelHeading } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
+import { callAction } from "@/lib/call-action";
 import type { SeasonBundleTemplateRow, StarterItemRow } from "@/server/queries/permits";
 
 export function PermitSettingsClient({
@@ -38,6 +39,7 @@ export function PermitSettingsClient({
   const t = useTranslations("permitSettings");
   const tCat = useTranslations("permitCategories");
   const { showToast } = useShell();
+  const tErrors = useTranslations("errors");
   const router = useRouter();
   const [pending, startTransition] = useTransition();
 
@@ -76,11 +78,12 @@ export function PermitSettingsClient({
       applyByMd: starterDraft.applyByMd.trim() || null,
     };
     startTransition(async () => {
-      const res = starterDraft.id
-        ? await updateStarterItemAction(starterDraft.id, payload)
-        : await createStarterItemAction(payload);
+      const id = starterDraft.id;
+      const res = id
+        ? await callAction(() => updateStarterItemAction(id, payload))
+        : await callAction(() => createStarterItemAction(payload));
       if (!res.ok) {
-        showToast({ message: res.code, tone: "error" });
+        showToast({ message: "code" in res ? res.code : tErrors(res.error), tone: "error" });
         return;
       }
       setStarterDraft(null);
@@ -102,11 +105,12 @@ export function PermitSettingsClient({
       presetIds: bundleDraft.presetIds,
     };
     startTransition(async () => {
-      const res = bundleDraft.id
-        ? await updateBundleTemplateAction(bundleDraft.id, payload)
-        : await createBundleTemplateAction(payload);
+      const id = bundleDraft.id;
+      const res = id
+        ? await callAction(() => updateBundleTemplateAction(id, payload))
+        : await callAction(() => createBundleTemplateAction(payload));
       if (!res.ok) {
-        showToast({ message: res.code, tone: "error" });
+        showToast({ message: "code" in res ? res.code : tErrors(res.error), tone: "error" });
         return;
       }
       setBundleDraft(null);
@@ -298,7 +302,7 @@ export function PermitSettingsClient({
                             disabled={pending}
                             onClick={() =>
                               startTransition(async () => {
-                                await archiveStarterItemAction(item.id);
+                                await callAction(() => archiveStarterItemAction(item.id));
                                 router.refresh();
                               })
                             }
@@ -491,7 +495,7 @@ export function PermitSettingsClient({
                             disabled={pending}
                             onClick={() =>
                               startTransition(async () => {
-                                await archiveBundleTemplateAction(tpl.id);
+                                await callAction(() => archiveBundleTemplateAction(tpl.id));
                                 router.refresh();
                               })
                             }

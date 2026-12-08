@@ -10,6 +10,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
+import { callAction } from "@/lib/call-action";
 
 export function NewPermitDialog({
   markets,
@@ -31,6 +32,7 @@ export function NewPermitDialog({
   const tCat = useTranslations("permitCategories");
   const tScope = useTranslations("permitScopes");
   const { showToast } = useShell();
+  const tErrors = useTranslations("errors");
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
@@ -56,20 +58,22 @@ export function NewPermitDialog({
     e.preventDefault();
     setErrorCode(null);
     startTransition(async () => {
-      const res = await createPermitAction({
-        scope: forEvent ? "event" : scope,
-        title,
-        category,
-        presetId: !forEvent && scope === "market_season" ? presetId : null,
-        eventId: forEvent ? forEvent.id : null,
-        season: Number(season) || defaultSeason,
-        presetIds: !forEvent && scope === "season_bundle" ? bundleMarkets : undefined,
-        authorityContactId: authorityContactId || null,
-        applyBy: applyBy || null,
-        notes: notes || null,
-      });
+      const res = await callAction(() =>
+        createPermitAction({
+          scope: forEvent ? "event" : scope,
+          title,
+          category,
+          presetId: !forEvent && scope === "market_season" ? presetId : null,
+          eventId: forEvent ? forEvent.id : null,
+          season: Number(season) || defaultSeason,
+          presetIds: !forEvent && scope === "season_bundle" ? bundleMarkets : undefined,
+          authorityContactId: authorityContactId || null,
+          applyBy: applyBy || null,
+          notes: notes || null,
+        }),
+      );
       if (!res.ok) {
-        setErrorCode(res.code);
+        setErrorCode("code" in res ? res.code : tErrors(res.error));
         return;
       }
       setOpen(false);
