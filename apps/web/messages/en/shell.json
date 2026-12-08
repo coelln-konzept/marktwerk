@@ -224,6 +224,12 @@
     "title": "Coming later",
     "knowledgeBase": "The knowledge base follows after the core modules."
   },
+  "notUnlocked": {
+    "title": "{area} – not unlocked yet",
+    "heading": "Not unlocked yet",
+    "hint": "{area} is not unlocked in marktwerk yet. Once this area is added, you will find it here.",
+    "back": "To the overview"
+  },
   "status": {
     "event": {
       "draft": "Draft",

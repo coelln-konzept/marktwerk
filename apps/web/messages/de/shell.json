@@ -224,6 +224,12 @@
     "title": "Kommt später",
     "knowledgeBase": "Die Wissenssammlung folgt nach den Kernmodulen."
   },
+  "notUnlocked": {
+    "title": "{area} – noch nicht freigeschaltet",
+    "heading": "Noch nicht freigeschaltet",
+    "hint": "{area} ist in marktwerk noch nicht freigeschaltet. Sobald der Bereich dazukommt, findest du ihn hier.",
+    "back": "Zur Übersicht"
+  },
   "status": {
     "event": {
       "draft": "Entwurf",
