@@ -288,6 +288,20 @@ describe("setTaskStatus", () => {
     });
   });
 
+  it("marking a done task done again changes nothing: who and when stay (AU18)", async () => {
+    const t = await insertTask({ title: "A", eventId });
+    await setTaskStatus(office, t.id, "done", {}, clock);
+    const done = await getTask(t.id);
+    const entries = (await audits("task.status")).length;
+    const later = { ...clock, now: new Date("2026-10-21T15:00:00Z") };
+    const again = await setTaskStatus(owner, t.id, "done", { note: "nochmal" }, later);
+    expect(again).toMatchObject({ changed: false, auditId: null, from: "done" });
+    const row = await getTask(t.id);
+    expect(row.completedAt).toEqual(done.completedAt);
+    expect(row.completedByStaffMemberId).toBe(cat.staff.anna.id);
+    expect((await audits("task.status")).length).toBe(entries);
+  });
+
   it("an owner without a staff record completes with no 'completed by'", async () => {
     const t = await insertTask({ title: "A", eventId });
     await setTaskStatus(owner, t.id, "done", {}, clock);
@@ -454,21 +468,25 @@ describe("updateTask", () => {
     expect(before).toMatchObject({ dueOverridden: false, customized: false });
     await updateTask(owner, t.id, { dueOn: "2026-10-30" });
     expect(await getTask(t.id)).toMatchObject({ dueOverridden: true, customized: true });
-    await updateTask(owner, t.id, {
-      dueOn: "2026-10-27",
-      restoreFlags: { dueOverridden: false, customized: false },
-    });
+    await updateTask(owner, t.id, { dueOn: "2026-10-27", restoreFlags: true });
     const row = await getTask(t.id);
     expect(row).toMatchObject({ dueOverridden: false, customized: false });
     expect(row.dueAt?.toISOString()).toBe("2026-10-27T13:30:00.000Z");
-    expect(
-      await code(
-        updateTask(owner, t.id, {
-          dueOn: "2026-10-31",
-          restoreFlags: { dueOverridden: "no" as never, customized: false },
-        }),
-      ),
-    ).toBe("invalid_input");
+  });
+
+  it("an undo of a due-date edit takes the flags from the audit entry, not the client (AU11)", async () => {
+    const t = await insertTask({ title: "A", eventId, dueAt: new Date("2026-10-27T13:30:00Z") });
+    // A date that is not the reverse of the newest due-date edit: an ordinary edit, the date stays pinned.
+    await updateTask(owner, t.id, { dueOn: "2026-10-31", restoreFlags: true });
+    expect(await getTask(t.id)).toMatchObject({ dueOverridden: true, customized: true });
+    // Its undo goes back to what that edit found: pinned by nobody, not hand-edited.
+    await updateTask(owner, t.id, { dueOn: "2026-10-27", restoreFlags: true });
+    expect(await getTask(t.id)).toMatchObject({ dueOverridden: false, customized: false });
+    // A pinned, hand-edited task cannot be "unpinned" by sending made-up flags with a later date.
+    await updateTask(owner, t.id, { dueOn: "2026-10-29" });
+    await updateTask(owner, t.id, { title: "B" });
+    await updateTask(owner, t.id, { dueOn: "2026-11-02", restoreFlags: true });
+    expect(await getTask(t.id)).toMatchObject({ dueOverridden: true, customized: true });
   });
 
   it("validates and ignores no-op edits", async () => {

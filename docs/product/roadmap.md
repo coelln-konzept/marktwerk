@@ -107,7 +107,7 @@ office tracks field crew tasks and hours on their behalf (staff messaging comes 
 
 ### M1: Events, presets, locations, vendors (≈ 3 weeks)
 - **App shell** (ADR 0019, [UX concept v2](./ux-concept.md)): sidebar, top bar with search/Strg+K + Neu + notifications,
-  pages with Vorschau and detail drawers, event tabs, theme (light/dark/system) and density switch, design tokens +
+  pages with Vorschau and detail drawers, event tabs, theme (light/dark/system) and density switch (Kompakt removed 2026-12-02, UXF2), design tokens +
   base components from the Claude Design output ([`docs/archive/claude-design/a-classic/`](../archive/claude-design/a-classic/INDEX.md))
 - **Übersicht** (start screen, `/`): KPI strip and Dieses Wochenende from events; Heute fällig and the season strip
   fill up as M2–M5 add tasks, permits, hours and payables *(KPI and season strip removed 2026-10-22/29; the Übersicht

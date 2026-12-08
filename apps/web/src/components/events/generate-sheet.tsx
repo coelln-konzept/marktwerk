@@ -26,6 +26,7 @@ import {
   planRuleMonths,
   planRuleStart,
   rruleDatesInYear,
+  shiftClickDays,
   suggestPlanRule,
   weekday,
 } from "@marktwerk/core";
@@ -526,10 +527,8 @@ export function GenerateSheet({
     setSelected((current) => {
       const set = new Set(current);
       if (shift && lastClicked && lastClicked !== day) {
-        // Shift-click: the same weekday at every week between the last click and this one.
-        const [a, b] = lastClicked < day ? [lastClicked, day] : [day, lastClicked];
-        for (let d = a; d <= b; d = addDays(d, 7)) if (weekday(d) === weekday(day)) set.add(d);
-        if (weekday(lastClicked) === weekday(day)) set.add(day);
+        // Shift-click: the weekdays of both clicks, every week between them (Sa to a later So: every weekend).
+        for (const d of shiftClickDays(lastClicked, day)) set.add(d);
       } else if (set.has(day)) {
         set.delete(day);
       } else {
@@ -583,6 +582,11 @@ export function GenerateSheet({
                   ? t(`errors.${undone.error}` as never)
                   : t("single.errors.generic"),
             );
+            return;
+          }
+          // Nothing undone (every date was worked on since) is no success; stay on the page (AU21).
+          if (undone.data === 0) {
+            showError(t("undoTooLate"));
             return;
           }
           // The page we moved to belonged to one of the undone events.

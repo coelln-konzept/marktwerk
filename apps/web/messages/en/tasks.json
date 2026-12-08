@@ -210,7 +210,22 @@
       "contactRemoved": "{name} removed the contact “{contact}”",
       "carryForward": "{name} took the task over for future dates.",
       "carryForwardRemove": "{name} removed the task from future dates.",
-      "carryForwardUndo": "{name} undid taking the task over for future dates."
+      "carryForwardUndo": "{name} undid taking the task over for future dates.",
+      "createdVia": "Task created: {cause} ({name}).",
+      "effectStatus": "Status from “{from}” to “{to}”: {cause} ({name}).",
+      "effectDue": "Due date changed: {cause} ({name}).",
+      "effectAssign": "Assignee changed: {cause} ({name}).",
+      "effectOther": "Changed: {cause} ({name}).",
+      "cause": {
+        "permit": "permit created or edited",
+        "permit_status": "permit status changed",
+        "permit_condition": "permit conditions changed",
+        "permit_archive": "permit removed or restored",
+        "event_status": "event status changed",
+        "event_duty": "event team changed",
+        "anchor_shift": "event moved",
+        "template": "template applied"
+      }
     },
     "snooze": {
       "title": "Snooze",
