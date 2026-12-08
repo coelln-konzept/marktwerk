@@ -1,7 +1,6 @@
 import { businessDate, can } from "@marktwerk/core";
 import { Bell } from "lucide-react";
-import Link from "next/link";
-import { getLocale, getTranslations } from "next-intl/server";
+import { getLocale } from "next-intl/server";
 import { formatAgo } from "@/lib/format";
 import { HIDDEN_MODULES } from "@/lib/modules";
 import { getActor } from "@/server/actor";
@@ -45,16 +44,11 @@ export async function NotificationBell() {
   );
 }
 
-/** Shown while the bell loads (and a plain link, so the way to the centre is never missing). */
-export async function BellFallback() {
-  const t = await getTranslations("bell");
+/** Shown while the bell loads: a placeholder only (no Benachrichtigungen page to link to since UX-D11). */
+export function BellFallback() {
   return (
-    <Link
-      href="/benachrichtigungen"
-      aria-label={t("label")}
-      className="relative grid size-8 place-items-center rounded-lg hover:bg-hover"
-    >
+    <span aria-hidden className="relative grid size-8 place-items-center rounded-lg">
       <Bell className="size-4" />
-    </Link>
+    </span>
   );
 }

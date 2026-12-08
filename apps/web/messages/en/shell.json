@@ -88,13 +88,7 @@
       "light": "Light",
       "dark": "Dark"
     },
-    "density": "Density",
-    "densities": {
-      "standard": "Standard",
-      "compact": "Compact"
-    },
     "signOut": "Sign out",
-    "settings": "Settings",
     "shortcuts": "Keyboard shortcuts",
     "singleKeys": "Single-key shortcuts"
   },
@@ -173,7 +167,6 @@
       "appointment": "Create meeting",
       "issue": "Report defect",
       "settings": "Open settings",
-      "notifications": "Open notifications",
       "pages": {
         "permits": "Open permits",
         "permitsKeywords": "Permission application",
@@ -229,6 +222,12 @@
   "comingSoon": {
     "title": "Coming later",
     "knowledgeBase": "The knowledge base follows after the core modules."
+  },
+  "notUnlocked": {
+    "title": "{area} – not unlocked yet",
+    "heading": "Not unlocked yet",
+    "hint": "{area} is not unlocked in marktwerk yet. Once this area is added, you will find it here.",
+    "back": "To the overview"
   },
   "status": {
     "event": {

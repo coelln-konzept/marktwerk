@@ -21,6 +21,7 @@ import {
   permit,
   permitRequirement,
   task,
+  venue,
 } from "@marktwerk/db/schema";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { Actor } from "../actor";
@@ -112,6 +113,17 @@ export async function fillLogbookForEvents(
     .where(and(inArray(event.id, eventIds), isNull(event.archivedAt)))
     .orderBy(asc(event.startsOn), asc(event.id));
   if (events.length === 0) return result;
+
+  // Two runs at one Ort at the same time (two tabs, a double click) would both find no season permit and both make
+  // one (AU22). Locking the Orte first makes the second run wait and then see the first one's permits. NO KEY UPDATE:
+  // the new events' foreign keys already hold KEY SHARE on these rows, which FOR UPDATE would deadlock against.
+  const venueIds = [...new Set(events.map((e) => e.venueId))].sort();
+  await tx
+    .select({ id: venue.id })
+    .from(venue)
+    .where(inArray(venue.id, venueIds))
+    .orderBy(venue.id)
+    .for("no key update");
 
   const requirements = await tx
     .select()

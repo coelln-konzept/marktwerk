@@ -53,7 +53,7 @@ export function LoginForm({ next }: { next: string }) {
     const locale = (data.user as { locale?: string }).locale ?? "de";
     // biome-ignore lint/suspicious/noDocumentCookie: simple client-side preference cookie
     document.cookie = `${LOCALE_COOKIE}=${locale}; path=/; max-age=31536000; samesite=lax`;
-    // Only the theme/density cookies: a failure here must not keep the person from signing in.
+    // Only the theme cookie: a failure here must not keep the person from signing in.
     await restoreDisplayPreferences().catch(() => {});
     router.replace(next as never);
     router.refresh();

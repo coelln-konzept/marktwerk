@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { CircleAlert, FilePen, Info, Lock, Minus, Plus, RefreshCw, X } from "lucide-react";
+import { CircleAlert, Clock, FilePen, Info, Lock, Minus, Plus, RefreshCw, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
@@ -43,6 +43,8 @@ export function PushSheet({ preview, closeHref }: { preview: PushPreview; closeH
   const close = () => router.replace(closeHref as never, { scroll: false });
   const chosen = preview.targets.filter((x) => selected.has(x.templateId) && !blockedBy(x));
   const chosenMarkets = chosen.filter((x) => x.level === "market").length;
+  /** New tasks of the picked markets' upcoming dates that are created due today (UX-D17). */
+  const dueNow = applyToDates ? chosen.reduce((n, x) => n + x.dueNowOnDates, 0) : 0;
 
   function toggle(id: string) {
     setSelected((current) => {
@@ -163,6 +165,12 @@ export function PushSheet({ preview, closeHref }: { preview: PushPreview; closeH
                   <span className="inline-flex items-center gap-1 text-muted-foreground">
                     <Lock aria-hidden className="size-3.5" />
                     {t("summary.keep", { count: x.conflict.length })}
+                  </span>
+                )}
+                {applyToDates && x.dueNowOnDates > 0 && (
+                  <span className="inline-flex items-center gap-1 text-status-warn">
+                    <Clock aria-hidden className="size-3.5" />
+                    {t("summary.dueNow", { count: x.dueNowOnDates })}
                   </span>
                 )}
               </span>
@@ -312,6 +320,12 @@ export function PushSheet({ preview, closeHref }: { preview: PushPreview; closeH
                   <span className="block text-muted-foreground">{t("applyToDatesHint")}</span>
                 </span>
               </label>
+            )}
+            {dueNow > 0 && (
+              <p className="flex items-start gap-2 rounded-lg bg-status-warn-bg px-3 py-2 text-small text-status-warn">
+                <Clock aria-hidden className="mt-0.5 size-4 shrink-0" />
+                {t("dueNowTotal", { count: dueNow })}
+              </p>
             )}
             <div className="flex items-center justify-between gap-2">
               <Button disabled={pending} onClick={close}>

@@ -1,3 +1,4 @@
+import { businessDate } from "../dates/business-date";
 import { addDays, weekday } from "../dates/calendar";
 import { holidaysBetween } from "../dates/holidays";
 import { DEFAULT_TIME_ZONE, resolveRelativeDue } from "../dates/relative";
@@ -119,4 +120,39 @@ export function wallClockTime(instant: Date, timeZone: string = DEFAULT_TIME_ZON
   }).formatToParts(instant);
   const part = (type: string) => parts.find((p) => p.type === type)?.value ?? "00";
   return `${part("hour")}:${part("minute")}`;
+}
+
+/**
+ * UX-D17 (decided 2026-12-01): a task that a template version brings to an existing date ("Auf Veranstaltungen
+ * anwenden…", "auch auf kommende Termine anwenden") and whose due date has already passed is created **due
+ * today** instead of overdue. "Passed" = its due day (company time zone) is before `today`; a due time earlier
+ * today is not passed. Today keeps the task's wall-clock time (the item's due time or the company default), so
+ * it stays correct across DST changes. `dueAt` in ms since epoch; null (no anchor yet) stays null.
+ */
+export function catchUpDue(
+  dueAt: number | null,
+  today: string,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): { dueAt: number | null; caughtUp: boolean } {
+  if (dueAt === null) return { dueAt, caughtUp: false };
+  const instant = new Date(dueAt);
+  if (businessDate(instant, timeZone) >= today) return { dueAt, caughtUp: false };
+  const time = wallClockTime(instant, timeZone);
+  return { dueAt: resolveRelativeDue(today, 0, time, timeZone).getTime(), caughtUp: true };
+}
+
+/**
+ * Whether an existing task's due instant is the one {@link catchUpDue} gave its item on the day the task was
+ * created (`createdOn`, company time zone): then it was created due today on purpose and a later merge must not
+ * move it back to the passed date of its item (that would look like a schedule change every time).
+ */
+export function isCaughtUpDue(
+  taskDueAt: number | null,
+  createdOn: string,
+  itemDueAt: number | null,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): boolean {
+  if (taskDueAt === null || itemDueAt === null) return false;
+  const caught = catchUpDue(itemDueAt, createdOn, timeZone);
+  return caught.caughtUp && caught.dueAt === taskDueAt;
 }
