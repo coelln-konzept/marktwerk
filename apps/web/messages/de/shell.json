@@ -88,13 +88,7 @@
       "light": "Hell",
       "dark": "Dunkel"
     },
-    "density": "Dichte",
-    "densities": {
-      "standard": "Standard",
-      "compact": "Kompakt"
-    },
     "signOut": "Abmelden",
-    "settings": "Einstellungen",
     "shortcuts": "Tastenkürzel",
     "singleKeys": "Tastenkürzel mit einzelnen Tasten"
   },
@@ -173,7 +167,6 @@
       "appointment": "Besprechung anlegen",
       "issue": "Mangel melden",
       "settings": "Einstellungen öffnen",
-      "notifications": "Benachrichtigungen öffnen",
       "pages": {
         "permits": "Genehmigungen öffnen",
         "permitsKeywords": "Erlaubnis Antrag",
@@ -229,6 +222,12 @@
   "comingSoon": {
     "title": "Kommt später",
     "knowledgeBase": "Die Wissenssammlung folgt nach den Kernmodulen."
+  },
+  "notUnlocked": {
+    "title": "{area} – noch nicht freigeschaltet",
+    "heading": "Noch nicht freigeschaltet",
+    "hint": "{area} ist in marktwerk noch nicht freigeschaltet. Sobald der Bereich dazukommt, findest du ihn hier.",
+    "back": "Zur Übersicht"
   },
   "status": {
     "event": {

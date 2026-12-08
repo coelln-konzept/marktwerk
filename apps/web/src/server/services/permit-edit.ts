@@ -46,6 +46,7 @@ import {
   type PermitRow,
   type Tx,
 } from "./permits";
+import { auditTaskEffects, auditTasksCreated, statusEffects } from "./task-effects";
 
 // ---------------------------------------------------------------------------------------------
 // Creating a permit by hand
@@ -123,15 +124,25 @@ export async function createPermit(actor: Actor, input: NewPermitInput): Promise
       .returning({ id: permit.id });
     if (!row) throw new Error("insert failed");
     if (applyBy) {
-      await tx.insert(task).values(
-        permitApplyTaskValues({
-          permitId: row.id,
-          requirementTitle: title,
-          eventId: null,
-          applyBy,
-          dutyRoleId: role?.id ?? null,
-          assigneeId: holder,
-        }),
+      const created = await tx
+        .insert(task)
+        .values(
+          permitApplyTaskValues({
+            permitId: row.id,
+            requirementTitle: title,
+            eventId: null,
+            applyBy,
+            dutyRoleId: role?.id ?? null,
+            assigneeId: holder,
+          }),
+        )
+        .returning({ id: task.id });
+      await auditTasksCreated(
+        tx,
+        actor.id,
+        "permit",
+        created.map((t) => t.id),
+        { permitId: row.id },
       );
     }
     await audit(tx, actor.id, [
@@ -236,11 +247,19 @@ export function conditionKey(permitId: string, text: string): string {
  * (the undo of its removal, or typed again) reopens its cancelled task instead of making a second one (AU19). Due the
  * day before the first upcoming event the permit covers (none → no due date).
  */
-async function syncConditionTasks(tx: Tx, p: PermitRow, conditions: string[], today: string) {
+async function syncConditionTasks(
+  tx: Tx,
+  actorId: string,
+  p: PermitRow,
+  conditions: string[],
+  today: string,
+) {
   const existing = await tx
-    .select({ id: task.id, key: task.templateStableKey, status: task.status })
+    .select({ id: task.id, key: task.templateStableKey, from: task.status })
     .from(task)
-    .where(and(eq(task.permitId, p.id), eq(task.source, "permit_condition")));
+    .where(and(eq(task.permitId, p.id), eq(task.source, "permit_condition")))
+    .orderBy(task.id)
+    .for("update");
   const have = new Map(existing.map((t) => [t.key, t]));
   const wanted = new Map(conditions.map((text) => [conditionKey(p.id, text), text]));
 
@@ -267,21 +286,32 @@ async function syncConditionTasks(tx: Tx, p: PermitRow, conditions: string[], to
 
   const created = [...wanted].filter(([key]) => !have.has(key));
   if (created.length > 0) {
-    await tx.insert(task).values(
-      created.map(([key, text]) => ({
-        permitId: p.id,
-        source: "permit_condition" as const,
-        templateStableKey: key,
-        title: text,
-        phase: "pre" as const,
-        category: "permits" as const,
-        dutyRoleId: role?.id ?? null,
-        assigneeId: p.responsibleStaffMemberId,
-        dueAt: dueDay ? dueAtOf(dueDay) : null,
-      })),
+    const rows = await tx
+      .insert(task)
+      .values(
+        created.map(([key, text]) => ({
+          permitId: p.id,
+          source: "permit_condition" as const,
+          templateStableKey: key,
+          title: text,
+          phase: "pre" as const,
+          category: "permits" as const,
+          dutyRoleId: role?.id ?? null,
+          assigneeId: p.responsibleStaffMemberId,
+          dueAt: dueDay ? dueAtOf(dueDay) : null,
+        })),
+      )
+      .returning({ id: task.id });
+    // Each condition's task says where it came from (AU27).
+    await auditTasksCreated(
+      tx,
+      actorId,
+      "permit_condition",
+      rows.map((r) => r.id),
+      { permitId: p.id },
     );
   }
-  const back = existing.filter((t) => t.key && wanted.has(t.key) && t.status === "cancelled");
+  const back = existing.filter((t) => t.key && wanted.has(t.key) && t.from === "cancelled");
   if (back.length > 0) {
     await tx
       .update(task)
@@ -292,9 +322,12 @@ async function syncConditionTasks(tx: Tx, p: PermitRow, conditions: string[], to
           back.map((t) => t.id),
         ),
       );
+    await auditTaskEffects(tx, actorId, "permit_condition", statusEffects(back, "todo"), {
+      permitId: p.id,
+    });
   }
   const dropped = existing.filter(
-    (t) => t.key && !wanted.has(t.key) && (OPEN_TASK as readonly string[]).includes(t.status),
+    (t) => t.key && !wanted.has(t.key) && (OPEN_TASK as readonly string[]).includes(t.from),
   );
   if (dropped.length > 0) {
     await tx
@@ -306,6 +339,9 @@ async function syncConditionTasks(tx: Tx, p: PermitRow, conditions: string[], to
           dropped.map((t) => t.id),
         ),
       );
+    await auditTaskEffects(tx, actorId, "permit_condition", statusEffects(dropped, "cancelled"), {
+      permitId: p.id,
+    });
   }
   return { created: created.length, cancelled: dropped.length, reopened: back.length };
 }
@@ -316,7 +352,7 @@ async function syncConditionTasks(tx: Tx, p: PermitRow, conditions: string[], to
  * linked to it; a cancelled one does not count). Assigned like the logbook fill does it: the responsible person, else
  * the "permits" duty holder.
  */
-async function ensureApplyTask(tx: Tx, p: PermitRow, applyBy: string) {
+async function ensureApplyTask(tx: Tx, actorId: string, p: PermitRow, applyBy: string) {
   if (!isUnfiled(p.status)) return;
   const [applying] = await tx
     .select({ id: task.id })
@@ -340,15 +376,25 @@ async function ensureApplyTask(tx: Tx, p: PermitRow, applyBy: string) {
         .from(permitRequirement)
         .where(eq(permitRequirement.id, p.requirementId))
     : [];
-  await tx.insert(task).values(
-    permitApplyTaskValues({
-      permitId: p.id,
-      requirementTitle: req?.title ?? p.title,
-      eventId: null,
-      applyBy,
-      dutyRoleId: role?.id ?? null,
-      assigneeId: p.responsibleStaffMemberId ?? role?.defaultStaffMemberId ?? null,
-    }),
+  const created = await tx
+    .insert(task)
+    .values(
+      permitApplyTaskValues({
+        permitId: p.id,
+        requirementTitle: req?.title ?? p.title,
+        eventId: null,
+        applyBy,
+        dutyRoleId: role?.id ?? null,
+        assigneeId: p.responsibleStaffMemberId ?? role?.defaultStaffMemberId ?? null,
+      }),
+    )
+    .returning({ id: task.id });
+  await auditTasksCreated(
+    tx,
+    actorId,
+    "permit",
+    created.map((t) => t.id),
+    { permitId: p.id },
   );
 }
 
@@ -407,9 +453,10 @@ export async function updatePermit(
     if ("applyBy" in update) {
       // The open "beantragen" task follows; a cleared date clears its due date (AU19).
       const applyBy = update.applyBy as string | null;
-      await tx
-        .update(task)
-        .set({ dueAt: applyBy ? dueAtOf(applyBy) : null })
+      const dueAt = applyBy ? dueAtOf(applyBy) : null;
+      const following = await tx
+        .select({ id: task.id, dueAt: task.dueAt })
+        .from(task)
         .where(
           and(
             eq(task.permitId, id),
@@ -417,13 +464,39 @@ export async function updatePermit(
             eq(task.dueOverridden, false),
             inArray(task.status, [...OPEN_TASK]),
           ),
-        );
-      if (applyBy) await ensureApplyTask(tx, updated, applyBy);
+        )
+        .orderBy(task.id)
+        .for("update");
+      if (following.length > 0)
+        await tx
+          .update(task)
+          .set({ dueAt })
+          .where(
+            inArray(
+              task.id,
+              following.map((t) => t.id),
+            ),
+          );
+      await auditTaskEffects(
+        tx,
+        actor.id,
+        "permit",
+        following
+          .filter((t) => (t.dueAt?.getTime() ?? null) !== (dueAt?.getTime() ?? null))
+          .map((t) => ({
+            taskId: t.id,
+            before: { dueAt: t.dueAt?.toISOString() ?? null },
+            after: { dueAt: dueAt?.toISOString() ?? null },
+          })),
+        { permitId: id },
+      );
+      if (applyBy) await ensureApplyTask(tx, actor.id, updated, applyBy);
     }
     if ("responsibleStaffMemberId" in update) {
-      await tx
-        .update(task)
-        .set({ assigneeId: updated.responsibleStaffMemberId })
+      const assigneeId = updated.responsibleStaffMemberId;
+      const following = await tx
+        .select({ id: task.id, assigneeId: task.assigneeId })
+        .from(task)
         .where(
           and(
             eq(task.permitId, id),
@@ -431,10 +504,35 @@ export async function updatePermit(
             eq(task.assigneeOverridden, false),
             inArray(task.status, [...OPEN_TASK]),
           ),
-        );
+        )
+        .orderBy(task.id)
+        .for("update");
+      if (following.length > 0)
+        await tx
+          .update(task)
+          .set({ assigneeId })
+          .where(
+            inArray(
+              task.id,
+              following.map((t) => t.id),
+            ),
+          );
+      await auditTaskEffects(
+        tx,
+        actor.id,
+        "permit",
+        following
+          .filter((t) => t.assigneeId !== assigneeId)
+          .map((t) => ({
+            taskId: t.id,
+            before: { assigneeId: t.assigneeId },
+            after: { assigneeId },
+          })),
+        { permitId: id },
+      );
     }
     if ("conditions" in update)
-      await syncConditionTasks(tx, updated, updated.conditions, businessDate());
+      await syncConditionTasks(tx, actor.id, updated, updated.conditions, businessDate());
 
     await audit(tx, actor.id, [
       {

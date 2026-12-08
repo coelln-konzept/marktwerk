@@ -548,6 +548,18 @@ describe("draft items", () => {
     expect(await codeOf(restoreTemplateItems(owner, draftId, [], null, null))).toBe(
       "invalid_input",
     );
+    // The same field rules as a new row (AU27): an "undo" cannot bring in what the editor refuses.
+    expect(
+      await codeOf(
+        restoreTemplateItems(
+          owner,
+          draftId,
+          [{ ...baseItem({ title: "Weit weg", offsetDays: 100_000 }), key: "weit" }],
+          null,
+          null,
+        ),
+      ),
+    ).toBe("invalid_offset");
     expect((await itemsOf(draftId)).map((i) => i.stableKey)).toEqual(["eins", "drei"]);
   });
 

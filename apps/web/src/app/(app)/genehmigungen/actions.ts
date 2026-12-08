@@ -67,15 +67,10 @@ export async function changePermitStatus(id: string, to: string, details?: Permi
 }
 
 /** Undo toast of changePermitStatus. */
-export async function undoPermitStatus(
-  id: string,
-  expected: PermitStatusState["status"],
-  previous: PermitStatusState,
-  closedTaskIds: string[],
-) {
+export async function undoPermitStatus(id: string, expected: PermitStatusState["status"]) {
   await requirePermission("permit", "write");
   const actor = await getActor();
-  return guarded(() => restorePermitStatus(actor, id, expected, previous, closedTaskIds));
+  return guarded(() => restorePermitStatus(actor, id, expected));
 }
 
 /** "Abgelehnt" in the "…" menu: back to Fehlt with `rejected_on`; the undo toast uses `undoPermitStatus`. */
