@@ -243,7 +243,7 @@ describe("permit status", () => {
     expect(applied.closedTaskIds).toContain(linked.id);
     expect((await taskTitled(id as string, PRUEFEN)).status).toBe("todo");
 
-    await restorePermitStatus(owner, permitId, "applied", applied.previous, applied.closedTaskIds);
+    await restorePermitStatus(owner, permitId, "applied");
     expect((await taskTitled(id as string, MARKT)).status).toBe("todo");
 
     const granted = await setPermitStatus(owner, permitId, "granted");

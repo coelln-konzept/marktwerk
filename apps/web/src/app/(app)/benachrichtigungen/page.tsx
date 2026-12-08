@@ -37,6 +37,11 @@ export async function generateMetadata(): Promise<Metadata> {
 const PATH = "/benachrichtigungen";
 
 /**
+ * Not reachable since UX-D11 (2026-12-01): `next.config.ts` redirects `/benachrichtigungen` and its sub-routes to
+ * the Übersicht, which is the one place for what needs attention. The page and its actions stay until the product
+ * owner decides where "Alle gelesen", the personal inbox (staff/field) and the company center's filters, "Später"
+ * and "Zurückgestellt" go, if anywhere.
+ *
  * Benachrichtigungen: the inbox of the signed-in person. States unread / read / done / saved, "Später"
  * snooze, "Alle gelesen", filter by kind. Notifications belong to a staff member, so a login without a
  * staff record sees an explanation instead of a list.

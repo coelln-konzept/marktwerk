@@ -146,7 +146,7 @@ export function CompleteButton({
       );
       if (!result.ok) return fail(result.error);
       setOpen(false);
-      const { next, completionId, previous, odometer, payableId } = result.data;
+      const { next, completionId, payableId } = result.data;
       const nextText =
         next.nextDueOn && next.nextDueKm !== null
           ? tc("nextBoth", {
@@ -164,9 +164,7 @@ export function CompleteButton({
           : tc("savedNoNext"),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await callAction(() =>
-            undoCompletionAction(completionId, previous, odometer, payableId),
-          );
+          const undone = await callAction(() => undoCompletionAction(completionId));
           if (undone.ok) showToast({ message: tc("reverted") });
           else showError(errorText(undone.error));
         },

@@ -29,6 +29,7 @@ import {
   PermitInputError,
   type Tx,
 } from "./permits";
+import { auditTaskEffects, statusEffects } from "./task-effects";
 import { completeTasksForPermit } from "./task-status";
 
 // ---------------------------------------------------------------------------------------------
@@ -180,17 +181,9 @@ export async function setPermitStatus(
     }
     if (to === "applied" || to === "granted" || to === "not_required" || to === "superseded") {
       const done = to === "applied" || to === "granted";
-      const closed = await tx
-        .update(task)
-        .set(
-          done
-            ? {
-                status: "done",
-                completedAt: new Date(),
-                completedByStaffMemberId: actor.staffMemberId,
-              }
-            : { status: "cancelled" },
-        )
+      const own = await tx
+        .select({ id: task.id, from: task.status })
+        .from(task)
         .where(
           and(
             eq(task.permitId, id),
@@ -198,8 +191,35 @@ export async function setPermitStatus(
             inArray(task.status, [...OPEN_TASK]),
           ),
         )
-        .returning({ id: task.id });
-      closedTaskIds = [...closedTaskIds, ...closed.map((t) => t.id)];
+        .orderBy(task.id)
+        .for("update");
+      if (own.length > 0)
+        await tx
+          .update(task)
+          .set(
+            done
+              ? {
+                  status: "done",
+                  completedAt: new Date(),
+                  completedByStaffMemberId: actor.staffMemberId,
+                }
+              : { status: "cancelled" },
+          )
+          .where(
+            inArray(
+              task.id,
+              own.map((t) => t.id),
+            ),
+          );
+      // The permit's own tasks say in their Verlauf why they closed (AU27).
+      await auditTaskEffects(
+        tx,
+        actor.id,
+        "permit_status",
+        statusEffects(own, done ? "done" : "cancelled"),
+        { permitId: id },
+      );
+      closedTaskIds = [...closedTaskIds, ...own.map((t) => t.id)];
     }
     await audit(tx, actor.id, [
       {
@@ -211,6 +231,8 @@ export async function setPermitStatus(
           to,
           closedTaskIds,
           ...(Object.keys(step).length > 0 ? { details: step } : {}),
+          // What the undo toast writes back (AU11: never taken from the client).
+          previous,
         },
       },
     ]);
@@ -221,73 +243,127 @@ export async function setPermitStatus(
 }
 
 /**
- * Undo of `setPermitStatus`: only while the permit still has the status the toast was created for.
- * Writes the previous status and dates back and reopens the tasks that were closed with it.
+ * Undo of `setPermitStatus` / `rejectPermit` (toast): reads the previous state and the tasks that were closed from
+ * the newest status entry of the permit (AU11: the client only names the permit and the status it expects). Only
+ * while that entry produced the status the permit still has (nobody changed it since) and is not itself an undo;
+ * otherwise `conflict`. Entries from before AU11 carry no `previous` and are not undoable.
  */
 export async function restorePermitStatus(
   actor: Actor,
   id: string,
-  expected: PermitStatus,
-  previous: PermitStatusState,
-  closedTaskIds: string[],
+  expected: string,
 ): Promise<{ changed: boolean }> {
   if (!can(actor.role, "permit", "write")) forbidden();
-  if (!isPermitStatus(previous.status)) throw new PermitInputError("invalid_status");
+  if (!isPermitStatus(expected)) throw new PermitInputError("invalid_status");
+  if (!isUuid(id)) throw new PermitInputError("not_found");
   return db.transaction(async (tx) => {
     const current = await lockPermit(tx, id);
     if (current.status !== expected) throw new PermitInputError("conflict");
-    // An old toast or log entry may name a retired value: it is written as what it means now (Fehlt).
-    const status = livePermitStatus(previous.status);
-    const restore: Partial<typeof permit.$inferInsert> = {
-      status,
-      appliedAt: checkedDate(previous.appliedAt),
-      grantedAt: checkedDate(previous.grantedAt),
-    };
-    // The fields the step wrote as well (beantragt / genehmigt with details).
-    if ("expectedDecisionOn" in previous)
-      restore.expectedDecisionOn = checkedDate(previous.expectedDecisionOn);
-    if ("validFrom" in previous) restore.validFrom = checkedDate(previous.validFrom);
-    if ("validUntil" in previous) restore.validUntil = checkedDate(previous.validUntil);
-    if ("referenceNo" in previous)
-      restore.referenceNo = checkedText(previous.referenceNo, MAX_REFERENCE);
-    if ("rejectedOn" in previous) restore.rejectedOn = checkedDate(previous.rejectedOn);
-    await tx.update(permit).set(restore).where(eq(permit.id, id));
-    const ids = closedTaskIds.filter(isUuid);
-    let reopened: string[] = [];
-    if (ids.length > 0) {
-      const rows = await tx
-        .update(task)
-        .set({ status: "todo", completedAt: null, completedByStaffMemberId: null })
-        .where(
-          and(
-            inArray(task.id, ids),
-            eq(task.permitId, id),
-            or(eq(task.status, "done"), eq(task.status, "cancelled")),
-            // Tasks of a cancelled event stay cancelled with it (cancel cascade); tasks without an event are unaffected.
-            or(
-              isNull(task.eventId),
-              notInArray(
-                task.eventId,
-                tx.select({ id: event.id }).from(event).where(eq(event.status, "cancelled")),
-              ),
+    const [last] = await tx
+      .select({ diff: auditLog.diff })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.entityType, "permit"),
+          eq(auditLog.entityId, id),
+          inArray(auditLog.action, ["permit.status", "permit.reject"]),
+        ),
+      )
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(1);
+    const diff = (last?.diff ?? null) as {
+      to?: unknown;
+      undo?: unknown;
+      previous?: PermitStatusState;
+      closedTaskIds?: unknown;
+    } | null;
+    if (
+      !diff ||
+      diff.to !== expected ||
+      diff.undo === true ||
+      !diff.previous ||
+      !isPermitStatus(diff.previous.status)
+    )
+      throw new PermitInputError("conflict");
+    const closedTaskIds = Array.isArray(diff.closedTaskIds)
+      ? diff.closedTaskIds.filter((v): v is string => typeof v === "string")
+      : [];
+    return writeRestore(tx, actor, id, current.status, diff.previous, closedTaskIds);
+  });
+}
+
+/**
+ * Writes `previous` (server-side values only: an audit entry or the permit itself) back and reopens the tasks that
+ * were closed with the step. Audited as "permit.status" with `undo`.
+ */
+async function writeRestore(
+  tx: Tx,
+  actor: Actor,
+  id: string,
+  from: PermitStatus,
+  previous: PermitStatusState,
+  closedTaskIds: string[],
+): Promise<{ changed: boolean }> {
+  // An old log entry may name a retired value: it is written as what it means now (Fehlt).
+  const status = livePermitStatus(previous.status);
+  const restore: Partial<typeof permit.$inferInsert> = {
+    status,
+    appliedAt: checkedDate(previous.appliedAt),
+    grantedAt: checkedDate(previous.grantedAt),
+  };
+  // The fields the step wrote as well (beantragt / genehmigt with details).
+  if ("expectedDecisionOn" in previous)
+    restore.expectedDecisionOn = checkedDate(previous.expectedDecisionOn);
+  if ("validFrom" in previous) restore.validFrom = checkedDate(previous.validFrom);
+  if ("validUntil" in previous) restore.validUntil = checkedDate(previous.validUntil);
+  if ("referenceNo" in previous)
+    restore.referenceNo = checkedText(previous.referenceNo, MAX_REFERENCE);
+  if ("rejectedOn" in previous) restore.rejectedOn = checkedDate(previous.rejectedOn);
+  await tx.update(permit).set(restore).where(eq(permit.id, id));
+  const ids = closedTaskIds.filter(isUuid);
+  let reopened: string[] = [];
+  if (ids.length > 0) {
+    const rows = await tx
+      .select({ id: task.id, from: task.status })
+      .from(task)
+      .where(
+        and(
+          inArray(task.id, ids),
+          eq(task.permitId, id),
+          or(eq(task.status, "done"), eq(task.status, "cancelled")),
+          // Tasks of a cancelled event stay cancelled with it (cancel cascade); tasks without an event are unaffected.
+          or(
+            isNull(task.eventId),
+            notInArray(
+              task.eventId,
+              tx.select({ id: event.id }).from(event).where(eq(event.status, "cancelled")),
             ),
           ),
-        )
-        .returning({ id: task.id });
-      reopened = rows.map((r) => r.id);
-    }
-    await audit(tx, actor.id, [
-      {
-        action: "permit.status",
-        entityType: "permit",
-        entityId: id,
-        diff: { from: current.status, to: status, undo: true, reopenedTaskIds: reopened },
-      },
-    ]);
-    if (status === "granted" || status === "not_required")
-      await autoConfirmEventsOfPermit(tx, actor, id, "permit_status");
-    return { changed: true };
-  });
+        ),
+      )
+      .orderBy(task.id)
+      .for("update");
+    reopened = rows.map((r) => r.id);
+    if (reopened.length > 0)
+      await tx
+        .update(task)
+        .set({ status: "todo", completedAt: null, completedByStaffMemberId: null })
+        .where(inArray(task.id, reopened));
+    await auditTaskEffects(tx, actor.id, "permit_status", statusEffects(rows, "todo"), {
+      permitId: id,
+    });
+  }
+  await audit(tx, actor.id, [
+    {
+      action: "permit.status",
+      entityType: "permit",
+      entityId: id,
+      diff: { from, to: status, undo: true, reopenedTaskIds: reopened },
+    },
+  ]);
+  if (status === "granted" || status === "not_required")
+    await autoConfirmEventsOfPermit(tx, actor, id, "permit_status");
+  return { changed: true };
 }
 
 /**
@@ -326,13 +402,18 @@ export async function reinstatePermit(
   const closedTaskIds = Array.isArray(diff.closedTaskIds)
     ? diff.closedTaskIds.filter((v): v is string => typeof v === "string")
     : [];
-  const result = await restorePermitStatus(
-    actor,
-    id,
-    "superseded",
-    { status, appliedAt: current.appliedAt, grantedAt: current.grantedAt },
-    closedTaskIds,
-  );
+  const result = await db.transaction(async (tx) => {
+    const locked = await lockPermit(tx, id);
+    if (locked.status !== "superseded") throw new PermitInputError("conflict");
+    return writeRestore(
+      tx,
+      actor,
+      id,
+      "superseded",
+      { status, appliedAt: locked.appliedAt, grantedAt: locked.grantedAt },
+      closedTaskIds,
+    );
+  });
   return { ...result, status, closedTaskIds };
 }
 
@@ -374,6 +455,7 @@ export async function rejectPermit(
           rejectedOn,
           appliedAt: current.appliedAt,
           expectedDecisionOn: current.expectedDecisionOn,
+          previous,
         },
       },
     ]);

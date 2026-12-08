@@ -159,14 +159,12 @@ export function PermitStatusFlow({
     code === NETWORK_ERROR ? "offline" : code === SERVER_ERROR ? "server" : null;
   const watchFollowUp = status === "applied" && (answerOverdue || !dates.expectedDecisionOn);
 
-  function undoToast(message: string, to: PermitStatus, data: StatusResult) {
+  function undoToast(message: string, to: PermitStatus) {
     showToast({
       message,
       actionLabel: t("undo"),
       onAction: async () => {
-        const undone = await callAction(() =>
-          undoPermitStatus(permitId, to, data.previous, data.closedTaskIds),
-        );
+        const undone = await callAction(() => undoPermitStatus(permitId, to));
         if (undone.ok) showToast({ message: t("reverted") });
         else showError(errorText(undone.error));
       },
@@ -190,7 +188,7 @@ export function PermitStatusFlow({
       if (!result.ok) return showError(errorText(result.error));
       if (!result.data.changed)
         return showToast({ message: t("statusUnchanged", { status: label(to) }) });
-      undoToast(statusMessage(to, result.data), to, result.data);
+      undoToast(statusMessage(to, result.data), to);
     });
   }
 
@@ -323,7 +321,7 @@ export function PermitStatusFlow({
       if (!result.data.changed)
         return showToast({ message: t("statusUnchanged", { status: label(which) }) });
       const unwatched = which === "applied" && details.expectedDecisionOn === null;
-      undoToast(statusMessage(which, result.data, unwatched), which, result.data);
+      undoToast(statusMessage(which, result.data, unwatched), which);
     });
   }
 
@@ -336,9 +334,7 @@ export function PermitStatusFlow({
         message: t("rejectedToast", { date: formatDateShortYear(today, locale, today) }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await callAction(() =>
-            undoPermitStatus(permitId, "not_started", result.data.previous, []),
-          );
+          const undone = await callAction(() => undoPermitStatus(permitId, "not_started"));
           if (undone.ok) showToast({ message: t("reverted") });
           else showError(errorText(undone.error));
         },

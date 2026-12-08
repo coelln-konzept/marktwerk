@@ -585,6 +585,11 @@ export function GenerateSheet({
             );
             return;
           }
+          // Nothing undone (every date was worked on since) is no success; stay on the page (AU21).
+          if (undone.data === 0) {
+            showError(t("undoTooLate"));
+            return;
+          }
           // The page we moved to belonged to one of the undone events.
           router.push("/veranstaltungen" as never);
         },
