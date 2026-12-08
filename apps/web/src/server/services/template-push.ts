@@ -22,7 +22,12 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
-import { type ApplyResult, applyTemplateToUpcomingEvents } from "./template-propagation";
+import type { TemplateItemRow } from "./task-instantiation";
+import {
+  type ApplyResult,
+  applyTemplateToUpcomingEvents,
+  countDueNowOnUpcomingEvents,
+} from "./template-propagation";
 import { itemFields, publishItemsAsVersion } from "./templates";
 
 /*
@@ -73,6 +78,11 @@ export type PushTargetPlan = {
   remove: { key: string; title: string; parentKey: string | null }[];
   /** add + update + offered removals */
   size: number;
+  /**
+   * Market targets: new tasks the upcoming dates would get due today with "auch auf kommende Termine anwenden",
+   * because their date has passed (UX-D17, "n sofort fällig"); 0 otherwise.
+   */
+  dueNowOnDates: number;
 };
 
 export type PushPreview = {
@@ -256,6 +266,7 @@ async function planTargets(tx: Tx, source: Source, only?: string[]): Promise<Pla
           parentKey: i.parentKey,
         })),
         size: itemDiffSize(diff),
+        dueNowOnDates: 0,
       },
     });
   }
@@ -276,6 +287,14 @@ export async function previewTemplatePush(actor: Actor, templateId: string): Pro
   return db.transaction(async (tx) => {
     const source = await loadSource(tx, templateId);
     const planned = await planTargets(tx, source);
+    for (const p of planned) {
+      if (!p.ownerPresetId || p.plan.upToDate || p.plan.hasDraft || p.plan.size === 0) continue;
+      p.plan.dueNowOnDates = await countDueNowOnUpcomingEvents(
+        tx,
+        p.plan.templateId,
+        pushedVersion(p, source),
+      );
+    }
     return {
       templateId: source.id,
       templateName: source.name,
@@ -285,6 +304,35 @@ export async function previewTemplatePush(actor: Actor, templateId: string): Pro
       targets: planned.map((p) => p.plan),
     };
   });
+}
+
+/**
+ * The version a market target would publish (`applyItemDiff` without removals: they add no task), as the date
+ * propagation reads it. Never written; the ids are placeholders.
+ */
+function pushedVersion(p: Planned, source: Source) {
+  const next = applyItemDiff(source.items, p.target, p.diff, new Set<string>());
+  const now = new Date();
+  const items = next.map(
+    ({ stableKey, ...fields }, sort) =>
+      ({
+        ...fields,
+        contactRole: fields.contactRole ?? null,
+        id: `push-preview:${stableKey}`,
+        versionId: "push-preview",
+        stableKey,
+        sort,
+        createdAt: now,
+        updatedAt: now,
+      }) as TemplateItemRow,
+  );
+  return {
+    templateId: p.plan.templateId,
+    templateName: p.plan.name,
+    versionId: "push-preview",
+    version: p.plan.targetVersion + 1,
+    items,
+  };
 }
 
 export type PushPick = {

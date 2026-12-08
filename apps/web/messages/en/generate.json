@@ -57,7 +57,7 @@
       "span": "further days of the event",
       "own": "already planned (this market)"
     },
-    "shiftHint": "+ click: same weekday in between",
+    "shiftHint": "+ click: same weekdays in between",
     "summary": "{count, plural, =0 {No dates selected yet} one {# date selected} other {# dates selected}}",
     "clearAll": "Clear all",
     "merge": {
@@ -91,10 +91,12 @@
     "creating": "Creating …",
     "created": "{count, plural, one {# event created} other {# events created}}",
     "undo": "Undo",
+    "undoTooLate": "Can no longer be undone: the events have already been worked on.",
     "errors": {
       "no_dates": "Please select at least one date.",
       "too_many_dates": "Too many dates at once (max. 60).",
       "invalid_date": "A date is invalid.",
+      "date_out_of_range": "A date is outside the years that can be planned (last year to five years ahead).",
       "preset_not_found": "This market no longer exists or is inactive.",
       "invalid_selection": "Invalid selection.",
       "invalid_duration": "An event lasts 1 to 14 days.",
@@ -295,6 +297,7 @@
       "no_dates": "Please select at least one date.",
       "too_many_dates": "Too many dates at once (at most 60 per market and 400 in total).",
       "invalid_date": "A date is invalid.",
+      "date_out_of_range": "A date is outside the years that can be planned (last year to five years ahead).",
       "date_out_of_season": "A date is outside the chosen season.",
       "invalid_season": "The season is invalid.",
       "invalid_selection": "Invalid selection.",

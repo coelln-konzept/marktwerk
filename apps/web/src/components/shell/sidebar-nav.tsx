@@ -203,6 +203,8 @@ export function SidebarNav({
       )}
       {/* A labelled complementary landmark (a dialog while the phone panel is open), so the logo row is inside a landmark too. */}
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: a dialog only while the phone panel is open */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only listens for clicks on the links inside it */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: Enter on a link fires the same click */}
       <div
         ref={panelRef}
         tabIndex={-1}
@@ -211,6 +213,13 @@ export function SidebarNav({
         aria-modal={mobileOpen ? true : undefined}
         aria-label={navLabel}
         data-closed={navOpen ? undefined : ""}
+        // A tap on the entry of the page already shown (or the logo on the Übersicht) changes no route, so the
+        // route effect above never closes the phone panel: close it here (AU25).
+        onClick={(event) => {
+          const link = (event.target as Element).closest("a[href]");
+          if (link instanceof HTMLAnchorElement && link.pathname === window.location.pathname)
+            setNavOpen(false);
+        }}
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex w-[232px] shrink-0 flex-col gap-0.5 border-sidebar-border border-r bg-sidebar px-2 py-3 text-sidebar-foreground transition-[transform,visibility] focus:outline-none max-lg:data-[closed]:invisible lg:sticky lg:top-0 lg:h-svh lg:translate-x-0 print:hidden",
           navOpen ? "translate-x-0" : "-translate-x-full",

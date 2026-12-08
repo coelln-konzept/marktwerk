@@ -8,6 +8,7 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { lockPermit, OPEN_TASK, type Tx } from "./permits";
+import { auditTaskEffects, statusEffects } from "./task-effects";
 
 // ---------------------------------------------------------------------------------------------
 // Archive
@@ -47,6 +48,16 @@ export async function archivePermit(
             open.map((t) => t.id),
           ),
         );
+    await auditTaskEffects(
+      tx,
+      actor.id,
+      "permit_archive",
+      statusEffects(
+        open.map((t) => ({ id: t.id, from: t.status })),
+        "cancelled",
+      ),
+      { permitId: id },
+    );
     await audit(tx, actor.id, [
       {
         action: "permit.archive",
@@ -70,7 +81,7 @@ export async function archivePermit(
  * SAI7, or migration 0027: `cancelledTasks` on that `permit.archive` entry) come back with it, in the status they
  * had, while they are still cancelled. Returns their ids.
  */
-async function reopenTasksOfArchive(tx: Tx, permitId: string): Promise<string[]> {
+async function reopenTasksOfArchive(tx: Tx, actorId: string, permitId: string): Promise<string[]> {
   const [last] = await tx
     .select({ diff: auditLog.diff })
     .from(auditLog)
@@ -98,18 +109,27 @@ async function reopenTasksOfArchive(tx: Tx, permitId: string): Promise<string[]>
       .set({ status })
       .where(and(eq(task.id, id), eq(task.permitId, permitId), eq(task.status, "cancelled")))
       .returning({ id: task.id });
-    if (rows.length > 0) reopened.push(id);
+    if (rows.length === 0) continue;
+    reopened.push(id);
+    await auditTaskEffects(
+      tx,
+      actorId,
+      "permit_archive",
+      [{ taskId: id, before: { status: "cancelled" }, after: { status } }],
+      { permitId },
+    );
   }
   return reopened;
 }
 
-/** Undo of `archivePermit`. */
+/** Undo of `archivePermit`. A permit that is not archived is left as it is (nothing written, AU27). */
 export async function restorePermit(actor: Actor, id: string): Promise<{ title: string }> {
   if (!can(actor.role, "permit", "delete")) forbidden();
   return db.transaction(async (tx) => {
     const current = await lockPermit(tx, id, true);
+    if (!current.archivedAt) return { title: current.title };
     await tx.update(permit).set({ archivedAt: null }).where(eq(permit.id, id));
-    const reopened = await reopenTasksOfArchive(tx, id);
+    const reopened = await reopenTasksOfArchive(tx, actor.id, id);
     await audit(tx, actor.id, [
       {
         action: "permit.restore",

@@ -20,7 +20,8 @@ export const HIDDEN_MODULES = {
   notifications: false,
   /**
    * Only the bell in the top bar (user test 2026-11: "I don't even need the notification"). The
-   * Benachrichtigungen page stays reachable via Strg+K and the Übersicht's link.
+   * Benachrichtigungen page is folded into the Übersicht (UX-D11): `/benachrichtigungen` redirects to `/`
+   * (`next.config.ts`) and nothing links to it; notifications are still recorded for the digest and e-mail.
    */
   notificationBell: true,
   /** The Aufgaben layer of the Kalender (user test 2026-11): the Kalender shows markets and deadlines only. */
@@ -34,12 +35,12 @@ export const HIDDEN_MODULES = {
   /**
    * The global Board's sidebar entry (handwritten notes 2026-11: it adds nothing the Übersicht, the
    * Veranstaltungen list and each event's Checkliste don't show). Nothing links to `/board` any more ("+ Neu
-   * → Aufgabe" and Strg+K open the new-task dialog on the Übersicht); the route still answers by URL.
+   * → Aufgabe" and Strg+K open the new-task dialog on the Übersicht); the route shows "noch nicht freigeschaltet" (UX-D7).
    */
   globalBoard: true,
   /** Vendor booking (Buchung menu, "Buchung geschlossen" chip): Phase 2. */
   booking: true,
-  /** Wissen's sidebar entry (cleanup 2026-11-10): the page is still a placeholder; the route answers by URL. */
+  /** Wissen's sidebar entry (cleanup 2026-11-10): the route shows "noch nicht freigeschaltet" (UX-D7). */
   knowledgeBase: true,
 } as const;
 
@@ -68,4 +69,40 @@ export function maskHealth(
     team: hide.team ? null : health.team,
     money: hide.finance ? null : health.money,
   };
+}
+
+/**
+ * The routes of hidden modules (decision UX-D7, 2026-12-01). While its module is hidden, each route and every
+ * sub-route shows the one "noch nicht freigeschaltet" page (`/nicht-freigeschaltet/<area>`, rewritten in
+ * `next.config.ts`, so the address stays as typed). Flipping the module's flag above brings the route back.
+ */
+export const LOCKED_AREAS = {
+  finanzen: { module: "finance", path: "/finanzen" },
+  team: { module: "team", path: "/team" },
+  board: { module: "globalBoard", path: "/board" },
+  wissen: { module: "knowledgeBase", path: "/wissen" },
+  rechtliches: { module: "team", path: "/einstellungen/rechtliches" },
+} as const satisfies Record<string, { module: HiddenModule; path: string }>;
+
+export type LockedArea = keyof typeof LOCKED_AREAS;
+
+/** True for an area whose module is hidden right now. */
+export function isLockedArea(area: string, hide: ModuleHide = HIDDEN_MODULES): area is LockedArea {
+  return (
+    Object.hasOwn(LOCKED_AREAS, area) && hide[LOCKED_AREAS[area as LockedArea].module] === true
+  );
+}
+
+/** Rewrites for `next.config.ts`: every hidden area, with and without sub-routes, to its locked page. */
+export function lockedAreaRewrites(hide: ModuleHide = HIDDEN_MODULES) {
+  return (Object.keys(LOCKED_AREAS) as LockedArea[])
+    .filter((area) => isLockedArea(area, hide))
+    .flatMap((area) => {
+      const { path } = LOCKED_AREAS[area];
+      const destination = `/nicht-freigeschaltet/${area}`;
+      return [
+        { source: path, destination },
+        { source: `${path}/:path*`, destination },
+      ];
+    });
 }
