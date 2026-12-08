@@ -88,13 +88,7 @@
       "light": "Light",
       "dark": "Dark"
     },
-    "density": "Density",
-    "densities": {
-      "standard": "Standard",
-      "compact": "Compact"
-    },
     "signOut": "Sign out",
-    "settings": "Settings",
     "shortcuts": "Keyboard shortcuts",
     "singleKeys": "Single-key shortcuts"
   },

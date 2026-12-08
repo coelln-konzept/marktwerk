@@ -27,7 +27,7 @@
 | 2026-10-21 | Workspace | **Docking, max 3 panes**; **one default workspace "Start" for everyone**; personal workspaces + team templates (copied, never live-linked); autosave + named saves (ADR 0018) → superseded 2026-10-21 by ADR 0019 |
 | 2026-10-21 | Navigation | Labelled sidebar + workspace tabs in the top bar + Strg+K/search → superseded 2026-10-21 by ADR 0019 (sidebar + top bar with search/Strg+K, no workspace tabs) |
 | 2026-10-21 | UI language | Neutral wording, "du" where an address is needed; vendor-facing documents "Sie" |
-| 2026-10-21 | Look | Light theme default + dark/system option; Standard density + personal "Kompakt" switch |
+| 2026-10-21 | Look | Light theme default + dark/system option; Standard density + personal "Kompakt" switch → "Kompakt" removed 2026-12-02 (UXF2), everyone on Standard |
 | 2026-10-21 | Panes | Simple "folgt" linking; every view is both a page (own URL) and a pane; single pane below 1024 px → superseded 2026-10-21 by ADR 0019 |
 | 2026-10-21 | From the client meeting | Internal first (old website stays); no AI in operations; manual payment reminders; WhatsApp for staff; time estimates per task (ADRs 0011–0015) |
 | 2026-10-21 (session 2) | Design direction | **A: classic screens** (sidebar, pages with own URLs, Vorschau, detail drawers, event tabs) with all research-based improvements; no docking, workspace tabs, saved/team workspaces or "folgt" (ADR 0019, supersedes ADR 0018). Prototype: `docs/archive/claude-design/a-classic/` |
@@ -182,6 +182,7 @@
 | 2026-12-02 (product owner) | Dead UI component `NoResults` (AU28) | **Deleted, unused**: no list rendered it (`ui/states.tsx`), its `emptyState.*` keys went with it. *The same decision covered `DateField` / `lib/date-input.ts` as unused, but „Saison planen“ (`season-plan-form.tsx`) renders `DateField`. Decided 2026-12-02: **`DateField` is kept**; it and `lib/date-input.ts` stay, they are in use* |
 | 2026-12-02 (product owner) | Services `updateExpense` (AU28) | **Deleted, no caller**; an expense edit flow adds its own |
 | 2026-12-02 (product owner) | Permit requirement 'typische Gebühr' (AU29 follow-up) | Accepts German thousands dots like every other money field; one parser `parseMoneyCents` |
+| 2026-12-02 (product owner) | Display density (UXF2) | 'Kompakt' removed entirely, everyone on Standard; profile menu no longer links to Einstellungen (sidebar foot has it). *Built 2026-12-02 (`feat/uxf2-drop-density-profile-settings`): Dichte group, `data-density`, the `mw_density` cookie and the compact CSS are gone; migration `0033_drop_density_preference` drops `user_preference.density` and the `density_preference` enum. Einstellungen stays at the sidebar foot and in Strg+K* |
 
 ## Open: product owner
 1. **Backup copy target:** what is the company's own server (NAS model, reachable from the internet/VPN?), for the
