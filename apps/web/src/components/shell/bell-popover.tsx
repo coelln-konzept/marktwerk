@@ -107,15 +107,6 @@ export function BellPopover({ count, items }: { count: number; items: Item[] }) 
                 })}
               </ul>
             )}
-            <div className="border-border-subtle border-t px-4 py-2">
-              <Link
-                href={"/benachrichtigungen" as never}
-                onClick={() => setOpen(false)}
-                className="font-medium text-accent-soft-foreground text-small hover:underline"
-              >
-                {t("viewAll")}
-              </Link>
-            </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>
