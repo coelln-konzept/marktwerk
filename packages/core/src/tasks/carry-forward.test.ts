@@ -322,7 +322,7 @@ describe("dateDivergences", () => {
       t({ id: "m1b", title: "Becher", source: "manual", parentTaskId: "m1", status: "cancelled" }),
       t({ id: "m2", title: "Weg", source: "manual", status: "cancelled", deleted: true }),
       t({ id: "m3", title: "Ausgelassen", source: "manual", status: "skipped" }),
-      t({ id: "p1", title: "Genehmigung", source: "permit" }),
+      t({ id: "s1", title: "Systemaufgabe", source: "system" }),
     ]);
     expect(rows).toEqual([
       { kind: "added", taskId: "m1", title: "Kaffee bestellen", subtasks: ["Milch"] },

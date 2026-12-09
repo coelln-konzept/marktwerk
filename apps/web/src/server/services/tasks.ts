@@ -1,5 +1,5 @@
 import "server-only";
-import { type BoardColumn, businessDate, can, type TaskStatusKey } from "@marktwerk/core";
+import { businessDate, can, type TaskStatusKey } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { auditLog, event, staffMember, task } from "@marktwerk/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
@@ -18,7 +18,6 @@ export type TaskError =
   | "not_found"
   | "invalid_input"
   | "invalid_status"
-  | "invalid_column"
   | "invalid_staff"
   | "invalid_notify"
   | "invalid_event"
@@ -64,9 +63,8 @@ export const clock = (c?: TaskClock) => {
 // ---------------------------------------------------------------------------------------------
 // state snapshots (audit + undo)
 
-/** The fields a move, assignment or status change can touch. Audit diffs and undo work on these. */
+/** The fields an assignment, status change, snooze or nesting can touch. Audit diffs and undo work on these. */
 export type TaskState = {
-  boardColumn: BoardColumn | null;
   boardSort: number;
   status: TaskStatusKey;
   waitingReason: string | null;
@@ -83,7 +81,6 @@ export type TaskState = {
 export type StateKey = keyof TaskState;
 
 const STATE_KEYS: StateKey[] = [
-  "boardColumn",
   "boardSort",
   "status",
   "waitingReason",
@@ -98,7 +95,6 @@ const STATE_KEYS: StateKey[] = [
 
 export function stateOf(row: TaskRow): TaskState {
   return {
-    boardColumn: row.boardColumn,
     boardSort: row.boardSort,
     status: row.status,
     waitingReason: row.waitingReason,

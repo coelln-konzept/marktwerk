@@ -45,7 +45,7 @@ export type StatusInput = {
 };
 
 /**
- * The column changes for a status change, with all rules applied: skipping needs a reason, "done"
+ * The field changes for a status change, with all rules applied: skipping needs a reason, "done"
  * needs its evidence (ticked check items, photo/attachment documents on the task; never a note), leaving
  * "done" reopens the task. The optional completion note is returned so the caller can store it.
  */
@@ -98,8 +98,6 @@ export async function statusPatch(
       );
     patch.completedAt = now.toISOString();
     patch.completedByStaffMemberId = actor.staffMemberId;
-    // A finished task always sits in Erledigt; the manual-move override has served its purpose.
-    patch.boardColumn = null;
   }
   // Reopening a finished subtask needs an open parent (a done parent has no open subtasks).
   if (isOpenStatus(to) && !isOpenStatus(row.status) && row.parentTaskId) {
@@ -158,7 +156,7 @@ export async function setTaskStatus(
   const { now } = clock(at);
   return db.transaction(async (tx) => {
     const row = await loadTask(tx, actor, taskId);
-    // Done already: marking it done again changes nothing, who and when stay (AU18, like `moveTask`).
+    // Done already: marking it done again changes nothing, who and when stay (AU18).
     if (to === "done" && row.status === "done")
       return { changed: false, auditId: null, from: row.status, parentReady: null };
     const before = stateOf(row);

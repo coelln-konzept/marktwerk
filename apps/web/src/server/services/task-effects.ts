@@ -6,17 +6,10 @@ type Tx = Pick<typeof db, "insert">;
 
 /**
  * What changed a task as a side effect of another change (AU27): the task's Verlauf says why. One value per
- * service path that touches tasks it was not asked to change.
+ * service path that touches tasks it was not asked to change. The permit causes (`permit_status`, `permit`,
+ * `permit_condition`, `permit_archive`) are gone with permit tasks (ADR 0026); old Verlauf entries still carry them.
  */
 export type TaskEffectCause =
-  /** A permit's status changed (its own tasks were closed or reopened). */
-  | "permit_status"
-  /** A permit was made or edited (its "… beantragen" task, apply-by date, responsible person). */
-  | "permit"
-  /** A permit's conditions (Auflagen) changed: their tasks were created, cancelled or reopened. */
-  | "permit_condition"
-  /** A permit was archived or restored. */
-  | "permit_archive"
   /** An event's status changed (cancelled / reopened with it). */
   | "event_status"
   /** An event's team changed (the open tasks of the role follow the person). */
@@ -54,29 +47,6 @@ export async function auditTaskEffects(
       entityType: "task",
       entityId: e.taskId,
       diff: { cause, before: e.before, after: e.after, ...ref },
-    })),
-  );
-}
-
-/**
- * One "task.create" entry per task a side effect created (a condition's task, a permit's "… beantragen" task), with
- * the cause, so the Verlauf says where it came from.
- */
-export async function auditTasksCreated(
-  tx: Tx,
-  actorId: string | null,
-  cause: TaskEffectCause,
-  taskIds: readonly string[],
-  ref: Record<string, unknown> = {},
-): Promise<void> {
-  if (taskIds.length === 0) return;
-  await tx.insert(auditLog).values(
-    taskIds.map((taskId) => ({
-      actorId,
-      action: "task.create",
-      entityType: "task",
-      entityId: taskId,
-      diff: { cause, ...ref },
     })),
   );
 }

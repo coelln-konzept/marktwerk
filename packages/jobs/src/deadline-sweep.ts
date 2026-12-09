@@ -72,7 +72,7 @@ function taskLink(t: { id: string; eventId: string | null }): string {
  * date), so repeated sweeps never notify twice and moving a deadline re-arms its reminders.
  *
  * - Open tasks with a due date and an assignee: "fällig in n Tagen" at the stages of their priority, and
- *   "überfällig". Tasks made for a permit (`source = permit`) are left to the permit's own reminders.
+ *   "überfällig".
  *   Subtasks (ADR 0021): an overdue subtask makes its parent overdue (reminder to the parent's assignee, counted
  *   once); a subtask assigned to somebody other than the parent's assignee also reminds that person (it is on
  *   their own list). Subtasks never escalate on their own, only through their parent.
@@ -131,7 +131,6 @@ async function stageTasks(db: Database, now: Date, today: string, out: Staged[])
         parentIsOpen(),
         // Snoozed tasks neither remind nor escalate until their snooze date.
         or(isNull(task.snoozedUntil), lte(task.snoozedUntil, today)),
-        ne(task.source, "permit"),
         or(isNull(task.eventId), and(isNull(event.archivedAt), ne(event.status, "cancelled"))),
         // Open tasks of markets that are long over are left to the cleanup on the Übersicht.
         notOfPastEvent(today),
@@ -346,7 +345,6 @@ async function escalate(
         // Escalations go through the top-level task (an overdue subtask flags it).
         isTopLevel(),
         or(isNull(task.snoozedUntil), lte(task.snoozedUntil, today)),
-        ne(task.source, "permit"),
         or(isNull(task.eventId), and(isNull(event.archivedAt), ne(event.status, "cancelled"))),
         // Open tasks of markets that are long over are left to the cleanup on the Übersicht.
         notOfPastEvent(today),

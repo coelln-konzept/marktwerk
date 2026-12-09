@@ -6,7 +6,7 @@ import type { db } from "../db";
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
- * Marks the open notifications about these records done (personal and company-wide), when the records
+ * Marks the open notifications about these records done, when the records
  * themselves went away: undone, archived or deleted. `notification.subject_id` has no foreign key (it spans many
  * tables), so the service that removes the record closes them, inside its transaction. Returns how many.
  */
@@ -37,7 +37,7 @@ export async function resolveNotificationsAbout(
 }
 
 /**
- * Removes the notifications (personal and company-wide, in any state) and escalation_log rows about records that
+ * Removes the notifications (in any state) and escalation_log rows about records that
  * are deleted for good, so nothing links to a task or event that no longer exists (AU44). Neither table has a
  * foreign key on `subject_id`, so the deleting service calls this inside its transaction. The audit log keeps the
  * history. Returns how many rows of each went.

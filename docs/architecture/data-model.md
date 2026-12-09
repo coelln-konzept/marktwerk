@@ -256,14 +256,14 @@ erDiagram
   tasks move to it (a twin task keeps everything but its `template_stable_key`), the emptied duplicates are deleted.
   Also indexed on `template_id`.)*
 - **task**: origin (`event_id?`, `checklist_id?`, `template_item_id?`, `template_stable_key?`,
-  `payable_id?`, `parent_task_id?`, `source` (`template | manual | permit | permit_condition | obligation |
-  rental | email | system`; nothing writes `permit` / `permit_condition` since 0034, which deleted those tasks)), title, description, `phase?`, `category`, `priority`, labels;
+  `payable_id?`, `parent_task_id?`, `source` (`template | manual | obligation | rental | email | system`; the permit
+  sources `permit` / `permit_condition` were dropped in 0035 after 0034 deleted those tasks)), title, description, `phase?`, `category`, `priority`, labels;
   assignment (`duty_role_id?`, `assignee_id → staff_member`, `assignee_overridden`); timing (`anchor_key?`,
   `offset_days?`, `day_mode`, `due_at?`, `due_overridden`); `is_key` (Kernaufgabe: editable on the task, ranks first in the Übersicht due list; hidden for now (`HIDDEN_MODULES.keyTasks`), so the ranking is neutral and the data stays); **effort** (`estimate_minutes`, `effort_feedback`
   `as_planned | longer | shorter`); state (`status` `todo | in_progress | waiting_external | blocked | done |
   skipped | cancelled`, `waiting_reason?`, `completed_at?`, `completed_by?`);
-  **kanban leftovers** (`board_column?` override, `board_sort`; the global Board was retired on 2026-12-08, the
-  columns stay because the task services still use them); **carry-over** (`rollover_count`, `last_rolled_at`);
+  **order** (`board_sort`: the manual order within an event's list, used for subtasks and imported tasks; the
+  Kanban override `board_column` was dropped in 0035 with the retired Board); **carry-over** (`rollover_count`, `last_rolled_at`);
   template tracking (`customized`, `removed_from_template`).
   *(0019, [ADR 0021](adr/0021-subtasks.md): **subtasks** use `parent_task_id` (`on delete set null`). One level: the
   trigger `task_one_level_subtasks` refuses a parent that is itself a subtask and a task with subtasks becoming one
@@ -314,8 +314,7 @@ erDiagram
   while the Team module is hidden, its recipient. Set by the service from the actor whenever channels are saved; check
   `task_notify_user_empty`: no user without a channel.)*
   *(implemented 0002: task also has `obligation_id?` (source `obligation`), `skipped_reason`, the copied evidence
-  flags `requires_photo/note/attachment`, `approver_staff_member_id?`, `completed_by_staff_member_id`; `board_column`
-  is the enum `preparation | this_week | today | done`; `board_sort` is a double (fractional ordering);
+  flags `requires_photo/note/attachment`, `approver_staff_member_id?`, `completed_by_staff_member_id`; `board_sort` is a double (fractional ordering);
   `labels` is `text[]`. Constraints: `status = done` needs `completed_at`; a partial unique index
   `(checklist_id, template_stable_key)` makes instantiation idempotent. `event_id` is nullable (company tasks).)*
   *(0028: indexed on `duty_role_id`; `approval_status` and its enum dropped, never used.)*
@@ -461,7 +460,7 @@ none`). Month-days (`apply_by_md`) are text `MM-DD` with a check; lead times and
   `escalation_log`) from the second overdue day; dedupe key `obligation:<id>:<soon|overdue|escalated>:<due date>|<due km>`.)*
 
 ### Notifications & messaging
-- **notification**: `recipient_staff_member_id`, reason (`assigned | mentioned | due_soon | overdue |
+- **notification**: `recipient_staff_member_id` (not null since 0035), reason (`assigned | mentioned | due_soon | overdue |
   rolled_over | dates_shifted | permit_apply_by | permit_decision_due | installment_due | rental_return_due |
   obligation_due | shift_request | hours_missing | payroll_close | escalated`), subject, title, body, link,
   severity, `dedupe_key`, state (`unread | read | done | saved`), `snoozed_until?`.
@@ -475,12 +474,12 @@ none`). Month-days (`apply_by_md`) are text `MM-DD` with a check; lead times and
   `escalation_log` = `(subject_type, subject_id, level, escalated_to_staff_member_id, reason, dedupe_key unique,
   escalated_at)`; `notification_preference` = one row per `(staff_member_id, reason, channel)` with `enabled`, no row =
   default on.)*
-- **Company-wide notifications** *(0008, decision 2026-10-22; retired 2026-12-08)*: `recipient_staff_member_id` is
-  **nullable**; `null` = company-wide, deduped by the partial unique index `notification_company_dedupe` on
-  `dedupe_key` where the recipient is null. The schema stays, but nothing creates such rows any more: the bell and
-  the notification center are gone, `/benachrichtigungen` redirects to `/` (the Übersicht is the single list), and
-  the deadline sweep writes personal notifications only. Personal notifications and the `dailyDigest` job stay for
-  e-mail later.
+- **Company-wide notifications** *(0008, decision 2026-10-22; retired 2026-12-08, dropped in 0035)*: they were rows
+  with a null `recipient_staff_member_id`, deduped by the partial unique index `notification_company_dedupe`. The bell
+  and the notification center are gone, `/benachrichtigungen` redirects to `/` (the Übersicht is the single list).
+  Migration 0035 deleted the remaining company-wide rows, dropped that index and made the recipient `not null`; the
+  `notification` permission resource went with them. Personal notifications and the `dailyDigest` job stay for e-mail
+  later.
 
 ### UI preferences (ADR 0019)
 - **user_preference**: `user_id`, `theme` (`system | light | dark`),
@@ -535,27 +534,22 @@ cancel / delete a date: flagPermitsOnDateChange
 no nightly job: a Markt without dates in a season gets no permit for it
 ```
 
-### Kanban columns (derived, overridable)
-*(The global Board and its column views were retired on 2026-12-08; the derived column still backs `moveTask`
-(status changes from the Checkliste) and the nightly clearing of the override.)*
-`Erledigt` if done; `Heute` if due today or overdue (rolled over); `Diese Woche` if due ≤ 7 days;
-else `Vorbereitung`. A manual move sets `board_column` until the due date passes.
-*(implemented M2b, `boardColumnFor` in `@marktwerk/core`: "this week" is the ISO week (Mon–Sun, Europe/Berlin), not 7 days;
-a task without a due date is `Vorbereitung`; `skipped` shows in `Erledigt` too, `cancelled` is not shown; `Erledigt` lists the
-last 14 days; moving a card into `Erledigt` marks it done, moving a finished card out reopens it; the override is stored only
-when it differs from the derived column and the nightly job clears it once the due date has passed.)*
+### Kanban columns (retired)
+*(The global Board, its derived columns (`boardColumnFor`), the manual move (`moveTask`, audit `task.move`) and the
+override `task.board_column` were removed on 2026-12-08 (migration 0035). The event's Checkliste orders by `board_sort`,
+then due date. Old `task.move` entries still render in a task's Verlauf with the column names (`board.columns.*`) but
+can no longer be undone.)*
 
 ### Carry-over (nightly, 00:05)
 Open tasks with `due_at < today` → `rollover_count += 1`; included in tomorrow's digest; at 3 → notify manager.
 *(implemented M2b, `packages/jobs/src/task-rollover.ts`, cron `5 0 * * *` Europe/Berlin: carried over are todo, in progress and
-blocked tasks (`ROLLOVER_STATUSES`; a task waiting for somebody else, `waiting_external`, is not counted, only its manual column
-override lapses); counted at most once per Berlin day (idempotent); sets `last_rolled_at`, clears the manual column override;
+blocked tasks (`ROLLOVER_STATUSES`; a task waiting for somebody else, `waiting_external`, is not counted); counted at most once
+per Berlin day (idempotent); sets `last_rolled_at`;
 tasks of cancelled/archived events are skipped.)*
 *Notices (decision 2026-12-01, Fahrplan AU16): no nightly repeats. The assignee is told **once**, on the first carry-over
 (`rolled_over` when the count becomes 1, dedupe `task:<id>:rolled-over:1`); the managers (login role `manager`) are told
 **once**, exactly when the count reaches 3 (`escalated`, dedupe `task:<id>:escalated:3`, plus an `escalation_log` row). Both use
-the deadline sweep's filters (core `isRolloverNoticeSuppressed`): no notice for a legacy permit task (`source = permit`),
-while the task is snoozed, for leftovers of a market
+the deadline sweep's filters (core `isRolloverNoticeSuppressed`): no notice while the task is snoozed, for leftovers of a market
 that is over (`isPastMarketLeftover`), or once the task is more than 30 days overdue (`BACKLOG_AFTER_DAYS`). Such a task is still
 counted; a notice it missed is not sent later. The daily overdue reminders come from the deadline sweep.*
 

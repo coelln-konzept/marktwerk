@@ -199,7 +199,6 @@ export async function BoardScreen({
         canWrite={canWrite}
         canAssign={canAssign}
         canDelete={can(actor.role, "task", "delete")}
-        scopeEventId={eventId}
         eventEndsOn={eventEndsOn}
         eventStartsOn={eventStartsOn}
         filtered={filtered}

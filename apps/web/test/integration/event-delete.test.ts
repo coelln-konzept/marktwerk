@@ -92,19 +92,19 @@ describe("deleteEvent", () => {
     const own = await insertTask({ title: "Plakate", eventId });
     const other = await insertEvent(cat, "Anderer", "2026-11-15");
     const kept = await insertTask({ title: "Bleibt", eventId: other.id });
-    const about = (subjectType: string, subjectId: string, recipient: string | null) => ({
+    const about = (subjectType: string, subjectId: string, recipient: string) => ({
       recipientStaffMemberId: recipient,
       reason: "overdue" as const,
       subjectType,
       subjectId,
       title: "Überfällig",
-      dedupeKey: `t:${subjectType}:${subjectId}:${recipient ?? "company"}`,
+      dedupeKey: `t:${subjectType}:${subjectId}:${recipient}`,
     });
     await db
       .insert(notification)
       .values([
         about("task", own.id, cat.staff.anna.id),
-        about("task", own.id, null),
+        about("task", own.id, cat.staff.ben.id),
         about("event", eventId, cat.staff.ben.id),
         about("task", kept.id, cat.staff.anna.id),
       ]);

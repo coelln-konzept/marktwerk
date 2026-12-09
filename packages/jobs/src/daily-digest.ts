@@ -126,8 +126,6 @@ async function itemsOf(db: Database, staffMemberId: string, today: string): Prom
         inArray(task.status, [...OPEN_TASK_STATUSES]),
         // Snoozed tasks stay out until their snooze date.
         or(isNull(task.snoozedUntil), lte(task.snoozedUntil, today)),
-        // The permit's own line covers "beantragen".
-        ne(task.source, "permit"),
         or(isNull(task.eventId), and(isNull(event.archivedAt), ne(event.status, "cancelled"))),
         // Open tasks of markets that are long over are left to the cleanup on the Übersicht.
         notOfPastEvent(today),

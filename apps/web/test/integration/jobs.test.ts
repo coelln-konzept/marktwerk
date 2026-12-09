@@ -18,7 +18,7 @@ import {
   type MailTransport,
   sendQueuedEmails,
 } from "@marktwerk/jobs";
-import { and, asc, eq, isNotNull } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { fakeSmtpServer, parseReceived } from "../helpers/fake-smtp";
@@ -119,12 +119,6 @@ describe("deadline sweep: tasks", () => {
       dueAt: daysFromNow(-3),
       status: "done",
       completedAt: NOW,
-    });
-    await addTask({
-      title: "Beantragen",
-      assigneeId: annaId,
-      dueAt: daysFromNow(-3),
-      source: "permit",
     });
 
     const first = await deadlineSweep(db, NOW);
@@ -326,10 +320,8 @@ describe("deadline sweep: tasks", () => {
       applyBy: "2026-08-01",
     });
     expect(await deadlineSweep(db, NOW)).toMatchObject({ created: 0, escalated: 0, emails: 0 });
-    // personal reminders only: the backlog is in the center (company-wide), not in anybody's inbox
-    expect(
-      await db.select().from(notification).where(isNotNull(notification.recipientStaffMemberId)),
-    ).toHaveLength(0);
+    // the backlog is left to the digest, not in anybody's inbox
+    expect(await db.select().from(notification)).toHaveLength(0);
     await dailyDigest(db, NOW);
     const [mail] = await db
       .select()
@@ -510,12 +502,6 @@ describe("daily digest", () => {
     await addTask({ title: "Nächste Woche", assigneeId: annaId, dueAt: daysFromNow(6) });
     await addTask({ title: "Später", assigneeId: annaId, dueAt: daysFromNow(30) });
     await addTask({ title: "Fremd", assigneeId: benId, dueAt: daysFromNow(-1) });
-    await addTask({
-      title: "Beantragen",
-      assigneeId: annaId,
-      dueAt: daysFromNow(-1),
-      source: "permit",
-    });
     await addPermit({
       status: "open",
       applyBy: "2026-10-23",
@@ -551,7 +537,6 @@ describe("daily digest", () => {
     expect(text).toContain("Genehmigung: Wasser · Testflohmarkt (fällig 23.10.2026)");
     expect(text).not.toContain("Später");
     expect(text).not.toContain("Fremd");
-    expect(text).not.toContain("Beantragen");
     expect(text).toContain("http://localhost:3000/genehmigungen?genehmigung=");
 
     // Ben's digest has his own task plus the permit.
@@ -908,10 +893,7 @@ describe("email master switch", () => {
     await overdueHigh();
     const result = await deadlineSweep(db, NOW);
     expect(result).toMatchObject({ created: 2, escalated: 1, emails: 0 });
-    // company-wide notifications (recipient null) are the center's and counted elsewhere
-    expect(
-      await db.select().from(notification).where(isNotNull(notification.recipientStaffMemberId)),
-    ).toHaveLength(2);
+    expect(await db.select().from(notification)).toHaveLength(2);
     expect(await db.select().from(outboundMessage)).toHaveLength(0);
   });
 

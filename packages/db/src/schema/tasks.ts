@@ -61,8 +61,6 @@ export const checklist = app.table(
 export const taskSource = app.enum("task_source", [
   "template",
   "manual",
-  "permit",
-  "permit_condition",
   "obligation",
   "rental",
   "email",
@@ -88,9 +86,6 @@ export const taskNotifyTiming = app.enum("task_notify_timing", [
   "before_7d",
   "custom",
 ]);
-
-/** Kanban columns: Vorbereitung · Diese Woche · Heute · Erledigt. Derived unless overridden by a manual move. */
-export const boardColumn = app.enum("board_column", ["preparation", "this_week", "today", "done"]);
 
 /**
  * A unit of work. Assignee is a staff member (ADR 0012). Dates follow their anchor while the task is open
@@ -179,10 +174,11 @@ export const task = app.table(
     completedByStaffMemberId: uuid().references(() => staffMember.id, { onDelete: "set null" }),
     approverStaffMemberId: uuid().references(() => staffMember.id, { onDelete: "set null" }),
 
-    // kanban
-    /** Manual move override; cleared when the due date passes (see data model, kanban columns). */
-    boardColumn: boardColumn(),
-    /** Order within a column; fractional so a drop between two cards needs one write. */
+    // order
+    /**
+     * Manual order within an event's list (Checkliste: subtasks, imported tasks), then due date. Named after
+     * the retired Kanban board (column dropped 2026-12-08); fractional so an insert between two needs one write.
+     */
     boardSort: doublePrecision().notNull().default(0),
 
     // carry-over (nightly 00:05)

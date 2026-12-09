@@ -12,7 +12,7 @@ import {
   task,
 } from "@marktwerk/db/schema";
 import { dailyDigest, deadlineSweep, taskRollover } from "@marktwerk/jobs";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
@@ -350,7 +350,6 @@ describe("board query with subtasks (Checkliste, D2-12)", () => {
     expect(subtasks.find((s) => s.id === a2.id)).toMatchObject({
       assigneeName: "Ben Test",
       dueOn: "2026-10-19",
-      column: "today",
       subtasksTotal: 0,
     });
     expect(subtasks.find((s) => s.id === aDone.id)).toMatchObject({
@@ -596,8 +595,7 @@ describe("jobs: an overdue subtask counts once, through its parent", () => {
         reason: notification.reason,
         body: notification.body,
       })
-      .from(notification)
-      .where(isNotNull(notification.recipientStaffMemberId));
+      .from(notification);
 
   it("deadline sweep: the parent's assignee once, a subtask of somebody else's task its assignee", async () => {
     const { parent, bens, annas } = await tree();
@@ -616,14 +614,9 @@ describe("jobs: an overdue subtask counts once, through its parent", () => {
       ]),
     );
     expect(sent.some((n) => n.subject === annas.id)).toBe(false);
-    // No company-wide notifications: the notification center is retired, the Übersicht shows what is due.
-    const companyWide = () =>
-      db.select().from(notification).where(isNull(notification.recipientStaffMemberId));
-    expect(await companyWide()).toHaveLength(0);
     // Running again adds nothing.
     await deadlineSweep(db, NOW);
     expect((await personal()).filter((n) => n.reason === "overdue")).toHaveLength(2);
-    expect(await companyWide()).toHaveLength(0);
   });
 
   it("rollover: subtasks roll over, only somebody's own item notifies, nothing escalates", async () => {

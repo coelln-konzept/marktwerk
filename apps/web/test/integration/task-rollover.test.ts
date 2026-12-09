@@ -39,7 +39,6 @@ describe("taskRollover", () => {
       eventId,
       dueAt: dueOn("2026-10-20"),
       assigneeId: cat.staff.anna.id,
-      boardColumn: "this_week",
     });
     const unassigned = await insertTask({
       title: "Ohne Person",
@@ -53,8 +52,6 @@ describe("taskRollover", () => {
     const row = await getTask(overdue.id);
     expect(row.rolloverCount).toBe(1);
     expect(row.lastRolledAt?.toISOString()).toBe(nightOf("2026-10-21").toISOString());
-    // the manual-move override lapses with the due date
-    expect(row.boardColumn).toBeNull();
     expect((await getTask(unassigned.id)).rolloverCount).toBe(1);
 
     const notes = await mails("rolled_over");
@@ -70,14 +67,13 @@ describe("taskRollover", () => {
     expect(notes[0]?.title).toContain("Schilder abholen");
   });
 
-  it("does not carry over a task waiting for somebody else, but its column override lapses", async () => {
+  it("does not carry over a task waiting for somebody else", async () => {
     const waiting = await insertTask({
       title: "Antrag",
       eventId,
       dueAt: dueOn("2026-10-19"),
       status: "waiting_external",
       assigneeId: cat.staff.ben.id,
-      boardColumn: "this_week",
     });
     expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({
       rolled: 0,
@@ -87,7 +83,6 @@ describe("taskRollover", () => {
     const row = await getTask(waiting.id);
     expect(row.rolloverCount).toBe(0);
     expect(row.lastRolledAt).toBeNull();
-    expect(row.boardColumn).toBeNull();
     expect(await mails("rolled_over")).toHaveLength(0);
   });
 
@@ -212,56 +207,6 @@ describe("taskRollover", () => {
   });
 
   describe("uses the deadline sweep's filters: counted, but no notice", () => {
-    it("for a permit's own task (decision 2026-12-01): no rolled_over, no escalation", async () => {
-      const apply = await insertTask({
-        title: "Sondernutzung beantragen",
-        eventId,
-        source: "permit",
-        dueAt: dueOn("2026-10-20"),
-        assigneeId: cat.staff.anna.id,
-        boardColumn: "this_week",
-      });
-      const applyAtThree = await insertTask({
-        title: "Standrohr beantragen",
-        eventId,
-        source: "permit",
-        dueAt: dueOn("2026-10-18"),
-        assigneeId: cat.staff.ben.id,
-        rolloverCount: 2,
-      });
-      const normal = await insertTask({
-        title: "Schilder abholen",
-        eventId,
-        dueAt: dueOn("2026-10-20"),
-        assigneeId: cat.staff.ben.id,
-      });
-      const normalAtThree = await insertTask({
-        title: "Hängt fest",
-        eventId,
-        dueAt: dueOn("2026-10-18"),
-        assigneeId: cat.staff.anna.id,
-        rolloverCount: 2,
-      });
-
-      expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({
-        rolled: 4,
-        notified: 1,
-        escalated: 1,
-      });
-      // still counted like any other task, and the board override lapses
-      const row = await getTask(apply.id);
-      expect(row.rolloverCount).toBe(1);
-      expect(row.lastRolledAt?.toISOString()).toBe(nightOf("2026-10-21").toISOString());
-      expect(row.boardColumn).toBeNull();
-      expect((await getTask(applyAtThree.id)).rolloverCount).toBe(3);
-      // only the normal tasks notify
-      expect((await mails("rolled_over")).map((n) => n.subjectId)).toEqual([normal.id]);
-      expect((await mails("escalated")).map((n) => n.subjectId)).toEqual([normalAtThree.id]);
-      expect((await db.select().from(escalationLog)).map((l) => l.subjectId)).toEqual([
-        normalAtThree.id,
-      ]);
-    });
-
     it("for a snoozed task, and not later once the snooze ends", async () => {
       const t = await insertTask({
         title: "Zurückgestellt",

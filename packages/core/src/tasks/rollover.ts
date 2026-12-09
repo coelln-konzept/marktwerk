@@ -31,8 +31,6 @@ export function shouldEscalate(newCount: number): boolean {
 }
 
 export type RolloverNoticeSubject = {
-  /** `task.source`; a permit's own task (`permit`) is left to the permit's reminders. */
-  source: string;
   dueAt: Date;
   /** `task.snoozed_until` (`YYYY-MM-DD`). */
   snoozedUntil: string | null;
@@ -42,13 +40,10 @@ export type RolloverNoticeSubject = {
 
 /**
  * A carried-over task notifies (assignee or managers) only where the deadline sweep would remind about it:
- * not for a permit's own task (`source = permit`, e.g. "… beantragen": the permit's reminders, the
- * Genehmigungen badge and the digest cover it; decision 2026-12-01, AU16 follow-up), not while snoozed,
- * not as a leftover of a market that is over (`isPastMarketLeftover`), and not once it is
+ * not while snoozed, not as a leftover of a market that is over (`isPastMarketLeftover`), and not once it is
  * more than `BACKLOG_AFTER_DAYS` overdue (left to the digest and the cleanup). It is still counted.
  */
 export function isRolloverNoticeSuppressed(t: RolloverNoticeSubject, today: string): boolean {
-  if (t.source === "permit") return true;
   if (isSnoozed(t, today)) return true;
   const dueOn = businessDate(t.dueAt);
   if (isPastMarketLeftover(t.eventEndsOn, dueOn, today)) return true;

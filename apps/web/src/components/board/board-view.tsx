@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  type BoardColumn,
-  derivedColumn,
-  isFinishedStatus,
-  subtaskProgress,
-  type TaskStatusKey,
-} from "@marktwerk/core";
+import { isFinishedStatus, subtaskProgress, type TaskStatusKey } from "@marktwerk/core";
 import { Keyboard } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useMemo, useOptimistic, useState } from "react";
@@ -40,16 +34,8 @@ function applyPatch(state: BoardTask[], patch: OptimisticPatch, today: string): 
     return state.map((t) => (t.id === patch.id ? { ...t, snoozedUntil: patch.until } : t));
   }
   if (patch.kind === "status") {
-    const finished = isFinishedStatus(patch.status);
-    const column: BoardColumn = finished
-      ? "done"
-      : task.column === "done"
-        ? derivedColumn(task.dueOn, today)
-        : task.column;
-    const completedOn = finished ? today : null;
-    return state.map((t) =>
-      t.id === patch.id ? { ...t, status: patch.status, column, completedOn } : t,
-    );
+    const completedOn = isFinishedStatus(patch.status) ? today : null;
+    return state.map((t) => (t.id === patch.id ? { ...t, status: patch.status, completedOn } : t));
   }
   return state;
 }
@@ -66,7 +52,6 @@ export function BoardView({
   canWrite,
   canAssign,
   canDelete,
-  scopeEventId,
   eventStartsOn,
   eventEndsOn,
   filtered,
@@ -78,7 +63,6 @@ export function BoardView({
   canWrite: boolean;
   canAssign: boolean;
   canDelete: boolean;
-  scopeEventId: string;
   eventStartsOn: string;
   eventEndsOn: string;
   filtered: boolean;
@@ -96,7 +80,7 @@ export function BoardView({
     applyPatch(state, patch, today),
   );
 
-  const { pending: _pending, ...actions } = useTaskActions({ staff, scopeEventId, apply });
+  const { pending: _pending, ...actions } = useTaskActions({ staff, apply });
 
   const byId = useMemo(() => new Map(live.map((task) => [task.id, task])), [live]);
   const { topLevel, subsByParent } = useMemo(() => {

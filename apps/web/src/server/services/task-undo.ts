@@ -114,8 +114,8 @@ export async function restoreTask(actor: Actor, taskId: string): Promise<TaskCha
 // ---------------------------------------------------------------------------------------------
 // undo
 
+/** `task.move` (retired Kanban board) is no longer written; an old one is not undoable any more. */
 const UNDOABLE = [
-  "task.move",
   "task.assign",
   "task.status",
   "task.snooze",
@@ -126,7 +126,7 @@ const UNDOABLE = [
 ];
 
 /**
- * Undo toast: reverts one of the actor's own moves, assignments or status changes, but only while the
+ * Undo toast: reverts one of the actor's own assignments, status changes, snoozes or nestings, but only while the
  * task still has the values that change produced (nobody changed it since; otherwise `conflict`).
  * Works from the audit entry, so the client cannot ask for arbitrary values.
  */
