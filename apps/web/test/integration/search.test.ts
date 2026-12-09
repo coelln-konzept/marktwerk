@@ -269,8 +269,8 @@ describe("searchAs", () => {
     ]);
     const permits = (await search(owner, "festsetzung")).filter((h) => h.kind === "permit");
     expect(permits.map((h) => [h.seasonYear, h.status])).toEqual([
-      [2027, { kind: "permit", key: "open" }],
-      [2026, { kind: "permit", key: "granted" }],
+      [2027, { kind: "permit", key: "open", category: "city" }],
+      [2026, { kind: "permit", key: "granted", category: "city" }],
     ]);
     const hits = await search(owner, "plakate köln drucken");
     expect(hits.find((h) => h.kind === "task")?.status).toEqual({ kind: "task", key: "todo" });

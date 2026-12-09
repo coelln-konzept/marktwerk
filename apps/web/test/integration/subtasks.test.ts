@@ -285,6 +285,7 @@ describe("subtask services", () => {
         // a due date given at creation is set by hand; the drawer's undo of a due edit restores these flags
         dueOverridden: true,
         customized: false,
+        notifyNeedsDue: false,
       },
     ]);
   });
