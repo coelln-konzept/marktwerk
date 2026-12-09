@@ -4,6 +4,7 @@ import {
   aggregateBudget,
   type BudgetRow,
   type BudgetTotals,
+  businessDate,
   can,
   daysBetween,
   derivePayableStatus,
@@ -18,6 +19,7 @@ import {
   seasonShareCents,
 } from "@marktwerk/core";
 import { foldIncludes } from "@marktwerk/core/text/fold";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   auditLog,
   contact,
@@ -52,13 +54,12 @@ import {
   sql,
 } from "drizzle-orm";
 import { cache } from "react";
-import { formatMoney, todayIn } from "@/lib/format";
+import { formatMoney } from "@/lib/format";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { RECEIPT_KINDS } from "../services/documents";
 import { PAYABLE_CATEGORIES, PAYABLE_SCOPES } from "../services/payables";
 import type { CalendarItem, DueItem } from "./due";
-import { isUuid } from "./venues";
 
 const canRead = (actor: Actor) => can(actor.role, "finance", "read");
 
@@ -130,7 +131,7 @@ export async function calendarItems(
   to: string,
 ): Promise<CalendarItem[]> {
   if (!canRead(actor)) return [];
-  const today = todayIn();
+  const today = businessDate();
   const rows = await db
     .select({
       id: installment.id,

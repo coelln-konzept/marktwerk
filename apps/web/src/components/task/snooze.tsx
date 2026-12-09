@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { formatDateWeekdayDay } from "@/lib/format";
 import type { BoardTask } from "@/server/queries/tasks";
+import { JustDoneUndo, useJustDone } from "./just-done";
 
 /** What snoozing needs to know about a task. */
 export type SnoozeRef = Pick<BoardTask, "id" | "title" | "status"> & {
@@ -108,14 +109,18 @@ const item =
 
 /**
  * A small "Zurückstellen" menu button (presets + "Datum wählen …") for list rows such as the Übersicht's
- * "Heute fällig". Confirms with an undo toast.
+ * "Heute fällig". Confirms with an undo toast. While the row's task is just ticked done, the inline
+ * "Rückgängig" takes its place (UX-D1): snoozing a done task makes no sense, and every row with this menu
+ * gets the undo in the same spot.
  */
 export function SnoozeMenu({ task, today }: { task: SnoozeRef; today: string }) {
   const t = useTranslations("tasks.snooze");
   const actions = useTaskActions({ staff: [] });
   const presets = useSnoozePresets(today);
   const [pickDate, setPickDate] = useState(false);
+  const justDone = useJustDone(task.id);
 
+  if (justDone) return <JustDoneUndo task={task} />;
   return (
     <>
       <Menu.Root>

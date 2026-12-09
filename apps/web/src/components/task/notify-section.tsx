@@ -4,7 +4,7 @@ import { DEFAULT_TIME_ZONE } from "@marktwerk/core";
 import { useLocale, useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { Button } from "@/components/ui/button";
-import type { NotifyInput } from "@/server/services/tasks";
+import type { NotifyInput } from "@/server/services/task-edit";
 import { NotifyFields, type NotifyRecipient } from "./notify-fields";
 import {
   type NotifyFormValue,

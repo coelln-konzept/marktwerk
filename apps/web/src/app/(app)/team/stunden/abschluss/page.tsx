@@ -1,4 +1,11 @@
-import { can, monthEnd, payrollCsv, payrollDeadline, UTF8_BOM } from "@marktwerk/core";
+import {
+  businessDate,
+  can,
+  monthEnd,
+  payrollCsv,
+  payrollDeadline,
+  UTF8_BOM,
+} from "@marktwerk/core";
 import { CircleCheck, CircleDashed, Clock, Info, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -9,7 +16,7 @@ import { PeriodBadge } from "@/components/team/month-status";
 import { monthParam } from "@/components/team/team-nav";
 import { Panel, PanelBody, PanelHeader, PanelTitle } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatDate, formatMinutesAsHours, formatMoney, formatMonth, todayIn } from "@/lib/format";
+import { formatDate, formatMinutesAsHours, formatMoney, formatMonth } from "@/lib/format";
 import { param } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { getActor } from "@/server/actor";
@@ -40,7 +47,7 @@ export default async function MonthClosePage({
     getTranslations("team"),
     getLocale(),
   ]);
-  const today = todayIn();
+  const today = businessDate();
   const month = monthParam(param(sp.month), today);
   const label = formatMonth(month, locale);
   const figures = await getMonthFigures(month, today);

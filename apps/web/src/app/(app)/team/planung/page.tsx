@@ -1,10 +1,10 @@
+import { businessDate } from "@marktwerk/core";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { PlanningGrid } from "@/components/planning/planning-grid";
 import { Page, PageHeader } from "@/components/shell/page";
 import { MonthNav, monthParam, TeamTabs } from "@/components/team/team-nav";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
-import { todayIn } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { getPlanningMonth } from "@/server/queries/planning";
 import { requirePermission } from "@/server/session";
@@ -27,7 +27,7 @@ export default async function PlanningPage({ searchParams }: PageProps<"/team/pl
     getTranslations("nav"),
     getTranslations("team"),
   ]);
-  const today = todayIn();
+  const today = businessDate();
   const current = `${today.slice(0, 7)}-01`;
   const month = monthParam(param(sp.month), today);
   const allDays = param(sp.days) === "all";

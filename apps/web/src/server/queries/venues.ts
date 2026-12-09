@@ -2,16 +2,11 @@ import "server-only";
 import { can } from "@marktwerk/core";
 import { similarVenueReason } from "@marktwerk/core/text/duplicates";
 import { matchesAllWords } from "@marktwerk/core/text/search";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { contact, event, eventType, venue, venueRow, zone } from "@marktwerk/db/schema";
 import { and, asc, count, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from "drizzle-orm";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export function isUuid(value: string): boolean {
-  return UUID.test(value);
-}
 
 /**
  * Locations for the Orte list. `upcoming` (number of upcoming, not cancelled events) is null for roles

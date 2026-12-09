@@ -13,8 +13,6 @@
       "today": "Überfällig & heute",
       "done": "Erledigt"
     },
-    "doneRange": "letzte 14 Tage",
-    "emptyColumn": "Keine Aufgaben",
     "showMore": "{count} weitere anzeigen",
     "showMoreLeft": "{count} weitere anzeigen ({left} übrig)",
     "showLess": "Weniger anzeigen",
@@ -60,50 +58,20 @@
     },
     "keys": {
       "title": "Tastatur",
-      "picked": "„{title}“ aufgenommen, Spalte {column}, Position {position} von {total}. Pfeiltasten bewegen, Leertaste legt ab, Escape bricht ab.",
-      "moved": "„{title}“: Spalte {column}, Position {position} von {total}.",
-      "cancelled": "Verschieben abgebrochen.",
-      "dropped": "„{title}“ nach {column} verschoben.",
-      "banner": "„{title}“ aufgenommen",
-      "column": "Spalte wechseln",
-      "position": "Position",
-      "space": "Leertaste",
-      "drop": "ablegen",
-      "cancel": "abbrechen",
-      "pickUp": "Karte aufnehmen (am Griff)",
-      "moveArrows": "Karte bewegen",
-      "dropShort": "Karte ablegen",
-      "cancelShort": "Verschieben abbrechen",
       "markDone": "Erledigt (auf der Karte)",
       "openMenu": "Aktionsmenü (auf der Karte)",
       "newTask": "Neue Aufgabe",
-      "dropHere": "Hier ablegen",
       "rowMove": "Zeile wechseln",
       "rowOpen": "Aufgabe öffnen",
       "rowTick": "Erledigt oder wieder offen",
       "rowMenu": "Aktionsmenü"
     },
-    "mobileColumns": "Spalte",
     "card": {
       "actions": "Aktionen für „{title}“",
-      "grip": "„{title}“ verschieben",
-      "gripHint": "Ziehen oder mit der Leertaste aufnehmen",
       "reopen": "„{title}“ wieder öffnen",
       "complete": "„{title}“ als erledigt markieren",
       "completeHint": "Als erledigt markieren (E)",
       "unassigned": "Nicht zugewiesen"
-    },
-    "dnd": {
-      "roleDescription": "verschiebbare Karte",
-      "instructions": "Leertaste nimmt die Karte auf, Pfeiltasten bewegen sie, Leertaste legt sie ab, Escape bricht ab. Mit Maus oder Finger ziehst du die Karte direkt an ihren Platz oder auf eine Person.",
-      "start": "„{title}“ aufgenommen.",
-      "moveTo": "„{title}“: Spalte {column}, Position {position} von {total}.",
-      "assignTo": "„{title}“: zuweisen an {name}.",
-      "unassignTo": "„{title}“: Zuweisung entfernen.",
-      "assignMoveTo": "„{title}“: zuweisen an {name}, Spalte {column}, Position {position} von {total}.",
-      "unassignMoveTo": "„{title}“: Zuweisung entfernen, Spalte {column}, Position {position} von {total}.",
-      "noDrop": "„{title}“: hier nicht ablegbar.",
-      "cancelled": "Verschieben abgebrochen."
     },
     "menu": {
       "open": "Öffnen",
@@ -111,17 +79,13 @@
       "assignTo": "Zuweisen an",
       "current": "Aktuell",
       "unassign": "Niemandem zuweisen",
-      "move": "Verschieben nach …",
       "status": "Status",
       "reopen": "Wieder öffnen",
       "done": "Erledigt",
       "delete": "Löschen"
     },
     "toast": {
-      "moved": "„{title}“ nach {column} verschoben",
       "assigned": "„{title}“ an {name} zugewiesen",
-      "assignedMoved": "„{title}“ an {name} zugewiesen und nach {column} verschoben",
-      "unassignedMoved": "Zuweisung von „{title}“ entfernt, nach {column} verschoben",
       "unassigned": "Zuweisung von „{title}“ entfernt",
       "done": "„{title}“ erledigt",
       "reopened": "„{title}“ wieder geöffnet",
@@ -138,20 +102,14 @@
       "completeParent": "Hauptaufgabe erledigen",
       "nested": "„{title}“ ist jetzt Unteraufgabe von „{parent}“",
       "unnestedFrom": "„{title}“ aus „{parent}“ gelöst",
-      "unnested": "„{title}“ ist keine Unteraufgabe mehr"
-    },
-    "confirmDone": {
-      "title": "Aufgabe erledigt?",
-      "description": "„{title}“ als erledigt markieren?",
-      "confirm": "Ja, erledigt",
-      "cancel": "Abbrechen"
+      "unnested": "„{title}“ ist keine Unteraufgabe mehr",
+      "permitFiled": "Genehmigung „{permit}“ als beantragt markiert"
     },
     "errors": {
       "generic": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
       "not_found": "Die Aufgabe gibt es nicht mehr oder du siehst sie nicht.",
       "invalid_input": "Die Eingabe ist nicht gültig.",
       "invalid_status": "Dieser Status ist nicht möglich.",
-      "invalid_column": "Diese Spalte gibt es nicht.",
       "invalid_notify": "Die Benachrichtigung passt nicht zum Fälligkeitsdatum.",
       "invalid_staff": "Diese Person kann nicht zugewiesen werden.",
       "invalid_event": "Diese Veranstaltung ist nicht verfügbar.",
@@ -160,7 +118,8 @@
       "evidence_missing": "„{title}“ kann noch nicht erledigt werden: {what}.",
       "not_undoable": "Das lässt sich nicht mehr rückgängig machen.",
       "conflict": "Die Aufgabe wurde inzwischen geändert. Rückgängig ist nicht mehr möglich.",
-      "invalid_parent": "Als Unteraufgabe geht das hier nicht (nur eine Ebene, gleiche Veranstaltung, Hauptaufgabe offen)."
+      "invalid_parent": "Als Unteraufgabe geht das hier nicht (nur eine Ebene, gleiche Veranstaltung, Hauptaufgabe offen).",
+      "invalid_contact": "Diesen Kontakt gibt es nicht mehr. Bitte einen anderen wählen."
     },
     "notify": {
       "legend": "Benachrichtigung senden an",
@@ -340,6 +299,66 @@
         "parent_closed": "„{parent}“ ist schon erledigt",
         "not_found": "die Hauptaufgabe gibt es nicht mehr oder du siehst sie nicht",
         "other": "nur eine Ebene, gleiche Veranstaltung, Hauptaufgabe offen"
+      }
+    },
+    "import": {
+      "menu": "Weitere Aktionen der Checkliste",
+      "open": "Aufgaben importieren …",
+      "title": "Aufgaben importieren",
+      "subtitle": "Aufgaben aus einer Vorlage oder von einem anderen Termin übernehmen.",
+      "subtitleSource": "Aus: {source}",
+      "close": "Schließen",
+      "steps": "Schritte",
+      "step1": "Quelle",
+      "step2": "Aufgaben",
+      "step3": "Vorschau",
+      "sourceLabel": "Woher kommen die Aufgaben?",
+      "kind": {
+        "master": "Grundvorlage",
+        "type": "Typvorlage",
+        "market": "Vorlage eines Markts",
+        "event": "Anderer Termin"
+      },
+      "placeholder": {
+        "type": "Typvorlage wählen …",
+        "market": "Markt suchen …",
+        "event": "Termin suchen …"
+      },
+      "none": "keine vorhanden",
+      "sourceHint": "Es wird nur kopiert, was du im nächsten Schritt ankreuzt. Was dieser Termin schon hat, bleibt wie es ist.",
+      "selected": "{count, plural, =0 {Nichts ausgewählt} one {# Aufgabe ausgewählt} other {# Aufgaben ausgewählt}}",
+      "listCount": "{total, plural, one {# Aufgabe} other {# Aufgaben}}, davon {present} schon vorhanden",
+      "selectAll": "Alle auswählen",
+      "clear": "Auswahl aufheben",
+      "empty": "Diese Quelle hat keine Aufgaben für diesen Termin.",
+      "present": "schon vorhanden",
+      "subtasks": "{count, plural, one {# Unteraufgabe} other {# Unteraufgaben}}",
+      "noDue": "ohne Datum",
+      "dueOn": "fällig {date}",
+      "dueNow": "sofort fällig",
+      "previewIntro": "{count, plural, one {# Aufgabe wird} other {# Aufgaben werden}} angelegt, fällig nach den Daten dieses Termins:",
+      "overdue": "{count, plural, one {# Aufgabe ist} other {# Aufgaben sind}} sofort fällig: das Datum ist schon vorbei.",
+      "rulesTemplate": "Die Aufgaben gehören danach zur Vorlage: „Auf Veranstaltungen anwenden …“ kann sie später aktualisieren.",
+      "rulesEvent": "Kopiert werden Titel, Beschreibung, Zeitpunkt (relativ zum Termin) und Unteraufgaben; nicht übernommen werden Zuständige, Status, Kommentare und Dateien.",
+      "cancel": "Abbrechen",
+      "back": "Zurück",
+      "next": "Weiter",
+      "toPreview": "Weiter zur Vorschau",
+      "confirm": "{count, plural, one {# Aufgabe importieren} other {# Aufgaben importieren}}",
+      "done": "{count, plural, one {# Aufgabe} other {# Aufgaben}} aus „{source}“ importiert",
+      "undo": "Rückgängig",
+      "undone": "Import rückgängig gemacht ({count, plural, one {# Aufgabe} other {# Aufgaben}})",
+      "undoNothing": "Nicht mehr rückgängig zu machen: die Aufgaben wurden schon bearbeitet.",
+      "errors": {
+        "not_found": "Diesen Termin gibt es nicht mehr.",
+        "invalid_source": "Diese Quelle gibt es nicht mehr. Bitte eine andere wählen.",
+        "no_published_version": "Diese Vorlage hat noch keine veröffentlichte Fassung.",
+        "nothing_chosen": "Bitte mindestens eine Aufgabe ankreuzen.",
+        "already_present": "Inzwischen ist eine der Aufgaben schon vorhanden. Bitte die Auswahl prüfen.",
+        "invalid_selection": "Die Auswahl passt nicht mehr zur Quelle. Bitte noch einmal prüfen.",
+        "network": "Keine Verbindung. Bitte noch einmal versuchen.",
+        "server": "Der Server hat nicht geantwortet. Bitte noch einmal versuchen.",
+        "generic": "Das hat nicht geklappt. Bitte noch einmal versuchen."
       }
     }
   },

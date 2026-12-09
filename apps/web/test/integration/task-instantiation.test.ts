@@ -3,7 +3,12 @@ import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { createEventsFromPreset, createManualEvent } from "@/server/services/events";
-import { instantiateTemplatesForEvents } from "@/server/services/task-instantiation";
+import {
+  ensureChecklist,
+  instantiateTemplatesForEvents,
+  loadEventContexts,
+  loadPublishedVersions,
+} from "@/server/services/task-instantiation";
 import {
   addTemplateItem,
   createTemplate,
@@ -55,7 +60,6 @@ describe("instantiation on event creation", () => {
       templateId,
       templateVersionId: versionId,
       name: "Ablauf Flohmarkt",
-      permitId: null,
     });
     const tasks = await byKey(eventId);
     // The Stadtfest-only item does not apply to a flea market.
@@ -237,9 +241,44 @@ describe("instantiation on event creation", () => {
     const eventId = await oneEvent();
     const before = await tasksOf(eventId);
     const again = await db.transaction((tx) => instantiateTemplatesForEvents(tx, owner, [eventId]));
-    expect(again).toEqual({ checklists: 0, tasks: 0 });
+    expect(again).toEqual({ checklists: 0, tasks: 0, startedFrom: null });
     expect(await tasksOf(eventId)).toHaveLength(before.length);
     expect(await db.select().from(checklist)).toHaveLength(1);
+  });
+
+  it("makes one checklist when two runs race (AU22): the second waits, then reuses the first's", async () => {
+    const eventId = await oneEvent();
+    await db.delete(checklist).where(eq(checklist.eventId, eventId));
+    const { ctx, version } = await db.transaction(async (tx) => ({
+      ctx: (await loadEventContexts(tx, [eventId]))[0],
+      version: (await loadPublishedVersions(tx, [templateId])).get(templateId),
+    }));
+    if (!ctx || !version) throw new Error("no context");
+
+    let inserted = () => {};
+    const firstInserted = new Promise<void>((resolve) => {
+      inserted = resolve;
+    });
+    let release = () => {};
+    const released = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    // The first run inserts and holds its transaction open; the second one sees no checklist yet, so its insert
+    // waits on the unique index, does nothing once the first commits, and selects the first one's row.
+    const first = db.transaction(async (tx) => {
+      const result = await ensureChecklist(tx, ctx, version, 0);
+      inserted();
+      await released;
+      return result;
+    });
+    await firstInserted;
+    const second = db.transaction((tx) => ensureChecklist(tx, ctx, version, 0));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    release();
+    const [a, b] = await Promise.all([first, second]);
+    expect(a.created).toBe(true);
+    expect(b).toEqual({ id: a.id, created: false });
+    expect(await db.select().from(checklist).where(eq(checklist.eventId, eventId))).toHaveLength(1);
   });
 
   it("fills gaps without duplicating: a deleted task comes back, existing ones stay", async () => {
@@ -251,7 +290,7 @@ describe("instantiation on event creation", () => {
       .set({ title: "Von Hand geändert" })
       .where(eq(task.id, tasks.get("abrechnung")?.id ?? ""));
     const again = await db.transaction((tx) => instantiateTemplatesForEvents(tx, owner, [eventId]));
-    expect(again).toEqual({ checklists: 0, tasks: 1 });
+    expect(again).toEqual({ checklists: 0, tasks: 1, startedFrom: null });
     const after = await byKey(eventId);
     expect(after.size).toBe(4);
     expect(after.get("abrechnung")?.title).toBe("Von Hand geändert");

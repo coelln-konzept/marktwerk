@@ -1,9 +1,9 @@
 import {
   escalationLog,
   event,
-  eventPermit,
   notification,
   notificationPreference,
+  obligation,
   outboundMessage,
   permit,
   settings,
@@ -18,12 +18,11 @@ import {
   type MailTransport,
   sendQueuedEmails,
 } from "@marktwerk/jobs";
-import { and, asc, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { fakeSmtpServer, parseReceived } from "../helpers/fake-smtp";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
-import { insertSeason } from "../helpers/tasks";
 
 /** Wed 21.10.2026, 12:00 Berlin (CEST). */
 const NOW = new Date("2026-10-21T10:00:00Z");
@@ -87,9 +86,10 @@ const addPermit = async (values: NewPermit = {}) => {
   const [row] = await db
     .insert(permit)
     .values({
-      venueId: cat.venue.id,
+      scope: "market_season",
+      presetId: cat.presets.flea.id,
+      season: 2026,
       category: "city",
-      permitType: "water",
       title: "Wasser 2027",
       ...values,
     })
@@ -119,12 +119,6 @@ describe("deadline sweep: tasks", () => {
       dueAt: daysFromNow(-3),
       status: "done",
       completedAt: NOW,
-    });
-    await addTask({
-      title: "Beantragen",
-      assigneeId: annaId,
-      dueAt: daysFromNow(-3),
-      source: "permit",
     });
 
     const first = await deadlineSweep(db, NOW);
@@ -267,12 +261,51 @@ describe("deadline sweep: tasks", () => {
     const result = await deadlineSweep(db, NOW);
     expect(result.escalated).toBe(0);
     expect(await notificationsOf(benId)).toHaveLength(0);
-    // The normal task is overdue for its assignee, without an immediate email.
+    // The normal task is overdue for its assignee, without an immediate email; "Frisch" is due today (its due
+    // time passed, but overdue goes by the Berlin day, AU17).
     expect((await notificationsOf(annaId)).map((n) => n.severity).sort()).toEqual([
-      "critical",
+      "info",
       "warning",
     ]);
-    expect(result.emails).toBe(1);
+    expect(result.emails).toBe(0);
+  });
+
+  it("AU17: a task due today 09:00 is not 'Überfällig' at 09:07, but the next day", async () => {
+    const nine = new Date("2026-10-21T07:00:00Z"); // 09:00 Berlin
+    const t = await addTask({
+      title: "Kasse zählen",
+      assigneeId: annaId,
+      priority: "high",
+      dueAt: nine,
+    });
+    await deadlineSweep(db, new Date("2026-10-21T07:07:00Z"));
+    const today = await notificationsOf(annaId);
+    expect(today.map((n) => n.title)).toEqual(["Fällig heute: Kasse zählen"]);
+    expect(today.some((n) => n.reason === "overdue")).toBe(false);
+    expect(await db.select().from(outboundMessage)).toHaveLength(0);
+    // Still the due day at 23:59 Berlin: nothing new.
+    expect((await deadlineSweep(db, new Date("2026-10-21T21:59:00Z"))).created).toBe(0);
+    // 00:00 Berlin on the next day: overdue (no escalation yet, that needs a full day).
+    const next = await deadlineSweep(db, new Date("2026-10-21T22:00:00Z"));
+    expect(next).toMatchObject({ created: 1, escalated: 0 });
+    const overdue = (await notificationsOf(annaId)).filter((n) => n.reason === "overdue");
+    expect(overdue.map((n) => [n.subjectId, n.title])).toEqual([
+      [t.id, "Überfällig: Kasse zählen"],
+    ]);
+  });
+
+  it("AU17: a task waiting for somebody else is never overdue and never escalates", async () => {
+    await addTask({
+      title: "Antwort Ordnungsamt",
+      assigneeId: annaId,
+      priority: "high",
+      status: "waiting_external",
+      dueAt: daysFromNow(-3),
+    });
+    expect(await deadlineSweep(db, NOW)).toMatchObject({ created: 0, escalated: 0, emails: 0 });
+    expect(await notificationsOf(annaId)).toHaveLength(0);
+    expect(await notificationsOf(benId)).toHaveLength(0);
+    expect(await db.select().from(escalationLog)).toHaveLength(0);
   });
 
   it("leaves old backlog (overdue for over 30 days) to the digest instead of flooding people", async () => {
@@ -283,15 +316,12 @@ describe("deadline sweep: tasks", () => {
       dueAt: daysFromNow(-40),
     });
     await addPermit({
-      status: "not_started",
+      status: "open",
       applyBy: "2026-08-01",
-      responsibleStaffMemberId: annaId,
     });
     expect(await deadlineSweep(db, NOW)).toMatchObject({ created: 0, escalated: 0, emails: 0 });
-    // personal reminders only: the backlog is in the center (company-wide), not in anybody's inbox
-    expect(
-      await db.select().from(notification).where(isNotNull(notification.recipientStaffMemberId)),
-    ).toHaveLength(0);
+    // the backlog is left to the digest, not in anybody's inbox
+    expect(await db.select().from(notification)).toHaveLength(0);
     await dailyDigest(db, NOW);
     const [mail] = await db
       .select()
@@ -337,37 +367,6 @@ describe("deadline sweep: tasks", () => {
     });
     expect((await deadlineSweep(db, NOW)).created).toBe(0);
   });
-
-  it("names the market and season of a season task in reminders, escalations and the center (R13)", async () => {
-    const season = await insertSeason(cat);
-    const t = await addTask({
-      title: "Termine planen",
-      seasonId: season.id,
-      assigneeId: annaId,
-      priority: "high",
-      dueAt: daysFromNow(-2),
-    });
-    await deadlineSweep(db, NOW);
-    const [reminder] = await notificationsOf(annaId);
-    expect(reminder).toMatchObject({
-      reason: "overdue",
-      subjectId: t.id,
-      title: "Überfällig: Termine planen · Testflohmarkt · Saison 2027",
-      link: `/?aufgabe=${t.id}`,
-    });
-    const [escalation] = await notificationsOf(benId);
-    expect(escalation?.title).toBe(
-      "Eskaliert: Termine planen · Testflohmarkt · Saison 2027 ist seit 2 Tagen überfällig",
-    );
-    // The company-wide notification center (owner and manager).
-    const center = await db
-      .select()
-      .from(notification)
-      .where(and(isNull(notification.recipientStaffMemberId), eq(notification.subjectId, t.id)));
-    expect(center.map((n) => [n.title, n.body])).toEqual([
-      ["Termine planen", "Testflohmarkt · Saison 2027 · 19.10.2026"],
-    ]);
-  });
 });
 
 describe("deadline sweep: permits", () => {
@@ -390,32 +389,20 @@ describe("deadline sweep: permits", () => {
     return ev;
   }
 
-  it("reminds the responsible person about apply-by and escalates the overdue permit to the manager", async () => {
+  it("reminds the manager about an overdue apply-by permit once", async () => {
     const p = await addPermit({
-      status: "preparing",
+      status: "open",
       applyBy: "2026-10-18",
-      responsibleStaffMemberId: annaId,
     });
     const result = await deadlineSweep(db, NOW);
     expect(result).toMatchObject({ created: 2, escalated: 1, emails: 2 });
-    const anna = await notificationsOf(annaId);
-    expect(anna).toHaveLength(1);
-    expect(anna[0]).toMatchObject({
-      reason: "permit_apply_by",
-      severity: "critical",
-      subjectType: "permit",
-      subjectId: p.id,
-      link: `/genehmigungen?genehmigung=${p.id}`,
-      title: "Antrag überfällig: Wasser 2027",
-    });
     const ben = await notificationsOf(benId);
-    expect(ben.map((n) => n.reason)).toEqual(["escalated"]);
-    expect(ben[0]?.title).toContain("Wasser 2027 ist seit 3 Tagen überfällig");
+    expect(ben.some((n) => n.reason === "permit_apply_by" && n.subjectId === p.id)).toBe(true);
     expect(await deadlineSweep(db, NOW)).toMatchObject({ created: 0, escalated: 0, emails: 0 });
   });
 
   it("permit without a responsible person: the manager gets the reminder", async () => {
-    await addPermit({ status: "not_started", applyBy: "2026-11-08" });
+    await addPermit({ status: "open", applyBy: "2026-11-08" });
     const result = await deadlineSweep(db, NOW);
     expect(result.created).toBe(1);
     expect((await notificationsOf(benId)).map((n) => [n.reason, n.severity])).toEqual([
@@ -426,42 +413,43 @@ describe("deadline sweep: permits", () => {
 
   it("reminds about a pending decision and about expiry, only for permits that still matter", async () => {
     const ev = await upcomingEvent();
-    const waiting = await addPermit({
+    await addPermit({
+      scope: "event",
+      presetId: null,
+      eventId: ev.id,
       status: "applied",
       expectedDecisionOn: "2026-10-26",
-      responsibleStaffMemberId: annaId,
       title: "Markt",
     });
-    const expiring = await addPermit({
+    await addPermit({
+      scope: "event",
+      presetId: null,
+      eventId: ev.id,
       status: "granted",
       validUntil: "2026-11-15",
-      responsibleStaffMemberId: annaId,
       title: "Toiletten",
     });
-    await db.insert(eventPermit).values([
-      { eventId: ev.id, permitId: waiting.id },
-      { eventId: ev.id, permitId: expiring.id },
-    ]);
     // History: covers only a past event.
     const past = await upcomingEvent("2026-06-07");
-    const old = await addPermit({
-      status: "not_started",
+    await addPermit({
+      scope: "event",
+      presetId: null,
+      eventId: past.id,
+      status: "open",
       applyBy: "2026-05-01",
-      responsibleStaffMemberId: annaId,
       title: "Alt",
     });
-    await db.insert(eventPermit).values({ eventId: past.id, permitId: old.id });
 
     await deadlineSweep(db, NOW);
-    const anna = await notificationsOf(annaId);
-    expect(anna.map((n) => n.reason).sort()).toEqual(["due_soon", "permit_decision_due"]);
-    expect(anna.find((n) => n.reason === "due_soon")?.title).toContain(
+    const ben = await notificationsOf(benId);
+    expect(ben.map((n) => n.reason).sort()).toEqual(["due_soon", "permit_decision_due"]);
+    expect(ben.find((n) => n.reason === "due_soon")?.title).toContain(
       "Genehmigung läuft ab (15.11.2026): Toiletten",
     );
-    expect(anna.find((n) => n.reason === "permit_decision_due")?.title).toContain(
+    expect(ben.find((n) => n.reason === "permit_decision_due")?.title).toContain(
       "Entscheidung erwartet bis 26.10.2026: Markt",
     );
-    expect(await notificationsOf(benId)).toHaveLength(0);
+    expect(await notificationsOf(annaId)).toHaveLength(0);
   });
 
   it("respects the email preference for a reason", async () => {
@@ -514,28 +502,25 @@ describe("daily digest", () => {
     await addTask({ title: "Nächste Woche", assigneeId: annaId, dueAt: daysFromNow(6) });
     await addTask({ title: "Später", assigneeId: annaId, dueAt: daysFromNow(30) });
     await addTask({ title: "Fremd", assigneeId: benId, dueAt: daysFromNow(-1) });
-    await addTask({
-      title: "Beantragen",
-      assigneeId: annaId,
-      dueAt: daysFromNow(-1),
-      source: "permit",
-    });
     await addPermit({
-      status: "not_started",
+      status: "open",
       applyBy: "2026-10-23",
-      responsibleStaffMemberId: annaId,
       title: "Wasser",
     });
     // Field crew gets no digest even with items.
     await addTask({ title: "Feld", assigneeId: fieldId, dueAt: daysFromNow(-1) });
 
     const result = await dailyDigest(db, NOW);
-    expect(result.queued).toBe(2);
+    expect(result.queued).toBe(3);
     const mails = await db
       .select()
       .from(outboundMessage)
       .orderBy(asc(outboundMessage.recipientAddress));
-    expect(mails.map((m) => m.recipientAddress)).toEqual(["anna@test.local", "ben@test.local"]);
+    expect(mails.map((m) => m.recipientAddress)).toEqual([
+      "anna@test.local",
+      "ben@test.local",
+      "olga@test.local",
+    ]);
 
     const anna = mails[0];
     expect(anna).toMatchObject({
@@ -544,45 +529,116 @@ describe("daily digest", () => {
       status: "queued",
       recipientStaffMemberId: annaId,
     });
-    expect(anna?.subject).toBe(
-      "marktwerk · 21.10.2026: 1 überfällig, 1 heute fällig, 2 diese Woche",
-    );
     const text = anna?.renderedText ?? "";
     expect(text).toContain("Guten Morgen Anna,");
     expect(text).toContain("Überfälliges");
     expect(text).toContain("Heutiges");
     expect(text).toContain("Nächste Woche");
-    expect(text).toContain("Genehmigung: Wasser (fällig 23.10.2026)");
+    expect(text).toContain("Genehmigung: Wasser · Testflohmarkt (fällig 23.10.2026)");
     expect(text).not.toContain("Später");
     expect(text).not.toContain("Fremd");
-    expect(text).not.toContain("Beantragen");
     expect(text).toContain("http://localhost:3000/genehmigungen?genehmigung=");
 
-    // Ben's digest only has his own task.
+    // Ben's digest has his own task plus the permit.
     expect(mails[1]?.renderedText).toContain("Fremd");
-    expect(mails[1]?.renderedText).not.toContain("Überfälliges");
 
-    // Idempotent per day; Olga and Fritz have nothing / are not office users.
+    // Idempotent per day; Fritz is field crew and gets no digest.
     expect((await dailyDigest(db, NOW)).queued).toBe(0);
-    expect(await db.select().from(outboundMessage)).toHaveLength(2);
+    expect(await db.select().from(outboundMessage)).toHaveLength(3);
     // The next morning is a new digest.
-    expect((await dailyDigest(db, daysFromNow(1))).queued).toBe(2);
+    expect((await dailyDigest(db, daysFromNow(1))).queued).toBe(3);
   });
 
-  it("names the market and season of a season task (R13)", async () => {
-    const season = await insertSeason(cat);
+  it("AU14: lists an open permit due within the week in the daily digest", async () => {
+    await addPermit({
+      status: "open",
+      applyBy: "2026-10-25",
+      title: "Markt",
+    });
+    expect((await dailyDigest(db, NOW)).queued).toBeGreaterThanOrEqual(1);
+    const [mail] = await db.select().from(outboundMessage);
+    const text = mail?.renderedText ?? "";
+    expect(text).toContain("Genehmigung: Markt");
+  });
+
+  it("AU17: lists no waiting task as overdue", async () => {
     await addTask({
-      title: "Termine planen",
-      seasonId: season.id,
+      title: "Wartet aufs Amt",
       assigneeId: annaId,
-      dueAt: daysFromNow(-1),
+      status: "waiting_external",
+      dueAt: daysFromNow(-2),
+    });
+    await addTask({
+      title: "Wartet, morgen",
+      assigneeId: annaId,
+      status: "waiting_external",
+      dueAt: daysFromNow(1),
     });
     expect((await dailyDigest(db, NOW)).queued).toBe(1);
     const [mail] = await db.select().from(outboundMessage);
-    expect(mail?.renderedText).toContain(
-      "Aufgabe: Termine planen · Testflohmarkt · Saison 2027 (fällig 20.10.2026)",
-    );
-    expect(mail?.renderedText).toContain(`/?aufgabe=`);
+    expect(mail?.subject).toBe("marktwerk · 21.10.2026: 1 diese Woche");
+    expect(mail?.renderedText).not.toContain("Wartet aufs Amt");
+    expect(mail?.renderedText).toContain("Wartet, morgen");
+  });
+
+  it("SAI9: lists Pflichten from their 'Erinnerung ab' day on, to the responsible person, else the managers", async () => {
+    await db.insert(obligation).values([
+      // reminder runs from 30 days before 20.11. = today (21.10.)
+      {
+        kind: "insurance",
+        title: "Betriebshaftpflicht",
+        scope: "company",
+        nextDueOn: "2026-11-20",
+        leadDays: 30,
+        responsibleStaffMemberId: annaId,
+      },
+      // reminder starts 17.11.: not yet
+      {
+        kind: "other",
+        title: "Marketing planen",
+        scope: "company",
+        nextDueOn: "2026-12-01",
+        leadDays: 14,
+        responsibleStaffMemberId: annaId,
+      },
+      // archived: never
+      {
+        kind: "other",
+        title: "Alte Pflicht",
+        scope: "company",
+        nextDueOn: "2026-10-20",
+        leadDays: 14,
+        responsibleStaffMemberId: annaId,
+        archivedAt: NOW,
+      },
+      // overdue, at an Ort, responsible is field crew (no digest): the manager gets it
+      {
+        kind: "other",
+        title: "Toiletten bestellen",
+        scope: "venue",
+        venueId: cat.venue.id,
+        nextDueOn: "2026-10-19",
+        leadDays: 14,
+        responsibleStaffMemberId: fieldId,
+      },
+    ]);
+    expect((await dailyDigest(db, NOW)).queued).toBe(2);
+    const mails = await db
+      .select()
+      .from(outboundMessage)
+      .orderBy(asc(outboundMessage.recipientAddress));
+    expect(mails.map((m) => m.recipientAddress)).toEqual(["anna@test.local", "ben@test.local"]);
+    const anna = mails[0]?.renderedText ?? "";
+    expect(mails[0]?.subject).toBe("marktwerk · 21.10.2026: 1 heute fällig");
+    expect(anna).toContain("- Pflicht: Betriebshaftpflicht · Ganze Firma (fällig 20.11.2026)");
+    expect(anna).toContain("http://localhost:3000/firma/pflichten/");
+    expect(anna).not.toContain("Marketing planen");
+    expect(anna).not.toContain("Alte Pflicht");
+    expect(anna).not.toContain("Toiletten");
+    const ben = mails[1]?.renderedText ?? "";
+    expect(mails[1]?.subject).toBe("marktwerk · 21.10.2026: 1 überfällig");
+    expect(ben).toContain("- Pflicht: Toiletten bestellen · Messeplatz Test (fällig 19.10.2026)");
+    expect(ben).not.toContain("Betriebshaftpflicht");
   });
 
   it("sends nothing when there is nothing, and honours the opt-out", async () => {
@@ -837,10 +893,7 @@ describe("email master switch", () => {
     await overdueHigh();
     const result = await deadlineSweep(db, NOW);
     expect(result).toMatchObject({ created: 2, escalated: 1, emails: 0 });
-    // company-wide notifications (recipient null) are the center's and counted elsewhere
-    expect(
-      await db.select().from(notification).where(isNotNull(notification.recipientStaffMemberId)),
-    ).toHaveLength(2);
+    expect(await db.select().from(notification)).toHaveLength(2);
     expect(await db.select().from(outboundMessage)).toHaveLength(0);
   });
 

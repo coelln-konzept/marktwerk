@@ -5,6 +5,7 @@ import type { MarketColor } from "@marktwerk/core";
 import {
   ALL_MONTHS,
   addDays,
+  businessDate,
   type CandidateCheck,
   checkCandidates,
   daysInMonth,
@@ -25,11 +26,13 @@ import {
   planRuleMonths,
   planRuleStart,
   rruleDatesInYear,
+  shiftClickDays,
   suggestPlanRule,
   weekday,
 } from "@marktwerk/core";
 import {
   CalendarDays,
+  CalendarPlus,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -39,6 +42,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -56,13 +60,16 @@ import { Button } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { Kbd } from "@/components/ui/kbd";
 import { MarketMarker } from "@/components/ui/market-marker";
-import { formatDate, formatDateWithWeekday, formatMonth, formatWeek, todayIn } from "@/lib/format";
+import { callAction, NETWORK_ERROR, SERVER_ERROR } from "@/lib/call-action";
+import { formatDate, formatDateWithWeekday, formatMonth, formatWeek } from "@/lib/format";
 import { quietHoursValues } from "@/lib/holidays";
 import { cn } from "@/lib/utils";
 import type { EventTypeOption } from "@/server/queries/event-form";
 import type { DatePreview, GenerationPreview } from "@/server/queries/generation-preview";
 import type { GenerationPreset } from "@/server/queries/presets";
 import type { VenueOption } from "@/server/queries/venues";
+import type { CatchUpPick } from "@/server/services/template-carry-forward";
+import { GenerateCatchUp } from "./generate-catch-up";
 
 /** "jeden", "jeden 1." … "jeden 5.", "jeden letzten" (null = every week). */
 const POSITIONS = [null, 1, 2, 3, 4, 5, -1] as const;
@@ -183,10 +190,11 @@ export function GenerateSheet({
 }) {
   const t = useTranslations("generate");
   const tNotes = useTranslations("holidayNotes");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast, showError } = useShell();
-  const today = todayIn();
+  const today = businessDate();
   const nextYear = Number(today.slice(0, 4)) + 1;
 
   // Markets created in this sheet show up at once; the server list catches up after the refresh.
@@ -213,7 +221,7 @@ export function GenerateSheet({
           p.venueName.toLocaleLowerCase(locale).includes(needle),
       )
     : all;
-  const [mode, setMode] = useState<"click" | "rule">("rule");
+  const [mode, setMode] = useState<"click" | "rule">("click");
   const [start] = useState(() => startFor(preset, nextYear, today));
   const [rule, setRule] = useState<PlanRule>(start.rule);
   const [ruleSource, setRuleSource] = useState<RuleSource>(start.source);
@@ -291,6 +299,12 @@ export function GenerateSheet({
     () => selected.filter((d) => !skippedDays.has(d)),
     [selected, skippedDays],
   );
+  // Step 3 catch-up (ADR 0025): the previous date is the one before the first planned date; its ticked changes
+  // go with "Erzeugen". Nothing is ticked by default, and a new first date or market starts over.
+  const firstDate = useMemo(() => [...toCreate].sort()[0] ?? null, [toCreate]);
+  const [carry, setCarry] = useState<CatchUpPick[]>([]);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: the picks belong to that market and previous date
+  useEffect(() => setCarry([]), [presetId, firstDate]);
   const skipped = skippedDays.size;
 
   // What will be created: one event per day, or with `merge` one per run of consecutive days (same rule as
@@ -379,7 +393,7 @@ export function GenerateSheet({
     }
     let cancelled = false;
     setPreview({ state: "loading" });
-    previewGeneratedEvents(presetId, createKey.split(","), merge).then(
+    callAction(() => previewGeneratedEvents(presetId, createKey.split(","), merge)).then(
       (result) => {
         if (!cancelled)
           setPreview(result.ok ? { state: "ready", data: result.data } : { state: "error" });
@@ -515,10 +529,8 @@ export function GenerateSheet({
     setSelected((current) => {
       const set = new Set(current);
       if (shift && lastClicked && lastClicked !== day) {
-        // Shift-click: the same weekday at every week between the last click and this one.
-        const [a, b] = lastClicked < day ? [lastClicked, day] : [day, lastClicked];
-        for (let d = a; d <= b; d = addDays(d, 7)) if (weekday(d) === weekday(day)) set.add(d);
-        if (weekday(lastClicked) === weekday(day)) set.add(day);
+        // Shift-click: the weekdays of both clicks, every week between them (Sa to a later So: every weekend).
+        for (const d of shiftClickDays(lastClicked, day)) set.add(d);
       } else if (set.has(day)) {
         set.delete(day);
       } else {
@@ -541,9 +553,16 @@ export function GenerateSheet({
   function submit() {
     setError(null);
     startTransition(async () => {
-      const result = await createEvents(presetId, toCreate, merge);
+      const result = await callAction(() => createEvents(presetId, toCreate, merge, carry));
       if (!result.ok) {
-        setError(t(`errors.${result.error}` as "errors.no_dates"));
+        // Offline or a 500: the selection stays, the person can try again (AU23).
+        setError(
+          result.error === NETWORK_ERROR
+            ? tErrors("network")
+            : result.error === SERVER_ERROR
+              ? tErrors("server")
+              : t(`errors.${result.error}` as "errors.no_dates"),
+        );
         return;
       }
       const ids = result.data;
@@ -556,13 +575,20 @@ export function GenerateSheet({
         message: t("created", { count: ids.length }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoCreateEvents(ids);
+          const undone = await callAction(() => undoCreateEvents(ids));
           if (!undone.ok) {
             showError(
-              t.has(`errors.${undone.error}` as never)
-                ? t(`errors.${undone.error}` as never)
-                : t("single.errors.generic"),
+              undone.error === NETWORK_ERROR
+                ? tErrors("network")
+                : t.has(`errors.${undone.error}` as never)
+                  ? t(`errors.${undone.error}` as never)
+                  : t("single.errors.generic"),
             );
+            return;
+          }
+          // Nothing undone (every date was worked on since) is no success; stay on the page (AU21).
+          if (undone.data === 0) {
+            showError(t("undoTooLate"));
             return;
           }
           // The page we moved to belonged to one of the undone events.
@@ -744,6 +770,15 @@ export function GenerateSheet({
                       </span>
                     </button>
                   )}
+                  <Link
+                    href={"/veranstaltungen/neu" as never}
+                    className="flex items-center gap-3 rounded-lg border border-dashed px-3 py-2 text-left text-foreground-2 hover:bg-hover hover:text-foreground"
+                  >
+                    <CalendarPlus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{t("singleWithoutMarket")}</span>
+                    </span>
+                  </Link>
                   {shown.length === 0 && (
                     <p className="px-1 py-2 text-muted-foreground">
                       {all.length === 0 ? t("noMarkets") : t("noMatch", { query: query.trim() })}
@@ -762,7 +797,10 @@ export function GenerateSheet({
                         name="preset"
                         value={p.id}
                         checked={presetId === p.id}
-                        onChange={() => choosePreset(p.id)}
+                        onChange={() => {
+                          choosePreset(p.id);
+                          setStep(2);
+                        }}
                         className="mt-1 size-4 shrink-0 accent-(--primary)"
                       />
                       <span className="min-w-0 flex-1">
@@ -1148,6 +1186,14 @@ export function GenerateSheet({
                   {t("previewIntro", { name: preset.name, venue: preset.venueName })}
                 </p>
                 <GenerateNextTimeNotes presetId={preset.id} />
+                {firstDate && (
+                  <GenerateCatchUp
+                    presetId={preset.id}
+                    firstDate={firstDate}
+                    picked={carry}
+                    onChange={setCarry}
+                  />
+                )}
                 {preview.state === "ready" && preview.data.noTemplate && (
                   <p role="status" className="text-muted-foreground text-small">
                     {t("preview.noTemplate")}

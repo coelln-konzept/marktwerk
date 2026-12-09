@@ -13,6 +13,7 @@ import {
 } from "@/app/(app)/firma/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { callAction } from "@/lib/call-action";
 import { formatDate } from "@/lib/format";
 import { useErrorText } from "./shared";
 
@@ -29,7 +30,7 @@ export function ArchiveObligationButton({ id, title }: { id: string; title: stri
 
   function archive() {
     startTransition(async () => {
-      const result = await archiveObligationAction(id);
+      const result = await callAction(() => archiveObligationAction(id));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -39,7 +40,7 @@ export function ArchiveObligationButton({ id, title }: { id: string; title: stri
         message: t("obligation.archiveToast", { title: result.data.title }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await restoreObligationAction(id);
+          const undone = await callAction(() => restoreObligationAction(id));
           if (undone.ok)
             showToast({ message: t("obligation.restored", { title: undone.data.title }) });
           else showError(errorText(undone.error));
@@ -96,7 +97,9 @@ export function ArchivedBanner({
   function restore() {
     startTransition(async () => {
       const result =
-        kind === "vehicle" ? await restoreVehicleAction(id) : await restoreObligationAction(id);
+        kind === "vehicle"
+          ? await callAction(() => restoreVehicleAction(id))
+          : await callAction(() => restoreObligationAction(id));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -109,7 +112,9 @@ export function ArchivedBanner({
         actionLabel: t("undo"),
         onAction: async () => {
           const undone =
-            kind === "vehicle" ? await archiveVehicleAction(id) : await archiveObligationAction(id);
+            kind === "vehicle"
+              ? await callAction(() => archiveVehicleAction(id))
+              : await callAction(() => archiveObligationAction(id));
           if (!undone.ok) return showError(errorText(undone.error));
           router.refresh();
           showToast({ message: tb("archivedAgain") });
@@ -161,7 +166,7 @@ export function ArchiveVehicleButton({ id, name }: { id: string; name: string })
 
   function archive() {
     startTransition(async () => {
-      const result = await archiveVehicleAction(id);
+      const result = await callAction(() => archiveVehicleAction(id));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -171,7 +176,7 @@ export function ArchiveVehicleButton({ id, name }: { id: string; name: string })
         message: t("vehicle.archiveToast", { name: result.data.name }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await restoreVehicleAction(id);
+          const undone = await callAction(() => restoreVehicleAction(id));
           if (undone.ok) showToast({ message: t("vehicle.restored", { name: undone.data.name }) });
           else showError(errorText(undone.error));
         },

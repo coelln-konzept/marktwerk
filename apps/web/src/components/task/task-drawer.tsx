@@ -1,12 +1,11 @@
 "use client";
 
-import { Menu } from "@base-ui/react/menu";
 import type { TaskStatusKey } from "@marktwerk/core";
+import { businessDate } from "@marktwerk/core";
 import {
   AlarmClockOff,
   Camera,
   Check,
-  ChevronDown,
   ChevronRight,
   CircleAlert,
   FileX,
@@ -35,12 +34,11 @@ import { ArchiveDocumentButton } from "@/components/documents/archive-document-b
 import { DocumentUpload } from "@/components/documents/upload";
 import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
 import { TaskNextTimeNote } from "@/components/next-time-notes/task-next-time-note";
-import { SELECT_CLASS } from "@/components/settings/select-class";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
-import { OptionalMark } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { callAction } from "@/lib/call-action";
 import { formatDate, formatDateWeekdayDay } from "@/lib/format";
@@ -48,7 +46,8 @@ import { isModuleVisible } from "@/lib/modules";
 import { formatEstimate, REASON_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 import type { StaffOption, SubtaskRow, TaskDetail } from "@/server/queries/tasks";
-import type { NotifyInput } from "@/server/services/tasks";
+import type { NotifyInput } from "@/server/services/task-edit";
+import { CarryForwardCheckbox, useCarryForward } from "./carry-forward";
 import { keptSubtasks, notifyNeedsDue, pendingSubtasks, type QueuedSubtask } from "./drawer-logic";
 import { DueDateInput } from "./due-input";
 import type { NotifyRecipient } from "./notify-fields";
@@ -56,6 +55,7 @@ import { NotifySection } from "./notify-section";
 import { SnoozeDialog, useSnoozePresets } from "./snooze";
 import { SubtaskList } from "./subtask-list";
 import { TaskActivity } from "./task-activity";
+import { TaskContactSection } from "./task-contact";
 import { isTickFinished, TickMark } from "./task-tick";
 
 const FEEDBACK = ["as_planned", "longer", "shorter"] as const;
@@ -88,16 +88,6 @@ function patchSubtasks(rows: SubtaskRow[], patch: OptimisticPatch): SubtaskRow[]
 
 const WaitingIcon = TASK_STATUS_UI.waiting_external.icon;
 
-/** Every status a person sets, in the status badge's menu (Erledigt and Wartet also have their own buttons). */
-const MENU_STATUSES = [
-  "todo",
-  "in_progress",
-  "waiting_external",
-  "blocked",
-  "skipped",
-  "done",
-] as const;
-
 function Section({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">
@@ -117,15 +107,16 @@ function Section({ title, children }: { title: React.ReactNode; children: React.
  * Closing (Esc, ×) is optimistic: the drawer disappears and the URL is replaced at once, the server
  * catches up with the next refresh.
  */
-export function TaskDrawer({
-  task,
-  staff,
-  canWrite,
-  canAssign,
-  canDelete = false,
-  today,
-  closeHref,
-}: {
+export function TaskDrawer(props: TaskDrawerProps) {
+  const subtaskQueue = useSubtaskQueue(props.task);
+  // Keyed by the task: when another task opens in the drawer (a subtask link, the parent link, another row),
+  // everything typed or opened for the previous one (editor, notification fields, reason note, subtask
+  // draft) starts fresh, so a save can never write one task's values into another (AU12). The subtask
+  // queue lives out here, so saves typed into one task keep running and showing while another is open.
+  return <TaskDrawerBody key={props.task.id} {...props} subtaskQueue={subtaskQueue} />;
+}
+
+type TaskDrawerProps = {
   task: TaskDetail;
   staff: StaffOption[];
   canWrite: boolean;
@@ -134,7 +125,67 @@ export function TaskDrawer({
   canDelete?: boolean;
   today: string;
   closeHref: string;
-}) {
+};
+
+/** Called when a queued subtask could not be saved: its task, what was typed and the error code. */
+type SubtaskFailed = (parentId: string, value: string, code: string) => void;
+
+type SubtaskQueue = {
+  queued: QueuedSubtask[];
+  add: (parentId: string, value: string) => void;
+  /** Set by the drawer body shown now: puts the text back into its field and says what went wrong. */
+  failed: React.RefObject<SubtaskFailed | null>;
+};
+
+/**
+ * "Unteraufgabe hinzufügen" (Enter): the saves run one after another in the order typed, outside the
+ * drawer's own pending state, so quick Enters are never lost (UX-021). Each queued row shows "wird angelegt …"
+ * under its own task until it is saved and its row has arrived with the refreshed task.
+ */
+function useSubtaskQueue(task: TaskDetail): SubtaskQueue {
+  const [queued, setQueued] = useState<QueuedSubtask[]>([]);
+  const queue = useRef<Promise<unknown>>(Promise.resolve());
+  const queueKey = useRef(0);
+  const failed = useRef<SubtaskFailed | null>(null);
+
+  const add = useCallback((parentId: string, value: string) => {
+    const key = ++queueKey.current;
+    setQueued((list) => [...list, { key, parentId, title: value, id: null }]);
+    queue.current = queue.current.then(async () => {
+      const result = await callAction(() => newSubtask(parentId, value));
+      if (result.ok) {
+        const { id } = result.data;
+        setQueued((list) => list.map((q) => (q.key === key ? { ...q, id } : q)));
+        return;
+      }
+      setQueued((list) => list.filter((q) => q.key !== key));
+      failed.current?.(parentId, value, result.error);
+    });
+  }, []);
+
+  // A saved subtask leaves the queue once its row has arrived with the refreshed task; one of another task
+  // once it is saved (it shows with that task when it opens again).
+  useEffect(() => {
+    const saved = task.subtasks.map((s) => s.id);
+    setQueued((list) => {
+      const left = keptSubtasks(list, task.id, saved);
+      return left.length === list.length ? list : left;
+    });
+  }, [task.id, task.subtasks]);
+
+  return { queued, add, failed };
+}
+
+function TaskDrawerBody({
+  task,
+  staff,
+  canWrite,
+  canAssign,
+  canDelete = false,
+  today,
+  closeHref,
+  subtaskQueue,
+}: TaskDrawerProps & { subtaskQueue: SubtaskQueue }) {
   const t = useTranslations("tasks");
   const tStatus = useTranslations("tasks.status");
   const tToast = useTranslations("board.toast");
@@ -146,14 +197,18 @@ export function TaskDrawer({
   const isOpen = search.get("aufgabe") === task.id || search.get("detail") === `task:${task.id}`;
   // Ticking, deleting or assigning a subtask shows at once, the progress counter included (UX-068).
   const [subtasks, applySubtaskPatch] = useOptimistic(task.subtasks, patchSubtasks);
-  const actions = useTaskActions({ staff, scopeEventId: task.eventId, apply: applySubtaskPatch });
+  const actions = useTaskActions({ staff, apply: applySubtaskPatch });
   const [pending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
   const [notifyEditing, setNotifyEditing] = useState(false);
+  const [contactPicking, setContactPicking] = useState(false);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
   const [requiresPhoto, setRequiresPhoto] = useState(task.requiresPhoto);
   const [requiresAttachment, setRequiresAttachment] = useState(task.requiresAttachment);
+  // "Auch für künftige Termine von <Markt>" (ADR 0025): off every time the editor opens.
+  const [carry, setCarry] = useState(false);
+  const carryForward = useCarryForward();
   const [reasonFor, setReasonFor] = useState<TaskStatusKey | null>(null);
   const [note, setNote] = useState("");
   const [snoozeDate, setSnoozeDate] = useState(false);
@@ -161,21 +216,12 @@ export function TaskDrawer({
   const tSnooze = useTranslations("tasks.snooze");
   const tNotify = useTranslations("board.notify");
   const [newItem, setNewItem] = useState("");
-  const [queued, setQueued] = useState<QueuedSubtask[]>([]);
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const queueKey = useRef(0);
   const [titleError, setTitleError] = useState(false);
   const titleRef = useRef<HTMLInputElement>(null);
   const editButtonRef = useRef<HTMLButtonElement>(null);
   const focusEditButton = useRef(false);
   const doneButtonRef = useRef<HTMLButtonElement>(null);
   const restoring = useRef(false);
-  // The task the drawer shows now: it stays mounted when another task opens in it (a subtask link, the
-  // parent link, another row), so a subtask save that finishes later must not touch that one's field.
-  const shown = useRef({ id: task.id, open: isOpen });
-  useEffect(() => {
-    shown.current = { id: task.id, open: isOpen };
-  }, [task.id, isOpen]);
   const uid = useId();
 
   const finished = task.status === "done" || task.status === "skipped";
@@ -245,7 +291,7 @@ export function TaskDrawer({
 
   /** Saves the notify setting; the editor stays open until this resolves without an error text. */
   async function saveNotify(next: NotifyInput): Promise<string | null> {
-    const result = await editTask(task.id, { notify: next });
+    const result = await callAction(() => editTask(task.id, { notify: next }));
     if (!result.ok) return actions.errorText(result.error);
     const undo = { notify: task.notify };
     if (!result.data.changed) {
@@ -265,6 +311,36 @@ export function TaskDrawer({
   }
 
   /**
+   * "Kontakt" (Fahrplan R24): sets, changes or removes the task's contact; the toast names it and offers undo (the
+   * contact before). Resolves to whether it was saved.
+   */
+  async function saveContact(next: string | null, name: string | null): Promise<boolean> {
+    const previous = task.contact.contact?.id ?? null;
+    const result = await callAction(() => editTask(task.id, { contactId: next }));
+    if (!result.ok) {
+      showError(actions.errorText(result.error));
+      return false;
+    }
+    if (!result.data.changed) return true;
+    const message =
+      next === null
+        ? t("contact.removed", { title: task.title })
+        : name
+          ? t("contact.set", { name, title: task.title })
+          : t("contact.setUnnamed", { title: task.title });
+    showToast({
+      message,
+      actionLabel: tToast("undo"),
+      onAction: async () => {
+        const back = await callAction(() => editTask(task.id, { contactId: previous }));
+        if (back.ok) showToast({ message: tToast("revertedTitle", { title: task.title }) });
+        else showError(actions.errorText(back.error));
+      },
+    });
+    return true;
+  }
+
+  /**
    * Due date of this task or a subtask (`DueDateInput` commits once per value; null = the field was cleared,
    * saved as "Kein Datum" with undo); undo restores the flags. Resolves to whether it was saved.
    */
@@ -276,7 +352,7 @@ export function TaskDrawer({
       { dueOn: value },
       {
         dueOn: target.dueOn,
-        restoreFlags: { dueOverridden: target.dueOverridden, customized: target.customized },
+        restoreFlags: true,
       },
       target,
     );
@@ -284,38 +360,21 @@ export function TaskDrawer({
 
   /**
    * "Unteraufgabe hinzufügen" (Enter): the field empties at once and keeps the focus for the next one; the
-   * new row shows "wird angelegt …" until it is saved. The saves run one after another in the order typed,
-   * outside the drawer's own pending state, so quick Enters are never lost (UX-021). A failed one says so and
+   * new row shows "wird angelegt …" until it is saved (see `useSubtaskQueue`). A failed one says so and
    * comes back into the field if it is empty and its task is still the one open.
    */
   function addSubtask(value: string) {
-    const key = ++queueKey.current;
-    const parentId = task.id;
     setNewItem("");
-    setQueued((list) => [...list, { key, parentId, title: value, id: null }]);
-    queue.current = queue.current.then(async () => {
-      const result = await callAction(() => newSubtask(parentId, value));
-      if (result.ok) {
-        const { id } = result.data;
-        setQueued((list) => list.map((q) => (q.key === key ? { ...q, id } : q)));
-        return;
-      }
-      setQueued((list) => list.filter((q) => q.key !== key));
-      if (shown.current.id === parentId && shown.current.open)
-        setNewItem((draft) => (draft === "" ? value : draft));
-      showError(t("subtask.addFailed", { title: value, reason: actions.errorText(result.error) }));
-    });
+    subtaskQueue.add(task.id, value);
   }
 
-  // A saved subtask leaves the queue once its row has arrived with the refreshed task; one of another task
-  // once it is saved (it shows with that task when it opens again).
+  // This body is the one shown now (the drawer is keyed by the task), so a save that fails later finds it.
   useEffect(() => {
-    const saved = task.subtasks.map((s) => s.id);
-    setQueued((list) => {
-      const left = keptSubtasks(list, task.id, saved);
-      return left.length === list.length ? list : left;
-    });
-  }, [task.id, task.subtasks]);
+    subtaskQueue.failed.current = (parentId, value, code) => {
+      if (parentId === task.id && isOpen) setNewItem((draft) => (draft === "" ? value : draft));
+      showError(t("subtask.addFailed", { title: value, reason: actions.errorText(code) }));
+    };
+  });
 
   /** Opens the title and description editor; its title field takes the focus. */
   function startEditing() {
@@ -323,6 +382,7 @@ export function TaskDrawer({
     setDescription(task.description ?? "");
     setRequiresPhoto(task.requiresPhoto);
     setRequiresAttachment(task.requiresAttachment);
+    setCarry(false);
     setTitleError(false);
     setEditing(true);
   }
@@ -341,7 +401,7 @@ export function TaskDrawer({
       titleRef.current?.focus();
       return;
     }
-    save(
+    const saved = save(
       { title, description, requiresPhoto, requiresAttachment },
       {
         title: task.title,
@@ -350,6 +410,13 @@ export function TaskDrawer({
         requiresAttachment: task.requiresAttachment,
       },
     );
+    // Ticked: once the edit is saved, the task as it is now goes into the template and the later dates.
+    if (carry && task.carryForward) {
+      const target = { id: task.id, title: title.trim() };
+      void saved.then(async (ok) => {
+        if (ok) await carryForward(target, "upsert");
+      });
+    }
     stopEditing();
   }
 
@@ -381,19 +448,22 @@ export function TaskDrawer({
     if (isOpen) return;
     setEditing(false);
     setNotifyEditing(false);
+    setContactPicking(false);
     setNote("");
     setNewItem("");
     setTitleError(false);
   }, [isOpen]);
 
   // Esc and × close at once. Typing that is not saved yet is kept: the first Esc only leaves the field.
-  const hasDraft = editing || notifyEditing || note !== "" || newItem !== "";
+  const hasDraft = editing || notifyEditing || contactPicking || note !== "" || newItem !== "";
   useEffect(() => {
     if (!isOpen) return;
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest("[role=listbox]")) return;
+      // Esc on a toast closes that toast only (UX-053); this capture handler runs before the toast's.
+      if (target?.closest("[data-toast-region]")) return;
       if (document.querySelector('[role="menu"], [role="dialog"][aria-modal="true"]')) return;
       event.preventDefault();
       if (hasDraft && target?.matches("input, textarea")) {
@@ -437,7 +507,7 @@ export function TaskDrawer({
   function feedback(value: (typeof FEEDBACK)[number]) {
     startTransition(async () => {
       const next = task.effortFeedback === value ? null : value;
-      const result = await giveEffortFeedback(task.id, next);
+      const result = await callAction(() => giveEffortFeedback(task.id, next));
       if (result.ok) showToast({ message: t("feedback.saved") });
       else showError(actions.errorText(result.error));
     });
@@ -526,42 +596,7 @@ export function TaskDrawer({
             {t("statusToggle.waiting")}
           </button>
         )}
-        {writable ? (
-          <Menu.Root>
-            <Menu.Trigger
-              aria-label={t("statusChange", { status: tStatus(task.status) })}
-              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-muted-foreground text-small hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring data-[popup-open]:bg-hover"
-            >
-              {t("statusLabel")}:
-              <StatusBadge tone={TASK_STATUS_UI[task.status].tone} icon={StatusIcon}>
-                {tStatus(task.status)}
-              </StatusBadge>
-              <ChevronDown aria-hidden className="size-4" />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
-                <Menu.Popup className="flex min-w-[200px] flex-col rounded-[10px] border bg-popover p-1 text-popover-foreground shadow-pop outline-hidden">
-                  {MENU_STATUSES.map((status) => {
-                    const Icon = TASK_STATUS_UI[status].icon;
-                    const on = task.status === status;
-                    return (
-                      <Menu.Item
-                        key={status}
-                        disabled={on}
-                        onClick={() => pickStatus(status)}
-                        className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-small outline-hidden data-[disabled]:cursor-default data-[highlighted]:bg-hover"
-                      >
-                        <Icon aria-hidden className="size-4 text-muted-foreground" />
-                        {t(`statusLong.${status}`)}
-                        {on && <Check aria-hidden className="ml-auto size-4" />}
-                      </Menu.Item>
-                    );
-                  })}
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
-        ) : (
+        {!writable && (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground text-small">
             {t("statusLabel")}:
             <StatusBadge tone={TASK_STATUS_UI[task.status].tone} icon={StatusIcon}>
@@ -574,7 +609,16 @@ export function TaskDrawer({
             type="button"
             aria-label={t("deleteAria", { title: task.title })}
             onClick={() => {
-              actions.remove(ref);
+              // The delete toast also offers to take the task out of the template and later dates (ADR 0025).
+              actions.remove(
+                ref,
+                task.carryForward?.linked
+                  ? {
+                      label: t("carryForward.removeAction"),
+                      onAction: () => carryForward(ref, "remove"),
+                    }
+                  : undefined,
+              );
               router.replace(closeHref as never);
             }}
             className="ml-auto inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-2 text-muted-foreground text-small hover:bg-hover hover:text-status-critical focus-visible:outline-2 focus-visible:outline-ring"
@@ -631,17 +675,16 @@ export function TaskDrawer({
               >
                 {task.eventName}
               </Link>
-            ) : task.season ? (
-              // A season task names its market and season and links to the market page (research 13 §6.3).
-              task.season.href ? (
-                <Link href={task.season.href as never} className="truncate hover:underline">
-                  {t("seasonContext", { name: task.season.name, year: String(task.season.year) })}
-                </Link>
-              ) : (
-                <span className="truncate">
-                  {t("seasonContext", { name: task.season.name, year: String(task.season.year) })}
-                </span>
-              )
+            ) : task.permit ? (
+              // A season permit's own "… beantragen" task has no event: it names its permit and Ort (SAI8).
+              <Link
+                href={`/genehmigungen?genehmigung=${task.permit.id}` as never}
+                className="truncate hover:underline"
+              >
+                {task.permit.venueName
+                  ? t("permitLink", { title: task.permit.title, place: task.permit.venueName })
+                  : t("permitLinkNoPlace", { title: task.permit.title })}
+              </Link>
             ) : (
               <span>{t("noEvent")}</span>
             )}
@@ -847,18 +890,22 @@ export function TaskDrawer({
             </>
           )}
 
-          <dt className="text-muted-foreground text-small">{tNotify("title")}</dt>
-          <dd className="m-0">
-            <NotifySection
-              key={isOpen ? "open" : "closed"}
-              saved={task.notify}
-              recipient={recipient}
-              hasDue={task.dueOn !== null}
-              canWrite={writable && !finished}
-              onEditingChange={setNotifyEditing}
-              onSave={saveNotify}
-            />
-          </dd>
+          {isModuleVisible("notifications") && (
+            <>
+              <dt className="text-muted-foreground text-small">{tNotify("title")}</dt>
+              <dd className="m-0">
+                <NotifySection
+                  key={isOpen ? "open" : "closed"}
+                  saved={task.notify}
+                  recipient={recipient}
+                  hasDue={task.dueOn !== null}
+                  canWrite={writable && !finished}
+                  onEditingChange={setNotifyEditing}
+                  onSave={saveNotify}
+                />
+              </dd>
+            </>
+          )}
 
           {isModuleVisible("team") && task.dutyRoleName && (
             <>
@@ -899,12 +946,20 @@ export function TaskDrawer({
             <>
               <dt className="text-muted-foreground text-small">{t("fields.completed")}</dt>
               <dd className="m-0 text-small">
-                {formatDate(task.completedAt.slice(0, 10), locale)}
+                {formatDate(businessDate(new Date(task.completedAt)), locale)}
                 {task.completedByName && ` · ${task.completedByName}`}
               </dd>
             </>
           )}
         </dl>
+
+        <TaskContactSection
+          key={`contact-${task.id}`}
+          info={task.contact}
+          writable={writable}
+          onSet={saveContact}
+          onPickingChange={setContactPicking}
+        />
 
         {task.status === "done" && writable && isModuleVisible("estimates") && (
           <Section title={t("feedback.title")}>
@@ -965,6 +1020,13 @@ export function TaskDrawer({
                 </label>
                 <p className="m-0 text-muted-foreground text-tiny">{t("evidence.requireHint")}</p>
               </fieldset>
+              {task.carryForward && (
+                <CarryForwardCheckbox
+                  market={task.carryForward.market}
+                  checked={carry}
+                  onChange={setCarry}
+                />
+              )}
               <div className="flex justify-end gap-2">
                 <Button onClick={stopEditing}>{t("cancel")}</Button>
                 <Button variant="default" disabled={pending} onClick={saveEdit}>
@@ -995,45 +1057,50 @@ export function TaskDrawer({
             onDraftChange={setNewItem}
             onAdd={addSubtask}
             queued={pendingSubtasks(
-              queued,
+              subtaskQueue.queued,
               task.id,
               task.subtasks.map((s) => s.id),
             )}
           />
         )}
 
-        {(task.requiresPhoto || task.requiresAttachment) && (
+        {(task.requiresPhoto ||
+          task.requiresAttachment ||
+          task.documents.length > 0 ||
+          writable) && (
           <Section title={t("evidence.title")}>
-            <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
-              {task.requiresPhoto && (
-                <li className="flex items-center gap-2">
-                  <Camera aria-hidden className="size-4 text-muted-foreground" />
-                  {t("evidence.photo")}:{" "}
-                  <b
-                    className={cn(
-                      "font-semibold",
-                      task.hasPhoto ? "text-status-ok" : "text-status-warn",
-                    )}
-                  >
-                    {task.hasPhoto ? t("evidence.given") : t("evidence.missing")}
-                  </b>
-                </li>
-              )}
-              {task.requiresAttachment && (
-                <li className="flex items-center gap-2">
-                  <Paperclip aria-hidden className="size-4 text-muted-foreground" />
-                  {t("evidence.attachment")}:{" "}
-                  <b
-                    className={cn(
-                      "font-semibold",
-                      task.hasAttachment ? "text-status-ok" : "text-status-warn",
-                    )}
-                  >
-                    {task.hasAttachment ? t("evidence.given") : t("evidence.missing")}
-                  </b>
-                </li>
-              )}
-            </ul>
+            {(task.requiresPhoto || task.requiresAttachment) && (
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
+                {task.requiresPhoto && (
+                  <li className="flex items-center gap-2">
+                    <Camera aria-hidden className="size-4 text-muted-foreground" />
+                    {t("evidence.photo")}:{" "}
+                    <b
+                      className={cn(
+                        "font-semibold",
+                        task.hasPhoto ? "text-status-ok" : "text-status-warn",
+                      )}
+                    >
+                      {task.hasPhoto ? t("evidence.given") : t("evidence.missing")}
+                    </b>
+                  </li>
+                )}
+                {task.requiresAttachment && (
+                  <li className="flex items-center gap-2">
+                    <Paperclip aria-hidden className="size-4 text-muted-foreground" />
+                    {t("evidence.attachment")}:{" "}
+                    <b
+                      className={cn(
+                        "font-semibold",
+                        task.hasAttachment ? "text-status-ok" : "text-status-warn",
+                      )}
+                    >
+                      {task.hasAttachment ? t("evidence.given") : t("evidence.missing")}
+                    </b>
+                  </li>
+                )}
+              </ul>
+            )}
             {task.documents.length > 0 && (
               <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
                 {task.documents.map((d) => (
@@ -1055,7 +1122,7 @@ export function TaskDrawer({
                 ))}
               </ul>
             )}
-            {writable && (task.requiresPhoto || task.requiresAttachment) && (
+            {writable && (
               <div className="flex flex-wrap gap-2">
                 {task.requiresPhoto && (
                   <DocumentUpload
@@ -1065,36 +1132,14 @@ export function TaskDrawer({
                     label={t("evidence.addPhoto")}
                   />
                 )}
-                {task.requiresAttachment && (
-                  <DocumentUpload
-                    link={{ taskId: task.id }}
-                    kind="other"
-                    compact
-                    label={t("evidence.addAttachment")}
-                  />
-                )}
+                <DocumentUpload
+                  link={{ taskId: task.id }}
+                  kind="other"
+                  compact
+                  label={t("evidence.addAttachment")}
+                />
               </div>
             )}
-          </Section>
-        )}
-
-        {writable && !finished && (
-          <Section
-            title={
-              <>
-                {t("completionNote.label")} <OptionalMark />
-              </>
-            }
-          >
-            <textarea
-              aria-label={t("completionNote.label")}
-              rows={2}
-              value={note}
-              maxLength={4000}
-              onChange={(e) => setNote(e.target.value)}
-              className={TEXTAREA_CLASS}
-            />
-            <p className="text-muted-foreground text-tiny">{t("completionNote.hint")}</p>
           </Section>
         )}
 

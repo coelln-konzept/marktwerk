@@ -1,24 +1,31 @@
 import { addDays } from "@marktwerk/core";
 import {
   auditLog,
+  checklist,
   event,
   eventAnchor,
   eventDuty,
   eventPreset,
+  marketPermitBlueprint,
   notification,
+  permit,
 } from "@marktwerk/db/schema";
-import { asc, eq, inArray } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { and, asc, eq, inArray, isNull } from "drizzle-orm";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
 import { getPresetSource, listEvents } from "@/server/queries/events";
+import { previewGeneration } from "@/server/queries/generation-preview";
 import { changeEventStatus, updateEventNotes } from "@/server/services/event-lifecycle";
 import {
   createEventsFromPreset,
   EventInputError,
   MAX_DATES_PER_RUN,
+  MAX_SEASON_DATES,
   undoGeneratedEvents,
 } from "@/server/services/events";
+import { setPermitStatus } from "@/server/services/permits";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
+import { baseItem, seedPublishedTemplate } from "../helpers/templates";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
 let owner: Awaited<ReturnType<typeof createActor>>;
@@ -186,10 +193,7 @@ describe("createEventsFromPreset", () => {
       "2026-11-28",
       "2026-12-12",
     ]);
-    const all = await db.select().from(auditLog);
-    // Plus one Saison record for 2026 (research 13 §6), audited on its own.
-    expect(all.filter((e) => e.action === "season.create")).toHaveLength(1);
-    const entries = all.filter((e) => e.action !== "season.create");
+    const entries = await db.select().from(auditLog);
     expect(entries).toHaveLength(3);
     expect(entries.every((e) => e.action === "event.create" && e.entityType === "event")).toBe(
       true,
@@ -291,6 +295,48 @@ describe("createEventsFromPreset", () => {
     expect(await counts()).toEqual({ events: 0, audit: 0 });
     expect(await db.select().from(eventAnchor)).toHaveLength(0);
   });
+
+  it("refuses dates outside the plannable years, like the Einzeltermin (AU22)", async () => {
+    for (const day of ["9999-05-18", "0001-01-01"]) {
+      await expect(createEventsFromPreset(owner, cat.presets.flea.id, [day])).rejects.toThrow(
+        new EventInputError("date_out_of_range"),
+      );
+      await expect(previewGeneration(cat.presets.flea.id, [day])).rejects.toThrow(
+        new EventInputError("date_out_of_range"),
+      );
+    }
+    // One bad date refuses the whole run.
+    await expect(
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-05-16", "9999-05-18"]),
+    ).rejects.toThrow(new EventInputError("date_out_of_range"));
+    expect(await counts()).toEqual({ events: 0, audit: 0 });
+  });
+
+  it("two runs for one Markt at the same time make one season permit and one checklist per event (AU22)", async () => {
+    await db.insert(marketPermitBlueprint).values({
+      presetId: cat.presets.flea.id,
+      category: "city",
+      title: "Standrohr",
+      scope: "per_season",
+      leadTimeDays: 120,
+    });
+    await seedPublishedTemplate(owner, [baseItem({ title: "Plakate" })], {
+      presetIds: [cat.presets.flea.id],
+    });
+    const runs = await Promise.all([
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-05-16", "2027-06-13"]),
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-07-11", "2027-08-08"]),
+      createEventsFromPreset(owner, cat.presets.flea.id, ["2027-09-12"]),
+    ]);
+    const ids = runs.flat().map((c) => c.id);
+    expect(ids).toHaveLength(5);
+
+    const permits = await db.select().from(permit).where(isNull(permit.archivedAt));
+    expect(permits.map((p) => `${p.scope} ${p.season}`)).toEqual(["market_season 2027"]);
+    const lists = await db.select().from(checklist).where(inArray(checklist.eventId, ids));
+    expect(lists).toHaveLength(5);
+    expect(new Set(lists.map((l) => l.eventId)).size).toBe(5);
+  });
 });
 
 describe("undoGeneratedEvents", () => {
@@ -359,11 +405,97 @@ describe("undoGeneratedEvents", () => {
     expect(await counts()).toEqual(before);
   });
 
+  describe("takes back what the run made for the undone dates (AU21)", () => {
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ["Date"] });
+      vi.setSystemTime(new Date("2026-11-26T10:00:00+01:00"));
+      await db.insert(marketPermitBlueprint).values([
+        {
+          presetId: cat.presets.flea.id,
+          category: "city",
+          title: "Standrohr",
+          scope: "per_season",
+          leadTimeDays: 120,
+        },
+        {
+          presetId: cat.presets.flea.id,
+          category: "city",
+          title: "Halteverbot",
+          scope: "per_event",
+          leadTimeDays: 21,
+        },
+      ]);
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("archives the run's untouched permits and closes the notifications about its dates and permits", async () => {
+      const made = await createEventsFromPreset(owner, cat.presets.flea.id, [
+        "2031-05-18",
+        "2031-06-15",
+      ]);
+      const ids = made.map((m) => m.id);
+      const permits = await db.select().from(permit);
+      expect(permits).toHaveLength(3);
+      await db.insert(notification).values([
+        {
+          recipientStaffMemberId: cat.staff.anna.id,
+          reason: "permit_apply_by",
+          subjectType: "permit",
+          subjectId: permits[0]?.id as string,
+          title: "Frist",
+          dedupeKey: "p:1",
+        },
+        {
+          recipientStaffMemberId: cat.staff.anna.id,
+          reason: "event_confirmed",
+          subjectType: "event",
+          subjectId: ids[0] as string,
+          title: "Termin",
+          dedupeKey: "e:1",
+        },
+      ]);
+
+      expect(await undoGeneratedEvents(owner, ids)).toBe(2);
+
+      expect(await db.select().from(permit).where(isNull(permit.archivedAt))).toHaveLength(0);
+      const states = await db.select({ state: notification.state }).from(notification);
+      expect(states.map((n) => n.state)).toEqual(["done", "done"]);
+    });
+
+    it("keeps a season permit another date still needs, and permits someone worked on", async () => {
+      const [first] = await createEventsFromPreset(owner, cat.presets.flea.id, ["2031-05-18"]);
+      const run = await createEventsFromPreset(owner, cat.presets.flea.id, [
+        "2031-06-15",
+        "2031-07-13",
+      ]);
+      const [worked] = await db
+        .select()
+        .from(permit)
+        .where(and(eq(permit.scope, "event"), eq(permit.eventId, run[1]?.id as string)));
+      await setPermitStatus(owner, worked?.id as string, "applied");
+
+      expect(
+        await undoGeneratedEvents(
+          owner,
+          run.map((r) => r.id),
+        ),
+      ).toBe(2);
+
+      const live = await db.select().from(permit).where(isNull(permit.archivedAt));
+      expect(live.map((p) => p.eventId ?? p.scope).sort()).toEqual(
+        [first?.id as string, worked?.eventId as string, "market_season"].sort(),
+      );
+    });
+  });
+
   it("rejects an empty or oversized selection", async () => {
     await expect(undoGeneratedEvents(owner, [])).rejects.toThrow(
       new EventInputError("invalid_selection"),
     );
-    const many = Array.from({ length: MAX_DATES_PER_RUN + 1 }, (_, i) => String(i));
+    // Up to a whole "Saison planen" run can be undone at once.
+    const many = Array.from({ length: MAX_SEASON_DATES + 1 }, (_, i) => String(i));
     await expect(undoGeneratedEvents(owner, many)).rejects.toThrow(
       new EventInputError("invalid_selection"),
     );

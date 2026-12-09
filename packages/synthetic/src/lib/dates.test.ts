@@ -1,12 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  addDays,
-  berlinInstant,
-  isBerlinSummerTime,
-  lastSunday,
-  mondayBefore,
-  weekendSaturdaysTouched,
-} from "./dates";
+import { addDays, berlinInstant, isBerlinSummerTime, lastSunday, mondayBefore } from "./dates";
 
 describe("Europe/Berlin conversion", () => {
   it("finds the last Sunday of March and October", () => {
@@ -39,10 +32,5 @@ describe("booking cut-off and weekends", () => {
     expect(mondayBefore("2026-10-25")).toBe("2026-10-19"); // Sunday event
     expect(mondayBefore("2026-10-31")).toBe("2026-10-26"); // Saturday event
     expect(mondayBefore("2026-10-26")).toBe("2026-10-19"); // Monday event
-  });
-
-  it("lists the weekends a range touches", () => {
-    expect(weekendSaturdaysTouched("2026-07-10", "2026-07-12")).toEqual(["2026-07-11"]);
-    expect(weekendSaturdaysTouched("2026-10-31", "2026-11-01")).toEqual(["2026-10-31"]);
   });
 });

@@ -21,18 +21,7 @@ export async function VendorVorschau({ id, closeHref }: { id: string; closeHref:
     .filter(Boolean)
     .join(", ");
   return (
-    <Vorschau
-      kind={t("kind")}
-      title={v.displayName}
-      closeHref={closeHref}
-      badges={
-        v.legacyId !== null ? (
-          <span className="tabular text-muted-foreground text-tiny">
-            {t("legacyId", { id: v.legacyId })}
-          </span>
-        ) : undefined
-      }
-    >
+    <Vorschau kind={t("kind")} title={v.displayName} closeHref={closeHref}>
       <Facts
         items={[
           { label: t("type"), value: tv(`kind.${v.kind}`) },

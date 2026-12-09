@@ -9,6 +9,7 @@ import {
   safeFileName,
   sniffDocumentType,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { document, documentKind, event, task } from "@marktwerk/db/schema";
 import { type AnyColumn, and, eq, exists, isNull, type SQL, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -56,15 +57,18 @@ export type DocumentError =
   | "unsupported_type"
   | "invalid_kind"
   | "duplicate"
+  | "empty_name"
   | "too_long";
 
 export class DocumentInputError extends Error {
-  constructor(readonly code: DocumentError) {
+  /** `existing`: on `duplicate`, the name of the file that already hangs on the record. */
+  constructor(
+    readonly code: DocumentError,
+    readonly existing?: string,
+  ) {
     super(code);
   }
 }
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /** Keeps only the known link columns with a valid id; throws when there is none or one is malformed. */
 export function parseDocumentLink(link: Record<string, unknown>): DocumentLink {
@@ -72,8 +76,7 @@ export function parseDocumentLink(link: Record<string, unknown>): DocumentLink {
   for (const key of DOCUMENT_LINK_KEYS) {
     const value = link[key];
     if (value === undefined || value === null || value === "") continue;
-    if (typeof value !== "string" || !UUID.test(value))
-      throw new DocumentInputError("invalid_link");
+    if (typeof value !== "string" || !isUuid(value)) throw new DocumentInputError("invalid_link");
     clean[key] = value;
   }
   if (Object.keys(clean).length === 0) throw new DocumentInputError("no_link");
@@ -155,6 +158,13 @@ function linkOf(row: DocumentRow): DocumentLink {
   return link;
 }
 
+/** Documents on the same records as `link` (every link column of it equal); for the duplicate checks. */
+function sameLinkAs(link: DocumentLink): SQL[] {
+  return Object.entries(link).map(([key, value]) =>
+    eq(document[key as DocumentLinkKey], value as string),
+  );
+}
+
 const isForeignKeyViolation = (error: unknown) => {
   const code = (error as { code?: string; cause?: { code?: string } }) ?? {};
   return code.code === "23503" || code.cause?.code === "23503";
@@ -198,14 +208,11 @@ export async function createDocument(
   const storageKey = storageKeyFor(sha256, id, type.ext);
 
   // Same file on the same record twice (double tap, retry): refuse instead of storing a copy.
-  const sameLink = Object.entries(link).map(([key, value]) =>
-    eq(document[key as DocumentLinkKey], value as string),
-  );
   const [duplicate] = await db
-    .select({ id: document.id })
+    .select({ id: document.id, fileName: document.fileName })
     .from(document)
-    .where(and(eq(document.sha256, sha256), isNull(document.archivedAt), ...sameLink));
-  if (duplicate) throw new DocumentInputError("duplicate");
+    .where(and(eq(document.sha256, sha256), isNull(document.archivedAt), ...sameLinkAs(link)));
+  if (duplicate) throw new DocumentInputError("duplicate", duplicate.fileName);
 
   await getStorage().put(storageKey, input.bytes);
   try {
@@ -244,7 +251,7 @@ export async function readDocument(
   actor: Actor,
   id: string,
 ): Promise<{ row: DocumentRow; bytes: Uint8Array }> {
-  if (!UUID.test(id)) throw new DocumentInputError("not_found");
+  if (!isUuid(id)) throw new DocumentInputError("not_found");
   const [row] = await db
     .select()
     .from(document)
@@ -263,7 +270,7 @@ export async function archiveDocument(
   id: string,
   reason?: string | null,
 ): Promise<{ fileName: string }> {
-  if (!UUID.test(id)) throw new DocumentInputError("not_found");
+  if (!isUuid(id)) throw new DocumentInputError("not_found");
   const why = (reason ?? "").trim() === "" ? null : (reason as string).trim();
   if (why !== null && why.length > 500) throw new DocumentInputError("too_long");
   return db.transaction(async (tx) => {
@@ -294,13 +301,103 @@ export async function archiveDocument(
   });
 }
 
-/** Undo of `archiveDocument`. */
+export type DocumentUpdate = { fileName?: string; caption?: string | null; kind?: string };
+
+/**
+ * The extensions a document's name may end in: those of its content (`mimeType`, as sniffed on upload; the
+ * first is added when the name has none of them), else, for a type not sniffed here, whatever the current
+ * name ends in.
+ */
+function extensionsOf(row: DocumentRow): string[] {
+  const known = MIME_EXTENSIONS[row.mimeType];
+  if (known) return known;
+  const current = /\.([a-z0-9]{1,5})$/i.exec(row.fileName)?.[1];
+  return current ? [current.toLowerCase()] : [];
+}
+
+const MIME_EXTENSIONS: Record<string, string[]> = {
+  "application/pdf": ["pdf"],
+  "image/jpeg": ["jpg", "jpeg"],
+  "image/png": ["png"],
+  "image/heic": ["heic", "heif"],
+  "application/xml": ["xml"],
+};
+
+/**
+ * Renames a document, sets its description or changes its kind (the bytes never change). The file extension
+ * stays what the content is (`extensionsOf`), so a PDF renamed "Vertrag" or "Vertrag.v2" becomes
+ * "Vertrag.pdf" or "Vertrag.v2.pdf". Audited as `document.update` with the
+ * changed fields; nothing changed writes nothing. An e-invoice (XML) keeps its kind.
+ */
+export async function updateDocument(
+  actor: Actor,
+  id: string,
+  input: DocumentUpdate,
+): Promise<{ fileName: string }> {
+  if (!isUuid(id)) throw new DocumentInputError("not_found");
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select()
+      .from(document)
+      .where(and(eq(document.id, id), isNull(document.archivedAt)))
+      .for("update");
+    if (!row) throw new DocumentInputError("not_found");
+    if (!(await mayAccess(actor, linkOf(row), "write"))) forbidden();
+
+    const next: Partial<Pick<DocumentRow, "fileName" | "caption" | "kind">> = {};
+    if (input.fileName !== undefined) {
+      const [ext, ...aliases] = extensionsOf(row);
+      const typed = safeFileName(input.fileName, "");
+      if (typed === "") throw new DocumentInputError("empty_name");
+      const fileName =
+        ext && ![ext, ...aliases].some((e) => typed.toLowerCase().endsWith(`.${e}`))
+          ? `${typed.slice(0, 150 - ext.length - 1)}.${ext}`
+          : typed;
+      if (fileName !== row.fileName) next.fileName = fileName;
+    }
+    if (input.caption !== undefined) {
+      const caption = (input.caption ?? "").trim() === "" ? null : (input.caption as string).trim();
+      if (caption !== null && caption.length > 500) throw new DocumentInputError("too_long");
+      if (caption !== row.caption) next.caption = caption;
+    }
+    if (input.kind !== undefined && input.kind !== row.kind) {
+      if (!(DOCUMENT_KINDS as readonly string[]).includes(input.kind))
+        throw new DocumentInputError("invalid_kind");
+      if (row.mimeType.includes("xml") || input.kind === "e_invoice_xml")
+        throw new DocumentInputError("invalid_kind");
+      next.kind = input.kind as DocumentKind;
+    }
+    if (Object.keys(next).length === 0) return { fileName: row.fileName };
+
+    await tx.update(document).set(next).where(eq(document.id, id));
+    const changes = Object.fromEntries(
+      Object.entries(next).map(([key, to]) => [key, { from: row[key as keyof typeof next], to }]),
+    );
+    await audit(tx, actor.id, [
+      { action: "document.update", entityType: "document", entityId: id, diff: { changes } },
+    ]);
+    return { fileName: next.fileName ?? row.fileName };
+  });
+}
+
+/**
+ * Undo of `archiveDocument`. Refused as `duplicate` (with the live file's name) when the same file hangs on the
+ * same record again in the meantime (removed, uploaded anew, then restored), like `createDocument`.
+ */
 export async function restoreDocument(actor: Actor, id: string): Promise<{ fileName: string }> {
-  if (!UUID.test(id)) throw new DocumentInputError("not_found");
+  if (!isUuid(id)) throw new DocumentInputError("not_found");
   return db.transaction(async (tx) => {
     const [row] = await tx.select().from(document).where(eq(document.id, id)).for("update");
     if (!row?.archivedAt) throw new DocumentInputError("not_found");
-    if (!(await mayAccess(actor, linkOf(row), "write"))) forbidden();
+    const link = linkOf(row);
+    if (!(await mayAccess(actor, link, "write"))) forbidden();
+    const [duplicate] = await tx
+      .select({ fileName: document.fileName })
+      .from(document)
+      .where(
+        and(eq(document.sha256, row.sha256), isNull(document.archivedAt), ...sameLinkAs(link)),
+      );
+    if (duplicate) throw new DocumentInputError("duplicate", duplicate.fileName);
     await tx
       .update(document)
       .set({ archivedAt: null, archivedByStaffMemberId: null, archiveReason: null })

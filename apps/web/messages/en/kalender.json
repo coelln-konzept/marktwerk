@@ -56,7 +56,6 @@
       "markets": "Markets",
       "marketsHint": "Also applies to the year view. Not saved."
     },
-    "gridCaption": "Calendar {month}",
     "listCaption": "Events, deadlines and public holidays, {from} to {to}",
     "cols": {
       "date": "Date",
@@ -82,6 +81,11 @@
       "apply": "Application due",
       "decision": "Decision expected",
       "expires": "Expires"
+    },
+    "permitTitle": {
+      "apply": "Application: {title}",
+      "decision": "Decision expected: {title}",
+      "expires": "Expires: {title}"
     },
     "group": {
       "permits": "{count, plural, one {# permit} other {# permits}}: {kind}",

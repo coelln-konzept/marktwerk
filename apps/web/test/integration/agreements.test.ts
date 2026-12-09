@@ -1,4 +1,3 @@
-import { scheduleFromTimes } from "@marktwerk/core";
 import {
   auditLog,
   contact,
@@ -21,7 +20,7 @@ import {
   updateAgreement,
 } from "@/server/services/agreements";
 import { EventInputError, undoGeneratedEvents } from "@/server/services/events";
-import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
+import { createActor, marketSchedule, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
 let owner: Awaited<ReturnType<typeof createActor>>;
@@ -59,12 +58,7 @@ const manualPlan = () => ({
     name: "Gemeindefest",
     eventTypeId: cat.type.id,
     durationDays: 1,
-    schedule: scheduleFromTimes({
-      setup: "06:00",
-      open: "09:00",
-      close: "17:00",
-      teardown: "19:00",
-    }),
+    schedule: marketSchedule("06:00", "09:00", "17:00", "19:00"),
     pricePerMCents: 1000,
     bookingFeeCents: 0,
   },
@@ -192,6 +186,9 @@ describe("agreements", () => {
       "agreement.archive",
       "agreement.restore",
     ]);
+    // Restoring it again (it is not archived) changes nothing and writes nothing (AU27).
+    await restoreAgreement(owner, id);
+    expect((await db.select().from(auditLog)).map((e) => e.action)).toHaveLength(3);
   });
 
   it.each(["staff", "field"] as const)("is forbidden for the %s role", async (role) => {
@@ -229,13 +226,7 @@ describe("createEventsFromAgreement", () => {
     }
     // Default duties of the preset come along, like in a normal generation.
     expect(await db.select().from(eventDuty)).toHaveLength(6);
-    const all = await db.select().from(auditLog);
-    // Plus the market's Saison record of each year with a date (research 13 §6), audited on their own.
-    const seasons = all.filter((e) => e.action === "season.create");
-    const years = new Set(rows.map((r) => r.season));
-    expect(seasons).toHaveLength(years.size);
-    expect(seasons.every((e) => (e.diff as { source: string }).source === "agreement")).toBe(true);
-    const entries = all.filter((e) => e.action !== "season.create");
+    const entries = await db.select().from(auditLog);
     expect(entries).toHaveLength(3);
     expect(entries.map((e) => e.diff)).toContainEqual({
       presetId: cat.presets.flea.id,

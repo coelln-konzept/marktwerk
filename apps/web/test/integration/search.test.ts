@@ -7,9 +7,9 @@ import { searchAs } from "@/server/search-core";
 import { createVehicle } from "@/server/services/company";
 import { createPayable } from "@/server/services/payables";
 import { archivePermit } from "@/server/services/permits";
-import { deleteTask } from "@/server/services/tasks";
+import { deleteTask } from "@/server/services/task-undo";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
-import { asStaff, insertEvent, insertSeason, insertTask } from "../helpers/tasks";
+import { asStaff, insertEvent, insertTask } from "../helpers/tasks";
 
 /** Command palette search: tasks, permits, payments and vehicles next to events and people. */
 
@@ -44,9 +44,9 @@ beforeEach(async () => {
   const [p] = await db
     .insert(permit)
     .values({
-      venueId: cat.venue.id,
+      scope: "market_season",
+      presetId: cat.presets.flea.id,
       category: "city",
-      permitType: "water",
       title: "Wassergenehmigung Köln",
       season: 2026,
     })
@@ -118,9 +118,9 @@ describe("searchAs", () => {
     );
   });
 
-  it("finds a vehicle by its plate and a permit by its venue", async () => {
+  it("finds a vehicle by its plate and a permit by its market", async () => {
     expect(kinds(await search(owner, "k-mw 77"))).toContain("vehicle");
-    expect((await search(owner, "messeplatz")).some((h) => h.kind === "permit")).toBe(true);
+    expect((await search(owner, "testflohmarkt")).some((h) => h.kind === "permit")).toBe(true);
   });
 
   it("needs two characters", async () => {
@@ -190,41 +190,14 @@ describe("searchAs", () => {
 
   it("shows permit dates as dates", async () => {
     await db.insert(permit).values({
-      venueId: cat.venue.id,
+      scope: "market_season",
+      presetId: cat.presets.flea.id,
       category: "city",
-      permitType: "water",
       title: "Halteverbot – 2026-04-18",
       season: 2026,
     });
     const hit = (await search(owner, "halteverbot")).find((h) => h.kind === "permit");
     expect(hit?.title).toBe("Halteverbot – 18.04.2026");
-  });
-
-  it("finds season tasks with their market and season, also by the market's name (R13)", async () => {
-    const season = await insertSeason(cat);
-    const t = await insertTask({ title: "Termine planen", seasonId: season.id });
-    await insertTask({ title: "Termine planen", eventId: foreignEvent });
-    const hits = (await search(owner, "termine planen")).filter((h) => h.kind === "task");
-    expect(hits).toHaveLength(2);
-    expect(hits.find((h) => h.href === `/?aufgabe=${t.id}`)?.season).toEqual({
-      id: season.id,
-      year: 2027,
-      presetId: cat.presets.flea.id,
-      name: "Testflohmarkt",
-      href: `/vorlagen/${cat.presets.flea.id}`,
-    });
-    // With several words the market's name and the season year count, like an event's name.
-    const byMarket = (await search(owner, "termine testflohmarkt")).filter(
-      (h) => h.kind === "task",
-    );
-    expect(byMarket.map((h) => h.href)).toEqual([`/?aufgabe=${t.id}`]);
-    expect(
-      (await search(owner, "termine 2027")).filter((h) => h.kind === "task").map((h) => h.href),
-    ).toEqual([`/?aufgabe=${t.id}`]);
-    // Staff find it too, without the link to the market page.
-    expect(
-      (await search(staff, "termine testflohmarkt")).find((h) => h.kind === "task")?.season?.href,
-    ).toBeNull();
   });
 
   it("an archived permit is not found", async () => {
@@ -253,6 +226,16 @@ describe("searchAs", () => {
     expect(koeln.hits.every((h) => (h.score ?? 0) < 4)).toBe(true);
   });
 
+  it("folds accents: 'cafe andre' finds 'Café André' as typed", async () => {
+    await insertTask({ title: "Café André anfragen" });
+    const found = await searchAs(owner, "de", "cafe andre");
+    expect(found.hits.filter((h) => h.kind === "task").map((h) => h.title)).toEqual([
+      "Café André anfragen",
+    ]);
+    // A literal match, not a typo guess.
+    expect(found.hits.every((h) => (h.score ?? 0) < 4)).toBe(true);
+  });
+
   it("leaves out deleted tasks and opens tasks without an event on the Übersicht (UX-060, UX-013)", async () => {
     await deleteTask(owner, ownTask);
     const tasks = (await search(owner, "plakate")).filter((h) => h.kind === "task");
@@ -261,30 +244,32 @@ describe("searchAs", () => {
       "Plakate ohne Event",
     ]);
     const standalone = tasks.find((h) => h.title === "Plakate ohne Event");
-    expect(standalone?.href).toMatch(/^\/\?aufgabe=[0-9a-f-]{36}$/);
+    expect(standalone?.href).toMatch(
+      /^\/\?aufgabe=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+    );
   });
 
   it("shows season and state, so same-named hits differ (UX-066)", async () => {
     await db.insert(permit).values([
       {
-        venueId: cat.venue.id,
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
         category: "city",
-        permitType: "market_fixing",
         title: "Festsetzung Wilhelmplatz",
         season: 2026,
         status: "granted",
       },
       {
-        venueId: cat.venue.id,
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
         category: "city",
-        permitType: "market_fixing",
         title: "Festsetzung Wilhelmplatz",
         season: 2027,
       },
     ]);
     const permits = (await search(owner, "festsetzung")).filter((h) => h.kind === "permit");
     expect(permits.map((h) => [h.seasonYear, h.status])).toEqual([
-      [2027, { kind: "permit", key: "missing" }],
+      [2027, { kind: "permit", key: "open" }],
       [2026, { kind: "permit", key: "granted" }],
     ]);
     const hits = await search(owner, "plakate köln drucken");

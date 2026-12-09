@@ -7,6 +7,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { Panel, PanelBody } from "@/components/ui/panel";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 
 export type PresetChoice = {
   id: string;
@@ -34,6 +35,7 @@ export function PresetLinks({
 }) {
   const t = useTranslations("taskTemplates.links");
   const tErr = useTranslations("taskTemplates");
+  const tErrors = useTranslations("errors");
   const { showToast, showError } = useShell();
   const [selected, setSelected] = useState(() => new Set(linkedIds));
   const [pending, startTransition] = useTransition();
@@ -41,13 +43,15 @@ export function PresetLinks({
 
   function save() {
     startTransition(async () => {
-      const result = await setPresetsAction(templateId, [...selected]);
+      const result = await callAction(() => setPresetsAction(templateId, [...selected]));
       if (result.ok) showToast({ message: t("saved") });
       else
         showError(
-          tErr.has(`errors.${result.error}` as never)
-            ? tErr(`errors.${result.error}` as never)
-            : tErr("errors.generic"),
+          result.error === NETWORK_ERROR
+            ? tErrors("network")
+            : tErr.has(`errors.${result.error}` as never)
+              ? tErr(`errors.${result.error}` as never)
+              : tErr("errors.generic"),
         );
     });
   }

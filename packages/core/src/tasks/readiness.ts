@@ -1,7 +1,12 @@
 import { addDays, daysBetween } from "../dates/calendar";
 import { PERMIT_HORIZON_DEFAULT_DAYS } from "../deadlines/permit-horizon";
-import { permitNeedsActionForEvent } from "../permits/action";
-import type { EventPermitInput } from "../permits/status";
+import {
+  type EventPermitHealthInput,
+  isPermitActionable,
+  isPermitHeld,
+  PERMIT_CRITICAL_DAYS,
+  permitEndsBeforeEvent,
+} from "../permits/status";
 import { isFinishedStatus, isOpenStatus, type TaskStatusKey } from "./board";
 import { isSnoozed } from "./snooze";
 import { isOverdueTask, isWaitingPastDue } from "./waiting";
@@ -50,24 +55,29 @@ export type Readiness = {
 };
 
 /**
- * Required permits not held for the event that the office has to act on (`permitNeedsActionForEvent`):
+ * Required permits not held for the event that the office has to act on:
  * filed ones that are just waiting, and ones whose apply-by date is beyond the permit horizon, do not count.
  */
 export function countMissingPermits(
-  permits: readonly EventPermitInput[],
+  permits: readonly EventPermitHealthInput[],
   eventStartsOn: string,
   today: string,
-  eventEndsOn: string = eventStartsOn,
+  _eventEndsOn: string = eventStartsOn,
   horizonDays: number = PERMIT_HORIZON_DEFAULT_DAYS,
 ): number {
-  const event = { startsOn: eventStartsOn, endsOn: eventEndsOn };
-  return permits.filter((p) => permitNeedsActionForEvent(p, event, today, horizonDays)).length;
+  const close = daysBetween(today, eventStartsOn) <= PERMIT_CRITICAL_DAYS;
+  return permits.filter((p) => {
+    if (p.status === "not_required") return false;
+    if (permitEndsBeforeEvent(p, eventStartsOn)) return true;
+    if (isPermitHeld(p, today, eventStartsOn)) return false;
+    return close || isPermitActionable(p, today, horizonDays);
+  }).length;
 }
 
 /** One row of the Bereitschaftsliste. Cancelled tasks are ignored; a snoozed task is neither overdue nor next. */
 export function summarizeReadiness(
   tasks: readonly ReadinessTask[],
-  permits: readonly EventPermitInput[],
+  permits: readonly EventPermitHealthInput[],
   eventStartsOn: string,
   today: string,
   eventEndsOn: string = eventStartsOn,
@@ -107,20 +117,6 @@ export function summarizeReadiness(
     openKey,
     next: next ? { id: next.id, title: next.title, dueOn: next.dueOn as string } : null,
   };
-}
-
-export type ReadinessAttention = "ok" | "warn" | "critical";
-
-/** Worst first: overdue tasks or a missing permit close to the date are critical, any missing permit warns. */
-export function readinessAttention(
-  r: Readiness,
-  eventStartsOn: string,
-  today: string,
-): ReadinessAttention {
-  const close = daysBetween(today, eventStartsOn) <= PERMIT_CLOSE_DAYS;
-  if (r.overdue > 0 || (r.missingPermits > 0 && close)) return "critical";
-  if (r.missingPermits > 0) return "warn";
-  return "ok";
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -221,15 +217,6 @@ export function selectMatrixColumns(
       ? [...all].sort((a, b) => b.events - a.events || byDue(a, b)).slice(0, max)
       : all;
   return kept.sort(byDue).map(({ key, title, events }) => ({ key, title, events }));
-}
-
-/** Short header label: the title cut at a word boundary near `max` characters, with an ellipsis. */
-export function shortLabel(title: string, max = 18): string {
-  const clean = title.trim().replace(/\s+/g, " ");
-  if (clean.length <= max) return clean;
-  const cut = clean.slice(0, max);
-  const space = cut.lastIndexOf(" ");
-  return `${(space >= max / 2 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, "")}…`;
 }
 
 const CELL_RANK: Record<MatrixCellState, number> = {

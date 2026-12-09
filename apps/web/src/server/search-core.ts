@@ -1,10 +1,10 @@
 import "server-only";
 import {
+  businessDate,
   can,
   formatPhone,
   OPEN_STATUSES,
-  type PermitDisplayState,
-  permitDisplayState,
+  type PermitStatus,
   type TaskStatusKey,
   taskLink,
 } from "@marktwerk/core";
@@ -23,7 +23,7 @@ import {
 } from "@marktwerk/db/schema";
 import { and, asc, eq, inArray, isNull, ne, or, type SQL, type SQLWrapper, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
-import { formatDateShortYear, formatWeek, todayIn } from "@/lib/format";
+import { formatDateShortYear, formatWeek } from "@/lib/format";
 import {
   escapeLike,
   escapeRegex,
@@ -38,11 +38,10 @@ import type { EventStatus } from "@/lib/status";
 import { type Actor, visibleEvents } from "./actor";
 import { db } from "./db";
 import { listContacts } from "./queries/contacts";
-import type { TaskSeason } from "./queries/due";
 import { countEvents } from "./queries/events";
-import { seasonContext, toTaskSeason } from "./queries/season-context";
 import { listVendors } from "./queries/vendors";
 import { listVenues } from "./queries/venues";
+import { foldSql } from "./search-fold";
 import { visibleTasks } from "./task-scope";
 
 export type SearchHit = {
@@ -59,8 +58,6 @@ export type SearchHit = {
     | "action";
   title: string;
   subtitle?: string;
-  /** A season task's market and season: the palette adds "<Markt> · Saison <Jahr>" to the subtitle. */
-  season?: TaskSeason;
   /** A permit's season (year): the palette adds "Saison <Jahr>", so the same permit of two years differs. */
   seasonYear?: number;
   /** The record's state, shown as a badge (colour + icon + text) next to the hit. */
@@ -78,7 +75,7 @@ export type SearchHit = {
 export type SearchStatus =
   | { kind: "event"; key: EventStatus }
   | { kind: "task"; key: TaskStatusKey }
-  | { kind: "permit"; key: PermitDisplayState };
+  | { kind: "permit"; key: PermitStatus };
 
 /**
  * One kind's group: how many records match in total (the hits are only the first few), the list page with
@@ -100,14 +97,7 @@ export type SearchResult = {
   fallbacks?: SearchFallback[];
 };
 
-/**
- * SQL twin of `foldText` (`lib/search-query.ts`): umlauts and accents lose their marks, the ASCII spellings
- * fold the same way and ß/ss become one s, so "koln", "koeln" and "Köln" all find "Köln" and "strasse" finds
- * "Straße". List pages that search like the palette use this on their columns and `foldText` on the query.
- */
-export function foldSql(column: SQL | unknown): SQL {
-  return sql`replace(regexp_replace(translate(lower(${column}), 'äöüßéèêáàâóòôíìîúùûç', 'aousseeeaaaoooiiiuuuc'), '([aou])e', '\\1', 'g'), 'ss', 's')`;
-}
+export { foldSql };
 
 const fold = foldSql;
 
@@ -132,14 +122,14 @@ const LIST_PAGES: Partial<
 > = {
   event: {
     path: "/veranstaltungen",
-    count: (actor, q) => countEvents(actor, { status: "active", from: todayIn(), q }),
+    count: (actor, q) => countEvents(actor, { status: "active", from: businessDate(), q }),
     upcoming: true,
   },
   contact: { path: "/kontakte", count: async (_, q) => (await listContacts(q)).total },
   vendor: { path: "/aussteller", count: async (_, q) => (await listVendors({ q }, 1)).total },
   venue: {
     path: "/orte",
-    count: async (actor, q) => (await listVenues(actor, todayIn(), q)).length,
+    count: async (actor, q) => (await listVenues(actor, businessDate(), q)).length,
   },
   payable: { path: "/finanzen" },
 };
@@ -349,12 +339,8 @@ export async function searchAs(
     if (can(actor.role, "task", "read")) {
       // Same row scope as the board: field users only find tasks of their events (and their own).
       // With several words the event's name counts ("halteverbot bonn"); one word only looks at the title,
-      // or "bonn" would list every task of every Bonn market. A season task counts its market and year instead.
-      const sc = seasonContext();
-      const m = match(
-        task.title,
-        tokens.length > 1 ? [event.name, sc.seasonName, sql`${sc.seasonYear}::text`] : [],
-      );
+      // or "bonn" would list every task of every Bonn market.
+      const m = match(task.title, tokens.length > 1 ? [event.name] : []);
       // Subtasks are found too (ADR 0021); their parent's title tells where they sit.
       const parentTask = alias(task, "parent_task");
       const result = await db
@@ -366,10 +352,6 @@ export async function searchAs(
           parentTitle: parentTask.title,
           eventName: event.name,
           eventStartsOn: event.startsOn,
-          seasonId: sc.seasonId,
-          seasonYear: sc.seasonYear,
-          seasonPresetId: sc.seasonPresetId,
-          seasonName: sc.seasonName,
           score: m.score,
           total: m.total,
           strong: m.strong,
@@ -377,7 +359,6 @@ export async function searchAs(
         })
         .from(task)
         .leftJoin(event, sql`${event.id} = ${task.eventId}`)
-        .leftJoin(sc, eq(sc.seasonId, task.seasonId))
         .leftJoin(parentTask, eq(parentTask.id, task.parentTaskId))
         // A deleted task (status `cancelled`) is gone from every list; "Wiederherstellen" lives in the Verlauf.
         .where(and(visibleTasks(actor), ne(task.status, "cancelled"), m.where))
@@ -392,11 +373,9 @@ export async function searchAs(
       const { rows, total, weak, typos } = settle(result);
       record("task", total, weak, typos);
       for (const r of rows) {
-        const season = toTaskSeason(actor, r);
         hits.push({
           kind: "task",
           title: r.title,
-          ...(season ? { season } : {}),
           // The same task title exists once per event: name and date tell them apart.
           subtitle:
             [
@@ -414,37 +393,34 @@ export async function searchAs(
       }
     }
     if (can(actor.role, "permit", "read")) {
-      const m = match(permit.title, [venue.name, sql`${permit.season}::text`]);
+      const m = match(permit.title, [eventPreset.name, sql`${permit.season}::text`]);
       const result = await db
         .select({
           id: permit.id,
           title: permit.title,
-          venueName: venue.name,
+          marketName: eventPreset.name,
           season: permit.season,
           status: permit.status,
-          validUntil: permit.validUntil,
           score: m.score,
           total: m.total,
           strong: m.strong,
           typos: m.typos,
         })
         .from(permit)
-        .leftJoin(venue, sql`${venue.id} = ${permit.venueId}`)
+        .leftJoin(eventPreset, sql`${eventPreset.id} = ${permit.presetId}`)
         .where(and(isNull(permit.archivedAt), m.where))
         // Same title in several seasons: the newest season first.
         .orderBy(...m.rank, asc(permit.title), sql`${permit.season} desc nulls last`)
         .limit(LIMIT);
       const { rows, total, weak, typos } = settle(result);
       record("permit", total, weak, typos);
-      const today = todayIn();
       for (const r of rows) {
         hits.push({
           kind: "permit",
-          // Permit titles carry the date as written by the generator ("… – 2026-04-18").
           title: formatIsoDates(r.title, locale),
-          subtitle: r.venueName ?? undefined,
+          subtitle: r.marketName ?? undefined,
           ...(r.season != null ? { seasonYear: r.season } : {}),
-          status: { kind: "permit", key: permitDisplayState(r, today) },
+          status: { kind: "permit", key: r.status },
           href: `/genehmigungen?genehmigung=${r.id}`,
           score: r.score,
         });

@@ -932,7 +932,7 @@ describe("product owner 2026-11-27: cancel and Zeitplan", () => {
       .where(eq(shiftRevision.shiftId, a.shiftId));
     expect(reasons.map((r) => r.reason)).toContain("Markt abgesagt");
 
-    await revertEventStatus(owner, ev!.id, "cancelled", "draft");
+    await revertEventStatus(owner, ev!.id, "cancelled");
     expect(await statusOf(a.shiftId)).toBe("requested");
     expect(await statusOf(b.shiftId)).toBe("confirmed");
   });

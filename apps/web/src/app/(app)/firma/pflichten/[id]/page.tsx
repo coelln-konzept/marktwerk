@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -15,7 +15,8 @@ import { buttonVariants } from "@/components/ui/button";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { Facts } from "@/components/ui/vorschau";
-import { formatDate, formatMoney, formatNumber, todayIn } from "@/lib/format";
+import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { isModuleVisible } from "@/lib/modules";
 import { getActor } from "@/server/actor";
 import { getObligation } from "@/server/queries/company";
 import { requirePermission } from "@/server/session";
@@ -23,7 +24,7 @@ import { requirePermission } from "@/server/session";
 export async function generateMetadata({
   params,
 }: PageProps<"/firma/pflichten/[id]">): Promise<Metadata> {
-  const found = await getObligation((await params).id, todayIn());
+  const found = await getObligation((await params).id, businessDate());
   return { title: found?.obligation.title ?? (await getTranslations("company"))("title") };
 }
 
@@ -31,7 +32,7 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
   await requirePermission("company", "read");
   const actor = await getActor();
   const { id } = await params;
-  const today = todayIn();
+  const today = businessDate();
   const found = await getObligation(id, today);
   if (!found) notFound();
   const {
@@ -46,11 +47,14 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
   const td = await getTranslations("company.obligation");
   const locale = await getLocale();
   const canWrite = can(actor.role, "company", "write");
+  // Km and "Geprüft von" only mean something for vehicles and licence checks; a company or Ort Pflicht leaves them out.
+  const showKm = o.scope === "vehicle" || completions.some((c) => c.doneKm !== null);
+  const showChecker = o.kind === "licence_check" || completions.some((c) => c.checkerName !== null);
 
   return (
     <Page
       crumbs={[
-        { label: t("title"), href: "/firma" },
+        // The area and its first tab are both "Pflichten": one crumb, not two.
         { label: t("obligations.title"), href: "/firma/pflichten" },
         { label: o.title },
       ]}
@@ -100,7 +104,7 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
         <ArchivedBanner
           kind="obligation"
           id={o.id}
-          archivedOn={todayIn("Europe/Berlin", archivedAt)}
+          archivedOn={businessDate(archivedAt)}
           canRestore={canWrite}
           vehicle={
             vehicleArchived && o.vehicleId
@@ -146,15 +150,21 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
                 ),
               },
               { label: td("leadDays"), value: td("leadDaysValue", { days: o.leadDays }) },
-              { label: td("responsible"), value: o.responsibleName },
+              ...(isModuleVisible("team")
+                ? [{ label: td("responsible"), value: o.responsibleName }]
+                : []),
               {
                 label: td("lastDone"),
                 value: o.lastDoneOn ? formatDate(o.lastDoneOn, locale) : t("none"),
               },
-              {
-                label: td("payable"),
-                value: o.createsPayable ? td("payableYes") : td("payableNo"),
-              },
+              ...(isModuleVisible("finance")
+                ? [
+                    {
+                      label: td("payable"),
+                      value: o.createsPayable ? td("payableYes") : td("payableNo"),
+                    },
+                  ]
+                : []),
               ...(o.notes
                 ? [
                     {
@@ -177,10 +187,12 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
             <THead>
               <tr>
                 <TH>{td("historyCols.doneOn")}</TH>
-                <TH className="text-right">{td("historyCols.km")}</TH>
-                <TH className="text-right">{td("historyCols.cost")}</TH>
+                {showKm && <TH className="text-right">{td("historyCols.km")}</TH>}
+                {isModuleVisible("finance") && (
+                  <TH className="text-right">{td("historyCols.cost")}</TH>
+                )}
                 <TH>{td("historyCols.by")}</TH>
-                <TH>{td("historyCols.checker")}</TH>
+                {showChecker && <TH>{td("historyCols.checker")}</TH>}
                 <TH>{td("historyCols.notes")}</TH>
                 <TH>{td("historyCols.next")}</TH>
               </tr>
@@ -191,14 +203,20 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
                   <TD className="tabular whitespace-nowrap font-medium">
                     {formatDate(c.doneOn, locale)}
                   </TD>
-                  <TD className="tabular whitespace-nowrap text-right">
-                    {c.doneKm === null ? t("none") : `${formatNumber(c.doneKm, locale, 0)} km`}
-                  </TD>
-                  <TD className="tabular whitespace-nowrap text-right">
-                    {c.costCents === null ? t("none") : formatMoney(c.costCents, locale)}
-                  </TD>
+                  {showKm && (
+                    <TD className="tabular whitespace-nowrap text-right">
+                      {c.doneKm === null ? t("none") : `${formatNumber(c.doneKm, locale, 0)} km`}
+                    </TD>
+                  )}
+                  {isModuleVisible("finance") && (
+                    <TD className="tabular whitespace-nowrap text-right">
+                      {c.costCents === null ? t("none") : formatMoney(c.costCents, locale)}
+                    </TD>
+                  )}
                   <TD className="whitespace-nowrap">{c.doneByName ?? t("none")}</TD>
-                  <TD className="whitespace-nowrap">{c.checkerName ?? t("none")}</TD>
+                  {showChecker && (
+                    <TD className="whitespace-nowrap">{c.checkerName ?? t("none")}</TD>
+                  )}
                   <TD className="max-w-72 truncate" title={c.notes ?? undefined}>
                     {c.notes ?? t("none")}
                   </TD>

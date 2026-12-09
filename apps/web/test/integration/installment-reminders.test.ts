@@ -95,10 +95,14 @@ describe("installment reminders", () => {
     const gestern = (await byTitle("Gestern"))[0];
     expect(gestern).toMatchObject({
       subjectType: "installment",
-      link: expect.stringMatching(/^\/finanzen\/posten\/[0-9a-f-]{36}$/),
+      link: expect.stringMatching(
+        /^\/finanzen\/posten\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
+      ),
       state: "unread",
     });
-    expect(gestern?.dedupeKey).toMatch(/^installment:[0-9a-f-]{36}:overdue:2026-10-20$/);
+    expect(gestern?.dedupeKey).toMatch(
+      /^installment:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}:overdue:2026-10-20$/,
+    );
     expect(gestern?.body).toMatch(/Rate 1\/1, fällig am 20\.10\.2026, offen 100,00\s€/);
   });
 

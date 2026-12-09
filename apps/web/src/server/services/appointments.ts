@@ -6,6 +6,7 @@ import {
   checkAppointment,
   clockTime,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { appointment, contact, venue } from "@marktwerk/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -31,8 +32,6 @@ export class AppointmentInputError extends Error {
 }
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const orNull = (value: string | null | undefined) => {
   const text = (value ?? "").trim();
@@ -113,7 +112,7 @@ function clean(input: AppointmentDraft) {
 async function checkReferences(tx: Tx, values: Values) {
   if (values.venueId !== null) {
     const ok =
-      UUID.test(values.venueId) &&
+      isUuid(values.venueId) &&
       (await tx
         .select({ id: venue.id })
         .from(venue)
@@ -122,7 +121,7 @@ async function checkReferences(tx: Tx, values: Values) {
   }
   if (values.contactId !== null) {
     const ok =
-      UUID.test(values.contactId) &&
+      isUuid(values.contactId) &&
       (await tx
         .select({ id: contact.id })
         .from(contact)
@@ -189,7 +188,7 @@ const valuesOf = (row: typeof appointment.$inferSelect): Values => ({
 });
 
 async function lockAppointment(tx: Tx, id: string) {
-  if (!UUID.test(id)) throw new AppointmentInputError("not_found");
+  if (!isUuid(id)) throw new AppointmentInputError("not_found");
   const [row] = await tx.select().from(appointment).where(eq(appointment.id, id)).for("update");
   if (!row) throw new AppointmentInputError("not_found");
   return row;

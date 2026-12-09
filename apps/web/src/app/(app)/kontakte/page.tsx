@@ -1,6 +1,6 @@
 import { can } from "@marktwerk/core";
 import { parseLetterParam } from "@marktwerk/core/text/letter";
-import { Eye, Pencil, Plus, SearchX } from "lucide-react";
+import { Plus, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getTranslations } from "next-intl/server";
@@ -12,11 +12,10 @@ import { Page, PageHeader } from "@/components/shell/page";
 import { buttonVariants } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
-import { LetterFilter } from "@/components/ui/letter-filter";
 import { LiveSearch } from "@/components/ui/live-search";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
-import { RowActions, rowFocus, Table, TD, TH, THead, TR } from "@/components/ui/table";
+import { rowFocus, Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import {
@@ -99,14 +98,18 @@ export default async function ContactsPage({ searchParams }: PageProps<"/kontakt
       />
 
       <LiveSearch
-        label={t("search")}
-        placeholder={t("searchPlaceholder")}
-        hidden={{
-          art: kind,
-          buchstabe: letter,
-          sortierung: param(sp.sortierung),
-          richtung: param(sp.richtung),
+        standalone={{
+          label: t("search"),
+          hidden: {
+            art: kind,
+            buchstabe: letter,
+            sortierung: param(sp.sortierung),
+            richtung: param(sp.richtung),
+          },
         }}
+        placeholder={t("searchPlaceholder")}
+        resetKeys={["vorschau"]}
+        maxQueryLength={100}
       />
 
       {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of links, not form controls */}
@@ -129,12 +132,6 @@ export default async function ContactsPage({ searchParams }: PageProps<"/kontakt
           </FilterChip>
         ))}
       </div>
-
-      <LetterFilter
-        active={letter}
-        available={letters}
-        hrefFor={(l) => hrefWith(PATH, sp, { buchstabe: l, vorschau: undefined })}
-      />
 
       <Panel className="overflow-hidden">
         {rows.length === 0 && total === 0 && !q ? (
@@ -197,10 +194,6 @@ export default async function ContactsPage({ searchParams }: PageProps<"/kontakt
                       <TH>{t("cols.phone")}</TH>
                       <TH>{t("cols.email")}</TH>
                       <TH sort={sortBy("stadt")}>{t("cols.city")}</TH>
-                      <TH>{t("cols.notes")}</TH>
-                      <TH>
-                        <span className="sr-only">{t("cols.actions")}</span>
-                      </TH>
                     </tr>
                   </THead>
                   <tbody>
@@ -252,37 +245,6 @@ export default async function ContactsPage({ searchParams }: PageProps<"/kontakt
                           <TD className="min-w-28 whitespace-nowrap">
                             {r.city ?? <span className="text-faint-foreground">{t("none")}</span>}
                           </TD>
-                          <TD
-                            className="max-w-48 truncate text-muted-foreground"
-                            title={r.notes ?? undefined}
-                          >
-                            {r.notes ?? ""}
-                          </TD>
-                          <TD className="w-20">
-                            <RowActions>
-                              <Link
-                                href={peek as never}
-                                scroll={false}
-                                tabIndex={-1}
-                                aria-label={t("preview", { name: r.name })}
-                                className="grid size-7 place-items-center rounded-md hover:bg-hover"
-                              >
-                                <Eye className="size-4" />
-                              </Link>
-                              {canWrite && (
-                                <Link
-                                  href={
-                                    withContactList(`/kontakte/${r.id}/bearbeiten`, liste) as never
-                                  }
-                                  tabIndex={-1}
-                                  aria-label={t("editRow", { name: r.name })}
-                                  className="grid size-7 place-items-center rounded-md hover:bg-hover"
-                                >
-                                  <Pencil className="size-4" />
-                                </Link>
-                              )}
-                            </RowActions>
-                          </TD>
                         </TR>
                       );
                     })}
@@ -293,8 +255,6 @@ export default async function ContactsPage({ searchParams }: PageProps<"/kontakt
           </>
         )}
       </Panel>
-
-      <p className="touch:hidden text-muted-foreground text-tiny">{t("keys")}</p>
 
       {vorschauId && (
         <ContactVorschau

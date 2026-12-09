@@ -1,5 +1,6 @@
 import "server-only";
 import { addDays, marketShortCodes } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   checklistTemplate,
   dutyRole,
@@ -166,11 +167,9 @@ export async function listPresets() {
   });
 }
 
-const UUID = /^[0-9a-f-]{36}$/i;
-
 /** The task templates of one market: its own copy of the Grundvorlage and/or the shared ones it still uses. */
 export async function getPresetTaskTemplates(presetId: string) {
-  if (!UUID.test(presetId)) return { own: null, shared: [] };
+  if (!isUuid(presetId)) return { own: null, shared: [] };
   const rows = await db
     .select({
       id: checklistTemplate.id,
@@ -196,7 +195,7 @@ export async function getPresetTaskTemplates(presetId: string) {
 
 /** One preset with everything the edit form needs; null if it doesn't exist or is archived. */
 export async function getPresetForEdit(id: string) {
-  if (!UUID.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [row] = await db
     .select({
       id: eventPreset.id,
@@ -286,3 +285,11 @@ export async function getPresetFormOptions(keep?: {
 }
 
 export type PresetFormOptions = Awaited<ReturnType<typeof getPresetFormOptions>>;
+
+export async function listActivePresetOptions(): Promise<{ id: string; name: string }[]> {
+  return db
+    .select({ id: eventPreset.id, name: eventPreset.name })
+    .from(eventPreset)
+    .where(and(eq(eventPreset.active, true), isNull(eventPreset.archivedAt)))
+    .orderBy(asc(eventPreset.name));
+}

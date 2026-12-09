@@ -1,4 +1,4 @@
-import { can, formatCoordinate, mapsRouteUrl } from "@marktwerk/core";
+import { businessDate, can, formatCoordinate, mapsRouteUrl } from "@marktwerk/core";
 import { ArrowRight, Check, FileCheck2, Navigation, Pencil } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,7 +8,6 @@ import { AgreementsSection } from "@/components/agreements/agreements-section";
 import { VenueKindBadge } from "@/components/catalogue/kinds";
 import { PresetStatusBadge } from "@/components/catalogue/preset-status";
 import { EventStatusBadge } from "@/components/events/event-status";
-import { RequirementsSection } from "@/components/permits/requirements-section";
 import { Page, PageHeader } from "@/components/shell/page";
 import { buttonVariants } from "@/components/ui/button";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
@@ -25,7 +24,8 @@ import { Facts } from "@/components/ui/vorschau";
 import { ArchiveVenueButton } from "@/components/venues/archive-button";
 import { RowControls } from "@/components/venues/row-controls";
 import { AddZoneButton, ZoneControls } from "@/components/venues/zone-controls";
-import { formatDateRange, formatLength, todayIn } from "@/lib/format";
+import { formatDateRange, formatLength } from "@/lib/format";
+import { isModuleVisible } from "@/lib/modules";
 import { rruleText } from "@/lib/rrule-text";
 import { getActor } from "@/server/actor";
 import { listPresets } from "@/server/queries/presets";
@@ -46,9 +46,8 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
   const t = await getTranslations("venues");
   const td = await getTranslations("venues.detail");
   const tm = await getTranslations("venues.manage");
-  const tp = await getTranslations("requirements");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const canWrite = can(actor.role, "venue", "write");
   const canDelete = can(actor.role, "venue", "delete");
   const showEvents = can(actor.role, "event", "read");
@@ -203,7 +202,7 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
           className="inline-flex w-fit items-center gap-1.5 font-medium text-accent-soft-foreground text-small hover:underline"
         >
           <FileCheck2 aria-hidden className="size-4" />
-          {tp("venuePermits")}
+          {(await getTranslations("nav"))("permits")}
         </Link>
       )}
 
@@ -216,7 +215,7 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
             cardClassName="overflow-hidden"
             actions={
               <Link
-                href={`/veranstaltungen?ort=${venue.id}&status=alle` as never}
+                href={`/veranstaltungen?ort=${venue.id}&status=alle&saison=alle` as never}
                 className={panelActionLink}
               >
                 {td("allEvents")}
@@ -255,7 +254,7 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
             ) : (
               <ul className="m-0 list-none p-0">
                 {venuePresets.map((p) => {
-                  const href = `/einstellungen/bibliothek?vorschau=${p.id}`;
+                  const href = `/vorlagen/${p.id}`;
                   return (
                     <li
                       key={p.id}
@@ -287,137 +286,138 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
         )}
       </KeyboardRows>
 
-      <section aria-labelledby="zones-title" className="flex flex-col gap-3">
-        <PanelHeading
-          id="zones-title"
-          className="mb-0"
-          actions={canWrite ? <AddZoneButton venueId={venue.id} /> : undefined}
-        >
-          {td("zones")}
-        </PanelHeading>
-        {venue.zones.length === 0 ? (
-          <Panel>
-            <PanelBody className="text-muted-foreground">{td("noZones")}</PanelBody>
-          </Panel>
-        ) : (
-          <div className="grid gap-4 2xl:grid-cols-2">
-            {venue.zones.map((zone, index) => (
-              <Panel key={zone.id} className="overflow-hidden">
-                <PanelHeader className="py-2.5">
-                  <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
-                    <h3 className="font-semibold">{zone.name}</h3>
-                    <span className="tabular text-muted-foreground text-small">
-                      {zone.rows.length > 0
-                        ? td("zoneSummary", {
-                            rows: zone.rows.length,
-                            length: formatLength(zone.lengthCm, locale),
-                          })
-                        : td("zoneSummaryEmpty")}
-                    </span>
-                  </div>
-                  {canWrite && (
-                    <ZoneControls
-                      venueId={venue.id}
-                      zone={{ id: zone.id, name: zone.name, rows: zone.rows }}
-                      index={index}
-                      count={venue.zones.length}
-                    />
-                  )}
-                </PanelHeader>
-                <Table>
-                  <caption className="sr-only">{td("zoneCaption", { zone: zone.name })}</caption>
-                  <THead>
-                    <tr>
-                      <TH>{td("row")}</TH>
-                      <TH className="text-right">{td("length")}</TH>
-                      <TH className="text-right">{td("depth")}</TH>
-                      <TH className="text-right">{td("cars")}</TH>
-                      <TH className="text-center">{td("power")}</TH>
-                      <TH className="text-center">{td("water")}</TH>
-                      {canWrite && (
-                        <TH>
-                          <span className="sr-only">{tm("row.actions")}</span>
-                        </TH>
-                      )}
-                    </tr>
-                  </THead>
-                  <tbody>
-                    {zone.rows.length === 0 && (
-                      <tr>
-                        <td
-                          colSpan={canWrite ? 7 : 6}
-                          className="px-3 py-4 text-muted-foreground text-small"
-                        >
-                          {tm("row.empty")}
-                        </td>
-                      </tr>
+      {isModuleVisible("booking") && (
+        <section aria-labelledby="zones-title" className="flex flex-col gap-3">
+          <PanelHeading
+            id="zones-title"
+            className="mb-0"
+            actions={canWrite ? <AddZoneButton venueId={venue.id} /> : undefined}
+          >
+            {td("zones")}
+          </PanelHeading>
+          {venue.zones.length === 0 ? (
+            <Panel>
+              <PanelBody className="text-muted-foreground">{td("noZones")}</PanelBody>
+            </Panel>
+          ) : (
+            <div className="grid gap-4 2xl:grid-cols-2">
+              {venue.zones.map((zone, index) => (
+                <Panel key={zone.id} className="overflow-hidden">
+                  <PanelHeader className="py-2.5">
+                    <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
+                      <h3 className="font-semibold">{zone.name}</h3>
+                      <span className="tabular text-muted-foreground text-small">
+                        {zone.rows.length > 0
+                          ? td("zoneSummary", {
+                              rows: zone.rows.length,
+                              length: formatLength(zone.lengthCm, locale),
+                            })
+                          : td("zoneSummaryEmpty")}
+                      </span>
+                    </div>
+                    {canWrite && (
+                      <ZoneControls
+                        venueId={venue.id}
+                        zone={{ id: zone.id, name: zone.name, rows: zone.rows }}
+                        index={index}
+                        count={venue.zones.length}
+                      />
                     )}
-                    {zone.rows.map((row) => (
-                      <TR key={row.id}>
-                        <TD className="font-medium">{row.label}</TD>
-                        <TD className="tabular whitespace-nowrap text-right">
-                          {formatLength(row.lengthCm, locale)}
-                        </TD>
-                        <TD className="tabular whitespace-nowrap text-right">
-                          {formatLength(row.depthCm, locale)}
-                        </TD>
-                        <TD className="tabular text-right">{row.carSlots}</TD>
-                        <TD className="text-center">
-                          <Flag on={row.power} yes={td("yes")} no={td("no")} />
-                        </TD>
-                        <TD className="text-center">
-                          <Flag on={row.water} yes={td("yes")} no={td("no")} />
-                        </TD>
+                  </PanelHeader>
+                  <Table>
+                    <caption className="sr-only">{td("zoneCaption", { zone: zone.name })}</caption>
+                    <THead>
+                      <tr>
+                        <TH>{td("row")}</TH>
+                        <TH className="text-right">{td("length")}</TH>
+                        <TH className="text-right">{td("depth")}</TH>
+                        <TH className="text-right">{td("cars")}</TH>
+                        <TH className="text-center">{td("power")}</TH>
+                        <TH className="text-center">{td("water")}</TH>
                         {canWrite && (
-                          <TD className="w-20 text-right">
-                            <RowControls
-                              zone={{ id: zone.id, name: zone.name, rows: zone.rows }}
-                              row={{
-                                id: row.id,
-                                label: row.label,
-                                lengthCm: row.lengthCm,
-                                depthCm: row.depthCm,
-                                carAllowed: row.carAllowed,
-                                carSlots: row.carSlots,
-                                power: row.power,
-                                water: row.water,
-                              }}
-                            />
-                          </TD>
+                          <TH>
+                            <span className="sr-only">{tm("row.actions")}</span>
+                          </TH>
                         )}
-                      </TR>
-                    ))}
-                  </tbody>
-                  {zone.rows.length > 0 && (
-                    <tfoot>
-                      <tr className="bg-surface-2 font-semibold">
-                        <th scope="row" className="h-row px-3 py-(--cell-y) text-left">
-                          {td("total")}
-                        </th>
-                        <td className="tabular whitespace-nowrap px-3 text-right">
-                          {formatLength(zone.lengthCm, locale)}
-                        </td>
-                        <td />
-                        <td className="tabular px-3 text-right">{zone.carSlots}</td>
-                        <td className="tabular px-3 text-center">
-                          {zone.rows.filter((r) => r.power).length}/{zone.rows.length}
-                        </td>
-                        <td className="tabular px-3 text-center">
-                          {zone.rows.filter((r) => r.water).length}/{zone.rows.length}
-                        </td>
-                        {canWrite && <td />}
                       </tr>
-                    </tfoot>
-                  )}
-                </Table>
-              </Panel>
-            ))}
-          </div>
-        )}
-      </section>
+                    </THead>
+                    <tbody>
+                      {zone.rows.length === 0 && (
+                        <tr>
+                          <td
+                            colSpan={canWrite ? 7 : 6}
+                            className="px-3 py-4 text-muted-foreground text-small"
+                          >
+                            {tm("row.empty")}
+                          </td>
+                        </tr>
+                      )}
+                      {zone.rows.map((row) => (
+                        <TR key={row.id}>
+                          <TD className="font-medium">{row.label}</TD>
+                          <TD className="tabular whitespace-nowrap text-right">
+                            {formatLength(row.lengthCm, locale)}
+                          </TD>
+                          <TD className="tabular whitespace-nowrap text-right">
+                            {formatLength(row.depthCm, locale)}
+                          </TD>
+                          <TD className="tabular text-right">{row.carSlots}</TD>
+                          <TD className="text-center">
+                            <Flag on={row.power} yes={td("yes")} no={td("no")} />
+                          </TD>
+                          <TD className="text-center">
+                            <Flag on={row.water} yes={td("yes")} no={td("no")} />
+                          </TD>
+                          {canWrite && (
+                            <TD className="w-20 text-right">
+                              <RowControls
+                                zone={{ id: zone.id, name: zone.name, rows: zone.rows }}
+                                row={{
+                                  id: row.id,
+                                  label: row.label,
+                                  lengthCm: row.lengthCm,
+                                  depthCm: row.depthCm,
+                                  carAllowed: row.carAllowed,
+                                  carSlots: row.carSlots,
+                                  power: row.power,
+                                  water: row.water,
+                                }}
+                              />
+                            </TD>
+                          )}
+                        </TR>
+                      ))}
+                    </tbody>
+                    {zone.rows.length > 0 && (
+                      <tfoot>
+                        <tr className="bg-surface-2 font-semibold">
+                          <th scope="row" className="h-row px-3 py-(--cell-y) text-left">
+                            {td("total")}
+                          </th>
+                          <td className="tabular whitespace-nowrap px-3 text-right">
+                            {formatLength(zone.lengthCm, locale)}
+                          </td>
+                          <td />
+                          <td className="tabular px-3 text-right">{zone.carSlots}</td>
+                          <td className="tabular px-3 text-center">
+                            {zone.rows.filter((r) => r.power).length}/{zone.rows.length}
+                          </td>
+                          <td className="tabular px-3 text-center">
+                            {zone.rows.filter((r) => r.water).length}/{zone.rows.length}
+                          </td>
+                          {canWrite && <td />}
+                        </tr>
+                      </tfoot>
+                    )}
+                  </Table>
+                </Panel>
+              ))}
+            </div>
+          )}
+        </section>
+      )}
 
       <AgreementsSection venueId={id} />
-      <RequirementsSection venueId={id} venueName={venue.name} venueKind={venue.kind} />
     </Page>
   );
 }

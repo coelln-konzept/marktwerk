@@ -4,9 +4,7 @@ import {
   matrixCellState,
   pickCellTask,
   type ReadinessTask,
-  readinessAttention,
   selectMatrixColumns,
-  shortLabel,
   summarizeReadiness,
 } from "./readiness";
 
@@ -22,10 +20,9 @@ const task = (over: Partial<ReadinessTask> = {}): ReadinessTask => ({
   ...over,
 });
 const permit = (over: Partial<Parameters<typeof countMissingPermits>[0][number]> = {}) => ({
-  status: "not_started" as const,
+  status: "open" as const,
   applyBy: null,
   validUntil: null,
-  required: true,
   ...over,
 });
 
@@ -112,16 +109,13 @@ describe("countMissingPermits", () => {
         [
           permit(),
           permit({ status: "applied" }),
-          permit({ status: "rejected" }),
           permit({ status: "granted" }),
           permit({ status: "not_required" }),
-          permit({ status: "superseded" }),
-          permit({ required: false }),
         ],
         "2026-11-14",
         TODAY,
       ),
-    ).toBe(2); // the filed one is just waiting
+    ).toBe(1); // the filed one is just waiting
   });
   it("a filed permit counts once its expected decision has passed, or the market is close", () => {
     const filed = permit({ status: "applied", expectedDecisionOn: "2026-11-30" });
@@ -136,7 +130,7 @@ describe("countMissingPermits", () => {
     expect(countMissingPermits([filed], "2026-11-05", TODAY)).toBe(1); // 14 days: critical
   });
   it("an unfiled permit counts by its apply-by date: overdue or within the horizon, not later", () => {
-    const at = (applyBy: string) => permit({ status: "preparing", applyBy });
+    const at = (applyBy: string) => permit({ status: "open", applyBy });
     // Market far away (not close), horizon 30 days from 2026-10-22 = 2026-11-21.
     expect(countMissingPermits([at("2026-10-01")], "2027-03-06", TODAY)).toBe(1);
     expect(countMissingPermits([at("2026-11-21")], "2027-03-06", TODAY)).toBe(1);
@@ -153,22 +147,6 @@ describe("countMissingPermits", () => {
     expect(
       countMissingPermits([permit({ ...granted, validUntil: "2026-11-14" })], "2026-11-14", TODAY),
     ).toBe(0);
-  });
-});
-
-describe("readinessAttention", () => {
-  const base = { total: 1, done: 0, overdue: 0, missingPermits: 0, openKey: 0, next: null };
-  it("is ok without problems", () => {
-    expect(readinessAttention(base, "2026-11-14", TODAY)).toBe("ok");
-  });
-  it("overdue is critical", () => {
-    expect(readinessAttention({ ...base, overdue: 1 }, "2026-12-14", TODAY)).toBe("critical");
-  });
-  it("a missing permit warns, and is critical within 14 days of the first day", () => {
-    expect(readinessAttention({ ...base, missingPermits: 1 }, "2026-11-06", TODAY)).toBe("warn");
-    expect(readinessAttention({ ...base, missingPermits: 1 }, "2026-11-05", TODAY)).toBe(
-      "critical",
-    );
   });
 });
 
@@ -262,14 +240,6 @@ describe("selectMatrixColumns", () => {
       src("e1", "y", "Y", "2026-11-01"),
     ]);
     expect(cols.map((c) => c.key)).toEqual(["k:y", "k:x"]);
-  });
-});
-
-describe("shortLabel", () => {
-  it("keeps short titles and cuts long ones at a word", () => {
-    expect(shortLabel("Plakate")).toBe("Plakate");
-    expect(shortLabel("Genehmigung beim Ordnungsamt beantragen")).toBe("Genehmigung beim…");
-    expect(shortLabel("Donaudampfschifffahrtsgesellschaft")).toBe("Donaudampfschifffa…");
   });
 });
 

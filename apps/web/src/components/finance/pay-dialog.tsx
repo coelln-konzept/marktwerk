@@ -10,8 +10,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatMoney } from "@/lib/format";
-import { SELECT_CLASS } from "./form-classes";
 
 const METHODS = ["bank_transfer", "sepa_direct_debit", "cash", "card", "other"] as const;
 
@@ -33,17 +34,16 @@ export function PayDialog({
   today,
   staff,
   defaultStaffId,
-  size = "sm",
 }: {
   rate: PayableRate;
   today: string;
   staff: { id: string; name: string }[];
   defaultStaffId: string | null;
-  size?: "sm" | "default";
 }) {
   const t = useTranslations("finance.pay");
   const tMethods = useTranslations("finance.methods");
   const tErrors = useTranslations("finance.errors");
+  const tConnection = useTranslations("errors");
   const locale = useLocale();
   const { showToast, showError } = useShell();
   const [open, setOpen] = useState(false);
@@ -56,7 +56,11 @@ export function PayDialog({
   const [error, setError] = useState<{ field: string; code: string } | null>(null);
 
   const errorText = (code: string) =>
-    tErrors.has(code as never) ? tErrors(code as never) : tErrors("generic");
+    code === NETWORK_ERROR
+      ? tConnection("network")
+      : tErrors.has(code as never)
+        ? tErrors(code as never)
+        : tErrors("generic");
 
   function openDialog() {
     setPaidOn(today);
@@ -77,13 +81,15 @@ export function PayDialog({
       return setError({ field: "paidOn", code: "invalid_paid_on" });
     setError(null);
     startTransition(async () => {
-      const result = await payInstallmentAction(rate.id, {
-        paidOn,
-        amountCents,
-        method,
-        reference,
-        paidByStaffMemberId: paidBy === "" ? null : paidBy,
-      });
+      const result = await callAction(() =>
+        payInstallmentAction(rate.id, {
+          paidOn,
+          amountCents,
+          method,
+          reference,
+          paidByStaffMemberId: paidBy === "" ? null : paidBy,
+        }),
+      );
       if (!result.ok) {
         setError({
           field: result.error === "amount_too_high" ? "amount" : "form",
@@ -92,7 +98,7 @@ export function PayDialog({
         return;
       }
       setOpen(false);
-      const { previous, paidAmountCents, status } = result.data;
+      const { paidAmountCents, status } = result.data;
       showToast({
         message: t(status === "paid" ? "done" : "donePartial", {
           position: rate.position,
@@ -100,7 +106,7 @@ export function PayDialog({
         }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoPaymentAction(rate.id, previous, paidAmountCents);
+          const undone = await callAction(() => undoPaymentAction(rate.id, paidAmountCents));
           if (undone.ok) showToast({ message: t("reverted", { position: rate.position }) });
           else showError(errorText(undone.error));
         },
@@ -115,7 +121,7 @@ export function PayDialog({
 
   return (
     <>
-      <Button size={size} variant="default" onClick={openDialog}>
+      <Button size="sm" variant="default" onClick={openDialog}>
         <Check aria-hidden />
         {t("trigger")}
         <span className="sr-only">

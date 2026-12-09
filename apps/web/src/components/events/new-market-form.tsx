@@ -17,14 +17,15 @@ import { RhythmBuilder } from "@/components/presets/rhythm-builder";
 import { Button } from "@/components/ui/button";
 import { OptionalMark } from "@/components/ui/label";
 import { MarketColorPicker } from "@/components/ui/market-color-picker";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import type { EventTypeOption } from "@/server/queries/event-form";
 import type { GenerationPreset } from "@/server/queries/presets";
 import type { VenueOption } from "@/server/queries/venues";
 
 /**
  * "Neuen Markt anlegen": the compact form inside "Markt planen" (name, type, venue, Zeitplan,
- * prices, rhythm optional). Creates the market through `createMarket` (own task template copied from the
- * master) and hands it to the sheet, which continues with choosing dates.
+ * prices, rhythm optional). Creates the market through `createMarket` (own task template copied from the type's
+ * Typvorlage, else the master; the form says which) and hands it to the sheet, which continues with choosing dates.
  */
 export function NewMarketForm({
   types,
@@ -58,6 +59,7 @@ export function NewMarketForm({
 }) {
   const t = useTranslations("generate.market");
   const tSingle = useTranslations("generate.single");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const errorId = useId();
   const [value, setValue] = useState<EventFieldsValue>(
@@ -67,13 +69,16 @@ export function NewMarketForm({
   const [color, setColor] = useState<string | null>(suggestedColor);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
   const [pending, startTransition] = useTransition();
+  const chosenType = types.find((x) => x.id === value.eventTypeId);
 
   const message = (code: string) =>
-    t.has(`errors.${code}` as never)
-      ? t(`errors.${code}` as never)
-      : tSingle.has(`errors.${code}` as never)
-        ? tSingle(`errors.${code}` as never)
-        : tSingle("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : tSingle.has(`errors.${code}` as never)
+          ? tSingle(`errors.${code}` as never)
+          : tSingle("errors.generic");
 
   function submit() {
     const parsed = parseFields(value, { needsVenue: true, needsStart: false });
@@ -83,19 +88,21 @@ export function NewMarketForm({
     const input = parsed.input;
     setProblem(null);
     startTransition(async () => {
-      const result = await createMarketAction(
-        {
-          name: input.name,
-          eventTypeId: input.eventTypeId,
-          venueId: input.venueId,
-          durationDays: input.durationDays,
-          schedule: input.schedule,
-          pricePerMCents: input.pricePerMCents,
-          bookingFeeCents: input.bookingFeeCents,
-          rrule,
-          color,
-        },
-        fromEventId,
+      const result = await callAction(() =>
+        createMarketAction(
+          {
+            name: input.name,
+            eventTypeId: input.eventTypeId,
+            venueId: input.venueId,
+            durationDays: input.durationDays,
+            schedule: input.schedule,
+            pricePerMCents: input.pricePerMCents,
+            bookingFeeCents: input.bookingFeeCents,
+            rrule,
+            color,
+          },
+          fromEventId,
+        ),
       );
       if (!result.ok) {
         setProblem({
@@ -160,6 +167,16 @@ export function NewMarketForm({
         errorId={errorId}
         idPrefix="nm"
       />
+      {!fromEventId && chosenType && (
+        // Where the new market's tasks come from (ADR 0025): the type's Typvorlage, else the Grundvorlage.
+        <p className="m-0 text-muted-foreground text-small">
+          {chosenType.hasTypeTemplate
+            ? t("tasksFromType", {
+                type: locale === "en" ? chosenType.nameEn : chosenType.nameDe,
+              })
+            : t("tasksFromMaster")}
+        </p>
+      )}
       <details className="rounded-lg border px-3 py-2">
         <summary className="cursor-pointer font-medium">
           {t("rhythm")} <OptionalMark />

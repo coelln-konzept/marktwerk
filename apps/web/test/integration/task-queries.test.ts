@@ -16,24 +16,11 @@ import {
   openTaskCounts,
   seasonWorkload,
 } from "@/server/queries/tasks";
-import {
-  assignTask,
-  createTask,
-  moveTask,
-  setTaskStatus,
-  snoozeTask,
-  unsnoozeTask,
-} from "@/server/services/tasks";
+import { assignTask, snoozeTask, unsnoozeTask } from "@/server/services/task-board";
+import { createTask } from "@/server/services/task-edit";
+import { setTaskStatus } from "@/server/services/task-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
-import {
-  asStaff,
-  dueOn,
-  insertEvent,
-  insertSeason,
-  insertStaff,
-  insertTask,
-  TODAY,
-} from "../helpers/tasks";
+import { asStaff, dueOn, insertEvent, insertStaff, insertTask, TODAY } from "../helpers/tasks";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
 let owner: Actor;
@@ -52,26 +39,29 @@ afterAll(async () => {
 });
 
 describe("listBoardTasks", () => {
-  it("derives the column of every card, in display order", async () => {
+  it("lists the cards in display order: manual order, then due date (undated last)", async () => {
     await insertTask({ title: "heute", eventId, dueAt: dueOn("2026-10-21") });
     await insertTask({ title: "überfällig", eventId, dueAt: dueOn("2026-10-15") });
     await insertTask({ title: "Do", eventId, dueAt: dueOn("2026-10-22") });
     await insertTask({ title: "später", eventId, dueAt: dueOn("2026-11-10") });
     await insertTask({ title: "ohne Datum", eventId });
     await insertTask({
-      title: "verschoben",
+      title: "vorgezogen",
       eventId,
       dueAt: dueOn("2026-11-10"),
-      boardColumn: "today",
+      boardSort: -1024,
     });
 
     const { tasks, truncated } = await listBoardTasks(owner, { eventId }, TODAY);
     expect(truncated).toBe(false);
-    const byColumn = (column: string) =>
-      tasks.filter((t) => t.column === column).map((t) => t.title);
-    expect(byColumn("today")).toEqual(["überfällig", "heute", "verschoben"]);
-    expect(byColumn("this_week")).toEqual(["Do"]);
-    expect(byColumn("preparation")).toEqual(["später", "ohne Datum"]);
+    expect(tasks.map((t) => t.title)).toEqual([
+      "vorgezogen",
+      "überfällig",
+      "heute",
+      "Do",
+      "später",
+      "ohne Datum",
+    ]);
     expect(tasks.find((t) => t.title === "heute")).toMatchObject({
       dueOn: "2026-10-21",
       eventName: "Testmarkt",
@@ -97,7 +87,7 @@ describe("listBoardTasks", () => {
     await insertTask({ title: "abgebrochen", eventId, status: "cancelled" });
     const { tasks } = await listBoardTasks(owner, {}, TODAY);
     expect(tasks.map((t) => t.title).sort()).toEqual(["neu erledigt", "übersprungen"]);
-    expect(tasks.every((t) => t.column === "done")).toBe(true);
+    expect(tasks.every((t) => t.status === "done" || t.status === "skipped")).toBe(true);
     expect(tasks.find((t) => t.title === "neu erledigt")?.completedOn).toBe("2026-10-15");
     const checklist = await listBoardTasks(owner, { eventId }, TODAY);
     expect(checklist.tasks.map((t) => t.title).sort()).toEqual([
@@ -147,17 +137,6 @@ describe("listBoardTasks", () => {
       subtasksOverdue: 0,
       requiresNote: true,
       estimateMinutes: 90,
-    });
-  });
-
-  it("reflects a move: the manual column and order", async () => {
-    const a = await insertTask({ title: "A", eventId, dueAt: dueOn("2026-11-10") });
-    await insertTask({ title: "B", eventId, dueAt: dueOn("2026-11-11") });
-    await moveTask(owner, a.id, "today", { index: 0 }, { eventId }, clock);
-    const { tasks } = await listBoardTasks(owner, { eventId }, TODAY);
-    expect(tasks.find((t) => t.id === a.id)).toMatchObject({
-      column: "today",
-      boardColumn: "today",
     });
   });
 });
@@ -664,112 +643,5 @@ describe("option lists", () => {
     expect(names).toEqual(["Anna Test", "Ben Test"]);
     const events = await listTaskEventOptions(owner, TODAY);
     expect(events.map((e) => e.name)).toEqual(["Testmarkt"]);
-  });
-});
-
-describe("season tasks (research 13 §6.3, R13)", () => {
-  const label = (presetId: string, href: boolean) => ({
-    year: 2027,
-    presetId,
-    name: "Testflohmarkt",
-    href: href ? `/vorlagen/${presetId}` : null,
-  });
-
-  it("carry their market and season in the due list, the Kalender, the board and the drawer", async () => {
-    const season = await insertSeason(cat);
-    const t = await insertTask({
-      title: "Termine planen",
-      seasonId: season.id,
-      isKey: true,
-      dueAt: dueOn("2026-10-15"),
-      assigneeId: cat.staff.anna.id,
-    });
-    await insertTask({ title: "Aufbau", eventId, dueAt: dueOn("2026-10-22") });
-    const presetId = cat.presets.flea.id;
-
-    const items = await dueItems(owner, TODAY);
-    expect(items.find((i) => i.id === t.id)).toMatchObject({
-      urgency: "overdue",
-      eventId: null,
-      eventColor: "petrol",
-      eventTypeKey: "flea",
-      href: `/?aufgabe=${t.id}`,
-      season: { id: season.id, ...label(presetId, true) },
-    });
-    expect(items.find((i) => i.title === "Aufbau")?.season).toBeNull();
-
-    const calendar = await calendarItems(owner, "2026-10-01", "2026-10-31", TODAY);
-    expect(calendar.find((i) => i.id === t.id)).toMatchObject({
-      tone: "critical",
-      href: `/?aufgabe=${t.id}`,
-      season: label(presetId, true),
-    });
-
-    const board = await listBoardTasks(owner, {}, TODAY);
-    expect(board.tasks.find((c) => c.id === t.id)).toMatchObject({
-      eventName: null,
-      eventColor: "petrol",
-      season: label(presetId, true),
-    });
-
-    expect(await getTaskDetail(owner, t.id)).toMatchObject({
-      eventId: null,
-      season: { id: season.id, ...label(presetId, true) },
-      link: `/?aufgabe=${t.id}`,
-    });
-    // Staff may not open the market page: the label stays, the link goes.
-    const anna = asStaff(await createActor("staff"), cat.staff.anna);
-    expect((await getTaskDetail(anna, t.id))?.season).toMatchObject(label(presetId, false));
-    expect((await dueItems(anna, TODAY)).map((i) => i.season)).toEqual([
-      expect.objectContaining(label(presetId, false)),
-    ]);
-  });
-
-  it("are snoozed like event tasks: out of the due list and the Kalender until their date", async () => {
-    const season = await insertSeason(cat);
-    const t = await insertTask({
-      title: "Termine planen",
-      seasonId: season.id,
-      dueAt: dueOn("2026-10-15"),
-    });
-    await snoozeTask(owner, t.id, "2026-10-23", clock);
-    expect(await dueItems(owner, TODAY)).toEqual([]);
-    expect(await calendarItems(owner, "2026-10-01", "2026-10-31", TODAY)).toEqual([]);
-    expect((await dueItems(owner, "2026-10-23")).map((i) => i.season?.id)).toEqual([season.id]);
-  });
-
-  it("show a field user only the season tasks assigned to them", async () => {
-    const frieda = await insertStaff("Frieda Platz", {
-      userId: "user-field-frieda",
-      role: "field",
-    });
-    const field: Actor = asStaff(
-      { ...(await createActor("field")), id: "user-field-frieda" },
-      frieda,
-    );
-    const season = await insertSeason(cat);
-    const mine = await insertTask({
-      title: "Plakate",
-      seasonId: season.id,
-      assigneeId: frieda.id,
-      dueAt: dueOn("2026-10-22"),
-    });
-    const others = await insertTask({
-      title: "Termine planen",
-      seasonId: season.id,
-      assigneeId: cat.staff.anna.id,
-      dueAt: dueOn("2026-10-22"),
-    });
-    await insertTask({ title: "Genehmigung", seasonId: season.id, dueAt: dueOn("2026-10-22") });
-
-    expect((await dueItems(field, TODAY)).map((i) => i.title)).toEqual(["Plakate"]);
-    expect(
-      (await calendarItems(field, "2026-10-01", "2026-10-31", TODAY)).map((i) => i.title),
-    ).toEqual(["Plakate"]);
-    expect((await listBoardTasks(field, {}, TODAY)).tasks.map((c) => c.title)).toEqual(["Plakate"]);
-    expect((await getTaskDetail(field, mine.id))?.season).toMatchObject({ href: null });
-    expect(await getTaskDetail(field, others.id)).toBeNull();
-    // Office users see all of them.
-    expect((await listBoardTasks(owner, {}, TODAY)).tasks).toHaveLength(3);
   });
 });

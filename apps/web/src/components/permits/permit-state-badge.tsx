@@ -1,15 +1,30 @@
-import type { PermitDisplayState } from "@marktwerk/core";
+import type { PermitCategory, PermitStatus } from "@marktwerk/core";
+import { TriangleAlert } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { PERMIT_STATE } from "@/lib/permit-status";
+import { PERMIT_STATUS_STYLE, permitStatusKey } from "@/lib/permit-status";
 
-/** Permit state as colour + icon + text (UX concept §7). */
-export function PermitStateBadge({ state }: { state: PermitDisplayState }) {
+export function PermitStateBadge({
+  status,
+  category = "city",
+}: {
+  status: PermitStatus;
+  category?: PermitCategory;
+}) {
   const t = useTranslations("permitStatus");
-  const s = PERMIT_STATE[state];
+  const { tone, icon } = PERMIT_STATUS_STYLE[status];
   return (
-    <StatusBadge tone={s.tone} icon={s.icon}>
-      {t(state)}
+    <StatusBadge tone={tone} icon={icon}>
+      {t(permitStatusKey(status, category))}
+    </StatusBadge>
+  );
+}
+
+export function DatesChangedBadge() {
+  const t = useTranslations("permitStatus");
+  return (
+    <StatusBadge tone="warn" icon={TriangleAlert}>
+      {t("datesChanged")}
     </StatusBadge>
   );
 }

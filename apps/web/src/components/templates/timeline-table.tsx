@@ -1,7 +1,8 @@
+import { businessDate } from "@marktwerk/core";
 import { FilePen, GitBranch, ListChecks, Pencil } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
-import { dateOfInstant } from "@/components/templates/labels";
+import { PromoteTypeTemplateButton } from "@/components/templates/type-template-buttons";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
@@ -10,8 +11,17 @@ import { RowActions, Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDate } from "@/lib/format";
 import type { EventTemplateRow } from "@/server/queries/templates";
 
-/** The per-type timeline templates ("Weitere Ablaufvorlagen" in the Bibliothek) with their versions. */
-export async function TimelineTable({ templates }: { templates: EventTemplateRow[] }) {
+/**
+ * The per-type timeline templates ("Weitere Ablaufvorlagen" in the Bibliothek) with their versions. With
+ * `canWrite` a template whose type has no Typvorlage yet offers "Als Typvorlage verwenden" (ADR 0025).
+ */
+export async function TimelineTable({
+  templates,
+  canWrite = false,
+}: {
+  templates: EventTemplateRow[];
+  canWrite?: boolean;
+}) {
   const t = await getTranslations("taskTemplates");
   const locale = await getLocale();
 
@@ -64,6 +74,11 @@ export async function TimelineTable({ templates }: { templates: EventTemplateRow
                     ) : (
                       <span className="text-muted-foreground">{t("list.anyType")}</span>
                     )}
+                    {canWrite && tpl.promotable && (
+                      <div className="mt-1.5">
+                        <PromoteTypeTemplateButton templateId={tpl.id} name={tpl.name} />
+                      </div>
+                    )}
                   </TD>
                   <TD>
                     <div className="flex flex-wrap items-center gap-1.5">
@@ -72,7 +87,7 @@ export async function TimelineTable({ templates }: { templates: EventTemplateRow
                           {t("list.published", {
                             version: tpl.published.version,
                             date: tpl.published.publishedAt
-                              ? formatDate(dateOfInstant(tpl.published.publishedAt), locale)
+                              ? formatDate(businessDate(tpl.published.publishedAt), locale)
                               : "",
                           })}
                         </StatusBadge>

@@ -1,7 +1,15 @@
 import "server-only";
 import { escapeHtml, parseStallRequestMail } from "@marktwerk/core";
-import { contact, permit, staffMember, vendor, venue } from "@marktwerk/db/schema";
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import {
+  contact,
+  event,
+  eventPreset,
+  permit,
+  staffMember,
+  vendor,
+  venue,
+} from "@marktwerk/db/schema";
+import { and, asc, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import type {
   Attachment,
   Conversation,
@@ -587,15 +595,23 @@ export async function loadMailDemo(
   const [permits, venues] = await Promise.all([
     venueIds.length
       ? db
+          // A permit belongs to a market (preset) or one date; its Ort is the one of either.
           .select({
             id: permit.id,
-            venueId: permit.venueId,
+            venueId: sql<string | null>`coalesce(${eventPreset.venueId}, ${event.venueId})`,
             title: permit.title,
             status: permit.status,
             season: permit.season,
           })
           .from(permit)
-          .where(inArray(permit.venueId, venueIds))
+          .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
+          .leftJoin(event, eq(event.id, permit.eventId))
+          .where(
+            and(
+              isNull(permit.archivedAt),
+              or(inArray(eventPreset.venueId, venueIds), inArray(event.venueId, venueIds)),
+            ),
+          )
           .orderBy(asc(permit.title))
       : Promise.resolve([]),
     db.select({ id: venue.id, name: venue.name }).from(venue).orderBy(asc(venue.name)),

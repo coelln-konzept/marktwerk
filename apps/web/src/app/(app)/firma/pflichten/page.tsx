@@ -1,4 +1,4 @@
-import { can, OBLIGATION_DISPLAY_ORDER, type ObligationDisplayStatus } from "@marktwerk/core";
+import { businessDate, can, OBLIGATION_DISPLAY_ORDER } from "@marktwerk/core";
 import { ClipboardList, Plus, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -16,14 +16,16 @@ import { FilterChip } from "@/components/ui/chip";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
-import { formatDate, todayIn } from "@/lib/format";
+import { formatDate } from "@/lib/format";
+import { isModuleVisible } from "@/lib/modules";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listObligations } from "@/server/queries/company";
 import { requirePermission } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
-  return { title: (await getTranslations("company.obligations"))("title") };
+  const t = await getTranslations("company");
+  return { title: `${t("obligations.title")} · ${t("title")}` };
 }
 
 const PATH = "/firma/pflichten";
@@ -36,7 +38,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
   const t = await getTranslations("company");
   const to = await getTranslations("company.obligations");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const canWrite = can(actor.role, "company", "write");
 
   const statusParam = param(sp.status);
@@ -46,8 +48,16 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
 
   const all = await listObligations(today);
   const byScope = scope ? all.filter((o) => o.scope === scope) : all;
-  const rows = status ? byScope.filter((o) => o.status === status) : byScope;
-  const count = (s: ObligationDisplayStatus) => byScope.filter((o) => o.status === s).length;
+  const needsAction = (o: (typeof all)[number]) =>
+    o.status === "overdue" || o.status === "due" || o.status === "missing";
+  const rows =
+    statusParam === "handlungsbedarf"
+      ? byScope.filter(needsAction)
+      : status
+        ? byScope.filter((o) => o.status === status)
+        : byScope;
+  const needsActionCount = byScope.filter(needsAction).length;
+  const okCount = byScope.filter((o) => o.status === "ok" || o.status === "soon").length;
 
   return (
     <Page crumbs={[{ label: t("title") }]}>
@@ -71,21 +81,25 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
         <nav aria-label={to("filterStatus")} className="flex flex-wrap gap-2">
           <FilterChip
             href={hrefWith(PATH, sp, { status: undefined })}
-            active={!status}
+            active={!status && statusParam !== "handlungsbedarf"}
             count={byScope.length}
           >
             {to("all")}
           </FilterChip>
-          {OBLIGATION_DISPLAY_ORDER.map((s) => (
-            <FilterChip
-              key={s}
-              href={hrefWith(PATH, sp, { status: s })}
-              active={status === s}
-              count={count(s)}
-            >
-              {t(`status.${s}`)}
-            </FilterChip>
-          ))}
+          <FilterChip
+            href={hrefWith(PATH, sp, { status: "handlungsbedarf" })}
+            active={statusParam === "handlungsbedarf"}
+            count={needsActionCount}
+          >
+            {t("status.due")} / {t("status.overdue")}
+          </FilterChip>
+          <FilterChip
+            href={hrefWith(PATH, sp, { status: "ok" })}
+            active={status === "ok"}
+            count={okCount}
+          >
+            {t("status.ok")}
+          </FilterChip>
         </nav>
         <form method="get" action={PATH} className="ml-auto">
           {status && <input type="hidden" name="status" value={status} />}
@@ -170,8 +184,12 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                     <dd className="m-0">
                       <DueCell dueOn={o.nextDueOn} dueKm={o.nextDueKm} />
                     </dd>
-                    <dt className="text-muted-foreground">{to("cols.responsible")}</dt>
-                    <dd className="m-0">{o.responsibleName}</dd>
+                    {isModuleVisible("team") && (
+                      <>
+                        <dt className="text-muted-foreground">{to("cols.responsible")}</dt>
+                        <dd className="m-0">{o.responsibleName}</dd>
+                      </>
+                    )}
                   </dl>
                   {canWrite && (
                     <CompleteButton
@@ -192,7 +210,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                     <TH>{to("cols.title")}</TH>
                     <TH>{to("cols.due")}</TH>
                     <TH>{to("cols.lastDone")}</TH>
-                    <TH>{to("cols.responsible")}</TH>
+                    {isModuleVisible("team") && <TH>{to("cols.responsible")}</TH>}
                     {canWrite && (
                       <TH>
                         <span className="sr-only">{to("cols.actions")}</span>
@@ -247,7 +265,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                           <span className="text-faint-foreground">{t("none")}</span>
                         )}
                       </TD>
-                      <TD>{o.responsibleName}</TD>
+                      {isModuleVisible("team") && <TD>{o.responsibleName}</TD>}
                       {canWrite && (
                         <TD className="w-px whitespace-nowrap text-right">
                           <CompleteButton size="sm" today={today} target={completeTargetOf(o)} />

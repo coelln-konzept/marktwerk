@@ -40,7 +40,6 @@ type MoveDiff = {
   to?: { startsOn?: string };
   undo?: boolean;
   tasksShifted?: number;
-  seasonTasksShifted?: number;
   confirmationsReset?: number;
 };
 
@@ -107,7 +106,9 @@ export async function HistoryTable({
               ? t("created")
               : source === "agreement"
                 ? t("createdAgreement")
-                : t("createdManual"),
+                : source === "season"
+                  ? t("createdSeason")
+                  : t("createdManual"),
         };
       }
       case "event.update_notes":
@@ -150,9 +151,6 @@ export async function HistoryTable({
         const details = [
           ...(d.undo ? [t("undone")] : []),
           ...(d.tasksShifted ? [t("tasksShifted", { count: d.tasksShifted })] : []),
-          ...(d.seasonTasksShifted
-            ? [t("seasonTasksShifted", { count: d.seasonTasksShifted })]
-            : []),
           ...(d.confirmationsReset
             ? [t("confirmationsReset", { count: d.confirmationsReset })]
             : []),

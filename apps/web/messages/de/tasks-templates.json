@@ -52,7 +52,9 @@
       "master": "Grundvorlage",
       "masterBanner": "Gilt für neu angelegte Märkte – {count, plural, =0 {es gibt noch keine bestehenden Märkte} one {1 bestehender Markt nutzt eine eigene Vorlage und wird hier nicht geändert} other {# bestehende Märkte nutzen eigene Vorlagen und werden hier nicht geändert}}.",
       "masterBannerLink": "Welche Vorlage nutzt welcher Markt?",
-      "usedBanner": "Diese Vorlage liefert die Aufgaben für {count, plural, one {# Markt} other {# Märkte}}: {names}."
+      "usedBanner": "Diese Vorlage liefert die Aufgaben für {count, plural, one {# Markt} other {# Märkte}}: {names}.",
+      "typeTemplate": "Typvorlage",
+      "typeBanner": "Typvorlage für {type}: Neue Märkte dieser Art starten mit einer Kopie. Bestehende Märkte bekommen Änderungen nur über „An Märkte weitergeben …“."
     },
     "versions": {
       "label": "Versionen",
@@ -99,7 +101,7 @@
       "editHint": "Zeile anklicken zum Bearbeiten · ⋯ für Reihenfolge, Duplizieren, Löschen",
       "readOnlyHint": "Nur Ansicht",
       "empty": "Diese Version hat keine Aufgaben.",
-      "caption": "Aufgaben der Ablaufvorlage: erst die Saison, dann jeder Termin nach Phase",
+      "caption": "Aufgaben der Ablaufvorlage nach Phase",
       "cols": {
         "title": "Aufgabe",
         "category": "Kategorie",
@@ -122,9 +124,6 @@
       "rowMenu": "Aktionen für {title}",
       "add": "Aufgabe in „{phase}“ hinzufügen",
       "inherited": "wie Hauptaufgabe",
-      "season": "Ganze Saison",
-      "seasonHint": "einmal je Saison",
-      "addSeason": "Saison-Aufgabe hinzufügen",
       "permit": "Genehmigung: {type}",
       "onlyPermits": "Nur Aufgaben mit Genehmigung ({count})"
     },
@@ -173,6 +172,13 @@
       "permitType": "Gehört zur Genehmigung",
       "noPermitType": "Keine",
       "permitTypeHint": "Erledigt sich, sobald diese Genehmigung dieser Veranstaltung beantragt oder erteilt ist. Nur für Aufgaben, die eine Genehmigung beantragen.",
+      "contactRole": "Kontakt der Aufgabe",
+      "noContactRole": "Keiner",
+      "contactRoles": {
+        "authority": "Behörde des Orts",
+        "landowner": "Eigentümer des Orts"
+      },
+      "contactRoleHint": "Neue Aufgaben bekommen diesen Kontakt vom Ort der Veranstaltung, z. B. für „Ordnungsamt anrufen“. Bestehende Aufgaben bleiben, wie sie sind.",
       "isKey": "Kernaufgabe",
       "isKeyHint": "Jeder Markt braucht diese Aufgabe. Sie erscheint in der Kernaufgaben-Übersicht und wird bei Verzug stärker hervorgehoben.",
       "conditionLegend": "Gilt nur für",
@@ -216,19 +222,7 @@
         "ownDue": "fällig {text}",
         "saveFirst": "Bitte erst speichern oder abbrechen: Die Änderungen an dieser Aufgabe gingen sonst verloren.",
         "newItemHint": "Unteraufgaben kannst du anlegen, sobald die Aufgabe hinzugefügt ist."
-      },
-      "scope": "Gilt für",
-      "scopes": {
-        "event": "Jeder Termin",
-        "season": "Ganze Saison"
-      },
-      "scopeHint": "Jeder Termin: Die Aufgabe entsteht bei jeder Veranstaltung des Markts. Ganze Saison: Sie entsteht einmal im Jahr für die Saison und ist ab Saisonbeginn oder Saisonende fällig.",
-      "scopeInherited": "Gilt wie die Hauptaufgabe für die ganze Saison.",
-      "exampleSeason": "Beispiel: {anchor} am {day} → fällig {due}",
-      "exampleSeasonEnd": "Ohne Termine in der Saison gibt es kein Saisonende: Die Aufgabe hat dann noch kein Fälligkeitsdatum.",
-      "conditionHintSeason": "Ohne Auswahl entsteht die Aufgabe für die Saison jedes Markts, der diese Vorlage nutzt.",
-      "roleHintSeason": "Eine Rolle, keine Person: Für die Saison übernimmt, wer die Rolle in der Standardbesetzung des Markts hat.",
-      "parentHintSeason": "Unteraufgaben entstehen einmal je Saison unter ihrer Hauptaufgabe."
+      }
     },
     "links": {
       "title": "Gilt für Vorlagen",
@@ -238,13 +232,14 @@
       "save": "Verknüpfung speichern",
       "saved": "Verknüpfung gespeichert",
       "master": "Die Grundvorlage gehört keinem einzelnen Markt: Jeder neue Markt startet mit einer eigenen Kopie. Änderungen hier gelten nur für Märkte, die du danach anlegst.",
-      "owned": "Das ist die eigene Aufgabenvorlage von {name}. Sie entstand als Kopie der Grundvorlage und ändert sich nur hier."
+      "owned": "Das ist die eigene Aufgabenvorlage von {name}. Sie entstand als Kopie der Grundvorlage und ändert sich nur hier.",
+      "typeTemplate": "Die Typvorlage für {type} gehört keinem einzelnen Markt: Neue Märkte dieser Art starten mit einer eigenen Kopie."
     },
     "rules": {
       "title": "So funktioniert es",
       "published": "Veröffentlichte Versionen sind unveränderlich; Änderungen entstehen in einem Entwurf.",
       "newEvents": "Neue Veranstaltungen bekommen die Aufgaben der veröffentlichten Version.",
-      "apply": "Bestehende Veranstaltungen und Saisons ändern sich nur über „Auf Veranstaltungen anwenden …“, nach Vorschau und ohne Vorauswahl.",
+      "apply": "Bestehende Veranstaltungen ändern sich nur über „Auf Veranstaltungen anwenden …“, nach Vorschau und ohne Vorauswahl.",
       "followAnchors": "Verschiebt sich eine Veranstaltung, ziehen offene Aufgaben mit; erledigte nie. Ohne eigene Uhrzeit sind Aufgaben um {time} Uhr fällig."
     },
     "apply": {
@@ -253,11 +248,11 @@
       "subtitle": "{name}, Version {version}",
       "close": "Schließen",
       "steps": "Schritte",
-      "step1": "Veranstaltungen und Saisons wählen",
+      "step1": "Veranstaltungen wählen",
       "step2": "Vorschau",
-      "intro": "Hier übernehmen bestehende Veranstaltungen und Saisons die veröffentlichte Version. Es ist nichts vorausgewählt: du entscheidest je Veranstaltung und Saison. Erledigte und von Hand angepasste Aufgaben bleiben, wie sie sind.",
+      "intro": "Hier übernehmen bestehende Veranstaltungen die veröffentlichte Version. Es ist nichts vorausgewählt: du entscheidest je Veranstaltung. Erledigte und von Hand angepasste Aufgaben bleiben, wie sie sind.",
       "changeNote": "Was ist neu:",
-      "empty": "Keine bevorstehende Veranstaltung und keine offene Saison braucht diese Version.",
+      "empty": "Keine bevorstehende Veranstaltung braucht diese Version.",
       "selected": "{count} gewählt",
       "selectChanged": "Alle {count} mit Änderungen wählen",
       "clear": "Auswahl aufheben",
@@ -272,7 +267,7 @@
         "addLabel": "Neue Aufgabe",
         "updateLabel": "Aufgabe wird angepasst",
         "removeLabel": "Aufgabe entfällt",
-        "overdue": "{count, plural, one {# wäre sofort überfällig} other {# wären sofort überfällig}}",
+        "dueNow": "{count} sofort fällig",
         "cancel": "{count, plural, one {# Unteraufgabe wird abgebrochen} other {# Unteraufgaben werden abgebrochen}}",
         "cancelLabel": "Unteraufgabe wird abgebrochen"
       },
@@ -307,37 +302,26 @@
         "generic": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
         "not_found": "Diese Ablaufvorlage gibt es nicht mehr.",
         "no_published_version": "Es gibt noch keine veröffentlichte Version.",
-        "no_events": "Bitte mindestens eine Veranstaltung oder Saison wählen.",
-        "not_applicable": "Eine der gewählten Veranstaltungen oder Saisons braucht die Version nicht mehr (vielleicht wurde sie gerade anderswo angewendet). Es wurde nichts geändert. Die Liste ist aktualisiert, bitte die Auswahl prüfen."
+        "no_events": "Bitte mindestens eine Veranstaltung wählen.",
+        "not_applicable": "Eine der Veranstaltungen braucht die Version nicht mehr (oder läuft nicht mehr). Die Seite wurde aktualisiert, es wurde nichts geändert."
       },
       "listCount": "{shown} von {total} angezeigt",
       "hiddenUnchanged": "{count} ohne Änderungen ausgeblendet",
-      "search": "Veranstaltung oder Saison suchen",
+      "search": "Veranstaltung suchen",
       "onlyChanged": "Nur mit Änderungen",
       "nothingChanged": "Nichts hat Änderungen. Ohne den Haken bei „Nur mit Änderungen“ siehst du alles.",
       "noMatch": "Nichts passt zur Suche.",
       "noDue": "ohne Fälligkeit",
       "dueOn": "fällig {date}",
-      "wouldBeOverdue": "wäre sofort überfällig",
-      "overdueTotal": "{count, plural, one {# neue Aufgabe wäre} other {# neue Aufgaben wären}} sofort überfällig: Das Datum liegt schon in der Vergangenheit. Die Aufgabe entsteht trotzdem.",
+      "dueNowBadge": "sofort fällig",
+      "dueNowTotal": "{count, plural, one {# neue Aufgabe ist} other {# neue Aufgaben sind}} sofort fällig: Das Datum liegt schon in der Vergangenheit, deshalb {count, plural, one {wird sie} other {werden sie}} heute fällig.",
       "previewIntroNone": "{targets}: keine Änderungen an den Aufgaben.",
       "doneNothing": "Angewendet auf {names}: keine Änderungen an den Aufgaben",
       "doneNames": "{first} und {more} weitere",
       "cancelled": "Unteraufgabe ist nicht mehr in der Vorlage und wird abgebrochen, nicht gelöscht",
-      "seasonLabel": "{name} · Saison {season}",
-      "seasonStart": "Saisonbeginn {date}",
-      "noSeasonStart": "Noch kein Saisonbeginn",
-      "seasonStatus": {
-        "planning": "In Planung",
-        "dates_set": "Termine stehen",
-        "closed": "Abgeschlossen"
-      },
-      "groupSeasons": "Saisons",
-      "groupEvents": "Veranstaltungen",
-      "seasonItems": "Bekommt nur die Aufgaben für die ganze Saison.",
-      "targets": "{events, plural, =0 {} one {# Veranstaltung} other {# Veranstaltungen}}{both, select, yes { und } other {}}{seasons, plural, =0 {} one {# Saison} other {# Saisons}}",
+      "targets": "{events, plural, one {# Veranstaltung} other {# Veranstaltungen}}",
       "irreversible": "Anwenden lässt sich nicht rückgängig machen. Danach änderst du einzelne Aufgaben nur noch in der Veranstaltung selbst.",
-      "step1Heading": "Schritt 1 von 2: Veranstaltungen und Saisons wählen",
+      "step1Heading": "Schritt 1 von 2: Veranstaltungen wählen",
       "step2Heading": "Schritt 2 von 2: Vorschau prüfen",
       "nothingChosen": "Nichts mehr gewählt: Die Auswahl ist nicht mehr aktuell. Geh zurück und wähle neu."
     },
@@ -369,9 +353,7 @@
       "setup_day": "Aufbautag",
       "teardown_day": "Abbautag",
       "booking_cutoff": "Buchungsschluss",
-      "permit_decision": "Genehmigungsentscheid",
-      "season_start": "Saisonbeginn",
-      "season_end": "Saisonende"
+      "permit_decision": "Genehmigungsentscheid"
     },
     "venueKinds": {
       "municipal": "Städtisch",
@@ -401,7 +383,7 @@
       "invalid_estimate": "Bitte den Aufwand in ganzen Minuten angeben.",
       "invalid_parent": "Die Hauptaufgabe gibt es in dieser Version nicht oder sie ist selbst eine Unteraufgabe (nur eine Ebene).",
       "invalid_permit_type": "Bitte eine Genehmigungsart aus der Liste wählen.",
-      "invalid_scope": "Bitte Veranstaltung oder Saison wählen.",
+      "invalid_contact_role": "Bitte einen Kontakt aus der Liste wählen.",
       "invalid_condition": "Die Bedingung ist nicht gültig.",
       "invalid_name": "Bitte einen Namen angeben (höchstens 120 Zeichen).",
       "invalid_type": "Diese Art gibt es nicht mehr.",
@@ -418,11 +400,14 @@
       "no_changes": "Der Entwurf unterscheidet sich nicht von der veröffentlichten Version.",
       "too_many_items": "Eine Version kann höchstens 300 Zeilen haben.",
       "no_published_version": "Es gibt noch keine veröffentlichte Version.",
-      "no_events": "Bitte mindestens eine Veranstaltung oder Saison wählen.",
-      "not_applicable": "Eine der Veranstaltungen oder Saisons braucht die Version nicht mehr.",
+      "no_events": "Bitte mindestens eine Veranstaltung wählen.",
+      "not_applicable": "Eine der Veranstaltungen braucht die Version nicht mehr.",
       "master_exists": "Es gibt schon eine Grundvorlage.",
       "master_protected": "Die Grundvorlage kann nicht archiviert werden.",
-      "item_exists": "Diese Zeile gibt es schon wieder. Die Seite wurde aktualisiert."
+      "item_exists": "Diese Zeile gibt es schon wieder. Die Seite wurde aktualisiert.",
+      "no_master": "Es gibt noch keine veröffentlichte Grundvorlage, aus der die Typvorlage kopiert werden kann.",
+      "type_template_exists": "Diese Art hat schon eine Typvorlage.",
+      "not_promotable": "Diese Vorlage kann keine Typvorlage werden (sie braucht eine Veranstaltungsart)."
     },
     "offset": {
       "on": "am Tag selbst",
@@ -434,6 +419,87 @@
       "months": "ca. {count, plural, one {# Monat} other {# Monate}}",
       "full": "{words} ({t})",
       "onFull": "am Tag selbst ({t})"
+    },
+    "push": {
+      "open": "An Märkte weitergeben …",
+      "title": "An Märkte weitergeben",
+      "subtitle": "{name}, Version {version}",
+      "close": "Schließen",
+      "introMaster": "Die Typvorlagen und die Märkte, die direkt aus der Grundvorlage kopiert wurden, können diese Version übernehmen. Nichts ist vorausgewählt. Was ein Markt selbst geändert hat, bleibt. Die Märkte einer Typvorlage erreichst du danach aus der Typvorlage.",
+      "introType": "Die Märkte, die aus dieser Typvorlage kopiert wurden, können diese Version übernehmen. Nichts ist vorausgewählt. Was ein Markt selbst geändert hat, bleibt.",
+      "changeNote": "Was ist neu:",
+      "emptyMaster": "Keine Typvorlage und kein Markt wurde aus der Grundvorlage kopiert.",
+      "emptyType": "Noch kein Markt wurde aus dieser Typvorlage kopiert.",
+      "selected": "{count} gewählt",
+      "typesHeading": "Typvorlagen",
+      "marketsHeading": "Märkte",
+      "levelMarket": "Markt-Vorlage",
+      "levelType": "Typvorlage",
+      "base": "Kopiert aus Version {base} · eigene Version {version}",
+      "baseUnknown": "Herkunft unbekannt · eigene Version {version}",
+      "upToDate": "Hat diese Version schon.",
+      "hasDraft": "Hat einen offenen Entwurf: erst veröffentlichen oder verwerfen",
+      "nothing": "Nichts zu übernehmen: alles Abweichende hat der Markt selbst geändert.",
+      "previewOf": "Vorschau für {name}",
+      "summary": {
+        "add": "{count, plural, one {# neue} other {# neue}}",
+        "update": "{count} geändert",
+        "remove": "{count, plural, one {# zum Entfernen angeboten} other {# zum Entfernen angeboten}}",
+        "keep": "{count, plural, one {# bleibt, wie sie ist} other {# bleiben, wie sie sind}}",
+        "dueNow": "{count} sofort fällig",
+        "addLabel": "Neue Aufgabe",
+        "updateLabel": "Aufgabe wird angepasst"
+      },
+      "fields": {
+        "title": "Titel",
+        "description": "Beschreibung",
+        "phase": "Phase",
+        "category": "Kategorie",
+        "anchorKey": "Bezugstag",
+        "offsetDays": "Tage",
+        "dayMode": "Tagesart",
+        "dueTime": "Uhrzeit",
+        "dutyRoleId": "Rolle",
+        "priority": "Priorität",
+        "estimateMinutes": "Aufwand",
+        "requiresPhoto": "Foto",
+        "requiresNote": "Notiz",
+        "requiresAttachment": "Anhang",
+        "isKey": "Kernaufgabe",
+        "permitType": "Genehmigung",
+        "contactRole": "Kontakt",
+        "approverDutyRoleId": "Freigabe",
+        "parentKey": "Hauptaufgabe",
+        "ownDue": "eigene Fälligkeit",
+        "condition": "Bedingung"
+      },
+      "conflict": {
+        "changed_both": "Im Markt geändert, bleibt",
+        "removed_in_target": "Im Markt entfernt, bleibt weg",
+        "changed_in_target": "Im Markt geändert, bleibt",
+        "parent_missing": "Hauptaufgabe fehlt im Markt, bleibt weg"
+      },
+      "removeItem": "„{title}“ entfernen",
+      "removeWithChildren": "mit Unteraufgaben",
+      "rules": "Übernehmen legt eine neue veröffentlichte Version der gewählten Vorlagen an. Bestehende Termine ändern sich nur mit dem Haken unten. Zum Entfernen Angebotenes bleibt, solange du es nicht ankreuzt.",
+      "applyToDates": "auch auf kommende Termine anwenden",
+      "applyToDatesHint": "Die kommenden Termine der gewählten Märkte übernehmen die neue Version wie bei „Auf Veranstaltungen anwenden …“: Erledigte und von Hand angepasste Aufgaben bleiben.",
+      "dueNowTotal": "Auf den kommenden Terminen {count, plural, one {ist # neue Aufgabe} other {sind # neue Aufgaben}} sofort fällig: Das Datum liegt schon in der Vergangenheit, deshalb {count, plural, one {wird sie} other {werden sie}} heute fällig.",
+      "cancel": "Abbrechen",
+      "confirm": "An {count, plural, =0 {…} one {# Vorlage} other {# Vorlagen}} weitergeben",
+      "done": "Weitergegeben an {names}",
+      "doneWithDates": "Weitergegeben an {names}, {events, plural, =0 {kein kommender Termin geändert} one {# kommender Termin angepasst} other {# kommende Termine angepasst}}",
+      "doneNames": "{first} und {more} weitere",
+      "errors": {
+        "generic": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
+        "not_found": "Diese Vorlage gibt es nicht mehr.",
+        "not_a_source": "Nur die Grundvorlage und Typvorlagen geben Änderungen weiter.",
+        "no_published_version": "Es gibt noch keine veröffentlichte Version.",
+        "no_targets": "Bitte mindestens eine Vorlage wählen.",
+        "not_applicable": "Eine der gewählten Vorlagen hat sich inzwischen geändert. Die Seite wurde aktualisiert, es wurde nichts geändert.",
+        "invalid_input": "Die Auswahl ist ungültig.",
+        "draft_exists": "Eine der gewählten Vorlagen hat einen offenen Entwurf."
+      }
     }
   }
 }

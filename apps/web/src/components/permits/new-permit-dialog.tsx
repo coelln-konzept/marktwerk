@@ -1,283 +1,275 @@
 "use client";
 
+import type { PermitCategory, PermitScope } from "@marktwerk/core";
 import { Plus } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useId, useRef, useState, useTransition } from "react";
-import { archivePermitAction, createPermitAction } from "@/app/(app)/genehmigungen/actions";
-import { SELECT_CLASS } from "@/components/settings/select-class";
+import { useState, useTransition } from "react";
+import { createPermitAction } from "@/app/(app)/genehmigungen/actions";
 import { useShell } from "@/components/shell/shell-context";
-import { useOpenOnNew } from "@/components/shell/use-new-param";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
-import { VenuePicker } from "@/components/venues/venue-picker";
-import { todayIn } from "@/lib/format";
-import { PERMIT_TYPE_KEYS } from "@/lib/permit-status";
+import { callAction } from "@/lib/call-action";
+import { usePermitErrorText } from "./use-permit-error";
 
-type Field = "venue" | "title" | "season" | "apply";
-/** Which field a refused input belongs to (the one that gets the focus back). */
-const FIELD_OF: Record<string, Field> = {
-  invalid_venue: "venue",
-  invalid_title: "title",
-  invalid_season: "season",
-  invalid_date: "apply",
-};
-
-/**
- * "Genehmigung anlegen" for a permit no requirement produced. Six fields, so a modal. Creating shows an
- * undo toast (undo removes it from the logbook again) and opens the new permit in the drawer. The season
- * starts as the one of the next market that needs a permit (`defaultSeason`); a refused input puts the
- * focus on the field that is wrong. With `forEvent` (the event's Genehmigungen tab, HN-16) the venue is the
- * event's, the new permit is linked to the event and opens in the tab's drawer.
- */
 export function NewPermitDialog({
-  venues,
+  markets,
+  contacts,
   defaultSeason,
   forEvent,
-  canCreateVenue = false,
+  defaultScope = "market_season",
+  label,
 }: {
-  venues: { id: string; name: string; city?: string | null }[];
+  markets: { id: string; name: string }[];
+  contacts: { id: string; name: string }[];
   defaultSeason: number;
-  forEvent?: { id: string; venueId: string; path: string };
-  /** "+ Neu" in the Ort picker (venue:write, UT2-01). */
-  canCreateVenue?: boolean;
+  /** When opened on a Termin page: locks to `event` scope for that Termin. */
+  forEvent?: { id: string; name: string };
+  defaultScope?: PermitScope;
+  label?: string;
 }) {
-  const t = useTranslations("logbook");
-  const tTypes = useTranslations("permitTypes");
+  const t = useTranslations("newPermit");
   const tCat = useTranslations("permitCategories");
+  const tScope = useTranslations("permitScopes");
+  const { showToast } = useShell();
+  const errorText = usePermitErrorText();
   const router = useRouter();
-  const { showToast, showError } = useShell();
-  const uid = useId();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const [venueId, setVenueId] = useState("");
-  const [category, setCategory] = useState<"city" | "external">("city");
-  const [permitType, setPermitType] = useState<(typeof PERMIT_TYPE_KEYS)[number]>("market_permit");
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+
+  const [scope, setScope] = useState<PermitScope>(forEvent ? "event" : defaultScope);
   const [title, setTitle] = useState("");
+  const [category, setCategory] = useState<PermitCategory>(
+    defaultScope === "season_bundle" ? "external" : "city",
+  );
+  const [presetId, setPresetId] = useState(markets[0]?.id ?? "");
   const [season, setSeason] = useState(String(defaultSeason));
+  const [bundleMarkets, setBundleMarkets] = useState<string[]>(markets.map((m) => m.id));
+  const [authorityContactId, setAuthorityContactId] = useState("");
   const [applyBy, setApplyBy] = useState("");
-  const [error, setError] = useState<string | null>(null);
-  const [focusField, setFocusField] = useState<Field | null>(null);
-  const fields = {
-    venue: useRef<HTMLSelectElement>(null),
-    title: useRef<HTMLInputElement>(null),
-    season: useRef<HTMLInputElement>(null),
-    apply: useRef<HTMLInputElement>(null),
-  };
+  const [notes, setNotes] = useState("");
 
-  const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
-
-  // The submit button is disabled while the server works, which drops the focus to the page: put it on
-  // the invalid field once the button is back.
-  // biome-ignore lint/correctness/useExhaustiveDependencies: the refs are stable
-  useEffect(() => {
-    if (!focusField || pending) return;
-    // The Ort picker is a combobox found by id; the event's fixed Ort is the select below.
-    if (focusField === "venue" && !forEvent) document.getElementById(`${uid}-venue`)?.focus();
-    else fields[focusField].current?.focus();
-    setFocusField(null);
-  }, [focusField, pending]);
-
-  function fail(code: string) {
-    setError(code);
-    setFocusField(FIELD_OF[code] ?? null);
+  function toggleMarket(id: string) {
+    setBundleMarkets((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
   }
 
-  function openDialog() {
-    setVenueId(forEvent?.venueId ?? "");
-    setTitle("");
-    setSeason(String(defaultSeason));
-    setApplyBy("");
-    setError(null);
-    setOpen(true);
-  }
-
-  // "+ Neu › Genehmigung" in the top bar links here with ?neu=1.
-  useOpenOnNew(openDialog);
-
-  const applyByPast = applyBy !== "" && applyBy < todayIn();
-
-  function submit() {
-    setError(null);
-    if (venueId === "") return fail("invalid_venue");
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorCode(null);
     startTransition(async () => {
-      const result = await createPermitAction({
-        venueId,
-        category,
-        permitType,
-        title: title.trim() === "" ? tTypes(permitType) : title,
-        season: season.trim() === "" ? null : Number(season),
-        applyBy: applyBy === "" ? null : applyBy,
-        eventId: forEvent?.id ?? null,
-      });
-      if (!result.ok) return fail(result.error);
-      setOpen(false);
-      const { id } = result.data;
-      showToast({
-        message: t("toast.created"),
-        actionLabel: t("toast.undo"),
-        onAction: async () => {
-          const undone = await archivePermitAction(id);
-          if (undone.ok) showToast({ message: t("toast.createdUndone") });
-          else showError(errorText(undone.error));
-        },
-      });
-      router.push(
-        (forEvent
-          ? `${forEvent.path}?genehmigung=${id}`
-          : `/genehmigungen?genehmigung=${id}`) as never,
+      const res = await callAction(() =>
+        createPermitAction({
+          scope: forEvent ? "event" : scope,
+          title,
+          category,
+          presetId: !forEvent && scope === "market_season" ? presetId : null,
+          eventId: forEvent ? forEvent.id : null,
+          season: Number(season) || defaultSeason,
+          presetIds: !forEvent && scope === "season_bundle" ? bundleMarkets : undefined,
+          authorityContactId: authorityContactId || null,
+          applyBy: applyBy || null,
+          notes: notes || null,
+        }),
       );
+      if (!res.ok) {
+        setErrorCode(errorText(res));
+        return;
+      }
+      setOpen(false);
+      setTitle("");
+      setApplyBy("");
+      setNotes("");
+      // The new permit opens in the drawer right away (decided 2026-12-08).
+      const next = new URLSearchParams(searchParams.toString());
+      next.set("genehmigung", res.data.id);
+      router.push(`${pathname}?${next.toString()}` as never, { scroll: false });
+      showToast({ message: t("createdToast") });
     });
   }
 
   return (
     <>
-      <Button variant="default" onClick={openDialog}>
-        <Plus aria-hidden />
-        {t("new")}
+      <Button
+        type="button"
+        size="sm"
+        variant={forEvent ? "outline" : "default"}
+        onClick={() => setOpen(true)}
+      >
+        <Plus className="size-4" aria-hidden />
+        {label ?? t("button")}
       </Button>
       <Modal
         open={open}
-        onOpenChange={(next) => !pending && setOpen(next)}
-        title={t("form.title")}
-        description={t("form.description")}
-        closeLabel={t("form.cancel")}
-        className="w-[min(520px,calc(100%-2rem))]"
+        onOpenChange={setOpen}
+        title={forEvent ? t("titleForEvent") : t("title")}
+        description={
+          forEvent ? t("descriptionForEvent", { event: forEvent.name }) : t("description")
+        }
+        closeLabel={t("cancel")}
+        className="max-w-lg"
       >
-        <form
-          noValidate
-          className="flex flex-col gap-4"
-          onSubmit={(e) => {
-            e.preventDefault();
-            submit();
-          }}
-        >
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${uid}-venue`}>{t("form.venue")}</Label>
-            {forEvent ? (
+        <form onSubmit={handleSubmit} className="flex flex-col gap-3">
+          {!forEvent && (
+            <label className="flex flex-col gap-1 text-tiny">
+              <span className="font-medium text-foreground-2">{t("scope")}</span>
               <select
-                id={`${uid}-venue`}
-                ref={fields.venue}
-                value={venueId}
-                disabled
-                className={SELECT_CLASS}
+                value={scope}
+                onChange={(e) => {
+                  const next = e.target.value as PermitScope;
+                  setScope(next);
+                  if (next === "season_bundle") setCategory("external");
+                }}
+                className="h-9 rounded-md border bg-card px-2.5 text-small"
               >
-                {venues.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
+                <option value="market_season">{tScope("market_season")}</option>
+                <option value="season_bundle">{tScope("season_bundle")}</option>
               </select>
-            ) : (
-              <VenuePicker
-                id={`${uid}-venue`}
-                venues={venues.map((v) => ({ id: v.id, name: v.name, city: v.city ?? null }))}
-                value={venueId}
-                onChange={setVenueId}
-                canCreate={canCreateVenue}
-                placeholder={t("form.chooseVenue")}
-                invalid={error === "invalid_venue"}
-              />
-            )}
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${uid}-category`}>{t("form.category")}</Label>
+            </label>
+          )}
+
+          <label htmlFor="new-permit-title" className="flex flex-col gap-1 text-tiny">
+            <span className="font-medium text-foreground-2">{t("permitTitle")}</span>
+            <Input
+              id="new-permit-title"
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+              placeholder={
+                scope === "season_bundle"
+                  ? t("titlePlaceholderBundle")
+                  : t("titlePlaceholderMarket")
+              }
+              required
+            />
+          </label>
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-tiny">
+              <span className="font-medium text-foreground-2">{t("category")}</span>
               <select
-                id={`${uid}-category`}
                 value={category}
-                onChange={(e) => setCategory(e.target.value as "city" | "external")}
-                className={SELECT_CLASS}
+                onChange={(e) => setCategory(e.target.value as PermitCategory)}
+                className="h-9 rounded-md border bg-card px-2.5 text-small"
               >
                 <option value="city">{tCat("city")}</option>
                 <option value="external">{tCat("external")}</option>
               </select>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${uid}-type`}>{t("form.type")}</Label>
+            </label>
+            {!forEvent && (
+              <label htmlFor="new-permit-season" className="flex flex-col gap-1 text-tiny">
+                <span className="font-medium text-foreground-2">{t("season")}</span>
+                <Input
+                  id="new-permit-season"
+                  type="number"
+                  min={2020}
+                  max={2040}
+                  value={season}
+                  onChange={(e) => setSeason(e.target.value)}
+                  required
+                />
+              </label>
+            )}
+          </div>
+
+          {!forEvent && scope === "market_season" && (
+            <label className="flex flex-col gap-1 text-tiny">
+              <span className="font-medium text-foreground-2">{t("market")}</span>
               <select
-                id={`${uid}-type`}
-                value={permitType}
-                onChange={(e) => setPermitType(e.target.value as (typeof PERMIT_TYPE_KEYS)[number])}
-                className={SELECT_CLASS}
+                value={presetId}
+                onChange={(e) => setPresetId(e.target.value)}
+                required
+                className="h-9 rounded-md border bg-card px-2.5 text-small"
               >
-                {PERMIT_TYPE_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {tTypes(key)}
+                {markets.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.name}
                   </option>
                 ))}
               </select>
-            </div>
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${uid}-title`} optional>
-              {t("form.name")}
-            </Label>
-            <Input
-              id={`${uid}-title`}
-              ref={fields.title}
-              value={title}
-              maxLength={200}
-              placeholder={tTypes(permitType)}
-              onChange={(e) => setTitle(e.target.value)}
-              aria-invalid={error === "invalid_title" || undefined}
-            />
-          </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${uid}-season`} optional>
-                {t("form.season")}
-              </Label>
+            </label>
+          )}
+
+          {!forEvent && scope === "season_bundle" && markets.length > 0 && (
+            <fieldset className="m-0 flex flex-col gap-1 border-0 p-0">
+              <div className="mb-1 flex items-center justify-between gap-2">
+                <legend className="font-medium text-foreground-2 text-tiny">
+                  {t("coveredMarkets")}
+                </legend>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setBundleMarkets(
+                      bundleMarkets.length === markets.length ? [] : markets.map((m) => m.id),
+                    )
+                  }
+                  className="cursor-pointer text-accent-soft-foreground text-tiny hover:underline"
+                >
+                  {bundleMarkets.length === markets.length ? "Keine" : "Alle"}
+                </button>
+              </div>
+              <div className="grid max-h-36 grid-cols-2 gap-1.5 overflow-y-auto rounded-md border bg-surface-2 p-2">
+                {markets.map((m) => (
+                  <label key={m.id} className="flex cursor-pointer items-center gap-2 text-tiny">
+                    <input
+                      type="checkbox"
+                      checked={bundleMarkets.includes(m.id)}
+                      onChange={() => toggleMarket(m.id)}
+                    />
+                    <span className="truncate">{m.name}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+          )}
+
+          <div className="grid gap-3 sm:grid-cols-2">
+            <label className="flex flex-col gap-1 text-tiny">
+              <span className="font-medium text-foreground-2">{t("contact")}</span>
+              <select
+                value={authorityContactId}
+                onChange={(e) => setAuthorityContactId(e.target.value)}
+                className="h-9 rounded-md border bg-card px-2.5 text-small"
+              >
+                <option value="">–</option>
+                {contacts.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label htmlFor="new-permit-apply-by" className="flex flex-col gap-1 text-tiny">
+              <span className="font-medium text-foreground-2">{t("applyBy")}</span>
               <Input
-                id={`${uid}-season`}
-                ref={fields.season}
-                inputMode="numeric"
-                value={season}
-                onChange={(e) => setSeason(e.target.value)}
-                className="tabular"
-                aria-describedby={`${uid}-season-hint`}
-                aria-invalid={error === "invalid_season" || undefined}
-              />
-              <p id={`${uid}-season-hint`} className="text-muted-foreground text-tiny">
-                {t("form.seasonHint")}
-              </p>
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={`${uid}-apply`} optional>
-                {t("form.applyBy")}
-              </Label>
-              <Input
-                id={`${uid}-apply`}
-                ref={fields.apply}
+                id="new-permit-apply-by"
                 type="date"
                 value={applyBy}
                 onChange={(e) => setApplyBy(e.target.value)}
-                className="tabular"
-                aria-invalid={error === "invalid_date" || undefined}
-                aria-describedby={applyByPast ? `${uid}-apply-past` : undefined}
               />
-              {/* A hint, not an error: the deadline may simply be missed already (UX-008). */}
-              {applyByPast && (
-                <p id={`${uid}-apply-past`} className="text-status-warn text-tiny">
-                  {t("form.applyByPast")}
-                </p>
-              )}
-            </div>
+            </label>
           </div>
-          {error && (
-            <p role="alert" className="text-small text-status-critical">
-              {errorText(error)}
-            </p>
-          )}
-          <div className="flex justify-end gap-2">
-            <Button disabled={pending} onClick={() => setOpen(false)}>
-              {t("form.cancel")}
+
+          <label className="flex flex-col gap-1 text-tiny">
+            <span className="font-medium text-foreground-2">{t("notes")}</span>
+            <textarea
+              value={notes}
+              onChange={(e) => setNotes(e.target.value)}
+              rows={2}
+              className="rounded-md border bg-card px-2.5 py-1.5 text-small"
+            />
+          </label>
+
+          {errorCode && <p className="m-0 text-critical-foreground text-tiny">{errorCode}</p>}
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button type="button" variant="ghost" size="sm" onClick={() => setOpen(false)}>
+              {t("cancel")}
             </Button>
-            <Button type="submit" variant="default" aria-busy={pending} disabled={pending}>
-              {t("form.save")}
+            <Button type="submit" size="sm" disabled={pending}>
+              {t("submit")}
             </Button>
           </div>
         </form>

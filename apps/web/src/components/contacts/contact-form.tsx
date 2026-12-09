@@ -10,17 +10,17 @@ import {
   updateContactAction,
 } from "@/app/(app)/kontakte/actions";
 import { useShell } from "@/components/shell/shell-context";
+import { useSafeAction } from "@/components/shell/use-safe-action";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label, OptionalMark } from "@/components/ui/label";
 import { DiscardBar, useBeforeUnload } from "@/components/ui/leave-guard";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import type { ContactInput } from "@/server/services/contacts";
 import { contactListHref } from "./list-context";
 import { SimilarHint, useSimilar } from "./similar-hint";
 
-const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1";
 const TEXTAREA_CLASS =
   "min-h-28 w-full resize-y rounded-lg border border-input bg-card px-3 py-2 text-foreground leading-relaxed placeholder:text-faint-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 aria-invalid:border-destructive";
 
@@ -68,6 +68,7 @@ export function ContactForm({
   const tKinds = useTranslations("contacts.kinds");
   const router = useRouter();
   const { showToast } = useShell();
+  const safe = useSafeAction();
   const [pending, startTransition] = useTransition();
   const start = initial ?? EMPTY;
   const [values, setValues] = useState<ContactInput>(start);
@@ -146,9 +147,13 @@ export function ContactForm({
     setLeaving(false);
     const input: ContactInput = { ...values, phone: phoneNormalized };
     startTransition(async () => {
-      const result = edit
-        ? await updateContactAction(edit.id, input, edit.updatedAt)
-        : await createContactAction(input);
+      const result = await safe(async () =>
+        edit
+          ? await updateContactAction(edit.id, input, edit.updatedAt)
+          : await createContactAction(input),
+      );
+      // Offline or a server error: the toast says so, the form keeps what was typed (UX-007).
+      if (!result) return;
       if (!result.ok) return fail(result.error);
       if (edit) {
         const changed = (result.data as { changed: boolean }).changed;

@@ -35,7 +35,6 @@
     },
     "due": {
       "overdue": "Overdue · {days} d",
-      "waitingSince": "Waiting since {date}",
       "today": "Today",
       "soon": "Due in {days} d",
       "none": "No date",
@@ -43,7 +42,6 @@
       "finished": "Finished"
     },
     "estimate": "Estimate",
-    "checks": "Subtasks",
     "evidence": {
       "title": "Evidence",
       "photo": "Photo",
@@ -125,7 +123,8 @@
       "completed": "Done on",
       "notify": "Notification",
       "requiresPhoto": "Photo evidence",
-      "requiresAttachment": "Attachment evidence"
+      "requiresAttachment": "Attachment evidence",
+      "contactId": "Contact"
     },
     "source": {
       "template": "From timeline template",
@@ -138,7 +137,6 @@
       "system": "By the system"
     },
     "noEvent": "No event",
-    "seasonContext": "{name} · Season {year}",
     "edit": "Edit title and description",
     "cancel": "Cancel",
     "save": "Save",
@@ -207,7 +205,27 @@
       "other": "{name}: {action}",
       "snooze": "{name} snoozed the task until {date}.",
       "unsnooze": "{name} ended the snooze.",
-      "note": "Note: {note}"
+      "note": "Note: {note}",
+      "contactSet": "{name} set the contact “{contact}”",
+      "contactRemoved": "{name} removed the contact “{contact}”",
+      "carryForward": "{name} took the task over for future dates.",
+      "carryForwardRemove": "{name} removed the task from future dates.",
+      "carryForwardUndo": "{name} undid taking the task over for future dates.",
+      "createdVia": "Task created: {cause} ({name}).",
+      "effectStatus": "Status from “{from}” to “{to}”: {cause} ({name}).",
+      "effectDue": "Due date changed: {cause} ({name}).",
+      "effectAssign": "Assignee changed: {cause} ({name}).",
+      "effectOther": "Changed: {cause} ({name}).",
+      "cause": {
+        "permit": "permit created or edited",
+        "permit_status": "permit status changed",
+        "permit_condition": "permit conditions changed",
+        "permit_archive": "permit removed or restored",
+        "event_status": "event status changed",
+        "event_duty": "event team changed",
+        "anchor_shift": "event moved",
+        "template": "template applied"
+      }
     },
     "snooze": {
       "title": "Snooze",
@@ -233,6 +251,10 @@
       "aria": "Mark “{title}” as done",
       "hint": "Mark as done"
     },
+    "justDone": {
+      "undo": "Undo",
+      "undoAria": "Undo completing “{title}”"
+    },
     "statusToggle": {
       "waiting": "Waiting"
     },
@@ -243,6 +265,58 @@
     "removedFromTemplateHint": "The template no longer contains this task. It stays open until you complete or skip it.",
     "reopenAria": "Reopen “{title}”",
     "delete": "Delete",
-    "deleteAria": "Delete “{title}”"
+    "deleteAria": "Delete “{title}”",
+    "contact": {
+      "title": "Contact",
+      "person": "Contact person: {person}",
+      "archived": "Archived",
+      "noReach": "No phone number and no e-mail on file.",
+      "open": "Open in Contacts",
+      "change": "Change",
+      "remove": "Remove",
+      "removeAria": "Remove contact “{name}”",
+      "suggestion": "Suggestion: <b>{name}</b>",
+      "reason": {
+        "permit": "(from the permit)",
+        "authority": "(authority of the location)",
+        "landowner": "(owner of the location)"
+      },
+      "accept": "Use",
+      "acceptAria": "Use “{name}” as contact",
+      "pickOther": "Choose another",
+      "none": "No contact",
+      "pick": "Choose contact",
+      "pickerLabel": "Search contacts",
+      "pickerPlaceholder": "Name, authority or company",
+      "loading": "Loading contacts …",
+      "cancel": "Cancel",
+      "set": "Contact “{name}” added to “{title}”",
+      "setUnnamed": "Contact added to “{title}”",
+      "removed": "Contact removed from “{title}”"
+    },
+    "permitLink": "Permit: {title} · {place}",
+    "permitLinkNoPlace": "Permit: {title}",
+    "carryForward": {
+      "label": "Also for future dates of {market}",
+      "hint": "Writes the task into the market’s template and its later open dates.",
+      "done": "“{title}” taken over for future dates: {dates, plural, =0 {template only} one {template and # date} other {template and # dates}}",
+      "removeAction": "Also remove from future dates",
+      "removed": "“{title}” removed from the template and {dates, plural, =0 {no future date} one {# future date} other {# future dates}}",
+      "unchanged": "The template and future dates already have “{title}” like this.",
+      "reverted": "Taking over “{title}” undone",
+      "undo": "Undo",
+      "errors": {
+        "no_market": "The task belongs to no market.",
+        "no_template": "The market has no published template.",
+        "subtask": "Subtasks go into the template with their parent task.",
+        "invalid_source": "This task does not come from a template and cannot be taken over.",
+        "invalid_state": "The task has changed in the meantime.",
+        "not_in_template": "The task is not in the template.",
+        "invalid_item": "The task does not fit into the template like this.",
+        "too_many_items": "The template already has the maximum number of tasks.",
+        "not_undoable": "The template has changed since: this can no longer be undone.",
+        "generic": "Taking over into future dates failed."
+      }
+    }
   }
 }

@@ -7,6 +7,7 @@ import { useTransition } from "react";
 import { archiveVenueAction, restoreVenueAction } from "@/app/(app)/orte/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { callAction } from "@/lib/call-action";
 import { useErrorText } from "./shared";
 
 /**
@@ -22,7 +23,7 @@ export function ArchiveVenueButton({ id, name }: { id: string; name: string }) {
 
   function archive() {
     startTransition(async () => {
-      const result = await archiveVenueAction(id);
+      const result = await callAction(() => archiveVenueAction(id));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -32,7 +33,7 @@ export function ArchiveVenueButton({ id, name }: { id: string; name: string }) {
         message: t("archive.toast", { name: result.data.name }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await restoreVenueAction(id);
+          const undone = await callAction(() => restoreVenueAction(id));
           if (undone.ok) showToast({ message: t("archive.restored", { name: undone.data.name }) });
           else showError(errorText(undone.error));
         },

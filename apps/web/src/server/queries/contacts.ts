@@ -2,10 +2,10 @@ import "server-only";
 import { similarContactReason } from "@marktwerk/core/text/duplicates";
 import { type InitialLetter, initialLetter, LETTERS } from "@marktwerk/core/text/letter";
 import { matchesAllWords } from "@marktwerk/core/text/search";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { contact, locationAgreement, venue } from "@marktwerk/db/schema";
 import { and, asc, eq, isNull, ne } from "drizzle-orm";
 import { db } from "../db";
-import { isUuid } from "./venues";
 
 export const CONTACT_KINDS = ["authority", "landowner", "supplier", "service", "other"] as const;
 export type ContactKind = (typeof CONTACT_KINDS)[number];

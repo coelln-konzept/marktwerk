@@ -5,21 +5,26 @@ import { appointmentVorschauValue } from "@/components/appointments/appointment-
 import { Panel, panelActionLink } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { rowFocus } from "@/components/ui/table";
-import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import type { AppointmentView } from "@/server/queries/appointments";
-import type { OverviewDue } from "@/server/queries/overview";
+import type { OtherTask, OverviewDue } from "@/server/queries/overview";
+import type { OverviewPermitItem } from "@/server/queries/permits";
 import { DueGroups } from "./due-groups";
+import { OtherTasks } from "./other-tasks";
+import { SeasonApplicationsGroup } from "./season-applications";
 
 /**
  * "Heute & nächste Tage", the main panel of the Übersicht (decision 2026-11-13): what to do today and what the
  * next days need. Today's Besprechungen first, then the groups Überfällig · Heute · Nächste Tage (due in the
  * next 7 days, with the date) and, when there are any, the tasks waiting for somebody else. Each group is
  * bundled per market in ranking order (`rankDue`: Kernaufgaben first, the soonest market first), with
- * one-click Erledigt and Zurückstellen; long markets and long groups open the rest in place.
+ * one-click Erledigt and Zurückstellen; long markets and long groups open the rest in place. Last, "Weitere
+ * Aufgaben": tasks without a market that no group shows (UX-013). On phones Heute comes first and
+ * Überfällig is one line with its count (UX-006).
  */
 export async function TodayCard({
   due,
+  otherTasks = [],
   appointments = [],
   today,
   canSnooze,
@@ -27,6 +32,8 @@ export async function TodayCard({
   className,
 }: {
   due: OverviewDue;
+  /** "Weitere Aufgaben" (`Overview.otherTasks`). */
+  otherTasks?: OtherTask[];
   /** Today's Besprechungen (all-day first, then by time); the group is left out when there are none. */
   appointments?: AppointmentView[];
   today: string;
@@ -45,13 +52,6 @@ export async function TodayCard({
       titleId="due-title"
       className={className}
       cardClassName="overflow-hidden"
-      actions={
-        isModuleVisible("notifications") && due.total > 0 ? (
-          <Link href="/benachrichtigungen" className={panelActionLink}>
-            {t("openCenter")}
-          </Link>
-        ) : undefined
-      }
     >
       {appointments.length > 0 && (
         <AppointmentsToday appointments={appointments} selected={vorschauId} />
@@ -64,8 +64,11 @@ export async function TodayCard({
           groups={["overdue", "today", "soon", "waiting"]}
           today={today}
           canSnooze={canSnooze}
+          phoneFirst="today"
+          phoneCollapsed={["overdue"]}
         />
       )}
+      <OtherTasks tasks={otherTasks} today={today} canWrite={canSnooze} />
     </Panel>
   );
 }
@@ -136,45 +139,48 @@ async function AppointmentsToday({
 }
 
 /**
- * "Genehmigungen demnächst" (CF9-6): permits further out than 7 days but inside the permit horizon. Since
- * 2026-11-13 the last section of the Übersicht, full width under the main panel and the weekend box. The
- * same rows as everywhere (snooze, J/K); the shield marks the heading in the info colour. Empty → one line.
+ * "Genehmigungen", the last section of the Übersicht (one section since 2026-11-26, Fahrplan SAI8), full width under
+ * the main panel and the weekend box, with two groups:
+ * - **Saison-Anträge**: the season permits not filed yet, one line per Ort and season (`SeasonApplicationsGroup`);
+ * - **Demnächst** (CF9-6, formerly the section "Genehmigungen demnächst"): the other permits further out than 7 days
+ *   but inside the permit horizon (per-date applications, expected decisions), the same rows, snooze and J/K as
+ *   elsewhere. A season application comes back here as a row only once it is due within 7 days (then it is under
+ *   Nächste Tage in the main panel).
+ * A group without entries is left out; both empty → one line.
  */
-export async function UpcomingPermitsCard({
-  due,
+export async function PermitsCard({
+  overviewPermits,
   today,
-  canSnooze,
   className,
 }: {
-  due: OverviewDue;
+  due?: OverviewDue;
+  overviewPermits: OverviewPermitItem[];
   today: string;
-  canSnooze: boolean;
+  canSnooze?: boolean;
   className?: string;
 }) {
   const t = await getTranslations("overview.due");
-  const upcoming = due.later.filter((i) => i.urgency === "upcoming");
   return (
     <Panel
       title={
         <span className="inline-flex items-center gap-2">
           <ShieldCheck aria-hidden className="size-[18px] text-status-info" />
-          {t("groups.upcoming")}
+          {t("permitsTitle")}
         </span>
       }
-      titleId="upcoming-title"
+      titleId="permits-title"
+      actions={
+        <Link href="/genehmigungen" className={panelActionLink}>
+          {t("toPermits")}
+        </Link>
+      }
       className={className}
       cardClassName="overflow-hidden"
     >
-      {upcoming.length === 0 ? (
+      {overviewPermits.length === 0 ? (
         <p className="m-0 px-4 py-3 text-muted-foreground text-small">{t("upcomingEmpty")}</p>
       ) : (
-        <DueGroups
-          items={upcoming}
-          groups={["upcoming"]}
-          bandless={["upcoming"]}
-          today={today}
-          canSnooze={canSnooze}
-        />
+        <SeasonApplicationsGroup items={overviewPermits} today={today} />
       )}
     </Panel>
   );

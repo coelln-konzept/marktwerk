@@ -56,7 +56,6 @@
       "markets": "Märkte",
       "marketsHint": "Gilt auch für die Jahresansicht. Wird nicht gespeichert."
     },
-    "gridCaption": "Kalender {month}",
     "listCaption": "Veranstaltungen, Fristen und Feiertage, {from} bis {to}",
     "cols": {
       "date": "Datum",
@@ -82,6 +81,11 @@
       "apply": "Antrag fällig",
       "decision": "Entscheidung erwartet",
       "expires": "Läuft ab"
+    },
+    "permitTitle": {
+      "apply": "Antrag: {title}",
+      "decision": "Entscheidung erwartet: {title}",
+      "expires": "Läuft ab: {title}"
     },
     "group": {
       "permits": "{count, plural, one {# Genehmigung} other {# Genehmigungen}}: {kind}",

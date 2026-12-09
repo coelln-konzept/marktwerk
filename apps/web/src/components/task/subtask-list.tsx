@@ -14,6 +14,7 @@ import { cn } from "@/lib/utils";
 import type { StaffOption, SubtaskRow } from "@/server/queries/tasks";
 import type { QueuedSubtask } from "./drawer-logic";
 import { DueDateInput } from "./due-input";
+import { JustDoneUndo } from "./just-done";
 import { isTickFinished, TaskTick } from "./task-tick";
 
 const popup =
@@ -210,6 +211,8 @@ function SubtaskItem({
             !finished && <DueBadge dueOn={item.dueOn} today={today} withDate />
           )}
           {item.overdue && item.dueOn && <DueBadge dueOn={item.dueOn} today={today} />}
+          {/* Just ticked here: the inline undo of every task row (UX-D1). */}
+          {canWrite && <JustDoneUndo task={item} />}
           {team &&
             (canAssign ? (
               <Menu.Root>

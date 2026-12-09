@@ -20,12 +20,8 @@ import {
   openTaskCounts,
   pastEventCleanup,
 } from "@/server/queries/tasks";
-import {
-  setTaskStatus,
-  skipPastEventTasks,
-  undoTaskChange,
-  undoTaskChanges,
-} from "@/server/services/tasks";
+import { setTaskStatus, skipPastEventTasks } from "@/server/services/task-status";
+import { undoTaskChange, undoTaskChanges } from "@/server/services/task-undo";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { asStaff, dueOn, getTask, insertEvent, insertTask, TODAY } from "../helpers/tasks";
 

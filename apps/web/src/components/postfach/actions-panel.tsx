@@ -1,6 +1,6 @@
 "use client";
 
-import { extractSignatureFields, parseSpotPreference } from "@marktwerk/core";
+import { businessDate, extractSignatureFields, parseSpotPreference } from "@marktwerk/core";
 import {
   FileCheck2,
   FolderInput,
@@ -21,7 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { NativeSelect } from "@/components/ui/native-select";
-import { formatDateWithWeekday, todayIn } from "@/lib/format";
+import { formatDateWithWeekday } from "@/lib/format";
 import { itemsOfConversation } from "./context";
 import { knownSender, logAction, patchConversation, useMailStore } from "./mail-store";
 import type { ActionEntry, Attachment, Conversation, MailDemo, Message } from "./types";
@@ -545,7 +545,7 @@ function StallDialog({
           preferredRaw: pref?.raw ?? null,
           note: note || null,
           receivedAt: new Date().toISOString(),
-          requestRef: `MAIL-${todayIn().replace(/-/g, "")}-${conversation.id.slice(-4)}`,
+          requestRef: `MAIL-${businessDate().replace(/-/g, "")}-${conversation.id.slice(-4)}`,
           knownVendor,
         });
       }}
@@ -620,7 +620,7 @@ function PermitDialog({
   const ev = plan.events.find((e) => e.id === eventId);
   const permits = demo.permits.filter((p) => p.venueId === ev?.venueId);
   const [permitId, setPermitId] = useState("");
-  const [received, setReceived] = useState(todayIn());
+  const [received, setReceived] = useState(businessDate());
   const [validUntil, setValidUntil] = useState(ev?.startsOn ?? "");
   const chosen = permits.find((p) => p.id === permitId) ?? permits[0];
   return (

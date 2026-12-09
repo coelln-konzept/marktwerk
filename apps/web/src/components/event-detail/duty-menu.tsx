@@ -9,6 +9,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import type { AssignableStaff } from "@/server/queries/team";
 
 const item =
@@ -59,8 +60,13 @@ export function DutyMenu({
       ? null
       : (staff.find((s) => s.id === id)?.displayName ?? (id === current?.id ? current.name : null));
 
+  const tErrors = useTranslations("errors");
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 
   function message(from: string | null, to: string | null, tasks: number) {
     const fromName = nameOf(from);
@@ -78,7 +84,7 @@ export function DutyMenu({
   async function run(to: string | null) {
     if (!(await confirmed())) return;
     startTransition(async () => {
-      const result = await assignDuty(eventId, roleId, to);
+      const result = await callAction(() => assignDuty(eventId, roleId, to));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -89,7 +95,7 @@ export function DutyMenu({
         message: message(from, to, result.data.tasks),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoDuty(eventId, roleId, to, from);
+          const undone = await callAction(() => undoDuty(eventId, roleId, to, from));
           if (undone.ok)
             showToast({
               message: t("toast.reverted", {

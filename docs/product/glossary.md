@@ -45,8 +45,10 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 |---|---|---|---|
 | Veranstaltung | Event | `event` | **Core record**: one occurrence (date or date range) of a market or other format. Menus may say "Märkte" where natural. |
 | Veranstaltungsart | Event type | `event_type` | Current scope: **Flohmarkt** (`flea`), **Antikmarkt** (`antique`), **Stadtfest** (`city_festival`), **Food & Wine** (`food_wine`). Future: Designmarkt, Workshop, Turnier. Carries rules (new-goods share, online booking allowed). |
-| Veranstaltungsvorlage (im alten System: "Preset") | Event preset | `event_preset` | Blueprint for a recurring event at a location: type, texts, prices, Marktregeln (own copy of the type's rules), templates, permit needs, equipment needs, default team. Optional recurrence. |
+| Veranstaltungsvorlage (im alten System: "Preset") | Event preset | `event_preset` | Blueprint for a recurring event at a location: type, texts, prices, Marktregeln (own copy of the type's rules), templates, permit blueprints (`market_permit_blueprint`), equipment needs, default team. Optional recurrence. |
 | Termin | Date / occurrence | `event.starts_on` | The old website calls each event date a "Termin". |
+| Markt planen | Plan market | `createEventsFromPreset` | Picking the dates of **one** market (3-step side sheet on `/veranstaltungen`); also for markets and dates added during the year. |
+| Saison planen | Plan season | `planSeason`, core `proposeSeasonDates` | Next season's dates for **all** markets at once (`/veranstaltungen/saison-planen`, UX-D16): each date of the source season moved to the same weekday in the same KW, nothing pre-ticked; weeks a market already has a date in are skipped, so it can run again. |
 | Besprechung | Meeting | `appointment` | An office appointment with a contact (not a task, not an event date). Office only (own `appointment` grant: owner, manager, staff). |
 | Ort / Veranstaltungsort / Gelände | Location / venue | `venue` | Physical place (square, promenade, car park, hall). |
 | Städtisch / Privat | Municipal / private | `venue.kind = municipal / private` | Who owns the Ort: the city (permits from the city) or a private owner (Eigentümer). |
@@ -61,31 +63,40 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 | Schwesterfirma-Termine | Sister-company dates | `external_listing` (Phase 4) | Third-party dates shown on the website. |
 | Rahmenvertrag / Mehrjahresvereinbarung | Multi-year agreement | `location_agreement` | e.g. 4-year contract with fixed dates. |
 
-## Permits ("Genehmigungen") and the logbook
+## Permits ("Genehmigungen") and season bookings
+Permits belong to a Markt, not to an Ort ([ADR 0026](../architecture/adr/0026-market-owned-permits-and-season-bundles.md)). Titles are free text; the rows below are the usual ones.
+
 | German (UI-DE) | English (UI-EN) | Code | Meaning |
 |---|---|---|---|
-| Genehmigung | Permit | `permit` | Any authorisation an event needs. |
-| Kategorie Stadt / Extern | City / external | `permit.category` | Client's own split: city permits vs. external OKs. |
-| Marktgenehmigung (Sondernutzung) | Market permit | `permit_type = market_permit` | The core city permit for the event (use of public space). |
-| Festsetzung (§ 69 GewO) | Market fixing (§ 69 GewO) | `permit_type = market_fixing` | The city fixes the market (type, place, times) under trade law; its own permit next to the Sondernutzung (user test 2, UT2-06). |
-| Wasser / Hydrant / Standrohr | Water / standpipe | `permit_type = water` + `rental` | Hydrant use; standpipes rented from the city utility. |
-| Plakatierung (mit Aufklebern/Plaketten) | Poster/signage permit (with stickers) | `permit_type = signage` | City issues stickers that must be on each poster. |
-| Halteverbot | No-parking order | `permit_type = no_parking` | Temporary no-parking signs. |
-| Toiletten | Toilets | `permit_type = toilets` | External. |
-| Einverständnis Grundstück | Landowner OK | `permit_type = landowner_ok` | External. |
-| Genehmigungen (Bereich, früher „Logbuch“) | Permits (area, formerly "logbook") | logbook view, route `/genehmigungen` | Company-wide status quo: what we hold, for which location, what's missing. The sidebar badge counts "Fehlt/abgelaufen für kommende Märkte". |
-| Antragsfenster / Entscheidung erwartet | Application window / expected decision | `submission_window_*`, `expected_decision_on` | e.g. city collects all applications, decides in January. |
-| Auflagen | Conditions | `permit.conditions` | Turned into tasks. |
-| Frist / Vorlaufzeit | Deadline / lead time | `due_at` / `lead_time_days` | |
+| Genehmigung | Permit | `permit` | Any authorisation or booking an event needs. |
+| Offen · Beantragt · Erteilt | Open · Applied · Granted | `permit.status` `open` · `applied` · `granted` | The three steps of a permit. Category Extern shows Bestellt · Bestätigt instead of Beantragt · Erteilt. "Nicht nötig" (`not_required`) / "Doch nötig" sit in the "…" menu. |
+| Kategorie Stadt / Extern | City / external | `permit.category` | Client's own split: city permits vs. external providers and OKs. |
+| Markt · Saison / Einzeltermin / Saison-Buchung | Market season / single date / season booking | `permit.scope` `market_season` · `event` · `season_bundle` | One permit per Markt and season covering all its non-cancelled Termine; a permit for one Termin; a booking across several Märkte for one season (`permit_market`). |
+| Genehmigungsvorlage (am Markt) | Market permit blueprint | `market_permit_blueprint` | What a Markt needs, per season or per Termin, with lead time, optional fixed deadline ("Antrag bis" as `MM-DD`), Behörde and typical fee. Planning dates creates the permits from it. |
+| Standard-Genehmigungen (Starter-Liste) | Starter list | `permit_starter_item` | Einstellungen → Genehmigungen: the items a new Markt starts with, chosen by its Ort's kind (Städtisch / Privat / alle); its blueprints can be changed on the Markt afterwards. Festsetzung (§ 69 GewO) is meant for both; the list starts empty (nothing seeds it yet). |
+| Saison-Buchung Vorlage | Season bundle template | `season_bundle_template` (+ `season_bundle_template_market`) | Einstellungen → Genehmigungen: a cross-market booking such as Toiletten, created once per season as soon as dates are planned for one of its Märkte. |
+| Termine geändert / Als nachgemeldet markieren | Dates changed / mark as reported | `permit.dates_changed_at`, `markPermitDatesNotified` | Flag on an applied or granted season permit or Saison-Buchung when one of its Termine is added, moved or cancelled: the authority or provider should be told. One click clears it. |
+| Termine kopieren | Copy dates | core `formatPermitDatesForClipboard` | Copies the covered dates as plain text for an e-mail to the authority or provider. |
+| Ordnungsbehördliche Erlaubnis | Public order permit | blueprint title | The city's main permit for a market on public ground (formerly called "Marktgenehmigung (Sondernutzung)"). Per Markt and season, applied for about six months before the season starts in March. |
+| Festsetzung (§ 69 GewO) | Market fixing (§ 69 GewO) | blueprint title | The city fixes the market (type, place, times) under trade law; its own permit next to the Erlaubnis (user test 2, UT2-06), also on private ground. Per Markt and season. |
+| Ausschankgenehmigung | Alcohol licence | blueprint title | The city's permit to serve drinks (Gestattung, § 12 GastG) where the market serves them (Stadtfest, Food & Wine). Per Markt and season, applied for with the Erlaubnis. |
+| GEMA | GEMA (music rights) | blueprint title | Registering the music of one date (only where music is played). Per Termin. |
+| Wasser / Hydrant / Standrohr | Water / standpipe | blueprint title + `rental` | Hydrant use; the standpipe is rented from the utility once per season. Ordering it for a date ("Standrohr bestellen") is a plain task of that date. |
+| Plakatierung (mit Aufklebern/Plaketten) | Poster/signage permit (with stickers) | blueprint title | City issues stickers that must be on each poster. |
+| Halteverbot (PVBT) | No-parking order | blueprint title | Temporary no-parking signs. Per Termin: each date has its own permit. |
+| Toiletten | Toilets | Saison-Buchung | Booked once per season for all planned markets: a Saison-Buchung (`season_bundle`), not a permit of one Markt. |
+| Einverständnis des Eigentümers | Landowner OK | blueprint title | External. On private ground, per Markt and season, in addition to the city's Festsetzung (and Ausschank where drinks are served). |
+| Genehmigungen & Buchungen (Bereich, früher „Logbuch“) | Permits & bookings (area, formerly "logbook") | route `/genehmigungen` (`/logbuch` redirects) | Saison-Buchungen (marktübergreifend) on top, then one group per Markt. The sidebar badge counts the permits that need action. |
+| Entscheidung erwartet | Expected decision | `expected_decision_on` | e.g. city collects all applications, decides in January. |
+| Frist / Vorlaufzeit | Deadline / lead time | `apply_by` / `lead_time_days` | |
 
 ## Interface
 | German (UI-DE) | English (UI-EN) | Code | Meaning |
 |---|---|---|---|
-| Übersicht | Overview | route `/` | Start screen, the same for everyone: KPIs, season strip, Heute fällig, Dieses Wochenende. |
+| Übersicht | Overview | route `/` | Start screen, the same for everyone: Heute & nächste Tage, a Dieses Wochenende info box, and Genehmigungen (Saison-Anträge, then Demnächst). No KPI or season strip any more. |
 | Kalender (Ebenen) | Calendar (layers) | route `/kalender`, `user_preference.saved_views` | Company-wide calendar; layers (events by type, deadlines, shifts, holidays) switched on per person. |
 | Vorschau | Preview | `?vorschau=<type>:<id>` | Small read-only card for a list row (👁 or Space); Enter opens the page, Esc closes. |
 | Drawer (Detailansicht) | Detail drawer | `?detail=<type>:<id>` | Panel from the right for real work on one record (task, permit, payable) while the list stays visible. |
-| Dichte: Standard / Kompakt | Density: standard / compact | `user_preference.density` | 40 px vs 32 px rows; per person. |
 | Design: System / Hell / Dunkel | Theme: system / light / dark | `user_preference.theme` | |
 | Befehlspalette (Strg+K) | Command palette | — | Search and commands; opened from the search field or Strg+K / Ctrl+K. |
 
@@ -93,12 +104,22 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 | German (UI-DE) | English (UI-EN) | Code | Meaning |
 |---|---|---|---|
 | Aufgabe | Task | `task` | |
-| Checkliste / Ablauf | Checklist / timeline | `checklist` | Tasks from a template for one event. |
+| Checkliste / Ablauf | Checklist / timeline | `checklist`, `AblaufList` | Tasks from a template for one event; the event's task tab. |
 | Vorlage (Ablaufvorlage) | Template | `checklist_template` | Versioned; published deliberately. |
+| Märkte & Vorlagen (Navigation) | Markets & templates | sidebar entry, route `/einstellungen/bibliothek` | The sidebar name of Einstellungen → Bibliothek: the markets with their Vorlagen, the Typvorlagen and the Grundvorlage (UX-D12, 2026-12-01). |
+| Grundvorlage | Master template | `checklist_template.is_master` | The basic tasks; top of the copy chain Grundvorlage → Typvorlage → Markt-Vorlage (ADR 0025). |
+| Typvorlage | Type template | `checklist_template.type_template_for_id` | Optional, one per event type, starts as a copy of the Grundvorlage; a new market of the type copies it instead of the Grundvorlage. |
+| Markt-Vorlage ("<Markt> – Aufgaben") | Market template | `checklist_template.owner_preset_id` | A market's own copy; new dates of the market get their tasks from it. |
+| An Märkte weitergeben | Hand down to markets | `pushTemplate` | Deliberate push of a Grundvorlage or Typvorlage version one level down, with a three-way preview; never automatic. |
+| Auch für künftige Termine (übernehmen) | Carry forward | `carryTaskChangeForward`, audit `template.carry_forward` | A change made on one date of a market, written by an explicit tick into the market's template (new version) and its later open dates ([ADR 0025](../architecture/adr/0025-template-chain-and-carry-forward.md)). The catch-up list in "Markt planen" offers the previous date's changes the same way. |
+| Starten mit (Einzeltermin) | Start with | `createManualEvent(…, startWith)`, audit `event.create.startedFrom` | Where a one-off date's tasks come from: a market's template, the Typvorlage, the Grundvorlage or nothing. A one-off, unlinked copy; the date does not join the market. |
+| Aufgaben importieren | Import tasks | `importTasks`, audit `task.import` | Copies chosen tasks from a template or another date onto a date; tasks that are already there ("schon vorhanden": same stable key) are refused. |
+| Nachholen (Änderungen vom letzten Termin) | Catch-up list | `previousDateChanges`, `createEventsFromPreset(…, { carry })` | Step 3 of "Markt planen": the previous date's changes that are not in the market's template yet ("N Änderungen vom 14.03. sind noch nicht in der Vorlage"), nothing pre-ticked; ticked ones are carried forward before the new dates are made. |
+| Erledigt (abhaken) | Done (tick) | `setTaskStatus` | Ticking applies at once, no question (UX-D1); the row stays crossed out with an inline "Rückgängig" plus the undo toast. |
 | Vorbereitung / Durchführung / Nachbereitung | Before / During / After | `phase: pre \| live \| post` | |
 | T-30 | T-minus 30 days | `offset_days = -30` | Relative to an anchor date. |
-| Zeitaufwand (geschätzt) | Estimated effort | `estimate_minutes` | Per task/template item; drives workload & hiring view. |
-| Board / Kanban | Board | board view | Drag tasks onto people to assign. |
+| Zeitaufwand (geschätzt) | Estimated effort | `estimate_minutes` | Per task/template item; drives the workload & hiring view. Hidden for now (`HIDDEN_MODULES.estimates`), the data stays. |
+| Board / Kanban | Board | — | Retired (2026-12-08): `/board` redirects to the Übersicht; an event's task tab is the Checkliste (route `/veranstaltungen/[id]/board`), a list without kanban columns. |
 | Übertrag (↻) | Carry-over | `rollover_count` | Unfinished overdue task moved to "today". |
 | Schicht | Shift | `shift` | A staff member working an event in a role, with planned/actual times. |
 | Personalbedarf | Staffing | `event_preset.staffing`, `event.staffing` | How many people of which role a market (Vorlage) or event needs per Zeitplan part (Aufbau, Markt, Abbau). |
@@ -128,8 +149,9 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 ## Company & resources
 | German (UI-DE) | English (UI-EN) | Code | Meaning |
 |---|---|---|---|
-| Pflichten (Bereich und Seitentitel) | Duties (area) | company tab, route `/firma` | Recurring obligations, vehicles and defects: everything not tied to one event. Not to be confused with **Firma** in Einstellungen, which holds the company data. |
+| Fuhrpark & Pflichten (Bereich und Seitentitel) | Fleet & duties (area) | company area, route `/firma` | Recurring obligations (tab "Pflichten"), vehicles and defects: everything not tied to one event. Named "Pflichten" until 2026-12-01 (UX-D12). Not to be confused with **Firma** in Einstellungen, which holds the company data. |
 | Pflichttermin / wiederkehrende Pflicht | Recurring obligation | `obligation` | e.g. HU/TÜV, UVV inspection, insurance renewal, KSK report. |
+| Pflicht (Ganze Firma) | Obligation (whole company) | `obligation.scope = company` | Company work per year that belongs to no vehicle or Ort ([ADR 0024](../architecture/adr/0024-recurring-work-three-levels.md)): "Termine für die neue Saison planen", insurance for all markets, toilet booking, electricity contract, marketing. Shown as "Pflicht · Ganze Firma". |
 | Fahrzeug | Vehicle | `vehicle` | Vans; HU every 24 months (≤ 3.5 t), UVV yearly. |
 | Inventar / Material | Inventory / equipment | `item_type` | Bulk items: cables, power boxes, tables… |
 | Bedarf | Requirement | `event_requirement` | What an event needs. |
@@ -139,14 +161,14 @@ Product owner decision 2026-11-13 (Fahrplan 22, `docs/open-questions.md`). Appli
 | Postfach | Mailbox | `mailbox` | Connected Microsoft 365 mailbox. |
 
 ## The client's own words (research 13)
-Terms from Coelln Konzept's checklists (2026-11). Most become task titles; only Saison is a record.
+Terms from Coelln Konzept's checklists (2026-11). Most become task titles.
 | German (UI-DE) | English (UI-EN) | Code | Meaning |
 |---|---|---|---|
-| Saison | Season | `event_season` (planned) | One market's year: its season tasks (Termine planen, Genehmigung) relative to the first date, which exist before the dates do. |
-| Termine planen | Plan the dates | season task | Picking next season's dates by hand, about 8 months before the first one. |
+| Saison | Season | `event.season`, `permit.season` (the year) | Only the market year (the season starts in March), never a record or a screen ([ADR 0024](../architecture/adr/0024-recurring-work-three-levels.md)): work per season lives in Genehmigungen & Buchungen (one permit per Markt and season, Saison-Buchungen), work per year in Pflichten. |
+| Termine planen | Plan the dates | Pflicht (Ganze Firma, yearly) | "Termine für die neue Saison planen": picking next season's dates, before the season's applications go out. Done with "Saison planen" (all markets at once). |
 | Einzeichnen | Mark out | task | Chalking the stall plots on the ground, the day before or on the morning. |
 | Abflattern | Tape off | task | Closing the area with barrier tape (Flatterband) the day before. |
-| PVBT (Parkverbot) | No-parking signs | permit type `no_parking` | Set up at least 96 hours before; the client reminds 6 days before. |
+| PVBT (Parkverbot) | No-parking signs | per-Termin permit (Halteverbot) | Set up at least 96 hours before; the client reminds 6 days before. |
 | Bringto | Packing list | (later: equipment list) | What goes into the van for a market; loaded the day before ("Bringto einladen"). |
 | Leihstände | Rental stalls | task | Stalls lent to vendors; built up the day before, taken down after. |
 | Einweisen | Direct vendors | live task | Guiding vendors to their plots on the morning. |

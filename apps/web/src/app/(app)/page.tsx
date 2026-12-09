@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import {
@@ -10,13 +10,13 @@ import { AppointmentVorschau } from "@/components/appointments/appointment-vorsc
 import { NewTaskButton } from "@/components/board/new-task-dialog";
 import { EventVorschau } from "@/components/events/event-vorschau";
 import { PastMarketsDrawer, PastMarketsLine } from "@/components/overview/past-markets";
-import { TodayCard, UpcomingPermitsCard } from "@/components/overview/today-card";
+import { PermitsCard, TodayCard } from "@/components/overview/today-card";
 import { WeekendCard } from "@/components/overview/weekend-card";
 import { Page, PageHeader } from "@/components/shell/page";
 import { TaskDrawer } from "@/components/task/task-drawer";
 import { Drawer } from "@/components/ui/drawer";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
-import { formatDate, formatWeek, todayIn } from "@/lib/format";
+import { formatDate, formatWeek } from "@/lib/format";
 import { HIDDEN_MODULES, isModuleHidden } from "@/lib/modules";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
@@ -44,7 +44,7 @@ function berlinHour(timeZone = "Europe/Berlin"): number {
 /**
  * The Übersicht (decision 2026-11-13): the main panel "Heute & nächste Tage" (Überfällig · Heute · Nächste
  * Tage, per market) on the left, the weekend box (the weekend's events with their Checkliste progress) top
- * right, the permits coming up at the bottom. A task opens its drawer here (`?aufgabe=<id>`, like on the
+ * right, then "Genehmigungen" at the bottom (Saison-Anträge, one line per Ort, and the permits coming up; SAI8). A task opens its drawer here (`?aufgabe=<id>`, like on the
  * board), a market its Vorschau (`?vorschau=<id>`).
  */
 export default async function OverviewPage({ searchParams }: PageProps<"/">) {
@@ -54,9 +54,10 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
   const tNav = await getTranslations("nav");
   const tBoard = await getTranslations("board");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const hour = berlinHour();
-  const part = hour < 11 ? "morning" : hour < 17 ? "day" : "evening";
+  // "Guten Abend" from 18:00 Berlin time (UX-064: it read as too early at 17:00).
+  const part = hour < 11 ? "morning" : hour < 18 ? "day" : "evening";
   const weekday = new Intl.DateTimeFormat(locale === "en" ? "en-GB" : "de-DE", {
     timeZone: "UTC",
     weekday: "long",
@@ -70,6 +71,10 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
   const vorschauId = appointmentId ? undefined : vorschauParam;
   const taskId = param(sp.aufgabe);
   const canWrite = can(actor.role, "task", "write");
+  // A market running today comes first on phones, with Heute (UX-006); from 1024 px it stays top right.
+  const marketToday = overview.weekend.markets.some(
+    (m) => m.row.startsOn <= today && m.row.endsOn >= today,
+  );
 
   // The task drawer, as on the board; Esc or × returns to the row it was opened from.
   const closeHref = hrefWith("/", sp, { aufgabe: undefined });
@@ -107,10 +112,12 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
         title={t(`greeting.${part}`, { name: actor.firstName })}
       />
       {/* One KeyboardRows around all sections: J/K walk the main panel, then the weekend box, then the
-          permits. Phones stack them in that order; from 1024 px the weekend box sits top right. */}
+          season applications and the permits. Phones stack them in that order (a market running today moves its box to the top); from
+          1024 px the weekend box sits top right. */}
       <KeyboardRows className="grid items-start gap-x-6 gap-y-8 lg:grid-cols-[minmax(0,1fr)_18rem] xl:grid-cols-[minmax(0,1fr)_23rem]">
         <TodayCard
           due={overview.due}
+          otherTasks={overview.otherTasks}
           appointments={appointments}
           today={today}
           canSnooze={canWrite}
@@ -121,15 +128,17 @@ export default async function OverviewPage({ searchParams }: PageProps<"/">) {
           nextEvents={overview.nextEvents}
           today={today}
           vorschauId={vorschauId}
+          marketToday={marketToday}
+          className={marketToday ? "max-lg:order-first" : undefined}
         />
-        <UpcomingPermitsCard
+        <PermitsCard
           due={overview.due}
+          overviewPermits={overview.overviewPermits}
           today={today}
           canSnooze={canWrite}
           className="lg:col-span-2"
         />
       </KeyboardRows>
-      <p className="-mt-3 px-1 text-muted-foreground text-tiny touch:hidden">{t("keys")}</p>
       <PastMarketsLine count={overview.pastMarketTasks} query={sp} canCleanup={canWrite} />
       {vorschauId && <EventVorschau id={vorschauId} closeHref="/" />}
       {appointmentId && (

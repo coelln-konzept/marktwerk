@@ -1,7 +1,6 @@
 "use client";
 
 import { canMoveEvent, daysBetween, isoWeek } from "@marktwerk/core";
-import { Eye, MapPin } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment } from "react";
@@ -13,7 +12,6 @@ import { MarketMarker } from "@/components/ui/market-marker";
 import { LinkRow } from "@/components/ui/row-link";
 import { RowActions, rowFocus, TD, TGroup } from "@/components/ui/table";
 import { formatDateRangeYear, formatMonth } from "@/lib/format";
-import { isModuleVisible } from "@/lib/modules";
 import type { EventStatus } from "@/lib/status";
 import { hrefWith } from "@/lib/url";
 import { cn } from "@/lib/utils";
@@ -63,8 +61,7 @@ export function EventRows({
 }) {
   const t = useTranslations("events");
   const locale = useLocale();
-  const estimates = isModuleVisible("estimates");
-  const columns = estimates ? 8 : 7;
+  const columns = 7;
   let openMonth = "";
 
   return rows.map((r) => {
@@ -125,29 +122,16 @@ export function EventRows({
               scroll={false}
               tabIndex={-1}
               title={t("venueOnly", { name: r.venueName })}
-              className="inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-small hover:bg-hover hover:underline max-sm:bg-transparent max-sm:p-0"
+              className="inline-flex max-w-full items-center gap-1 text-foreground-2 text-small hover:text-foreground hover:underline"
             >
-              <MapPin aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate">{r.venueName}</span>
             </Link>
           </TD>
           <TD className="max-sm:col-start-4 max-sm:row-start-1 max-sm:h-auto max-sm:p-0">
             <EventStatusBadge status={r.status} />
           </TD>
-          {estimates && (
-            <TD className="tabular text-right text-muted-foreground max-sm:hidden">–</TD>
-          )}
-          <TD className="w-24 max-sm:hidden">
+          <TD className="w-12 max-sm:hidden">
             <RowActions>
-              <Link
-                href={peek as never}
-                scroll={false}
-                tabIndex={-1}
-                aria-label={t("preview", { name: r.name })}
-                className="grid size-7 place-items-center rounded-md hover:bg-hover"
-              >
-                <Eye className="size-4" />
-              </Link>
               {actions && (
                 <EventActions
                   eventId={r.id}

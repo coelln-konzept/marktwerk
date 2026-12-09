@@ -1,8 +1,7 @@
 "use client";
 
-import { DEFAULT_PAYMENT_RULES } from "@marktwerk/core";
+import { businessDate, DEFAULT_PAYMENT_RULES } from "@marktwerk/core";
 import { useCallback, useSyncExternalStore } from "react";
-import { todayIn } from "@/lib/format";
 import type { BookingItem } from "./types";
 
 /**
@@ -185,7 +184,7 @@ const EMPTY: StandplanState = {
 
 /** Today in Berlin, moved by the prototype clock. */
 export function prototypeToday(s: Pick<StandplanState, "clockOffsetDays">): string {
-  const d = new Date(`${todayIn()}T12:00:00Z`);
+  const d = new Date(`${businessDate()}T12:00:00Z`);
   d.setUTCDate(d.getUTCDate() + (s.clockOffsetDays ?? 0));
   return d.toISOString().slice(0, 10);
 }

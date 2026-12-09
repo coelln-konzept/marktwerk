@@ -13,11 +13,10 @@ import {
 } from "@/components/kalender/layers";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
-import type { CalendarItem } from "@/server/queries/due";
 import { listCalendarDeadlines } from "@/server/queries/kalender";
 import { createPayable } from "@/server/services/payables";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
-import { asStaff, dueOn, insertEvent, insertSeason, insertTask, TODAY } from "../helpers/tasks";
+import { asStaff, dueOn, insertEvent, insertTask, TODAY } from "../helpers/tasks";
 
 /**
  * Kalender module layers: Aufgaben, Genehmigungen, Raten, Pflichten and Schichten next to the events,
@@ -76,12 +75,12 @@ beforeEach(async () => {
     dueAt: dueOn("2026-10-28"),
   });
   await db.insert(permit).values({
-    venueId: cat.venue.id,
+    scope: "market_season",
+    presetId: cat.presets.flea.id,
     category: "city",
-    permitType: "water",
     title: "Wasser",
     season: 2026,
-    status: "not_started",
+    status: "open",
     applyBy: "2026-10-19",
   });
   await createPayable(
@@ -124,51 +123,15 @@ describe("listCalendarDeadlines", () => {
     for (const item of items) expect(item.href).toMatch(/^\//);
   });
 
-  it("shows season tasks on the Aufgaben layer with their market and season (R13)", async () => {
-    const season = await insertSeason(cat);
-    await insertTask({
-      title: "Termine planen",
-      seasonId: season.id,
-      assigneeId: cat.staff.anna.id,
-      dueAt: dueOn("2026-10-20"),
-    });
-    await insertTask({ title: "Plakate", seasonId: season.id, dueAt: dueOn("2026-10-22") });
-    const label = { year: 2027, name: "Testflohmarkt", presetId: cat.presets.flea.id };
-    const seasonal = (items: CalendarItem[]) =>
-      items.filter((i) => i.season).map((i) => [i.title, i.layer, i.tone, i.season]);
-    expect(seasonal(await listCalendarDeadlines(owner, RANGE, selection(), TODAY))).toEqual([
-      [
-        "Termine planen",
-        "tasks",
-        "critical",
-        expect.objectContaining({ ...label, href: `/vorlagen/${label.presetId}` }),
-      ],
-      ["Plakate", "tasks", "neutral", expect.objectContaining(label)],
-    ]);
-    // Field users only their own; the market page is not theirs to open.
-    expect(seasonal(await listCalendarDeadlines(fieldActor, RANGE, selection(), TODAY))).toEqual([
-      ["Termine planen", "tasks", "critical", expect.objectContaining({ ...label, href: null })],
-    ]);
-  });
-
-  it("gives each permit entry the logbook's state for the Liste badge (UX-051)", async () => {
+  it("gives each permit entry its status for the Liste badge (UX-051)", async () => {
     await db.insert(permit).values([
       {
-        venueId: cat.venue.id,
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
         category: "city",
-        permitType: "signage",
-        title: "Schilder",
-        season: 2026,
-        status: "applied",
-        expectedDecisionOn: "2026-10-16",
-      },
-      {
-        venueId: cat.venue.id,
-        category: "city",
-        permitType: "toilets",
         title: "Toiletten",
         season: 2026,
-        status: "preparing",
+        status: "open",
         applyBy: "2026-10-29",
       },
     ]);
@@ -178,15 +141,14 @@ describe("listCalendarDeadlines", () => {
       selection({ deadlines: ["permits"] }),
       TODAY,
     );
-    const states = Object.fromEntries(items.map((i) => [i.title.split(" · ")[0], i.permitState]));
+    const states = Object.fromEntries(
+      items.map((i) => [`${i.permitStep}: ${i.title}`, i.permitState]),
+    );
     expect(states).toMatchObject({
-      // Not started, apply-by passed: "Fehlt".
-      "Antrag: Wasser": "missing",
-      // Filed, the expected decision date has passed: "Antwort überfällig".
-      "Entscheidung erwartet: Schilder": "answer_overdue",
-      "Antrag: Toiletten": "preparing",
+      "apply: Wasser": "open",
+      "apply: Toiletten": "open",
     });
-    expect(items).toHaveLength(3);
+    expect(items).toHaveLength(2);
   });
 
   it("only fetches the layers that are switched on", async () => {

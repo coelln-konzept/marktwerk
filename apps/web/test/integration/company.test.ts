@@ -588,7 +588,7 @@ describe("completing an obligation", () => {
       nextDueKm: 91_000,
     });
     const result = await completeObligation(owner, id, done({ doneKm: 91_400 }));
-    await undoObligationCompletion(owner, result.completionId, result.previous, result.odometer);
+    await undoObligationCompletion(owner, result.completionId);
 
     expect(await completionsOf(id)).toHaveLength(0);
     expect(await obligationRow(id)).toMatchObject({
@@ -601,9 +601,7 @@ describe("completing an obligation", () => {
     expect(await auditsOf("obligation.complete_undo")).toHaveLength(1);
 
     // It can be done again afterwards, and a second undo of the same completion finds nothing.
-    expect(
-      await codeOf(undoObligationCompletion(owner, result.completionId, result.previous, null)),
-    ).toBe("not_found");
+    expect(await codeOf(undoObligationCompletion(owner, result.completionId))).toBe("not_found");
     await completeObligation(owner, id, done({ doneKm: 91_400 }));
   });
 
@@ -611,9 +609,7 @@ describe("completing an obligation", () => {
     const id = await newObligation();
     const result = await completeObligation(owner, id, done());
     await updateObligation(owner, id, obligationInput({ nextDueOn: "2030-01-01" }));
-    expect(
-      await codeOf(undoObligationCompletion(owner, result.completionId, result.previous, null)),
-    ).toBe("conflict");
+    expect(await codeOf(undoObligationCompletion(owner, result.completionId))).toBe("conflict");
     expect(await completionsOf(id)).toHaveLength(1);
   });
 
@@ -628,7 +624,7 @@ describe("completing an obligation", () => {
     });
     const result = await completeObligation(owner, id, done({ doneKm: 91_400 }));
     await recordOdometer(owner, vehicleId, 92_000);
-    await undoObligationCompletion(owner, result.completionId, result.previous, result.odometer);
+    await undoObligationCompletion(owner, result.completionId);
     const [v] = await db.select().from(vehicle).where(eq(vehicle.id, vehicleId));
     expect(v?.odometerKm).toBe(92_000);
   });
@@ -867,6 +863,7 @@ describe("queries", () => {
         urgency: "overdue",
         href: `/firma/pflichten/${overdue}`,
         meta: "Transporter 1",
+        companyWide: false,
         assigneeName: "Anna Test",
       },
       {
@@ -878,6 +875,8 @@ describe("queries", () => {
         urgency: "today",
         href: `/firma/pflichten/${soon}`,
         meta: undefined,
+        // No vehicle, no Ort: the Übersicht row says "Ganze Firma".
+        companyWide: true,
         assigneeName: "Anna Test",
       },
     ]);
@@ -1246,13 +1245,7 @@ describe("completing an obligation that creates a payable", () => {
   it("undo removes the payable together with the completion", async () => {
     const id = await newObligation({ createsPayable: true });
     const result = await completeObligation(owner, id, done());
-    await undoObligationCompletion(
-      owner,
-      result.completionId,
-      result.previous,
-      null,
-      result.payableId,
-    );
+    await undoObligationCompletion(owner, result.completionId);
     expect(await payables()).toHaveLength(0);
     expect(await rates()).toHaveLength(0);
     expect(await completionsOf(id)).toHaveLength(0);
@@ -1269,17 +1262,7 @@ describe("completing an obligation that creates a payable", () => {
       amountCents: 25_000,
       method: "cash",
     });
-    expect(
-      await codeOf(
-        undoObligationCompletion(
-          owner,
-          result.completionId,
-          result.previous,
-          null,
-          result.payableId,
-        ),
-      ),
-    ).toBe("conflict");
+    expect(await codeOf(undoObligationCompletion(owner, result.completionId))).toBe("conflict");
     expect(await payables()).toHaveLength(1);
     expect(await completionsOf(id)).toHaveLength(1);
   });
@@ -1295,28 +1278,16 @@ describe("completing an obligation that creates a payable", () => {
       storageKey: "test/rechnung.pdf",
       payableId: result.payableId,
     });
-    expect(
-      await codeOf(
-        undoObligationCompletion(
-          owner,
-          result.completionId,
-          result.previous,
-          null,
-          result.payableId,
-        ),
-      ),
-    ).toBe("conflict");
+    expect(await codeOf(undoObligationCompletion(owner, result.completionId))).toBe("conflict");
     expect(await payables()).toHaveLength(1);
   });
 
-  it("undo does not touch a payable of another obligation", async () => {
+  it("undo removes only the payable its own audit entry recorded (AU11)", async () => {
     const mine = await newObligation({ createsPayable: true });
     const other = await newObligation({ title: "Andere", createsPayable: true });
     const a = await completeObligation(owner, mine, done());
     const b = await completeObligation(owner, other, done({ doneOn: TODAY }));
-    expect(
-      await codeOf(undoObligationCompletion(owner, a.completionId, a.previous, null, b.payableId)),
-    ).toBe("conflict");
-    expect(await payables()).toHaveLength(2);
+    await undoObligationCompletion(owner, a.completionId);
+    expect((await payables()).map((p) => p.id)).toEqual([b.payableId]);
   });
 });

@@ -34,21 +34,19 @@ export async function Pager({
   page,
   total,
   href,
-  size = PAGE_SIZE,
   className,
 }: {
   page: number;
   total: number;
   /** The URL of a page (the caller keeps its filters). */
   href: (page: number) => string;
-  size?: number;
   className?: string;
 }) {
   const t = await getTranslations("pager");
-  const last = Math.max(1, Math.ceil(total / size));
+  const last = Math.max(1, Math.ceil(total / PAGE_SIZE));
   if (last <= 1) return null;
-  const from = (page - 1) * size + 1;
-  const to = Math.min(page * size, total);
+  const from = (page - 1) * PAGE_SIZE + 1;
+  const to = Math.min(page * PAGE_SIZE, total);
   const cell =
     "inline-flex min-h-8 min-w-8 items-center justify-center rounded-md px-2 text-small tabular hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring";
   return (

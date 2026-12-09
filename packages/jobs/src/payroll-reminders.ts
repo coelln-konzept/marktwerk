@@ -1,5 +1,6 @@
 import {
   addDays,
+  businessDate,
   can,
   isRole,
   monthEnd,
@@ -25,9 +26,6 @@ import { and, eq, gte, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm
 
 /** How far back unrecorded shifts are looked at (older ones were reminded long ago). */
 const LOOK_BACK_DAYS = 31;
-
-const berlinDay = (now: Date) =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(now);
 
 /** People who run the month close: staff members whose login may manage hours (owner, manager). */
 async function officeRecipients(db: Database): Promise<string[]> {
@@ -216,7 +214,7 @@ export async function payrollReminders(
   db: Database,
   now: Date = new Date(),
 ): Promise<{ created: number }> {
-  const today = berlinDay(now);
+  const today = businessDate(now);
   const recipients = await officeRecipients(db);
   if (recipients.length === 0) return { created: 0 };
   const created =

@@ -5,24 +5,20 @@ import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { PresetStatusBadge } from "@/components/catalogue/preset-status";
 import { MarketNextTimeNotesPanel } from "@/components/next-time-notes/next-time-note-panels";
+import { MarketBlueprintsSection } from "@/components/permits/market-blueprints-section";
 import { PresetForm } from "@/components/presets/preset-form";
-import { SeasonPanels } from "@/components/presets/season-panel";
 import { Page, PageHeader } from "@/components/shell/page";
-import { TaskDrawer } from "@/components/task/task-drawer";
-import { Drawer } from "@/components/ui/drawer";
-import { todayIn } from "@/lib/format";
-import { param } from "@/lib/url";
 import { getActor } from "@/server/actor";
+import { listContactOptions } from "@/server/queries/contacts";
 import { listMarketColorUsage } from "@/server/queries/market-colors";
 import { listShortCodeMarkets } from "@/server/queries/market-short-codes";
 import { listNextTimeNotes } from "@/server/queries/next-time-notes";
+import { listMarketBlueprints } from "@/server/queries/permits";
 import {
   getPresetForEdit,
   getPresetFormOptions,
   getPresetTaskTemplates,
 } from "@/server/queries/presets";
-import { getMarketSeasons } from "@/server/queries/seasons";
-import { getTaskDetail, listStaffOptions } from "@/server/queries/tasks";
 import { requirePermission } from "@/server/session";
 
 export async function generateMetadata({ params }: PageProps<"/vorlagen/[id]">): Promise<Metadata> {
@@ -31,46 +27,24 @@ export async function generateMetadata({ params }: PageProps<"/vorlagen/[id]">):
 }
 
 /**
- * The market page (template:write): its Saison panels (current and next year, Fahrplan R12) above the edit form.
- * Form changes only apply to events generated afterwards. A season task opens its drawer here (`?aufgabe=<id>`).
+ * The market page (template:write): its "Fürs nächste Mal" notes above the edit form. Form changes only apply to
+ * events generated afterwards.
  */
-export default async function EditPresetPage({
-  params,
-  searchParams,
-}: PageProps<"/vorlagen/[id]">) {
+export default async function EditPresetPage({ params }: PageProps<"/vorlagen/[id]">) {
   await requirePermission("template", "write");
   const { id } = await params;
   const preset = await getPresetForEdit(id);
   if (!preset) notFound();
   const actor = await getActor();
-  const today = todayIn();
-  const [seasons, nextTimeNotes] = await Promise.all([
-    getMarketSeasons(actor, preset.id, today),
-    listNextTimeNotes(actor, preset.id),
+  const nextTimeNotes = await listNextTimeNotes(actor, preset.id);
+  const canReadPermits = can(actor.role, "permit", "read");
+  const canWritePermits = can(actor.role, "permit", "write");
+  const canDeletePermits = can(actor.role, "permit", "delete");
+  const [blueprints, permitContacts] = await Promise.all([
+    canReadPermits ? listMarketBlueprints(preset.id) : Promise.resolve([]),
+    canWritePermits ? listContactOptions() : Promise.resolve([]),
   ]);
-  const canWriteTasks = can(actor.role, "task", "write");
-  const taskId = param((await searchParams).aufgabe);
-  const closeHref = `/vorlagen/${preset.id}`;
-  let drawer: React.ReactNode = null;
-  if (taskId && can(actor.role, "task", "read")) {
-    const tBoard = await getTranslations("board");
-    const detail = await getTaskDetail(actor, taskId, today);
-    drawer = detail ? (
-      <TaskDrawer
-        task={detail}
-        staff={await listStaffOptions()}
-        canWrite={canWriteTasks}
-        canAssign={false}
-        canDelete={can(actor.role, "task", "delete")}
-        today={today}
-        closeHref={closeHref}
-      />
-    ) : (
-      <Drawer kind={tBoard("drawer.label")} title={tBoard("drawer.notFound")} closeHref={closeHref}>
-        <p className="text-muted-foreground text-small">{tBoard("drawer.notFoundHint")}</p>
-      </Drawer>
-    );
-  }
+
   const t = await getTranslations("templates");
   const tLib = await getTranslations("settings");
   const tNav = await getTranslations("nav");
@@ -111,36 +85,42 @@ export default async function EditPresetPage({
         }
         actions={<PresetStatusBadge active={preset.active} />}
       />
-      <p className="m-0 text-small text-foreground-2">
-        {taskTemplates.own || taskTemplates.shared.length > 0 ? (
-          <>
-            {t("form.tasksLink")}{" "}
-            {[
-              ...(taskTemplates.own ? [{ ...taskTemplates.own, name: t("form.tasksOwn") }] : []),
-              ...taskTemplates.shared,
-            ].map((tpl, i) => (
-              <span key={tpl.id}>
-                {i > 0 && ", "}
-                <Link
-                  href={`/vorlagen/ablauf/${tpl.id}` as never}
-                  className="font-medium text-accent-soft-foreground hover:underline"
-                >
-                  {tpl.name}
-                </Link>
-              </span>
-            ))}
-          </>
-        ) : (
-          t("vorschau.tasksNone")
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground-2 text-small">
+        <p className="m-0">
+          {taskTemplates.own || taskTemplates.shared.length > 0 ? (
+            <>
+              {t("form.tasksLink")}{" "}
+              {[
+                ...(taskTemplates.own ? [{ ...taskTemplates.own, name: t("form.tasksOwn") }] : []),
+                ...taskTemplates.shared,
+              ].map((tpl, i) => (
+                <span key={tpl.id}>
+                  {i > 0 && ", "}
+                  <Link
+                    href={`/vorlagen/ablauf/${tpl.id}` as never}
+                    className="font-medium text-accent-soft-foreground hover:underline"
+                  >
+                    {tpl.name}
+                  </Link>
+                </span>
+              ))}
+            </>
+          ) : (
+            t("vorschau.tasksNone")
+          )}
+        </p>
+        {options.venues.find((v) => v.id === preset.venueId) && (
+          <p className="m-0 text-muted-foreground">
+            ·{" "}
+            <Link
+              href={`/orte/${preset.venueId}` as never}
+              className="hover:text-foreground hover:underline"
+            >
+              {options.venues.find((v) => v.id === preset.venueId)?.name}
+            </Link>
+          </p>
         )}
-      </p>
-      <SeasonPanels
-        presetId={preset.id}
-        seasons={seasons}
-        today={today}
-        canWrite={can(actor.role, "event", "write")}
-        canWriteTasks={canWriteTasks}
-      />
+      </div>
       <MarketNextTimeNotesPanel
         presetId={preset.id}
         notes={nextTimeNotes}
@@ -169,7 +149,15 @@ export default async function EditPresetPage({
           shortCode: preset.shortCode,
         }}
       />
-      {drawer}
+      {canReadPermits && (
+        <MarketBlueprintsSection
+          presetId={preset.id}
+          rows={blueprints}
+          contacts={permitContacts}
+          canWrite={canWritePermits}
+          canDelete={canDeletePermits}
+        />
+      )}
     </Page>
   );
 }

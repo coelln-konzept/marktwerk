@@ -1,14 +1,12 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import type { BoardColumn, TaskStatusKey } from "@marktwerk/core";
+import type { TaskStatusKey } from "@marktwerk/core";
 import {
   AlarmClockOff,
   CalendarSearch,
   Check,
   ChevronRight,
-  CornerDownRight,
-  CornerLeftUp,
   Ellipsis,
   ExternalLink,
   Trash2,
@@ -16,10 +14,11 @@ import {
 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
+import { useShell } from "@/components/shell/shell-context";
 import { useSnoozePresets } from "@/components/task/snooze";
 import { Avatar } from "@/components/ui/avatar";
 import { Kbd } from "@/components/ui/kbd";
-import { COLUMN_ORDER, REASON_STATUSES, SETTABLE_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
+import { REASON_STATUSES, SETTABLE_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 import type { BoardTask } from "@/server/queries/tasks";
 import { useBoard } from "./board-context";
@@ -52,7 +51,6 @@ export function CardMenu({
     canWrite,
     canAssign,
     canDelete,
-    hasColumns,
     actions,
     askReason,
     askSnoozeDate,
@@ -61,6 +59,8 @@ export function CardMenu({
     today,
   } = useBoard();
   const tSnooze = useTranslations("tasks.snooze");
+  // The A and E hints are single keys on the card: not shown while those are off (UX-054).
+  const { singleKeys } = useShell();
   const presets = useSnoozePresets(today);
   const finished = task.status === "done" || task.status === "skipped";
 
@@ -94,7 +94,7 @@ export function CardMenu({
                 <Menu.SubmenuTrigger className={subTrigger}>
                   {t("menu.assign")}
                   <span className="flex items-center gap-1">
-                    <Kbd>A</Kbd>
+                    {singleKeys && <Kbd>A</Kbd>}
                     <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
                   </span>
                 </Menu.SubmenuTrigger>
@@ -134,38 +134,6 @@ export function CardMenu({
                           </Menu.Item>
                         </>
                       )}
-                    </Menu.Popup>
-                  </Menu.Positioner>
-                </Menu.Portal>
-              </Menu.SubmenuRoot>
-            )}
-
-            {/* Only where the columns are on screen; the Checkliste changes the due date in the drawer. */}
-            {canWrite && hasColumns && (
-              <Menu.SubmenuRoot>
-                <Menu.SubmenuTrigger className={subTrigger}>
-                  {t("menu.move")}
-                  <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
-                </Menu.SubmenuTrigger>
-                <Menu.Portal>
-                  <Menu.Positioner sideOffset={4} className="z-50">
-                    <Menu.Popup className={popup}>
-                      {COLUMN_ORDER.map((column: BoardColumn) => (
-                        <Menu.Item
-                          key={column}
-                          className={item}
-                          disabled={column === task.column}
-                          onClick={() => actions.move(task, column, null)}
-                        >
-                          {t(`columns.${column}`)}
-                          {column === task.column && (
-                            <Check
-                              aria-label={t("menu.current")}
-                              className="ml-auto size-4 text-muted-foreground"
-                            />
-                          )}
-                        </Menu.Item>
-                      ))}
                     </Menu.Popup>
                   </Menu.Positioner>
                 </Menu.Portal>
@@ -257,32 +225,6 @@ export function CardMenu({
             {canWrite && (
               <>
                 <Menu.Separator className="my-1 h-px bg-border" />
-                {/* The drag alternative for subtasks (ADR 0021): nest under a task, or lift out. */}
-                <Menu.Item className={item} onClick={() => askParent(task)}>
-                  <CornerDownRight aria-hidden className="size-4 text-muted-foreground" />
-                  {t("nest.menuNest")}
-                </Menu.Item>
-                {task.parentId && (
-                  <Menu.Item
-                    className={item}
-                    onClick={() =>
-                      actions.setParent(
-                        task,
-                        null,
-                        task.parentId ? (taskById(task.parentId) ?? null) : null,
-                      )
-                    }
-                  >
-                    <CornerLeftUp aria-hidden className="size-4 text-muted-foreground" />
-                    {t("nest.menuUnnest")}
-                  </Menu.Item>
-                )}
-              </>
-            )}
-
-            {canWrite && (
-              <>
-                <Menu.Separator className="my-1 h-px bg-border" />
                 {finished ? (
                   <Menu.Item className={item} onClick={() => actions.setStatus(task, "todo")}>
                     {t("menu.reopen")}
@@ -290,7 +232,7 @@ export function CardMenu({
                 ) : (
                   <Menu.Item className={item} onClick={() => actions.setStatus(task, "done")}>
                     {t("menu.done")}
-                    <Kbd className="ml-auto">E</Kbd>
+                    {singleKeys && <Kbd className="ml-auto">E</Kbd>}
                   </Menu.Item>
                 )}
               </>

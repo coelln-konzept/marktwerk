@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { callAction } from "@/lib/call-action";
 import { useErrorText } from "./shared";
 
 /** One field, so a modal: add a zone to a venue (`zone` unset) or rename one. */
@@ -55,9 +56,9 @@ function ZoneForm({
 
   function submit() {
     startTransition(async () => {
-      const result = zone
-        ? await renameZoneAction(zone.id, name)
-        : await addZoneAction(venueId, name);
+      const result = await callAction(async () =>
+        zone ? await renameZoneAction(zone.id, name) : await addZoneAction(venueId, name),
+      );
       if (!result.ok) {
         setError(errorText(result.error));
         document.getElementById("zone-name")?.focus();

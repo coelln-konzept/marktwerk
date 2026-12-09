@@ -1,9 +1,9 @@
 import "server-only";
 import { clockTime } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { appointment, contact, venue } from "@marktwerk/db/schema";
 import { and, asc, eq, gte, isNull, lte, sql } from "drizzle-orm";
 import { db } from "../db";
-import { isUuid } from "./venues";
 
 /** A Besprechung as the screens show it; the contact is the saved one or the typed one (`id` null). */
 export type AppointmentView = {

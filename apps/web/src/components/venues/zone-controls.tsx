@@ -7,6 +7,7 @@ import { useRef, useState, useTransition } from "react";
 import { deleteZoneAction, moveZoneAction, restoreZoneAction } from "@/app/(app)/orte/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { callAction } from "@/lib/call-action";
 import { RowDialog, type ZoneRef } from "./row-dialog";
 import { useErrorText } from "./shared";
 import { ZoneDialog } from "./zone-dialog";
@@ -54,7 +55,7 @@ export function ZoneControls({
 
   function move(direction: "up" | "down") {
     startTransition(async () => {
-      const result = await moveZoneAction(zone.id, direction);
+      const result = await callAction(() => moveZoneAction(zone.id, direction));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -73,7 +74,7 @@ export function ZoneControls({
 
   function remove() {
     startTransition(async () => {
-      const result = await deleteZoneAction(zone.id);
+      const result = await callAction(() => deleteZoneAction(zone.id));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -86,7 +87,7 @@ export function ZoneControls({
             : t("zone.deleted", { zone: name }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await restoreZoneAction(zone.id);
+          const undone = await callAction(() => restoreZoneAction(zone.id));
           if (undone.ok) showToast({ message: t("zone.restored", { zone: undone.data.name }) });
           else showError(errorText(undone.error));
         },

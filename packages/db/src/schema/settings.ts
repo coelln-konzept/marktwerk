@@ -1,5 +1,5 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, integer, jsonb, numeric, text, time } from "drizzle-orm/pg-core";
+import { boolean, check, integer, numeric, text, time } from "drizzle-orm/pg-core";
 import { timestamps } from "./_columns";
 import { app } from "./_schema";
 
@@ -28,8 +28,6 @@ export const settings = app.table(
     defaultLocale: text().notNull().default("de"),
     /** Default wall-clock time for template tasks without their own due time. */
     defaultDueTime: time().notNull().default("09:00"),
-    /** Overrides for reminder offsets, see @marktwerk/core deadlines/reminders. */
-    reminderPolicy: jsonb().$type<Record<string, number[]>>(),
     /**
      * Master switch for outgoing email (client decision: no email for now). While off, the jobs queue
      * nothing and the sender delivers nothing; in-app notifications are unaffected.

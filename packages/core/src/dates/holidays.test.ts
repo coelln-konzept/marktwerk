@@ -5,7 +5,6 @@ import {
   holidaysBetween,
   holidayWeekends,
   holidayWeekendsBetween,
-  isQuietHoliday,
   publicHolidays,
   quietObservances,
 } from "./holidays";
@@ -103,7 +102,9 @@ describe("stille Feiertage (FeiertG NW §6, §7 Abs. 2)", () => {
     const all = [
       ...holidaysBetween("2026-01-01", "2026-12-31", "NW", { observances: true }).values(),
     ];
-    const quiet = Object.fromEntries(all.filter(isQuietHoliday).map((h) => [h.key, h.quiet]));
+    const quiet = Object.fromEntries(
+      all.filter((h) => h.quiet !== null).map((h) => [h.key, h.quiet]),
+    );
     expect(quiet).toEqual({
       good_friday: { fromHour: 0, untilHour: 24 },
       all_saints: { fromHour: 5, untilHour: 18 },

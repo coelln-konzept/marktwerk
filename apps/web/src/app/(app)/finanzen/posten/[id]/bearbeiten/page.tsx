@@ -1,10 +1,9 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { type LockedRate, PayableForm } from "@/components/finance/payable-form";
 import { Page, PageHeader } from "@/components/shell/page";
-import { todayIn } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { getPayable, listFinanceOptions } from "@/server/queries/finance";
 import { requirePermission } from "@/server/session";
@@ -19,7 +18,7 @@ export default async function EditPayablePage({
 }: PageProps<"/finanzen/posten/[id]/bearbeiten">) {
   const user = await requirePermission("finance", "write");
   const { id } = await params;
-  const payable = await getPayable(await getActor(), id, todayIn());
+  const payable = await getPayable(await getActor(), id, businessDate());
   if (!payable) notFound();
   const t = await getTranslations("finance");
   const tRate = await getTranslations("finance.rate");
@@ -49,7 +48,7 @@ export default async function EditPayablePage({
       <PageHeader title={t("form.titleEdit")} subtitle={t("form.subtitleEdit")} />
       <PayableForm
         options={options}
-        today={todayIn()}
+        today={businessDate()}
         canCreateContact={can(user.role, "contact", "write")}
         edit={{ id: payable.id, updatedAt: payable.updatedAt, locked }}
         initialPlan={editable}

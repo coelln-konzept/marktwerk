@@ -1,6 +1,12 @@
 "use client";
 
-import { defaultSchedule, isIsoDate, parseEuroCents, type ScheduleRow } from "@marktwerk/core";
+import {
+  defaultSchedule,
+  isIsoDate,
+  MAX_PRICE_CENTS,
+  parseMoneyCents,
+  type ScheduleRow,
+} from "@marktwerk/core";
 import { useLocale, useTranslations } from "next-intl";
 import {
   fromScheduleDraft,
@@ -11,7 +17,9 @@ import {
 } from "@/components/schedule/schedule-editor";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { VenuePicker } from "@/components/venues/venue-picker";
+import { isModuleVisible } from "@/lib/modules";
 import type { EventTypeOption } from "@/server/queries/event-form";
 import type { VenueOption } from "@/server/queries/venues";
 
@@ -107,6 +115,8 @@ export function fieldOfCode(code: string): string {
       return "schedule";
     case "invalid_price":
       return "price";
+    case "invalid_start":
+      return "start_with";
     default:
       return "form";
   }
@@ -150,9 +160,9 @@ export function parseFields(
     return fail("days", "invalid_duration");
   if (scheduleDraftIssues(value.schedule, durationDays).length > 0)
     return fail("schedule", "invalid_schedule");
-  const pricePerMCents = parseEuroCents(value.price);
+  const pricePerMCents = parseMoneyCents(value.price, MAX_PRICE_CENTS);
   if (pricePerMCents === null) return fail("price", "invalid_price");
-  const bookingFeeCents = parseEuroCents(value.fee);
+  const bookingFeeCents = parseMoneyCents(value.fee, MAX_PRICE_CENTS);
   if (bookingFeeCents === null) return fail("fee", "invalid_price");
   return {
     ok: true,
@@ -169,9 +179,6 @@ export function parseFields(
   };
 }
 
-const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 aria-invalid:border-destructive";
-
 /**
  * The fields of a single event: name, type, venue (optional), first day (optional), number of days,
  * the Zeitplan (rows with 24-hour text times, like "Eckdaten bearbeiten") and the prices. Controlled; the parent
@@ -187,7 +194,6 @@ export function EventFields({
   problem,
   errorId,
   idPrefix = "ef",
-  canCreateVenue = true,
   messageFor,
   dateRange,
   validateScheduleOnLeave = false,
@@ -201,11 +207,6 @@ export function EventFields({
   problem: FieldProblem | null;
   errorId: string;
   idPrefix?: string;
-  /**
-   * "+ Neu" in the Ort picker (UT2-01). On by default: these forms need event:write (owner, manager), who
-   * may write venues too.
-   */
-  canCreateVenue?: boolean;
   /** The text of a problem, shown at its field. */
   messageFor?: (problem: FieldProblem) => string;
   /** Limits the date picker of "Erster Tag" (the plannable years, UX-041). */
@@ -268,7 +269,8 @@ export function EventFields({
               venues={venues}
               value={value.venueId}
               onChange={(venueId) => set({ venueId })}
-              canCreate={canCreateVenue}
+              // "+ Neu" (UT2-01): these forms need event:write (owner, manager), who may write venues too.
+              canCreate
               placeholder={t("venuePlaceholder")}
               invalid={problem?.field === "venue"}
               describedBy={problem?.field === "venue" ? errorId : undefined}
@@ -324,44 +326,46 @@ export function EventFields({
         {message("schedule")}
       </fieldset>
 
-      <div className="grid gap-4 sm:grid-cols-2">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={id("price")}>{t("price")}</Label>
-          <div className="relative">
-            <Input
-              id={id("price")}
-              inputMode="decimal"
-              autoComplete="off"
-              value={value.price}
-              onChange={(e) => set({ price: e.target.value, priceTouched: true })}
-              className="tabular pr-14"
-              {...invalid("price")}
-            />
-            <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
-              {t("perMeter")}
-            </span>
+      {(isModuleVisible("finance") || isModuleVisible("booking")) && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={id("price")}>{t("price")}</Label>
+            <div className="relative">
+              <Input
+                id={id("price")}
+                inputMode="decimal"
+                autoComplete="off"
+                value={value.price}
+                onChange={(e) => set({ price: e.target.value, priceTouched: true })}
+                className="tabular pr-14"
+                {...invalid("price")}
+              />
+              <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
+                {t("perMeter")}
+              </span>
+            </div>
+            {message("price")}
           </div>
-          {message("price")}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={id("fee")}>{t("fee")}</Label>
-          <div className="relative">
-            <Input
-              id={id("fee")}
-              inputMode="decimal"
-              autoComplete="off"
-              value={value.fee}
-              onChange={(e) => set({ fee: e.target.value, feeTouched: true })}
-              className="tabular pr-8"
-              {...invalid("fee")}
-            />
-            <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
-              €
-            </span>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor={id("fee")}>{t("fee")}</Label>
+            <div className="relative">
+              <Input
+                id={id("fee")}
+                inputMode="decimal"
+                autoComplete="off"
+                value={value.fee}
+                onChange={(e) => set({ fee: e.target.value, feeTouched: true })}
+                className="tabular pr-8"
+                {...invalid("fee")}
+              />
+              <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
+                €
+              </span>
+            </div>
+            {message("fee")}
           </div>
-          {message("fee")}
         </div>
-      </div>
+      )}
     </div>
   );
 }

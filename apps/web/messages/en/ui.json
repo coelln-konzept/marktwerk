@@ -10,10 +10,5 @@
       "tooEarly": "Please enter a date on or after {date}.",
       "tooLate": "Please enter a date on or before {date}."
     }
-  },
-  "emptyState": {
-    "query": "Nothing found for “{query}”",
-    "filtered": "Nothing found for these filters",
-    "reset": "Reset filters"
   }
 }

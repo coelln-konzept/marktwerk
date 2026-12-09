@@ -8,6 +8,7 @@ import { useTransition } from "react";
 import { archiveContactAction, unarchiveContactAction } from "@/app/(app)/kontakte/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { contactListHref, withContactList } from "./list-context";
 
 /**
@@ -31,15 +32,16 @@ export function ContactActions({
   canArchive: boolean;
 }) {
   const t = useTranslations("contacts");
+  const tErrors = useTranslations("errors");
   const router = useRouter();
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
 
   function archive() {
     startTransition(async () => {
-      const result = await archiveContactAction(id);
+      const result = await callAction(() => archiveContactAction(id));
       if (!result.ok) {
-        showError(t("toast.failed"));
+        showError(result.error === NETWORK_ERROR ? tErrors("network") : t("toast.failed"));
         return;
       }
       router.replace(closeHref as never, { scroll: false });
@@ -47,10 +49,10 @@ export function ContactActions({
         message: t("toast.archived", { name: result.data.name }),
         actionLabel: t("toast.undo"),
         onAction: async () => {
-          const undone = await unarchiveContactAction(id);
+          const undone = await callAction(() => unarchiveContactAction(id));
           if (undone.ok) router.replace(contactListHref(liste, id) as never, { scroll: false });
           if (undone.ok) showToast({ message: t("toast.restored", { name: undone.data.name }) });
-          else showError(t("toast.failed"));
+          else showError(undone.error === NETWORK_ERROR ? tErrors("network") : t("toast.failed"));
         },
       });
     });

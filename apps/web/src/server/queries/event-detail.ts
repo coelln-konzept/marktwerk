@@ -1,5 +1,6 @@
 import "server-only";
 import { isFinishedStatus } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { auditLog, document, event, staffMember, task, user } from "@marktwerk/db/schema";
 import { and, desc, eq, inArray, or, sql } from "drizzle-orm";
 import { type Actor, visibleEvents } from "../actor";
@@ -44,7 +45,7 @@ export async function listEventHistory(
   eventId: string,
   limit = 200,
 ): Promise<HistoryEntry[]> {
-  if (!/^[0-9a-f-]{36}$/i.test(eventId)) return [];
+  if (!isUuid(eventId)) return [];
   const [visible] = await db
     .select({ id: event.id })
     .from(event)

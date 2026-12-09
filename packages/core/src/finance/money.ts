@@ -3,8 +3,9 @@ import { MAX_MONEY_CENTS } from "./installments";
 /**
  * Euro amount as typed ("12", "12,5", "12,50 €", "1.234,50", "12.50") → integer cents; null if it isn't an
  * amount, is negative or above `maxCents`. A single dot followed by exactly three digits is a thousands
- * separator ("1.500" = 1500 €), otherwise a dot is a decimal point. Same rules as `parseEuroCents`, but
- * with the higher limit that payables need (a location fee is not a stall price).
+ * separator ("1.500" = 1500 €), otherwise a dot is a decimal point. The one parser for typed euro amounts:
+ * each caller passes its own limit (`MAX_PRICE_CENTS` for event prices, `MAX_COST_CENTS` for Firma costs,
+ * `MAX_MONEY_CENTS` for payables) and maps null to its own error.
  */
 export function parseMoneyCents(input: string, maxCents = MAX_MONEY_CENTS): number | null {
   let s = input.replace(/\s|€/g, "");
@@ -21,12 +22,4 @@ export function parseMoneyCents(input: string, maxCents = MAX_MONEY_CENTS): numb
 export function centsToInput(cents: number, decimalComma = true): string {
   const text = (cents / 100).toFixed(2);
   return decimalComma ? text.replace(".", ",") : text;
-}
-
-/** VAT rate typed as percent ("19", "7", "19,5") → basis points (1900); null if not between 0 and 100. */
-export function parseVatRateBp(input: string): number | null {
-  const s = input.replace(/\s|%/g, "").replace(",", ".");
-  if (!/^\d{1,3}(\.\d{1,2})?$/.test(s)) return null;
-  const bp = Math.round(Number(s) * 100);
-  return bp >= 0 && bp <= 10_000 ? bp : null;
 }

@@ -45,7 +45,7 @@ export async function seedMoney(tx: Tx, { data, officeStaffId }: SeedContext) {
       venueId: p.venueId,
       season: p.season,
       vehicleId: p.vehicleId,
-      permitId: p.permitId,
+      permitId: null,
       category: p.category,
       totalGrossCents: p.totalGrossCents,
       vatRateBp: p.vatRateBp,

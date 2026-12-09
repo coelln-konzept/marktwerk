@@ -1,4 +1,5 @@
 import { addDays, daysBetween, isoDate } from "../dates/calendar";
+import { isUuid } from "../text/uuid";
 
 /*
  * Jahresübersicht (Fahrplan R22, research 13 G2): the office's paper wall calendar as a Kalender view. Twelve
@@ -138,8 +139,6 @@ export function yearLegend<M extends YearLegendMarket, E extends YearEvent>(
   return entries;
 }
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 /**
  * The markets switched off in the legend, from the URL (`?ohne=<id>,<id>,einzel`): preset ids and
  * {@link SINGLE_EVENTS_KEY}, anything else dropped, no duplicates, sorted (one URL per selection).
@@ -148,7 +147,7 @@ export function parseHiddenMarkets(value: string | readonly string[] | undefined
   const raw = ([] as string[]).concat(value ?? []).flatMap((v) => v.split(","));
   const keys = raw
     .map((k) => k.trim().toLowerCase())
-    .filter((k) => k === SINGLE_EVENTS_KEY || UUID.test(k));
+    .filter((k) => k === SINGLE_EVENTS_KEY || isUuid(k));
   return [...new Set(keys)].sort();
 }
 

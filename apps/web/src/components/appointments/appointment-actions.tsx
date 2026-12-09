@@ -11,7 +11,7 @@ import {
 } from "@/app/(app)/appointment-actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
-import { guardedCall } from "./guarded-call";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 
 /**
  * "Bearbeiten" and "Archivieren" in the Vorschau of a Besprechung. Archiving has no confirmation dialog: an undo
@@ -37,15 +37,16 @@ export function AppointmentActions({
 }) {
   const t = useTranslations("appointments.vorschau");
   const tToast = useTranslations("appointments.toast");
+  const tErrors = useTranslations("errors");
   const router = useRouter();
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
 
   function archive() {
     startTransition(async () => {
-      const result = await guardedCall(() => archiveAppointmentAction(id));
+      const result = await callAction(() => archiveAppointmentAction(id));
       if (!result.ok) {
-        showError(t("failed"));
+        showError(result.error === NETWORK_ERROR ? tErrors("network") : t("failed"));
         return;
       }
       router.replace(closeHref as never, { scroll: false });
@@ -53,10 +54,10 @@ export function AppointmentActions({
         message: t("archived", { title }),
         actionLabel: tToast("undo"),
         onAction: async () => {
-          const undone = await guardedCall(() => restoreAppointmentAction(id));
+          const undone = await callAction(() => restoreAppointmentAction(id));
           if (undone.ok) router.replace(reopenHref as never, { scroll: false });
           if (undone.ok) showToast({ message: t("restored", { title }) });
-          else showError(t("failed"));
+          else showError(undone.error === NETWORK_ERROR ? tErrors("network") : t("failed"));
         },
       });
     });

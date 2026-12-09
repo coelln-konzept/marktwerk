@@ -44,8 +44,3 @@ export function formatPhone(stored: string): string {
   const area = mobile || !TWO_DIGIT_AREA_CODES.has(national.slice(0, 2)) ? 3 : 2;
   return `+49 ${national.slice(0, area)} ${national.slice(area)}`;
 }
-
-/** True when `value` is a German number in E.164 form as produced by `normalizePhone`. */
-export function isGermanE164(value: string): boolean {
-  return /^\+49[1-9]\d{5,12}$/.test(value);
-}

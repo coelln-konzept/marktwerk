@@ -1,14 +1,5 @@
 import { can, ROLES } from "@marktwerk/core";
-import {
-  ChevronRight,
-  CircleCheck,
-  CircleOff,
-  Info,
-  Lock,
-  TriangleAlert,
-  UserPlus,
-  Users,
-} from "lucide-react";
+import { ChevronRight, CircleCheck, CircleOff, Lock, TriangleAlert, Users } from "lucide-react";
 import type { Metadata } from "next";
 import { getLocale, getTranslations } from "next-intl/server";
 import { formatInstant } from "@/components/event-detail/format-instant";
@@ -20,6 +11,7 @@ import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
+import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { listLinkableStaff, listUsers } from "@/server/queries/settings";
 import { requirePermission } from "@/server/session";
@@ -75,22 +67,11 @@ export default async function UsersSettingsPage() {
     >
       <SettingsHeader />
 
-      <div className="flex flex-col gap-2">
-        <p className="m-0 flex items-center gap-2 text-muted-foreground text-small">
-          <Info aria-hidden className="size-4 shrink-0" />
+      <div className="flex flex-wrap items-center justify-between gap-2 text-small">
+        <p className="m-0 text-muted-foreground">
           {canManage ? t("users.subtitle", { count: users.length }) : t("users.readOnly")}
         </p>
-        {/* Product decision open (invitation email vs. initial password): until then, say how it works today. */}
-        {canManage && (
-          <p className="m-0 flex items-start gap-2 text-muted-foreground text-small">
-            <UserPlus aria-hidden className="mt-0.5 size-4 shrink-0" />
-            <span>
-              <span className="font-semibold text-foreground-2">{t("users.inviteTitle")}:</span>{" "}
-              {t("users.inviteHow")}
-            </span>
-          </p>
-        )}
-        <details className="group max-w-3xl text-small">
+        <details className="group">
           <summary className="inline-flex cursor-pointer list-none items-center gap-1.5 rounded-md font-medium text-accent-soft-foreground hover:underline focus-visible:outline-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
             <ChevronRight
               aria-hidden
@@ -121,7 +102,7 @@ export default async function UsersSettingsPage() {
               <tr>
                 <TH>{t("users.cols.user")}</TH>
                 <TH>{t("users.cols.role")}</TH>
-                <TH>{t("users.cols.staff")}</TH>
+                {isModuleVisible("team") && <TH>{t("users.cols.staff")}</TH>}
                 <TH>{t("users.cols.lastSignIn")}</TH>
                 <TH>{t("users.cols.status")}</TH>
                 {canManage && <TH className="text-right">{t("users.cols.actions")}</TH>}
@@ -132,7 +113,6 @@ export default async function UsersSettingsPage() {
                 const isMe = u.id === me.id;
                 const locked = u.id === lastOwnerId;
                 const lockId = `lock-${u.id}`;
-                const roleHintId = `role-hint-${u.id}`;
                 const staffOptions = staff
                   .filter((s) => s.userId === null || s.userId === u.id)
                   .map(({ id, displayName }) => ({ id, displayName }));
@@ -170,14 +150,8 @@ export default async function UsersSettingsPage() {
                             role={u.role}
                             isMe={isMe}
                             locked={locked}
-                            describedBy={locked ? `${roleHintId} ${lockId}` : roleHintId}
+                            describedBy={locked ? lockId : undefined}
                           />
-                          <p
-                            id={roleHintId}
-                            className="m-0 mt-1 max-w-64 text-muted-foreground text-tiny max-sm:max-w-none"
-                          >
-                            {t(`users.roleHints.${u.role as "owner"}`)}
-                          </p>
                           {locked && (
                             // Short visible label on wide screens (full text as tooltip); phones have no
                             // tooltip and room for the sentence. Screen readers get the sentence once.
@@ -200,25 +174,27 @@ export default async function UsersSettingsPage() {
                         </span>
                       )}
                     </TD>
-                    <TD className={cn(CARD_CELL, "max-sm:col-span-2")}>
-                      <PhoneLabel control={canManage}>{t("users.cols.staff")}</PhoneLabel>
-                      {canManage ? (
-                        <StaffLinkSelect
-                          userId={u.id}
-                          name={u.name}
-                          staffId={u.staffMember?.id ?? null}
-                          options={staffOptions}
-                        />
-                      ) : (
-                        (u.staffMember?.displayName ?? none)
-                      )}
-                      {u.role === "field" && !u.staffMember && (
-                        <p className="m-0 mt-1 flex items-center gap-1 text-status-warn text-tiny">
-                          <TriangleAlert aria-hidden className="size-3 shrink-0" />
-                          {t("users.fieldNoStaff")}
-                        </p>
-                      )}
-                    </TD>
+                    {isModuleVisible("team") && (
+                      <TD className={cn(CARD_CELL, "max-sm:col-span-2")}>
+                        <PhoneLabel control={canManage}>{t("users.cols.staff")}</PhoneLabel>
+                        {canManage ? (
+                          <StaffLinkSelect
+                            userId={u.id}
+                            name={u.name}
+                            staffId={u.staffMember?.id ?? null}
+                            options={staffOptions}
+                          />
+                        ) : (
+                          (u.staffMember?.displayName ?? none)
+                        )}
+                        {u.role === "field" && !u.staffMember && (
+                          <p className="m-0 mt-1 flex items-center gap-1 text-status-warn text-tiny">
+                            <TriangleAlert aria-hidden className="size-3 shrink-0" />
+                            {t("users.fieldNoStaff")}
+                          </p>
+                        )}
+                      </TD>
+                    )}
                     <TD
                       className={cn(
                         CARD_CELL,

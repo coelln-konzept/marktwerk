@@ -12,8 +12,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction } from "@/lib/call-action";
 import { FieldError, FormErrorSummary, useFieldErrors } from "./field-errors";
-import { SELECT_CLASS, useErrorText } from "./shared";
+import { useErrorText } from "./shared";
 
 const SEVERITIES = ["minor", "major", "critical"] as const;
 
@@ -91,13 +93,15 @@ export function ReportIssueButton({
     if (title.trim() === "") found.title = textOf("invalid_name");
     if (Object.keys(found).length > 0) return show(found, ORDER);
     startTransition(async () => {
-      const result = await reportIssueAction({
-        vehicleId: vehicle,
-        title,
-        description: description || null,
-        severity,
-        reportedByStaffMemberId: reporter || null,
-      });
+      const result = await callAction(() =>
+        reportIssueAction({
+          vehicleId: vehicle,
+          title,
+          description: description || null,
+          severity,
+          reportedByStaffMemberId: reporter || null,
+        }),
+      );
       if (!result.ok) {
         show({ [FIELD_OF[result.error] ?? "form"]: textOf(result.error) }, ORDER);
         return;
@@ -111,7 +115,7 @@ export function ReportIssueButton({
         message: ti("saved"),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await withdrawIssueAction(id);
+          const undone = await callAction(() => withdrawIssueAction(id));
           if (!undone.ok) return showError(errorText(undone.error));
           // Still on the photo step of this very report: that step has nothing left to attach to.
           if (reportedRef.current === id) setOpen(false);

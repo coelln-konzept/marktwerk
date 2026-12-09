@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { callAction } from "@/lib/call-action";
 import { useErrorText } from "./shared";
 
 export type RowValues = {
@@ -137,9 +138,9 @@ function RowForm({ zone, row, onClose }: { zone: ZoneRef; row?: RowValues; onClo
       water,
     };
     startTransition(async () => {
-      const result = row
-        ? await updateRowAction(row.id, input)
-        : await addRowAction(zone.id, input);
+      const result = await callAction(async () =>
+        row ? await updateRowAction(row.id, input) : await addRowAction(zone.id, input),
+      );
       if (!result.ok) {
         fail(result.error);
         return;

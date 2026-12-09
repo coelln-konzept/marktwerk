@@ -2,7 +2,7 @@ import "server-only";
 import {
   type AnchorKey,
   addDays,
-  berlinDay,
+  businessDate,
   type CandidateCheck,
   CLOSED_TASK_STATUSES,
   can,
@@ -20,25 +20,20 @@ import {
   validateSchedule,
 } from "@marktwerk/core";
 import type { EventStatus } from "@marktwerk/core/events/lifecycle";
-import {
-  event,
-  eventAnchor,
-  eventPermit,
-  eventType,
-  permit,
-  staffMember,
-  task,
-  venue,
-} from "@marktwerk/db/schema";
-import { and, asc, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
+import { isUuid } from "@marktwerk/core/text/uuid";
+import { event, eventAnchor, eventType, staffMember, task, venue } from "@marktwerk/db/schema";
+import { and, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "../../lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { scheduledEventsBetween } from "./events";
 import { PayrollInputError } from "./payroll";
-import { ensureSeasonsTx, planSeasonShiftForMove, syncSeasonsTx } from "./seasons";
+import {
+  flagPermitsOnDateChange,
+  planEventPermitsOnMove,
+  updateEventPermitsOnMove,
+} from "./permit-sync";
 import { moveNeedsTx, rebuildNeedsTx } from "./staffing";
 import {
   notifyDatesShifted,
@@ -75,13 +70,11 @@ export class EventDetailsInputError extends Error {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-const UUID = /^[0-9a-f-]{36}$/i;
-
 /** A shift a move set back to angefragt and the version it wrote; the undo restores it only at that version. */
 export type ResetShift = { id: string; version: number };
 
 async function lockEvent(tx: Tx, id: string) {
-  if (!UUID.test(id)) throw new EventDetailsInputError("not_found");
+  if (!isUuid(id)) throw new EventDetailsInputError("not_found");
   const [row] = await tx
     .select()
     .from(event)
@@ -172,7 +165,7 @@ export async function updateEventFacts(
     // people and per-day edits (also their times), new parts get needs, needs of a removed part go.
     // A finished event gets no new open needs for its past days.
     const rebuilt =
-      changes.schedule && current.endsOn >= (opts.today ?? todayIn())
+      changes.schedule && current.endsOn >= (opts.today ?? businessDate())
         ? await inOpenPayroll(() =>
             rebuildNeedsTx(tx, actor, id, { startsOn: current.startsOn, durationDays }, "schedule"),
           )
@@ -265,17 +258,6 @@ export type EventSchedulePreview = {
   /** How many of them would be overdue after the change (new due day before today). */
   tasksOverdueAfter: number;
   /**
-   * Season tasks (research 13 §6.2) whose due date moves because the season's first or last date changes, same
-   * shape as `shifting`; not part of `tasksShifting`.
-   */
-  seasonShifting: {
-    id: string;
-    title: string;
-    from: string | null;
-    to: string;
-    overdue: boolean;
-  }[];
-  /**
    * Open tasks with a due date that stay where they are (UX-046): set by hand (`manual`) or without a rule
    * (`noRule`); `afterEnd` of them fall after the new last day.
    */
@@ -283,9 +265,11 @@ export type EventSchedulePreview = {
   /** Names of the people told in-app about their moved tasks (never the person who moves). */
   notified: string[];
   /**
-   * Permits of this event still to apply for: their "Antrag bis" stays as it is (UX-D3 is open), so the
-   * preview names them instead of letting the deadline stay silently.
+   * The date's own permits still to apply for whose "Antrag bis" follows the new first day (UX-D3, ADR 0026), old →
+   * new. Empty when the first day stays.
    */
+  permitsMoving: { id: string; title: string; from: string | null; to: string }[];
+  /** The date's own permits still to apply for whose "Antrag bis" stays: made by hand, without a Markt blueprint. */
   permitsKept: { id: string; title: string; applyBy: string }[];
 };
 
@@ -309,7 +293,8 @@ function target(current: EventRow, change: ScheduleChange) {
 /** A new first day picked in "Verschieben" must lie in the plausible range (UX-041; the undo may go back). */
 function checkNewFirstDay(startsOn: string) {
   if (!isIsoDate(startsOn)) throw new EventDetailsInputError("invalid_date");
-  if (!isEventDateInRange(startsOn, todayIn())) throw new EventDetailsInputError("out_of_range");
+  if (!isEventDateInRange(startsOn, businessDate()))
+    throw new EventDetailsInputError("out_of_range");
 }
 
 /** Open, dated tasks of the event that a change of dates leaves where they are (not in `shifted`). */
@@ -336,27 +321,9 @@ async function keptTasks(eventId: string, shifted: ShiftedTask[], endsOn: string
     if (r.dueOverridden) kept.manual++;
     else if (r.anchorKey === null || r.offsetDays === null) kept.noRule++;
     else continue; // follows its anchor, the date just stays the same
-    if (r.dueAt && berlinDay(r.dueAt) > endsOn) kept.afterEnd++;
+    if (r.dueAt && businessDate(r.dueAt) > endsOn) kept.afterEnd++;
   }
   return kept;
-}
-
-/** Permits of the event not applied for yet, with their "Antrag bis" (which a move leaves as it is). */
-async function permitsToApply(eventId: string) {
-  const rows = await db
-    .select({ id: permit.id, title: permit.title, applyBy: permit.applyBy })
-    .from(eventPermit)
-    .innerJoin(permit, eq(permit.id, eventPermit.permitId))
-    .where(
-      and(
-        eq(eventPermit.eventId, eventId),
-        isNull(permit.archivedAt),
-        isNotNull(permit.applyBy),
-        inArray(permit.status, ["not_started", "preparing"]),
-      ),
-    )
-    .orderBy(asc(permit.applyBy), asc(permit.title));
-  return rows.flatMap((r) => (r.applyBy ? [{ id: r.id, title: r.title, applyBy: r.applyBy }] : []));
 }
 
 async function staffNames(ids: string[]) {
@@ -382,8 +349,8 @@ export async function previewEventSchedule(
   change: ScheduleChange,
 ): Promise<EventSchedulePreview> {
   if (!can(actor.role, "event", "write")) forbidden();
-  if (!UUID.test(id)) throw new EventDetailsInputError("not_found");
-  if (change.venueId !== undefined && !UUID.test(change.venueId))
+  if (!isUuid(id)) throw new EventDetailsInputError("not_found");
+  if (change.venueId !== undefined && !isUuid(change.venueId))
     throw new EventDetailsInputError("invalid_venue");
   const current = await db.query.event.findFirst({
     where: and(eq(event.id, id), isNull(event.archivedAt)),
@@ -417,18 +384,15 @@ export async function previewEventSchedule(
   const shifted = unchanged
     ? []
     : await planTaskShift(db, { eventId: id }, new Map([...old, ...Object.entries(anchors)]));
-  const seasonShifted = unchanged
-    ? []
-    : await planSeasonShiftForMove(db, current, { startsOn: next.startsOn, endsOn: next.endsOn });
-  const today = todayIn();
+  const today = businessDate();
   const toRows = (list: ShiftedTask[]) =>
     list
       .map((s) => {
-        const to = berlinDay(s.to);
+        const to = businessDate(s.to);
         return {
           id: s.id,
           title: s.title,
-          from: s.from ? berlinDay(s.from) : null,
+          from: s.from ? businessDate(s.from) : null,
           to,
           overdue: to < today,
         };
@@ -436,13 +400,16 @@ export async function previewEventSchedule(
       .sort((a, b) => a.to.localeCompare(b.to) || a.title.localeCompare(b.title, "de"));
   const shifting = toRows(shifted);
   const datesChange = next.startsOn !== current.startsOn || next.endsOn !== current.endsOn;
-  const [kept, notified, permitsKept] = datesChange
+  const [kept, notified] = datesChange
     ? await Promise.all([
         keptTasks(id, shifted, next.endsOn),
         staffNames(shiftedTaskRecipients(actor, shifted)),
-        next.startsOn !== current.startsOn ? permitsToApply(id) : [],
       ])
-    : [{ manual: 0, noRule: 0, afterEnd: 0 }, [], []];
+    : [{ manual: 0, noRule: 0, afterEnd: 0 }, []];
+  const permits =
+    next.startsOn !== current.startsOn
+      ? await planEventPermitsOnMove(db, id, next.startsOn)
+      : { moving: [], kept: [] };
 
   return {
     status: current.status,
@@ -455,12 +422,14 @@ export async function previewEventSchedule(
     tasksShifting: shifting.length,
     shifting,
     tasksOverdueAfter: shifting.filter((s) => s.overdue).length,
-    seasonShifting: toRows(seasonShifted),
     kept,
     notified,
-    permitsKept,
+    permitsMoving: permits.moving,
+    permitsKept: permits.kept,
   };
 }
+
+const seasonOf = (day: string) => Number(day.slice(0, 4));
 
 /** "Verschieben": the preview for a new first day. */
 export async function previewEventMove(actor: Actor, id: string, startsOn: string) {
@@ -472,21 +441,17 @@ export async function previewEventMove(actor: Actor, id: string, startsOn: strin
  * The one place that changes the days of an event (CLAUDE.md: anchor shifts): first/last day, season and
  * the four named dates (booking cut-off = Monday before). Other anchors (custom ones, later the permit
  * decision) stay. Open tasks that follow their anchor (not done, due date not set by hand) get their
- * new due date here too (M2), and so do the season tasks when the season's first or last date changes (R10;
- * moving into another year makes sure that year's Saison record exists). Returns the anchor diff for the audit
- * entry and the tasks that moved.
+ * new due date here too (M2). Returns the anchor diff for the audit entry and the tasks that moved.
  */
 async function applySchedule(
   tx: Tx,
   actor: Actor,
   current: EventRow,
   next: { startsOn: string; endsOn: string; durationDays: number },
-  cause: "event_move" | "event_update",
   opts: { restoreConfirmed?: readonly ResetShift[] } = {},
 ): Promise<{
   anchors: Record<string, { from: string | null; to: string }>;
   shifted: ShiftedTask[];
-  seasonShifted: number;
   confirmationsReset: number;
   resetShifts: ResetShift[];
   confirmationsRestored: number;
@@ -522,6 +487,7 @@ async function applySchedule(
     tx,
     { eventId: current.id },
     new Map([...old, ...Object.entries(anchors)]),
+    actor.id,
   );
   const staffingMove = await inOpenPayroll(() =>
     moveNeedsTx(tx, actor, current.id, daysBetween(current.startsOn, next.startsOn), {
@@ -538,31 +504,9 @@ async function applySchedule(
           }),
         )
       : undefined;
-  let seasonShifted = 0;
-  if (current.presetId) {
-    const nextSeason = Number(next.startsOn.slice(0, 4));
-    if (nextSeason !== current.season)
-      await ensureSeasonsTx(
-        tx,
-        actor,
-        [{ presetId: current.presetId, season: nextSeason }],
-        "event_move",
-      );
-    const synced = await syncSeasonsTx(
-      tx,
-      actor,
-      [
-        { presetId: current.presetId, season: current.season },
-        { presetId: current.presetId, season: nextSeason },
-      ],
-      cause,
-    );
-    seasonShifted = synced.reduce((n, s) => n + s.shifted.length, 0);
-  }
   return {
     anchors: diff,
     shifted,
-    seasonShifted,
     confirmationsReset: staffingMove.reset.length,
     resetShifts: staffingMove.reset,
     confirmationsRestored: staffingMove.restored.length,
@@ -587,6 +531,10 @@ async function inOpenPayroll<T>(run: () => Promise<T>): Promise<T> {
  * against a concurrent move (and makes the undo toast safe). Warnings never block. The undo takes back the
  * move's notices that are still unread instead of sending a second one (UX-046); people who already read
  * theirs are told about the way back.
+ *
+ * UX-D3 / ADR 0026: the "Antrag bis" of the date's own open permits from a Markt blueprint follows the new first day
+ * (`updateEventPermitsOnMove`); permits made by hand keep theirs. The undo is a move back, so it computes them again
+ * from the blueprint. Season permits and bundles are flagged "Termine geändert" instead.
  */
 export async function moveEvent(
   actor: Actor,
@@ -599,10 +547,11 @@ export async function moveEvent(
   from: string;
   to: string;
   tasksShifted: number;
-  seasonTasksShifted: number;
   confirmationsReset: number;
   /** The shifts that went from bestätigt to angefragt; the undo passes them back as `restoreConfirmed`. */
   resetShifts: ResetShift[];
+  /** Permits whose "Antrag bis" moved with the date (or went back with the undo). */
+  permitsShifted: number;
 }> {
   if (!can(actor.role, "event", "write")) forbidden();
   if (options.undo) {
@@ -619,27 +568,25 @@ export async function moveEvent(
         from: current.startsOn,
         to: startsOn,
         tasksShifted: 0,
-        seasonTasksShifted: 0,
         confirmationsReset: 0,
         resetShifts: [],
+        permitsShifted: 0,
       };
 
     const next = target(current, { startsOn });
+    const nextSeason = seasonOf(next.startsOn);
     const restoreConfirmed = options.undo
       ? (options.restoreConfirmed ?? [])
-          .filter(
-            (x) => x && typeof x === "object" && UUID.test(x.id) && Number.isInteger(x.version),
-          )
+          .filter((x) => x && typeof x === "object" && isUuid(x.id) && Number.isInteger(x.version))
           .slice(0, 1000)
       : [];
-    const {
-      anchors,
-      shifted,
-      seasonShifted,
-      confirmationsReset,
-      resetShifts,
-      confirmationsRestored,
-    } = await applySchedule(tx, actor, current, next, "event_move", { restoreConfirmed });
+    const { anchors, shifted, confirmationsReset, resetShifts, confirmationsRestored } =
+      await applySchedule(tx, actor, current, next, { restoreConfirmed });
+    const permitsMoved = await updateEventPermitsOnMove(tx, id, next.startsOn, nextSeason);
+    await flagPermitsOnDateChange(tx, current.presetId, current.season);
+    if (nextSeason !== current.season) {
+      await flagPermitsOnDateChange(tx, current.presetId, nextSeason);
+    }
     const retracted = options.undo
       ? await retractDatesShifted(tx, { id, from: next.startsOn, to: current.startsOn })
       : new Set<string>();
@@ -654,9 +601,9 @@ export async function moveEvent(
           to: { startsOn: next.startsOn, endsOn: next.endsOn },
           anchors,
           ...(shifted.length > 0 ? { tasksShifted: shifted.length } : {}),
-          ...(seasonShifted > 0 ? { seasonTasksShifted: seasonShifted } : {}),
           ...(confirmationsReset > 0 ? { confirmationsReset } : {}),
           ...(confirmationsRestored > 0 ? { confirmationsRestored } : {}),
+          ...(permitsMoved.length > 0 ? { permits: permitsMoved } : {}),
           ...(options.undo ? { undo: true } : {}),
         },
       },
@@ -666,9 +613,9 @@ export async function moveEvent(
       from: current.startsOn,
       to: next.startsOn,
       tasksShifted: shifted.length,
-      seasonTasksShifted: seasonShifted,
       confirmationsReset,
       resetShifts,
+      permitsShifted: permitsMoved.length,
     };
   });
 }
@@ -709,8 +656,8 @@ export async function updateEventBasics(
   const name = next.name.trim().replace(/\s+/g, " ");
   if (name === "" || name.length > MAX_NAME_LENGTH)
     throw new EventDetailsInputError("invalid_name");
-  if (!UUID.test(next.venueId)) throw new EventDetailsInputError("invalid_venue");
-  if (!UUID.test(next.eventTypeId)) throw new EventDetailsInputError("invalid_type");
+  if (!isUuid(next.venueId)) throw new EventDetailsInputError("invalid_venue");
+  if (!isUuid(next.eventTypeId)) throw new EventDetailsInputError("invalid_type");
 
   return db.transaction(async (tx) => {
     const current = await lockEvent(tx, id);
@@ -772,7 +719,7 @@ export async function updateEventBasics(
       .set({ name, venueId: schedule.venueId, eventTypeId: next.eventTypeId })
       .where(eq(event.id, id));
     const applied = changes.durationDays
-      ? await applySchedule(tx, actor, current, schedule, "event_update")
+      ? await applySchedule(tx, actor, current, schedule)
       : undefined;
     const anchors = applied?.anchors;
     const shifted = applied?.shifted ?? [];
@@ -786,9 +733,6 @@ export async function updateEventBasics(
           changes,
           ...(anchors ? { anchors } : {}),
           ...(shifted.length > 0 ? { tasksShifted: shifted.length } : {}),
-          ...(applied && applied.seasonShifted > 0
-            ? { seasonTasksShifted: applied.seasonShifted }
-            : {}),
           ...(applied && applied.needsRemoved > 0 ? { needsRemoved: applied.needsRemoved } : {}),
           ...(applied && applied.shiftsUnlinked > 0
             ? { shiftsUnlinked: applied.shiftsUnlinked }

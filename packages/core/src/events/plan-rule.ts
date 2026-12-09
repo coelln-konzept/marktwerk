@@ -240,3 +240,15 @@ export function suggestPlanRule(
     regular: matching.length >= MIN_REGULAR_RUNS && hits * 2 >= ruleStarts.length,
   };
 }
+
+/**
+ * The days a shift-click in the "Markt planen" calendar adds, from the last clicked day `from` to `to` (either
+ * order): every day in between on the weekday of either end. Same weekday: that weekday every week ("jeden
+ * Sonntag"); Saturday to a later Sunday: every Saturday and Sunday in between, so a weekend market takes all
+ * its weekends in one go (AU25; it used to add nothing when the weekdays differed).
+ */
+export function shiftClickDays(from: string, to: string): string[] {
+  const [a, b] = from <= to ? [from, to] : [to, from];
+  const days = new Set([weekday(from), weekday(to)]);
+  return eachDay(a, b).filter((d) => days.has(weekday(d)));
+}

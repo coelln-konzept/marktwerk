@@ -9,7 +9,8 @@ import { listLinkedDocuments } from "@/server/queries/documents";
 import { getTaskDetail } from "@/server/queries/tasks";
 import { createVehicle, reportVehicleIssue } from "@/server/services/company";
 import { archiveDocument, createDocument } from "@/server/services/documents";
-import { setTaskStatus, TaskInputError } from "@/server/services/tasks";
+import { setTaskStatus } from "@/server/services/task-status";
+import { TaskInputError } from "@/server/services/tasks";
 import { createLocalStorage, setStorageForTests } from "@/server/storage";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { asStaff, getTask, insertEvent, insertTask, TODAY } from "../helpers/tasks";
@@ -124,9 +125,12 @@ describe("task evidence", () => {
       link: { taskId: t.id },
       kind: "photo",
     });
-    await setTaskStatus(owner, t.id, "done", {}, clock);
+    // A photo is all it asks for: no attachment needed.
+    expect(await missingOf(setTaskStatus(owner, t.id, "done", {}, clock))).toBeNull();
+    expect((await getTask(t.id)).status).toBe("done");
     const plain = await insertTask({ title: "Nichts nötig", eventId });
-    await setTaskStatus(owner, plain.id, "done", {}, clock);
+    expect(await missingOf(setTaskStatus(owner, plain.id, "done", {}, clock))).toBeNull();
+    expect((await getTask(plain.id)).status).toBe("done");
   });
 
   it("the drawer's data lists the files and which evidence is given", async () => {
@@ -164,9 +168,9 @@ describe("permit and event documents", () => {
     const [row] = await db
       .insert(permit)
       .values({
-        venueId: cat.venue.id,
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
         category: "city",
-        permitType: "water",
         title: "Wasser",
         season: 2026,
       })

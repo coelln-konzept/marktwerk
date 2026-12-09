@@ -15,6 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { cn } from "@/lib/utils";
 import { TEXTAREA_CLASS } from "./textarea-class";
 
@@ -42,8 +43,13 @@ export function RulesDialog({
   const [online, setOnline] = useState(rules.onlineBookingAllowed);
   const [error, setError] = useState<{ field: string; text: string } | null>(null);
 
+  const tErrors = useTranslations("errors");
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
   const fieldOf = (code: string) =>
     code === "invalid_share" ? "share" : code === "invalid_banned_goods" ? "banned" : "form";
 
@@ -67,7 +73,7 @@ export function RulesDialog({
     };
     setError(null);
     startTransition(async () => {
-      const result = await saveMarketRules(presetId, next);
+      const result = await callAction(() => saveMarketRules(presetId, next));
       if (!result.ok) {
         setError({ field: fieldOf(result.error), text: errorText(result.error) });
         return;
@@ -82,7 +88,7 @@ export function RulesDialog({
         message: t("saved"),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoMarketRules(presetId, previous, saved);
+          const undone = await callAction(() => undoMarketRules(presetId, previous, saved));
           if (undone.ok) showToast({ message: t("reverted") });
           else showError(errorText(undone.error));
         },

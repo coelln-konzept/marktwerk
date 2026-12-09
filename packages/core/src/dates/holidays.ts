@@ -223,11 +223,6 @@ export function quietObservances(year: number, _bundesland: Bundesland = "NW"): 
   ];
 }
 
-/** True for a stiller Feiertag: markets are (mostly) not allowed for at least part of the day. */
-export function isQuietHoliday(holiday: Holiday): holiday is Holiday & { quiet: QuietHours } {
-  return holiday.quiet !== null;
-}
-
 /**
  * Holidays in the inclusive range [from, to], keyed by date in date order. `observances: true` adds the stille Tage that are
  * no holiday (Volkstrauertag, Totensonntag, Heiligabend) for calendars and planning; leave it off wherever the

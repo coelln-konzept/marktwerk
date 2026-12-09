@@ -13,6 +13,8 @@ import {
   undoGeneratedEvents,
 } from "@/server/services/events";
 import { createMarket, type MarketInput, PresetInputError } from "@/server/services/presets";
+import type { StartWith } from "@/server/services/task-sources";
+import { CarryForwardError, type CatchUpPick } from "@/server/services/template-carry-forward";
 import { requirePermission } from "@/server/session";
 
 type Result<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -45,26 +47,30 @@ export async function previewGeneratedEvents(
   }
 }
 
+/** "Erzeugen": `carry` = the catch-up changes ticked in step 3, carried into the template first (spec A3). */
 export async function createEvents(
   presetId: string,
   dates: string[],
   merge = false,
+  carry: CatchUpPick[] = [],
 ): Promise<Result<string[]>> {
   await requirePermission("event", "write");
+  if (carry.length > 0) await requirePermission("template", "write");
   const actor = await getActor();
   try {
-    const created = await createEventsFromPreset(actor, presetId, dates, { merge });
+    const created = await createEventsFromPreset(actor, presetId, dates, { merge, carry });
     refresh();
     return { ok: true, data: created.map((c) => c.id) };
   } catch (error) {
     if (error instanceof EventInputError) return { ok: false, error: error.message };
+    if (error instanceof CarryForwardError) return { ok: false, error: "carry_failed" };
     throw error;
   }
 }
 
-/** "Neue Veranstaltung ohne Vorlage": one planned event from typed data. */
+/** Einzeltermin: one planned event from typed data, its tasks from the "Starten mit" choice (spec B1). */
 export async function createSingleEvent(
-  input: ManualEventInput & { startsOn: string },
+  input: ManualEventInput & { startsOn: string; startWith?: StartWith },
 ): Promise<Result<{ id: string; name: string }>> {
   await requirePermission("event", "write");
   const actor = await getActor();

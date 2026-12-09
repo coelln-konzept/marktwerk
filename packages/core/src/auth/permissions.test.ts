@@ -41,14 +41,6 @@ describe("can", () => {
     expect(can("field", "vendor", "read")).toBe(false);
   });
 
-  it("gives the company-wide notification center to owner and manager only", () => {
-    expect(can("owner", "notification", "manage")).toBe(true);
-    expect(can("manager", "notification", "read")).toBe(true);
-    expect(can("manager", "notification", "manage")).toBe(true);
-    expect(can("staff", "notification", "read")).toBe(false);
-    expect(can("field", "notification", "read")).toBe(false);
-  });
-
   it("lets everyone who works at a date write Fürs-nächste-Mal notes, deleting others' is for the office leads", () => {
     for (const role of ["owner", "manager", "staff", "field"] as const) {
       expect(can(role, "nextTimeNote", "read")).toBe(true);

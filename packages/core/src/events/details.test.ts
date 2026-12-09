@@ -7,7 +7,6 @@ import {
   isEventDateInRange,
   isHappening,
   normalizeClockTime,
-  parseEuroCents,
 } from "./details";
 
 describe("isClockTime", () => {
@@ -36,25 +35,6 @@ describe("normalizeClockTime", () => {
 
   it.each(["", "24", "12:60", "5 PM", "1:5", "abc"])("rejects %j", (input) => {
     expect(normalizeClockTime(input)).toBeNull();
-  });
-});
-
-describe("parseEuroCents", () => {
-  it.each([
-    ["12", 1200],
-    ["12,5", 1250],
-    ["12,50 €", 1250],
-    ["€ 2,50", 250],
-    ["12.50", 1250],
-    ["1.500", 150_000],
-    ["1.234,56", 123_456],
-    ["0", 0],
-  ])("%s → %i cents", (input, cents) => {
-    expect(parseEuroCents(input)).toBe(cents);
-  });
-
-  it.each(["", "abc", "-5", "12,345", "1,2,3", "10000,01"])("rejects %j", (input) => {
-    expect(parseEuroCents(input)).toBeNull();
   });
 });
 

@@ -12,6 +12,7 @@ export const SETTINGS_PATHS = {
   mail: "/einstellungen/mail",
   /** PROTOTYPE (exp/stand-allocation): payment deadline and reminder of the two-step booking. */
   bookings: "/einstellungen/buchungen",
+  permits: "/einstellungen/genehmigungen",
 } as const;
 
 /**
@@ -29,7 +30,7 @@ export async function SettingsHeader({ actions }: { actions?: React.ReactNode })
       />
       <SettingsTabs
         label={t("tabsLabel")}
-        tabs={(["company", "users", "legal", "library", "mail", "bookings"] as const)
+        tabs={(["company", "users", "legal", "mail", "bookings"] as const)
           .filter((key) => key !== "legal" || isModuleVisible("staffPlanning"))
           .filter(
             (key) =>

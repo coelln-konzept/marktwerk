@@ -1,5 +1,6 @@
 import {
   addDays,
+  businessDate,
   CALENDAR_YEAR_MAX,
   CALENDAR_YEAR_MIN,
   can,
@@ -67,8 +68,8 @@ import { VorschauGone } from "@/components/kalender/vorschau-gone";
 import { type YearDotView, YearGrid, type YearMonthView } from "@/components/kalender/year-grid";
 import { YearLegend } from "@/components/kalender/year-legend";
 import { Page, PageHeader } from "@/components/shell/page";
-import { EVENT_TYPE_KEYS, EventTypeSquare } from "@/components/ui/event-type-tag";
-import { Kbd } from "@/components/ui/kbd";
+import { buttonVariants } from "@/components/ui/button";
+import { EVENT_TYPE_KEYS } from "@/components/ui/event-type-tag";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { Panel } from "@/components/ui/panel";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
@@ -78,16 +79,13 @@ import {
   formatMonth,
   formatMonthName,
   formatWeekdayDayMonth,
-  todayIn,
 } from "@/lib/format";
 import { type CalendarHoliday, quietHoursValues } from "@/lib/holidays";
 import { HIDDEN_MODULES, isModuleVisible } from "@/lib/modules";
-import { EVENT_STATUS } from "@/lib/status";
 import { hrefWith, param } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { getActor } from "@/server/actor";
 import { getAppointment, listAppointmentsBetween } from "@/server/queries/appointments";
-import type { CalendarItem } from "@/server/queries/due";
 import { getEvent } from "@/server/queries/events";
 import {
   getSavedLayers,
@@ -98,7 +96,6 @@ import {
 import { getCalendarYear, listLegendMarkets } from "@/server/queries/kalender-year";
 import { getMarketShortCodes } from "@/server/queries/market-short-codes";
 import { requirePermission } from "@/server/session";
-import { getUiState } from "@/server/ui-state";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("nav"))("calendar") };
@@ -148,10 +145,9 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   const tCal = await getTranslations("calendar");
   const tAppt = await getTranslations("appointments");
   const tStatus = await getTranslations("status.event");
-  const tTasks = await getTranslations("tasks");
   const tNotes = await getTranslations("holidayNotes");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
 
   // Layers: explicit in the URL, else the person's saved selection, else everything on.
   const canMine = actor.staffMemberId !== null && isModuleVisible("team");
@@ -159,7 +155,6 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   // "Nur meine Zuständigkeit" is not offered without Team: a saved selection must not narrow silently.
   const layers = canMine ? chosen : { ...chosen, mine: false };
   const vorschauAppointment = appointmentVorschauId(param(sp.vorschau));
-  const layersOpen = await getUiState("calendarLayers");
 
   // View: an explicit `?ansicht=` always wins. Without one phones (below md) open in Liste and wider
   // screens in Monat (decision 2026-10-28); the width comes from a cookie that `ViewDefault` keeps in
@@ -226,6 +221,13 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
             { ...layers, deadlines: available },
             today,
             HIDDEN_MODULES,
+            // A permit entry sorts as "Antrag: Genehmigung · Ort", among the other layers' titles.
+            (item) =>
+              item.permitStep
+                ? t(`permitTitle.${item.permitStep}`, {
+                    title: [item.title, item.meta].filter(Boolean).join(" · "),
+                  })
+                : item.title,
           ),
       listVenueOptions(actor),
       appointmentsAllowed ? listAppointmentsBetween(from, to) : Promise.resolve([]),
@@ -286,12 +288,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
       ];
 
   // Same-day, same-kind items collapse into one summary ("70 Genehmigungen: Entscheidung erwartet");
-  // single entries put the object first and the verb last. A season task names its market and season after
-  // the title ("Termine planen · Flohmarkt Bilk · Saison 2027", research 13 §6.3).
-  const seasonLabel = (i: CalendarItem) =>
-    i.season
-      ? tTasks("seasonContext", { name: i.season.name, year: String(i.season.year) })
-      : undefined;
+  // single entries put the object first and the verb last.
   const display: DisplayItem[] = groupDeadlines(deadlines).map((item) => {
     const kind = item.group ? item.group.kind : deadlineKind(item);
     const kindLabel = kind ? t(`permitKind.${kind}`) : undefined;
@@ -300,7 +297,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
         ...item,
         text: deadlineText(item),
         shortText: deadlineShortText(item),
-        kindLabel: kindLabel ?? seasonLabel(item),
+        kindLabel,
       };
     const { count } = item.group;
     const text =
@@ -312,7 +309,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
     const members = item.group.members.map((m) => ({
       key: m.id,
       href: m.href,
-      text: [deadlineText(m), seasonLabel(m)].filter(Boolean).join(" · "),
+      text: deadlineText(m),
     }));
     return { ...item, text, kindLabel, members };
   });
@@ -593,9 +590,6 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   const pill =
     "inline-flex min-h-8 items-center rounded-lg border border-input bg-card px-3 font-medium hover:bg-hover";
 
-  const PlannedIcon = EVENT_STATUS.planned.icon;
-  const ConfirmedIcon = EVENT_STATUS.confirmed.icon;
-
   const toolbar = (
     <>
       <nav aria-label={t("nav")} className="flex flex-wrap items-center gap-2">
@@ -624,7 +618,6 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
         label={t("view")}
         items={[
           { key: "monat", label: t("views.monat"), href: monthHref, active: view === "monat" },
-          { key: "liste", label: t("views.liste"), href: listHref, active: view === "liste" },
           { key: "jahr", label: t("views.jahr"), href: yearHref, active: view === "jahr" },
         ]}
       />
@@ -768,12 +761,33 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
     <Page crumbs={[{ label: tNav("calendar") }]} wide className="print:gap-0 print:p-0!">
       {/* Printing (the Jahresübersicht replaces the paper wall calendar) leaves the page chrome out. */}
       <div className="print:hidden">
-        <PageHeader title={tNav("calendar")} subtitle={t("subtitle")} />
+        <PageHeader
+          title={tNav("calendar")}
+          subtitle={t("subtitle")}
+          actions={
+            canCreateAppointment && (
+              <Link
+                href={
+                  hrefWith(PATH, sp, {
+                    neu: APPOINTMENT_PARAM,
+                    bearbeiten: undefined,
+                    datum: undefined,
+                  }) as never
+                }
+                scroll={false}
+                className={buttonVariants({ variant: "default" })}
+              >
+                <CalendarClock aria-hidden className="size-4" />
+                {tAppt("title")}
+              </Link>
+            )
+          }
+        />
       </div>
 
       <LayerPanel
         toolbar={toolbar}
-        defaultOpen={layersOpen}
+        defaultOpen={false}
         layers={layers}
         counts={counts}
         typeKeys={[...EVENT_TYPE_KEYS]}
@@ -885,39 +899,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
           )}
         {!isYear && (
           <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-tiny">
-            {EVENT_TYPE_KEYS.filter((k) => layers.types.includes(k)).map((k) => (
-              <span key={k} className="inline-flex items-center gap-1">
-                <EventTypeSquare typeKey={k} className="size-2" />
-                {t(`layers.types.${k}`)}
-              </span>
-            ))}
-            {layers.deadlines
-              .filter((l) => available.includes(l))
-              .filter((l) => l !== "appointments" || showAppointments)
-              .map((l) => {
-                const Icon = LAYER_ICONS[l];
-                return (
-                  <span key={l} className="inline-flex items-center gap-1">
-                    <Icon aria-hidden className="size-3" />
-                    {t(`layers.deadline.${l}`)}
-                  </span>
-                );
-              })}
-            <span className="inline-flex items-center gap-1">
-              <PlannedIcon aria-hidden className="size-3" />
-              {tStatus("planned")}
-            </span>
-            <span className="inline-flex items-center gap-1">
-              <ConfirmedIcon aria-hidden className="size-3" />
-              {tStatus("confirmed")}
-            </span>
             <span className="text-status-warn">{t("legend.weekend")}</span>
-            {layers.holidays && (
-              <span className="inline-flex items-center gap-1">
-                <span aria-hidden className="size-2.5 rounded-[2px] bg-status-critical-dot" />
-                {t("legend.holiday")}
-              </span>
-            )}
             {anyQuiet && (
               <span className="inline-flex items-center gap-1 text-status-warn">
                 <TriangleAlert aria-hidden className="size-3" />
@@ -927,17 +909,6 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
             <span>{t("legend.cancelled")}</span>
           </p>
         )}
-        <p className="m-0 text-right text-muted-foreground text-tiny touch:hidden print:hidden">
-          {t.rich("keys", { k: (chunks) => <Kbd>{chunks}</Kbd> })}
-          {view === "monat" && (
-            <>
-              {" · "}
-              {t.rich(canCreateAppointment ? "gridKeysAdd" : "gridKeys", {
-                k: (chunks) => <Kbd>{chunks}</Kbd>,
-              })}
-            </>
-          )}
-        </p>
       </LayerPanel>
 
       {vorschauAppointment && appointmentGone && (

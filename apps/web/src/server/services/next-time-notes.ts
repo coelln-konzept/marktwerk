@@ -1,14 +1,13 @@
 import "server-only";
 import { can, nextTimeNoteProblem, normalizeNextTimeNote } from "@marktwerk/core";
-import { event, eventSeason, nextTimeNote, task } from "@marktwerk/db/schema";
+import { isUuid } from "@marktwerk/core/text/uuid";
+import { event, nextTimeNote, task } from "@marktwerk/db/schema";
 import { and, eq, exists, type SQL, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { visibleTasks } from "../task-scope";
 import { audit } from "./audit";
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
  * Error codes: `empty`, `too_long` (the text), `not_found` (note, date, task or market missing or not visible),
@@ -46,24 +45,22 @@ type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function resolveTarget(tx: Tx, actor: Actor, target: NextTimeNoteTarget): Promise<Resolved> {
   if (target.taskId !== undefined) {
-    if (!UUID.test(target.taskId)) throw new NextTimeNoteInputError("not_found");
+    if (!isUuid(target.taskId)) throw new NextTimeNoteInputError("not_found");
     const [row] = await tx
       .select({
         eventId: task.eventId,
         eventPresetId: event.presetId,
-        seasonPresetId: eventSeason.presetId,
       })
       .from(task)
       .leftJoin(event, eq(event.id, task.eventId))
-      .leftJoin(eventSeason, eq(eventSeason.id, task.seasonId))
       .where(and(eq(task.id, target.taskId), visibleTasks(actor)));
     if (!row) throw new NextTimeNoteInputError("not_found");
-    const presetId = row.eventPresetId ?? row.seasonPresetId;
+    const presetId = row.eventPresetId;
     if (!presetId) throw new NextTimeNoteInputError("no_market");
     return { presetId, eventId: row.eventId, taskId: target.taskId };
   }
   if (target.eventId !== undefined) {
-    if (!UUID.test(target.eventId)) throw new NextTimeNoteInputError("not_found");
+    if (!isUuid(target.eventId)) throw new NextTimeNoteInputError("not_found");
     const [row] = await tx
       .select({ presetId: event.presetId })
       .from(event)
@@ -74,7 +71,7 @@ async function resolveTarget(tx: Tx, actor: Actor, target: NextTimeNoteTarget): 
   }
   // The market page needs template access; field users only write at their dates.
   if (!can(actor.role, "template", "read")) forbidden();
-  if (!UUID.test(target.presetId)) throw new NextTimeNoteInputError("not_found");
+  if (!isUuid(target.presetId)) throw new NextTimeNoteInputError("not_found");
   const preset = await tx.query.eventPreset.findFirst({
     where: (p, { eq }) => eq(p.id, target.presetId),
     columns: { id: true },
@@ -84,8 +81,8 @@ async function resolveTarget(tx: Tx, actor: Actor, target: NextTimeNoteTarget): 
 }
 
 /**
- * "Fürs nächste Mal notieren" (Fahrplan R25): a short note against the market of a date, a task's date (or its
- * Saison) or the market itself. Permission `nextTimeNote:write` → transaction → audit `next_time_note.create`.
+ * "Fürs nächste Mal notieren" (Fahrplan R25): a short note against the market of a date, a task's date or the
+ * market itself. Permission `nextTimeNote:write` → transaction → audit `next_time_note.create`.
  * The undo of the toast is `deleteNextTimeNote` (its author may always take it back).
  */
 export async function addNextTimeNote(
@@ -118,7 +115,7 @@ export async function addNextTimeNote(
 
 /** The note, locked for the change, if the actor may see it. */
 async function lockNote(tx: Tx, actor: Actor, noteId: string) {
-  if (!UUID.test(noteId)) throw new NextTimeNoteInputError("not_found");
+  if (!isUuid(noteId)) throw new NextTimeNoteInputError("not_found");
   const [row] = await tx
     .select()
     .from(nextTimeNote)

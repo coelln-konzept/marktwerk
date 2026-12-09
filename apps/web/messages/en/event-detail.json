@@ -1,6 +1,5 @@
 {
   "eventDetail": {
-    "kicker": "Event",
     "header": {
       "dateLine": "{date} · {hours} · {week}",
       "dateLineRange": "{from} – {to} · {hours} · {week}",
@@ -24,8 +23,6 @@
       "documents": "Documents",
       "notes": "Notes",
       "history": "History",
-      "milestone": "from {milestone}",
-      "milestoneHint": "Arrives with milestone {milestone}",
       "more": "More"
     },
     "status": {
@@ -229,6 +226,7 @@
       "unknownActor": "System",
       "created": "Created from preset",
       "createdManual": "Created",
+      "createdSeason": "Created with “Plan season”",
       "statusChanged": "Status changed: {from} → {to}",
       "statusUndone": "Status reverted: {from} → {to}",
       "reason": "Reason: {reason}",
@@ -271,10 +269,9 @@
       "statusRestored": "Cancellation lifted: {from} → {to}",
       "tasksCancelled": "{count, plural, one {# task cancelled with it} other {# tasks cancelled with it}}",
       "tasksReopened": "{count, plural, one {# task open again} other {# tasks open again}}",
+      "tasksShifted": "{count, plural, one {# task moved} other {# tasks moved}}",
       "shiftsCancelled": "{count, plural, one {# shift cancelled} other {# shifts cancelled}}",
       "shiftsRestored": "{count, plural, one {# shift restored} other {# shifts restored}}",
-      "tasksShifted": "{count, plural, one {# task moved} other {# tasks moved}}",
-      "seasonTasksShifted": "{count, plural, one {# season task moved} other {# season tasks moved}}",
       "confirmationsReset": "{count, plural, one {# confirmation reset} other {# confirmations reset}}",
       "shiftsUnlinked": "{count, plural, one {# shift without a need} other {# shifts without a need}}",
       "needsRemoved": "{count, plural, one {# need removed} other {# needs removed}}"
@@ -377,9 +374,10 @@
         "permitLinks": "{count, plural, one {# link to a permit} other {# links to permits}}",
         "duties": "{count, plural, one {# duty assignment} other {# duty assignments}}",
         "checklists": "{count, plural, one {# checklist} other {# checklists}}",
-        "notes": "the notes"
+        "notes": "the notes",
+        "permits": "{count, plural, one {# permit for this date only} other {# permits for this date only}}"
       },
-      "kept": "This cannot be undone. The permits themselves and “Next time” notes stay."
+      "kept": "This cannot be undone. The other permits and “Next time” notes stay."
     },
     "move": {
       "open": "Move",
@@ -411,23 +409,21 @@
       "tasksShifting": "{count, plural, =0 {No task moves.} one {1 task moves.} other {# tasks move.}}",
       "tasksShiftingNote": "Done tasks and due dates set by hand stay.",
       "movedTasks": "{count, plural, one {1 task moved} other {# tasks moved}}",
+      "movedPermits": "{count, plural, one {1 “apply by” moved} other {# “apply by” dates moved}}",
       "tasksShow": "{count, plural, one {Show # task} other {Show # tasks}}",
       "tasksCaption": "Tasks with their old and new due day",
       "task": "Task",
       "overdueShort": "Overdue",
       "overdueAfter": "{count, plural, one {# task would be overdue afterwards.} other {# tasks would be overdue afterwards.}}",
-      "movedSeasonTasks": "{count, plural, one {1 season task moved} other {# season tasks moved}}",
       "tasksKept": "{count, plural, one {# open task stays} other {# open tasks stay}} on the old day: {detail}. Done tasks stay anyway.",
       "keptManual": "{count} set by hand",
       "keptNoRule": "{count} without a rule",
       "keptAfterEnd": "{count, plural, one {# task that stays is then due only after the event.} other {# tasks that stay are then due only after the event.}}",
-      "seasonShifting": "{count, plural, one {1 season task moves.} other {# season tasks move.}}",
-      "seasonShiftingNote": "The season's first or last date changes.",
-      "seasonShow": "{count, plural, one {Show # season task} other {Show # season tasks}}",
-      "seasonCaption": "Season tasks with their old and new due day",
       "notified": "Notified: {names}.",
       "notifiedNobody": "Nobody is notified: the tasks are not assigned to anyone else.",
-      "permitsKept": "{count, plural, one {“Apply by” does not move:} other {“Apply by” does not move for # permits:}}",
+      "permitsMoving": "{count, plural, one {“Apply by” moves along:} other {“Apply by” of # permits moves along:}}",
+      "permitMoving": "{title}: {from} → {to}",
+      "permitsKept": "{count, plural, one {“Apply by” stays (set by hand):} other {“Apply by” stays for # permits (set by hand):}}",
       "permitKept": "{title} ({date})",
       "movedConfirmations": "{count, plural, one {# confirmation to ask again} other {# confirmations to ask again}}"
     },

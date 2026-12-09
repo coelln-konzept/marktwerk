@@ -2,7 +2,9 @@
 
 import { refresh } from "next/cache";
 import { getActor } from "@/server/actor";
-import { skipPastEventTasks, TaskInputError, undoTaskChanges } from "@/server/services/tasks";
+import { skipPastEventTasks } from "@/server/services/task-status";
+import { undoTaskChanges } from "@/server/services/task-undo";
+import { TaskInputError } from "@/server/services/tasks";
 import { requirePermission } from "@/server/session";
 
 export type CleanupResult<T> = { ok: true; data: T } | { ok: false; error: string };

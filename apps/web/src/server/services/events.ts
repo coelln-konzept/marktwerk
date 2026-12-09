@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   defaultAnchors,
   defaultSchedule,
@@ -14,6 +15,7 @@ import {
   type StaffingRow,
   validateSchedule,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   auditLog,
   type DefaultDuties,
@@ -27,29 +29,26 @@ import {
 } from "@marktwerk/db/schema";
 import { and, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
-import { fillLogbookForEvents } from "./permits";
-import {
-  completeDatesPlanningTx,
-  ensureSeasonsTx,
-  seasonsWithoutDatesTx,
-  syncSeasonsTx,
-} from "./seasons";
+import { resolveNotificationsAbout } from "./notification-cleanup";
+import { archiveUntouchedRunPermits, ensurePermitsForNewEvents } from "./permit-sync";
 import { createNeedsTx } from "./staffing";
 import { instantiateTemplatesForEvents } from "./task-instantiation";
+import { parseStartWith, resolveStartTemplate, type StartWith } from "./task-sources";
+import { type CatchUpPick, carryInTx, cleanPicks } from "./template-carry-forward";
 
 /** At most this many events per run (a full season of one preset is ~10). */
 export const MAX_DATES_PER_RUN = 60;
+
+/** "Saison planen" creates every market's dates in one run (at most 60 per market, see `planSeason`). */
+export const MAX_SEASON_DATES = 400;
 
 /** Events last 1 to 14 days (same limit as presets, db check event_preset_duration). */
 export const MAX_EVENT_DAYS = 14;
 
 const MAX_NAME_LENGTH = 120;
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export class EventInputError extends Error {}
 
@@ -91,7 +90,19 @@ export function validateDates(dates: string[]): string[] {
   return unique;
 }
 
-export type EventSource = "preset" | "manual" | "agreement";
+/**
+ * `validateDates` plus the plannable years (`isInEventDateRange`, UX-041): "Markt planen" refuses a typo like
+ * 9999 or 0001 the way the Einzeltermin does, before anything is written (AU22). Preview and creation share it.
+ */
+export function validatePlannableDates(dates: string[], today: string = businessDate()): string[] {
+  const days = validateDates(dates);
+  if (!days.every((d) => isInEventDateRange(d, today)))
+    throw new EventInputError("date_out_of_range");
+  return days;
+}
+
+/** Where a new event came from (audit `source`): "season" = a market's date made by "Saison planen". */
+export type EventSource = "preset" | "manual" | "agreement" | "season";
 
 /** What every new event is copied from: a preset, or the data typed for a single event. */
 export type EventTemplate = {
@@ -118,7 +129,7 @@ export type EventDay = string | { startsOn: string; durationDays: number };
 /**
  * THE one service path that creates events (CLAUDE.md, data model "Generating events"): copies type,
  * venue, Zeitplan and prices from the template, sets the named anchors and the default duties, all inside
- * the caller's transaction with an audit entry per event. Presets, single events and location
+ * the caller's transaction with an audit entry per event. Presets ("Markt planen", "Saison planen"), single events and location
  * agreements only differ in where the template comes from (and the audit `source`); nothing else may
  * insert into `event`. Warnings (holidays, weekend cap, venue already booked) never block; the office
  * decides in the preview.
@@ -133,7 +144,14 @@ export async function instantiateEvents(
   template: EventTemplate,
   days: EventDay[],
   source: EventSource,
-  links: { locationAgreementId?: string } = {},
+  links: {
+    locationAgreementId?: string;
+    /**
+     * Einzeltermin "Starten mit …" (spec B1): the tasks are an unlinked one-off copy of this template's published
+     * version instead of the market's templates (the event has no market).
+     */
+    startFromTemplateId?: string | null;
+  } = {},
 ): Promise<CreatedEvent[]> {
   if (!can(actor.role, "event", "write")) forbidden();
   const hasDuties = Object.keys(template.defaultDuties).length > 0;
@@ -141,17 +159,6 @@ export async function instantiateEvents(
     ? await tx.select({ id: dutyRole.id, key: dutyRole.key }).from(dutyRole)
     : [];
   const roleIdByKey = new Map(roles.map((r) => [r.key, r.id]));
-  // "Markt planen" that gives a season its first dates completes its "Termine planen" (UX-009), read before
-  // the insert.
-  const firstDates =
-    template.presetId && source !== "agreement"
-      ? await seasonsWithoutDatesTx(
-          tx,
-          template.presetId,
-          days.map((day) => Number((typeof day === "string" ? day : day.startsOn).slice(0, 4))),
-        )
-      : [];
-
   const created: CreatedEvent[] = [];
   for (const day of days) {
     const startsOn = typeof day === "string" ? day : day.startsOn;
@@ -205,29 +212,16 @@ export async function instantiateEvents(
       };
     }),
   );
-  // M2: one checklist per template linked to the preset, with its tasks (one service path, same transaction).
-  await instantiateTemplatesForEvents(
+  // M2: one checklist per template linked to the preset, with its tasks (one service path, same transaction);
+  // an Einzeltermin started from a template gets an unlinked copy of it (spec B1).
+  const instantiated = await instantiateTemplatesForEvents(
     tx,
     actor,
     created.map((c) => c.id),
+    { sourceTemplateId: links.startFromTemplateId ?? null },
   );
-  // Saison (research 13 §6.2): the market has its record for every season it now has dates in, and the anchors
-  // of records that existed already follow the new dates (their open season tasks move along). Before the logbook
-  // fill, so a season permit belongs to its record and its season task applies for it (Fahrplan R11).
-  if (template.presetId) {
-    const presetId = template.presetId;
-    const seasons = [...new Set(created.map((c) => Number(c.startsOn.slice(0, 4))))].sort();
-    const keys = seasons.map((season) => ({ presetId, season }));
-    await ensureSeasonsTx(tx, actor, keys, source === "agreement" ? "agreement" : "markt_planen");
-    await syncSeasonsTx(tx, actor, keys, "event_create");
-    await completeDatesPlanningTx(
-      tx,
-      actor,
-      firstDates.map((season) => ({ presetId, season })),
-    );
-  }
-  // M3: logbook fill for the new events (covering permits, missing ones + their tasks).
-  await fillLogbookForEvents(
+  // M3: ensure market_season, per_event, and season_bundle permits exist and flag already-filed ones (ADR 0026).
+  await ensurePermitsForNewEvents(
     tx,
     created.map((c) => c.id),
     actor,
@@ -242,6 +236,7 @@ export async function instantiateEvents(
       diff: {
         ...(template.presetId ? { presetId: template.presetId } : {}),
         ...(links.locationAgreementId ? { locationAgreementId: links.locationAgreementId } : {}),
+        ...(instantiated.startedFrom ? { startedFrom: instantiated.startedFrom } : {}),
         startsOn: c.startsOn,
         source,
       },
@@ -252,7 +247,7 @@ export async function instantiateEvents(
 
 /** Template from an active preset. */
 export async function presetTemplate(presetId: string): Promise<EventTemplate> {
-  const preset = UUID.test(presetId)
+  const preset = isUuid(presetId)
     ? await db.query.eventPreset.findFirst({
         where: and(eq(eventPreset.id, presetId), isNull(eventPreset.archivedAt)),
       })
@@ -306,14 +301,14 @@ export async function manualTemplate(input: ManualEventInput): Promise<EventTemp
   if (!validCents(input.pricePerMCents) || !validCents(input.bookingFeeCents))
     throw new EventInputError("invalid_price");
 
-  const [type] = UUID.test(input.eventTypeId)
+  const [type] = isUuid(input.eventTypeId)
     ? await db
         .select({ id: eventType.id })
         .from(eventType)
         .where(and(eq(eventType.id, input.eventTypeId), isNull(eventType.archivedAt)))
     : [];
   if (!type) throw new EventInputError("invalid_event_type");
-  const [place] = UUID.test(input.venueId)
+  const [place] = isUuid(input.venueId)
     ? await db
         .select({ id: venue.id })
         .from(venue)
@@ -337,37 +332,56 @@ export async function manualTemplate(input: ManualEventInput): Promise<EventTemp
 
 /**
  * Generation from a preset ("Aus Vorlage erzeugen"): one planned event per date, or with `merge` one event per
- * run of consecutive dates (Saturday + Sunday → one two-day event; never shorter than the preset).
+ * run of consecutive dates (Saturday + Sunday → one two-day event; never shorter than the preset). `carry`: the
+ * changes ticked in the catch-up list (spec A3), carried into the market's template first (`carryInTx`, same
+ * transaction), so the new dates are made from the updated template.
  */
 export async function createEventsFromPreset(
   actor: Actor,
   presetId: string,
   dates: string[],
-  options: { merge?: boolean } = {},
+  options: { merge?: boolean; carry?: CatchUpPick[] } = {},
 ) {
   if (!can(actor.role, "event", "write")) forbidden();
-  const days = validateDates(dates);
+  const days = validatePlannableDates(dates);
+  const picks = cleanPicks(options.carry);
+  if (picks.length > 0 && !can(actor.role, "template", "write")) forbidden();
   const template = await presetTemplate(presetId);
   const plan: EventDay[] = options.merge
     ? groupConsecutiveDates(days, template.durationDays, MAX_EVENT_DAYS)
     : days;
-  return db.transaction((tx) => instantiateEvents(tx, actor, template, plan, "preset"));
+  return db.transaction(async (tx) => {
+    for (const pick of picks) await carryInTx(tx, actor, pick.taskId, pick.kind, presetId);
+    return instantiateEvents(tx, actor, template, plan, "preset");
+  });
 }
 
-/** "Neue Veranstaltung ohne Vorlage" (Einzeltermin): one planned event, no preset, empty team. */
+/**
+ * Einzeltermin ("Neuer Einzeltermin"): one planned event, no preset, empty team. `startWith`
+ * ("Starten mit", spec B1) picks where its tasks come from: a market's template, the event type's Typvorlage, the
+ * Grundvorlage or none ("Leer", the default). The event stays without a market (`preset_id` null: no Kürzel, not
+ * in the market's season, no carry-forward); its tasks are an unlinked copy made by the one instantiation path.
+ */
 export async function createManualEvent(
   actor: Actor,
-  input: ManualEventInput & { startsOn: string },
+  input: ManualEventInput & { startsOn: string; startWith?: StartWith },
 ): Promise<CreatedEvent> {
   if (!can(actor.role, "event", "write")) forbidden();
   const days = validateDates([input.startsOn]);
   // A typo like 9999 or 0001 would create an event nobody finds again (UX-041).
-  if (!isInEventDateRange(input.startsOn, todayIn()))
+  if (!isInEventDateRange(input.startsOn, businessDate()))
     throw new EventInputError("date_out_of_range");
+  const startWith =
+    input.startWith === undefined ? { kind: "empty" as const } : parseStartWith(input.startWith);
+  if (!startWith) throw new EventInputError("invalid_start");
   const template = await manualTemplate(input);
-  const [created] = await db.transaction((tx) =>
-    instantiateEvents(tx, actor, template, days, "manual"),
-  );
+  const [created] = await db.transaction(async (tx) => {
+    const source = await resolveStartTemplate(tx, startWith, template.eventTypeId);
+    if (source === undefined) throw new EventInputError("invalid_start");
+    return instantiateEvents(tx, actor, template, days, "manual", {
+      startFromTemplateId: source?.templateId ?? null,
+    });
+  });
   if (!created) throw new Error("insert failed");
   return created;
 }
@@ -381,17 +395,31 @@ function isCreationEntry(entry: { action: string; diff: unknown }): boolean {
 }
 
 /**
+ * What else the run made for the undone dates (AU21): the permits it created only for them and nobody touched since
+ * are archived (`archiveUntouchedRunPermits`, restorable in the Archiv), and the notifications about those dates and
+ * permits are marked done.
+ */
+async function undoRunLeftovers(tx: Tx, actor: Actor, eventIds: string[]) {
+  if (eventIds.length === 0) return;
+  const permitIds = await archiveUntouchedRunPermits(tx, actor.id, eventIds);
+  await resolveNotificationsAbout(tx, "event", eventIds);
+  await resolveNotificationsAbout(tx, "permit", permitIds);
+}
+
+/**
  * Undo of a generation run ("Rückgängig" toast): archives the events the run just created. Freshly
  * created events are recognised by their audit trail, not by status (new events start as "geplant", or
  * "bestätigt" if existing permits cover them): the event must have an `event.create` entry and nothing
  * else except its automatic confirmation at creation. Anything anyone changed since (status, notes,
- * dates, …) stays untouched.
+ * dates, …) stays untouched. The permits, tasks and notifications the run made for the archived dates go with
+ * them (`undoRunLeftovers`). Returns how many dates were undone; 0 = nothing (the UI says it is too late).
  */
 export async function undoGeneratedEvents(actor: Actor, ids: string[]) {
   if (!can(actor.role, "event", "write")) forbidden();
-  if (ids.length === 0 || ids.length > MAX_DATES_PER_RUN)
+  // A "Saison planen" run is undone as a whole, so up to its limit.
+  if (ids.length === 0 || ids.length > MAX_SEASON_DATES)
     throw new EventInputError("invalid_selection");
-  const wanted = [...new Set(ids.filter((id) => UUID.test(id)))];
+  const wanted = [...new Set(ids.filter((id) => isUuid(id)))];
   return db.transaction(async (tx) => {
     if (wanted.length === 0) return 0;
     const rows = await tx
@@ -427,7 +455,7 @@ export async function undoGeneratedEvents(actor: Actor, ids: string[]) {
           untouched.map((u) => u.id),
         ),
       )
-      .returning({ id: event.id, presetId: event.presetId, season: event.season });
+      .returning({ id: event.id });
     await audit(
       tx,
       actor.id,
@@ -438,8 +466,11 @@ export async function undoGeneratedEvents(actor: Actor, ids: string[]) {
         diff: { reason: "undo" },
       })),
     );
-    // Archived dates no longer count for their season (R10).
-    await syncSeasonsTx(tx, actor, archived, "event_archive");
+    await undoRunLeftovers(
+      tx,
+      actor,
+      archived.map((a) => a.id),
+    );
     return archived.length;
   });
 }

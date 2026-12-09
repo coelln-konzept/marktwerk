@@ -19,6 +19,8 @@ type Diff = {
   ofAction?: string;
   before?: Record<string, unknown>;
   after?: Record<string, unknown>;
+  /** "task.effect" / "task.create": the change that caused it (AU27). */
+  cause?: string;
 };
 
 const asDiff = (value: unknown): Diff =>
@@ -30,6 +32,7 @@ export function TaskActivity({ entries }: { entries: Entry[] }) {
   const tStatus = useTranslations("tasks.status");
   const tBoard = useTranslations("board.columns");
   const tFields = useTranslations("tasks.fields");
+  const tCause = useTranslations("tasks.activity.cause");
   const locale = useLocale();
   const who = (e: Entry) => e.actorName ?? t("someone");
   const status = (key: string | undefined) =>
@@ -37,12 +40,33 @@ export function TaskActivity({ entries }: { entries: Entry[] }) {
   const column = (key: string | undefined) =>
     key && tBoard.has(key as never) ? tBoard(key as never) : (key ?? "?");
 
+  const cause = (key: string | undefined) =>
+    key && tCause.has(key as never) ? tCause(key as never) : (key ?? "?");
+
+  /** A change another change made (AU27): what changed, and why. */
+  function describeEffect(d: Diff, name: string): string {
+    const after = d.after ?? {};
+    const why = cause(d.cause);
+    if ("status" in after)
+      return t("effectStatus", {
+        name,
+        cause: why,
+        from: status(d.before?.status as string | undefined),
+        to: status(after.status as string),
+      });
+    if ("dueAt" in after) return t("effectDue", { name, cause: why });
+    if ("assigneeId" in after) return t("effectAssign", { name, cause: why });
+    return t("effectOther", { name, cause: why });
+  }
+
   function describe(e: Entry): string {
     const d = asDiff(e.diff);
     const name = who(e);
     switch (e.action) {
       case "task.create":
-        return t("create", { name });
+        return d.cause ? t("createdVia", { name, cause: cause(d.cause) }) : t("create", { name });
+      case "task.effect":
+        return describeEffect(d, name);
       case "task.move": {
         const after = d.after ?? {};
         const before = d.before ?? {};
@@ -59,9 +83,15 @@ export function TaskActivity({ entries }: { entries: Entry[] }) {
         if (d.to === "done") return t("statusDone", { name });
         return t("status", { name, from: status(d.from), to: status(d.to) });
       case "task.update": {
-        const fields = Object.keys(d.after ?? {}).map((k) =>
-          tFields.has(k as never) ? tFields(k as never) : k,
-        );
+        // The contact (Fahrplan R24) is changed on its own in the drawer: said with its name.
+        const keys = Object.keys(d.after ?? {}).filter((k) => k !== "contactName");
+        if (keys.length === 1 && keys[0] === "contactId") {
+          const set = d.after?.contactName;
+          const was = d.before?.contactName;
+          if (typeof set === "string") return t("contactSet", { name, contact: set });
+          if (typeof was === "string") return t("contactRemoved", { name, contact: was });
+        }
+        const fields = keys.map((k) => (tFields.has(k as never) ? tFields(k as never) : k));
         return t("update", { name, fields: fields.join(", ") });
       }
       case "task.check":
@@ -79,6 +109,17 @@ export function TaskActivity({ entries }: { entries: Entry[] }) {
         return t("effort", { name });
       case "task.undo":
         return t("undo", { name });
+      case "template.carry_forward":
+        return t(
+          (e.diff as { kind?: string } | null)?.kind === "remove"
+            ? "carryForwardRemove"
+            : "carryForward",
+          {
+            name,
+          },
+        );
+      case "template.carry_forward_undo":
+        return t("carryForwardUndo", { name });
       default:
         return t("other", { name, action: e.action });
     }
