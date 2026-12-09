@@ -5,6 +5,7 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ArchiveFrame } from "@/components/archive/archive-frame";
 import { SaveAsPreset } from "@/components/archive/save-as-preset";
+import { archiveSort } from "@/components/archive/sort";
 import { EventStatusBadge } from "@/components/events/event-status";
 import { EventVorschau } from "@/components/events/event-vorschau";
 import { AutoSubmitSelect } from "@/components/ui/auto-submit";
@@ -19,6 +20,8 @@ import { LinkRow } from "@/components/ui/row-link";
 import { EmptyState } from "@/components/ui/states";
 import { RowActions, rowFocus, Table, TD, TH, THead } from "@/components/ui/table";
 import { formatDateRangeYear } from "@/lib/format";
+import { isModuleHidden } from "@/lib/modules";
+import { EVENT_STATUSES, type EventStatus } from "@/lib/status";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listEventTypeOptions } from "@/server/queries/event-form";
@@ -33,9 +36,12 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const PATH = "/archiv/veranstaltungen";
 
+/** Sortable columns (`?sortierung=`); Datum (newest first) is the default. */
+const SORT_KEYS = ["datum", "name", "art", "ort", "status"] as const;
+
 /**
  * Archiv › Vergangene Veranstaltungen: every event that is over (finished or cancelled), newest first, by year,
- * type and a search. Each row opens the event; "Als Vorlage speichern" (`?vorlage=<id>`) turns it into a new
+ * status (`?status=`), type and a search; every column sorts (`?sortierung=`, `&richtung=`). Each row opens the event; "Als Vorlage speichern" (`?vorlage=<id>`) turns it into a new
  * market with the event's data and its market's tasks (handwritten notes HN-13, decision 2026-11-03).
  */
 export default async function ArchiveEventsPage({
@@ -46,6 +52,7 @@ export default async function ArchiveEventsPage({
   const sp = await searchParams;
   const t = await getTranslations("archive.events");
   const tEvents = await getTranslations("events");
+  const tStatus = await getTranslations("status.event");
   const locale = await getLocale();
   const today = businessDate();
 
@@ -58,14 +65,48 @@ export default async function ArchiveEventsPage({
     listEvents(actor, { season: year, q, endedBefore: today }),
     listEventTypes(),
   ]);
+  // While finance is hidden "abgeschlossen" and "abgerechnet" are one state ("vorbei"), as on /veranstaltungen.
+  const financeHidden = isModuleHidden("finance");
+  const statusOf = (s: EventStatus): EventStatus =>
+    financeHidden && s === "closed" ? "completed" : s;
+  const statusCounts: Partial<Record<EventStatus, number>> = {};
+  for (const r of fetched) {
+    const s = statusOf(r.status);
+    statusCounts[s] = (statusCounts[s] ?? 0) + 1;
+  }
+  const statusParam = param(sp.status);
+  const status = EVENT_STATUSES.find((s) => s === statusParam && statusOf(s) === s);
+  const statusLabel = (s: EventStatus) =>
+    financeHidden && s === "completed" ? tEvents("statusOver") : tStatus(s);
+  const byStatus = status ? fetched.filter((r) => statusOf(r.status) === status) : fetched;
   const counts: Record<string, number> = {};
-  for (const r of fetched) counts[r.typeKey] = (counts[r.typeKey] ?? 0) + 1;
-  // Newest first: the archive is looked back into.
-  const rows = (typeKey ? fetched.filter((r) => r.typeKey === typeKey) : fetched).toReversed();
-  const page = pageOf(param(sp.seite), rows.length);
-  const shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  for (const r of byStatus) counts[r.typeKey] = (counts[r.typeKey] ?? 0) + 1;
   const typeName = (r: { typeNameDe: string; typeNameEn: string }) =>
     locale === "en" ? r.typeNameEn : r.typeNameDe;
+
+  // Newest first by default: the archive is looked back into.
+  const sort = archiveSort(PATH, sp, {
+    keys: SORT_KEYS,
+    fallback: "datum",
+    newestFirst: ["datum"],
+  });
+  type Row = (typeof fetched)[number];
+  const byDate = (a: Row, b: Row) =>
+    a.startsOn.localeCompare(b.startsOn) || a.name.localeCompare(b.name, locale);
+  const compare: Record<(typeof SORT_KEYS)[number], (a: Row, b: Row) => number> = {
+    datum: byDate,
+    name: (a, b) => a.name.localeCompare(b.name, locale) || byDate(a, b),
+    art: (a, b) => typeName(a).localeCompare(typeName(b), locale) || byDate(a, b),
+    ort: (a, b) => a.venueName.localeCompare(b.venueName, locale) || byDate(a, b),
+    status: (a, b) =>
+      EVENT_STATUSES.indexOf(statusOf(a.status)) - EVENT_STATUSES.indexOf(statusOf(b.status)) ||
+      byDate(a, b),
+  };
+  const rows = (typeKey ? byStatus.filter((r) => r.typeKey === typeKey) : byStatus).toSorted(
+    (a, b) => (sort.dir === "desc" ? -1 : 1) * compare[sort.key](a, b),
+  );
+  const page = pageOf(param(sp.seite), rows.length);
+  const shown = rows.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
   const canPreset = can(actor.role, "template", "write");
   const presetId = canPreset ? param(sp.vorlage) : undefined;
@@ -79,6 +120,9 @@ export default async function ArchiveEventsPage({
     <ArchiveFrame section="events">
       <form method="get" action={PATH} className="flex flex-wrap items-center gap-x-2 gap-y-3">
         {typeKey && <input type="hidden" name="art" value={typeKey} />}
+        {Object.entries(sort.hidden).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
         <label className="sr-only" htmlFor="q">
           {t("search")}
         </label>
@@ -100,13 +144,26 @@ export default async function ArchiveEventsPage({
             </option>
           ))}
         </AutoSubmitSelect>
+        <label className="sr-only" htmlFor="status">
+          {t("status")}
+        </label>
+        <AutoSubmitSelect id="status" name="status" defaultValue={status ?? ""}>
+          <option value="">{t("statusAll")}</option>
+          {EVENT_STATUSES.filter((s) => statusOf(s) === s && (statusCounts[s] || s === status)).map(
+            (s) => (
+              <option key={s} value={s}>
+                {statusLabel(s)}
+              </option>
+            ),
+          )}
+        </AutoSubmitSelect>
         <FilterBar className="basis-full">
           <FilterGroup label={t("types")} wide>
             <FilterChips>
               <FilterChip
                 href={hrefWith(PATH, sp, { art: undefined, vorschau: undefined, seite: undefined })}
                 active={!typeKey}
-                count={fetched.length}
+                count={byStatus.length}
               >
                 {t("all")}
               </FilterChip>
@@ -147,11 +204,11 @@ export default async function ArchiveEventsPage({
               <caption className="sr-only">{t("caption")}</caption>
               <THead className="max-sm:sr-only">
                 <tr>
-                  <TH>{t("cols.date")}</TH>
-                  <TH>{t("cols.event")}</TH>
-                  <TH>{t("cols.type")}</TH>
-                  <TH>{t("cols.venue")}</TH>
-                  <TH>{t("cols.status")}</TH>
+                  <TH sort={sort.sortBy("datum")}>{t("cols.date")}</TH>
+                  <TH sort={sort.sortBy("name")}>{t("cols.event")}</TH>
+                  <TH sort={sort.sortBy("art")}>{t("cols.type")}</TH>
+                  <TH sort={sort.sortBy("ort")}>{t("cols.venue")}</TH>
+                  <TH sort={sort.sortBy("status")}>{t("cols.status")}</TH>
                   <TH>
                     <span className="sr-only">{t("cols.actions")}</span>
                   </TH>

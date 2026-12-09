@@ -16,7 +16,7 @@
       "yearAll": "Alle Jahre",
       "types": "Veranstaltungsart",
       "all": "Alle",
-      "caption": "Vergangene Veranstaltungen, neueste zuerst",
+      "caption": "Vergangene Veranstaltungen",
       "cols": {
         "date": "Datum",
         "event": "Veranstaltung",
@@ -28,7 +28,9 @@
       "saveAsPreset": "Als Vorlage speichern",
       "saveAsPresetFor": "„{name}“ als Vorlage speichern",
       "empty": "Keine vergangenen Veranstaltungen gefunden.",
-      "reset": "Filter zurücksetzen"
+      "reset": "Filter zurücksetzen",
+      "status": "Status",
+      "statusAll": "Alle Status"
     },
     "preset": {
       "title": "Als Vorlage speichern",
@@ -71,7 +73,9 @@
       "emptyRemoved": "Keine entfernten Dokumente.",
       "restore": "Wiederherstellen",
       "restoreFor": "„{name}“ wiederherstellen",
-      "season": "Saison {season}"
+      "season": "Saison {season}",
+      "issue": "Mangel: {title}",
+      "completion": "Erledigt am {date}"
     },
     "activity": {
       "area": "Bereich",
@@ -87,7 +91,7 @@
         "company": "Fuhrpark & Pflichten",
         "appointment": "Besprechungen"
       },
-      "caption": "Alle Änderungen in der Firma, neueste zuerst",
+      "caption": "Alle Änderungen in der Firma",
       "cols": {
         "when": "Zeitpunkt",
         "who": "Wer",
@@ -243,7 +247,15 @@
         "status": "{noun}: Status geändert",
         "link": "{noun} verknüpft",
         "unlink": "{noun} gelöst"
-      }
+      },
+      "search": "Person, Name, Titel …",
+      "searchLabel": "Suche",
+      "who": "Wer",
+      "whoAll": "Alle",
+      "from": "Von",
+      "to": "Bis",
+      "reset": "Filter zurücksetzen",
+      "emptyFiltered": "Keine Änderungen gefunden."
     },
     "permits": {
       "search": "Bezeichnung, Markt oder Aktenzeichen",
@@ -256,8 +268,13 @@
         "season": "Saison"
       },
       "empty": "Keine alten Genehmigungen gefunden.",
-      "reset": "Suche zurücksetzen",
-      "archived": "Archiviert"
+      "reset": "Filter zurücksetzen",
+      "archived": "Archiviert",
+      "season": "Saison",
+      "seasonAll": "Alle Saisons",
+      "seasonOption": "Saison {season}",
+      "category": "Art",
+      "categoryAll": "Alle"
     }
   },
   "pager": {

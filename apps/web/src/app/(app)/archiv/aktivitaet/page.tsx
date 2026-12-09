@@ -4,9 +4,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ArchiveFrame } from "@/components/archive/archive-frame";
+import { DateRangeFilter } from "@/components/archive/date-range-filter";
+import { archiveSort } from "@/components/archive/sort";
 import { formatInstant } from "@/components/event-detail/format-instant";
 import { AutoSubmitSelect } from "@/components/ui/auto-submit";
-import { PAGE_SIZE, Pager, pageOf } from "@/components/ui/pager";
+import { LiveSearch } from "@/components/ui/live-search";
+import { PAGE_SIZE, Pager } from "@/components/ui/pager";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
@@ -14,9 +17,12 @@ import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import {
   ACTIVITY_AREAS,
+  ACTIVITY_SORTS,
   type ActivityArea,
   type ActivityEntry,
   listActivity,
+  listActivityActors,
+  SYSTEM_ACTOR,
 } from "@/server/queries/archive";
 import { requireUser } from "@/server/session";
 
@@ -26,9 +32,17 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const PATH = "/archiv/aktivitaet";
 
+/** A "YYYY-MM-DD" day from the URL, or undefined. */
+function dayParam(value: string | undefined): string | undefined {
+  return value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value))
+    ? value
+    : undefined;
+}
+
 /**
  * Archiv › Aktivität: the company-wide log (who changed what, when) from the audit log, newest first, 50 per
- * page, narrowed by area. Every entry reads as German text: a wording for the action (`actions.*`), else the
+ * page, sortable by time or person, narrowed by a search (`?q=`), area (`?bereich=`), person (`?wer=<user id>` or
+ * `system`) and a Berlin day range (`?von=`, `?bis=`). Every entry reads as German text: a wording for the action (`actions.*`), else the
  * kind of record plus what happened to it (`nouns.*` + `verbs.*`, "Kontakt angelegt"), else a plain
  * "Geändert" — never the raw code. "Betrifft" names the record and links to it. Owner and management only
  * (`audit:read`); everyone else sees why it is empty.
@@ -59,10 +73,30 @@ export default async function ArchiveActivityPage({
   const area = (ACTIVITY_AREAS as readonly string[]).includes(areaParam ?? "")
     ? (areaParam as ActivityArea)
     : undefined;
-  const first = await listActivity(actor, { area, page: 1, size: PAGE_SIZE });
-  const page = pageOf(param(sp.seite), first.total);
-  const { rows, total } =
-    page === 1 ? first : await listActivity(actor, { area, page, size: PAGE_SIZE });
+  const q = param(sp.q)?.trim().slice(0, 100) || undefined;
+  let from = dayParam(param(sp.von));
+  let to = dayParam(param(sp.bis));
+  if (from && to && from > to) [from, to] = [to, from];
+  const sort = archiveSort(PATH, sp, {
+    keys: ACTIVITY_SORTS,
+    fallback: "wann",
+    newestFirst: ["wann"],
+  });
+  const actors = await listActivityActors(actor);
+  const werParam = param(sp.wer);
+  const who =
+    werParam === SYSTEM_ACTOR || actors.some((a) => a.id === werParam) ? werParam : undefined;
+  const { rows, total, page } = await listActivity(actor, {
+    area,
+    q,
+    actorId: who,
+    from,
+    to,
+    sort: { by: sort.key, dir: sort.dir },
+    page: Number(param(sp.seite)) || 1,
+    size: PAGE_SIZE,
+  });
+  const filtered = Boolean(area || q || who || from || to);
 
   /** The new status in words, or null when there is no wording for it. */
   const statusText = (e: ActivityEntry): string | null => {
@@ -94,7 +128,21 @@ export default async function ArchiveActivityPage({
 
   return (
     <ArchiveFrame section="activity">
-      <form method="get" action={PATH} className="flex flex-wrap items-end gap-2">
+      <form method="get" action={PATH} className="flex flex-wrap items-start gap-x-2 gap-y-3">
+        {Object.entries(sort.hidden).map(([name, value]) => (
+          <input key={name} type="hidden" name={name} value={value} />
+        ))}
+        <div className="flex flex-col gap-1 max-sm:basis-full">
+          <label className="font-medium text-muted-foreground text-tiny" htmlFor="q">
+            {t("searchLabel")}
+          </label>
+          <LiveSearch
+            id="q"
+            defaultValue={q}
+            placeholder={t("search")}
+            className="w-64 max-sm:w-full"
+          />
+        </div>
         <div className="flex flex-col gap-1">
           <label className="font-medium text-muted-foreground text-tiny" htmlFor="bereich">
             {t("area")}
@@ -108,18 +156,42 @@ export default async function ArchiveActivityPage({
             ))}
           </AutoSubmitSelect>
         </div>
+        <div className="flex flex-col gap-1">
+          <label className="font-medium text-muted-foreground text-tiny" htmlFor="wer">
+            {t("who")}
+          </label>
+          <AutoSubmitSelect id="wer" name="wer" defaultValue={who ?? ""}>
+            <option value="">{t("whoAll")}</option>
+            {actors.map((a) => (
+              <option key={a.id} value={a.id}>
+                {a.name}
+              </option>
+            ))}
+            <option value={SYSTEM_ACTOR}>{t("system")}</option>
+          </AutoSubmitSelect>
+        </div>
+        <DateRangeFilter from={from} to={to} fromLabel={t("from")} toLabel={t("to")} />
       </form>
 
       <Panel className="overflow-clip">
         {rows.length === 0 ? (
-          <EmptyState icon={History} title={t("empty")} />
+          <EmptyState icon={History} title={filtered ? t("emptyFiltered") : t("empty")}>
+            {filtered && (
+              <Link
+                href={PATH as never}
+                className="inline-flex min-h-8 items-center rounded-lg border border-input bg-card px-3 font-medium hover:bg-hover"
+              >
+                {t("reset")}
+              </Link>
+            )}
+          </EmptyState>
         ) : (
           <Table className="max-sm:block">
             <caption className="sr-only">{t("caption")}</caption>
             <THead className="max-sm:sr-only">
               <tr>
-                <TH>{t("cols.when")}</TH>
-                <TH>{t("cols.who")}</TH>
+                <TH sort={sort.sortBy("wann")}>{t("cols.when")}</TH>
+                <TH sort={sort.sortBy("wer")}>{t("cols.who")}</TH>
                 <TH>{t("cols.what")}</TH>
                 <TH>{t("cols.about")}</TH>
               </tr>
