@@ -133,7 +133,7 @@ export function EventRows({
           <TD className="tabular whitespace-nowrap font-semibold max-sm:col-start-1 max-sm:row-start-2 max-sm:h-auto max-sm:p-0 max-sm:text-small">
             {formatDateRangeYear(r.startsOn, r.endsOn, locale, today)}
           </TD>
-          <TD className="max-w-[260px] max-sm:col-span-3 max-sm:col-start-1 max-sm:row-start-1 max-sm:h-auto max-sm:min-w-0 max-sm:max-w-none max-sm:p-0">
+          <TD className="sm:w-[40%] sm:max-w-0 max-sm:col-span-3 max-sm:col-start-1 max-sm:row-start-1 max-sm:h-auto max-sm:min-w-0 max-sm:max-w-none max-sm:p-0">
             <span className="inline-flex max-w-full min-w-0 items-center gap-2">
               <MarketMarker color={r.color} typeKey={r.typeKey} shape="dot" />
               <Link
@@ -150,7 +150,7 @@ export function EventRows({
             <EventTypeTag typeKey={r.typeKey}>{r.typeName}</EventTypeTag>
           </TD>
           <TD
-            className="max-w-64 truncate max-sm:col-start-3 max-sm:row-start-2 max-sm:h-auto max-sm:min-w-0 max-sm:max-w-none max-sm:p-0 max-sm:text-small max-sm:text-muted-foreground max-sm:before:mr-2 max-sm:before:content-['·']"
+            className="truncate sm:w-[28%] sm:max-w-0 max-sm:col-start-3 max-sm:row-start-2 max-sm:h-auto max-sm:min-w-0 max-sm:max-w-none max-sm:p-0 max-sm:text-small max-sm:text-muted-foreground max-sm:before:mr-2 max-sm:before:content-['·']"
             title={r.venueName}
           >
             <Link

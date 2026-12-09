@@ -31,29 +31,13 @@ export async function NextTimeOverviewPanel({
   notes: EventNextTimeNotes | null;
   canWrite: boolean;
 }) {
-  if (!event.preset) return null;
+  if (!notes?.isNextDate || notes.forThisDate.length === 0) return null;
   const t = await getTranslations("nextTimeNotes");
-  const openNotes = notes?.forThisDate ?? [];
-  if (openNotes.length === 0) {
-    if (!canWrite) return null;
-    return (
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-dashed bg-card px-4 py-2.5 text-small">
-        <span className="text-muted-foreground">{t("intro", { market: event.preset.name })}</span>
-        <Link
-          href={`/veranstaltungen/${event.id}/notizen#${NEXT_TIME_ANCHOR}` as never}
-          className={panelActionLink}
-        >
-          {t("overview.addFirst")}
-          <ArrowRight aria-hidden className="size-3.5" />
-        </Link>
-      </div>
-    );
-  }
   return (
     <Panel
       title={title(t("title"))}
       titleId="next-time-title"
-      meta={t("openCount", { count: openNotes.length })}
+      meta={t("openCount", { count: notes.forThisDate.length })}
       actions={
         <Link
           href={`/veranstaltungen/${event.id}/notizen#${NEXT_TIME_ANCHOR}` as never}
@@ -66,9 +50,9 @@ export async function NextTimeOverviewPanel({
       cardClassName="border-status-warn-dot/40"
     >
       <p className="m-0 border-border-subtle border-b px-4 py-2 text-foreground-2 text-small">
-        {t("overview.intro", { market: event.preset.name })}
+        {t("overview.intro", { market: event.preset?.name ?? event.name })}
       </p>
-      <NoteList open={openNotes} canWrite={canWrite} emptyText={null} />
+      <NoteList open={notes.forThisDate} canWrite={canWrite} emptyText={null} />
     </Panel>
   );
 }

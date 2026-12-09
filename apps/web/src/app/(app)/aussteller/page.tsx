@@ -173,7 +173,7 @@ export default async function VendorsPage({ searchParams }: PageProps<"/ausstell
       </div>
       <div className="contents max-sm:hidden">{filterControls}</div>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={SearchX} title={t("emptyFiltered")}>
             <Link

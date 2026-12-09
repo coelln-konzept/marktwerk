@@ -266,7 +266,9 @@ export function Drawer({
         {badges && <div className="flex flex-wrap items-center gap-1.5">{badges}</div>}
         {header}
       </header>
-      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4">{children}</div>
+      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4 [--sticky-top:0px]">
+        {children}
+      </div>
     </section>
   );
 }

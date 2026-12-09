@@ -537,8 +537,7 @@
     },
     "overview": {
       "intro": "Notiert bei früheren Terminen von „{market}“. Abhaken, was erledigt ist.",
-      "link": "Alle Notizen",
-      "addFirst": "Hinweis fürs nächste Mal notieren"
+      "link": "Alle Notizen"
     },
     "drawer": {
       "open": "Fürs nächste Mal notieren",

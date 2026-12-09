@@ -537,8 +537,7 @@
     },
     "overview": {
       "intro": "Noted at earlier dates of “{market}”. Tick off what is done.",
-      "link": "All notes",
-      "addFirst": "Add note for next time"
+      "link": "All notes"
     },
     "drawer": {
       "open": "Note for next time",

@@ -17,6 +17,7 @@ import { Panel, PanelBody, PanelHeading } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { callAction } from "@/lib/call-action";
 import type { MarketBlueprintRow, StarterItemRow } from "@/server/queries/permits";
+import { germanToMd, mdToGerman } from "./month-day";
 import { usePermitErrorText } from "./use-permit-error";
 
 type Draft = {
@@ -42,24 +43,6 @@ const EMPTY_DRAFT: Draft = {
 };
 
 /** Convert stored `MM-DD` into German `DD.MM.` for the input field. */
-function mdToGerman(md: string | null): string {
-  if (!md) return "";
-  const m = /^(\d{2})-(\d{2})$/.exec(md.trim());
-  return m ? `${m[2]}.${m[1]}.` : md;
-}
-
-/** Accept German `DD.MM.` (or `D.M.`) as well as `MM-DD` and normalize to `MM-DD`. */
-function germanToMd(raw: string): string | null {
-  const s = raw.trim();
-  if (!s) return null;
-  const de = /^(\d{1,2})\.(\d{1,2})\.?$/.exec(s);
-  if (de) {
-    const day = de[1]?.padStart(2, "0");
-    const month = de[2]?.padStart(2, "0");
-    return `${month}-${day}`;
-  }
-  return s;
-}
 
 /**
  * "Genehmigungen & Buchungen" manager on the Markt page (`/vorlagen/[id]`, ADR 0026).
@@ -332,7 +315,7 @@ export function MarketBlueprintsSection({
           </PanelBody>
         </Panel>
       ) : (
-        <Panel className="overflow-hidden">
+        <Panel className="overflow-clip">
           <Table>
             <THead>
               <tr>

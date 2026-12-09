@@ -15,8 +15,8 @@ import { useLocale, useTranslations } from "next-intl";
 import { Fragment, useState, useTransition } from "react";
 import {
   batchTaskCategoryAction,
+  batchTaskDoneAction,
   batchTaskSnoozeAction,
-  batchTaskStatusAction,
 } from "@/app/(app)/board/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { JustDoneUndo } from "@/components/task/just-done";
@@ -28,6 +28,7 @@ import { KeyboardRows } from "@/components/ui/keyboard-rows";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { rowFocus } from "@/components/ui/table";
+import { callAction } from "@/lib/call-action";
 import { formatDateShort, formatDateWeekdayDay } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { filterCategories, type TaskCategory } from "@/lib/task-ui";
@@ -110,38 +111,39 @@ export function AblaufList({
   const allSelected = allVisibleIds.length > 0 && allVisibleIds.every((id) => selectedIds.has(id));
   const toggleAllSelected = () => setSelectedIds(allSelected ? new Set() : new Set(allVisibleIds));
 
-  function runBulkDone() {
-    const ids = [...selectedIds];
+  /** Runs a bulk action, clears the selection and reports the outcome (partial failures too). */
+  function runBulk(
+    call: () => Promise<Awaited<ReturnType<typeof batchTaskDoneAction>>>,
+    toast: "doneToast" | "snoozeToast" | "categoryToast",
+  ) {
     startBulkTransition(async () => {
-      const res = await batchTaskStatusAction(ids, "done");
+      const res = await callAction(call);
+      if (!res.ok) {
+        showError(t("bulk.failed"));
+        return;
+      }
       setSelectedIds(new Set());
       if (res.data.updated > 0)
-        showToast({ message: t("bulk.doneToast", { count: res.data.updated }) });
+        showToast({ message: t(`bulk.${toast}`, { count: res.data.updated }) });
       if (res.data.failed > 0) showError(t("bulk.partialError", res.data));
     });
   }
 
-  function runBulkSnooze(until: string) {
+  const runBulkDone = () => {
     const ids = [...selectedIds];
-    startBulkTransition(async () => {
-      const res = await batchTaskSnoozeAction(ids, until);
-      setSelectedIds(new Set());
-      if (res.data.updated > 0)
-        showToast({ message: t("bulk.snoozeToast", { count: res.data.updated }) });
-      if (res.data.failed > 0) showError(t("bulk.partialError", res.data));
-    });
-  }
-
-  function runBulkCategory(cat: TaskCategory) {
+    runBulk(() => batchTaskDoneAction(ids), "doneToast");
+  };
+  const runBulkSnooze = (until: string) => {
     const ids = [...selectedIds];
-    startBulkTransition(async () => {
-      const res = await batchTaskCategoryAction(ids, cat);
-      setSelectedIds(new Set());
-      if (res.data.updated > 0)
-        showToast({ message: t("bulk.categoryToast", { count: res.data.updated }) });
-      if (res.data.failed > 0) showError(t("bulk.partialError", res.data));
-    });
-  }
+    runBulk(() => batchTaskSnoozeAction(ids, until), "snoozeToast");
+  };
+  // Category is a top-level property (subtasks follow their parent), so selected subtasks are skipped.
+  const runBulkCategory = (cat: TaskCategory) => {
+    const topLevel = new Set(tasks.map((task) => task.id));
+    const ids = [...selectedIds].filter((id) => topLevel.has(id));
+    if (ids.length === 0) return;
+    runBulk(() => batchTaskCategoryAction(ids, cat), "categoryToast");
+  };
 
   const togglePhase = (phase: AblaufPhase) =>
     setCollapsedPhases((prev) => {
@@ -373,7 +375,7 @@ export function AblaufList({
                     }
                     onDrop={draggedParent ? handleUnnestDrop : undefined}
                     className={cn(
-                      "sticky top-14 z-[1] m-0 flex min-h-10 w-full cursor-pointer flex-wrap items-baseline gap-x-2 border-border-subtle bg-card px-4 py-2 text-left hover:bg-hover/60",
+                      "sticky top-[var(--sticky-top,0px)] z-[1] m-0 flex min-h-10 w-full cursor-pointer flex-wrap items-baseline gap-x-2 border-border-subtle bg-card px-4 py-2 text-left hover:bg-hover/60",
                       !isCollapsed && "border-b",
                       groupIndex === 0 && "rounded-t-xl sm:rounded-none",
                       phase === "now" && "text-status-critical",

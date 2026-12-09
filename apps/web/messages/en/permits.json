@@ -27,8 +27,6 @@
     "sortUrgency": "Urgency",
     "sortDeadline": "Deadline",
     "sortName": "Market A–Z",
-    "searchPlaceholder": "Permit, authority, reference no. …",
-    "searchLabel": "Search permits",
     "statusOpen": "Open",
     "statusNotRequired": "Not required",
     "batchMarkNotified": "Authority notified",

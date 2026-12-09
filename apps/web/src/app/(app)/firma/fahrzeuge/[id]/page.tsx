@@ -179,7 +179,7 @@ export default async function VehiclePage({ params }: PageProps<"/firma/fahrzeug
       <Panel
         title={tv("obligations")}
         titleId="vehicle-obligations"
-        cardClassName="overflow-hidden"
+        cardClassName="overflow-clip"
         actions={
           canWrite ? (
             <Link
@@ -272,7 +272,7 @@ export default async function VehiclePage({ params }: PageProps<"/firma/fahrzeug
         )}
       </Panel>
 
-      <Panel title={tv("issues")} titleId="vehicle-issues" cardClassName="overflow-hidden">
+      <Panel title={tv("issues")} titleId="vehicle-issues" cardClassName="overflow-clip">
         {issues.length === 0 ? (
           <PanelBody className="text-muted-foreground">{tv("noIssues")}</PanelBody>
         ) : (

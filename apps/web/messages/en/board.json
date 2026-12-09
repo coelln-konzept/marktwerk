@@ -300,7 +300,8 @@
         "doneToast": "{count, plural, one {# task marked done} other {# tasks marked done}}",
         "snoozeToast": "{count, plural, one {# task snoozed} other {# tasks snoozed}}",
         "categoryToast": "Category updated for {count, plural, one {# task} other {# tasks}}",
-        "partialError": "{updated} updated, {failed} failed"
+        "partialError": "{updated} updated, {failed} failed",
+        "failed": "That didn’t work. Please try again."
       }
     },
     "nest": {

@@ -110,7 +110,7 @@ export default async function ArchiveActivityPage({
         </div>
       </form>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={History} title={t("empty")} />
         ) : (

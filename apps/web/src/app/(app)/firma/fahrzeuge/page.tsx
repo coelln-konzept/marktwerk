@@ -51,12 +51,12 @@ export default async function VehiclesPage() {
       />
 
       {openIssues.length > 0 && (
-        <Panel title={t("tabs.issues")} cardClassName="overflow-hidden">
+        <Panel title={t("tabs.issues")} cardClassName="overflow-clip">
           <IssuesTable rows={openIssues} canWrite={canWrite} showVehicle />
         </Panel>
       )}
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={Truck} title={tv("empty")} hint={tv("emptyHint")}>
             {canWrite && (

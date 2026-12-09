@@ -1,4 +1,5 @@
 import { businessDate, can, isFinishedStatus, taskDueness } from "@marktwerk/core";
+import Link from "next/link";
 import { getTranslations } from "next-intl/server";
 import { TaskDrawer } from "@/components/task/task-drawer";
 import { Drawer } from "@/components/ui/drawer";
@@ -214,9 +215,10 @@ export async function BoardScreen({
                   ["due", t("filter.sortDue")],
                 ] as const
               ).map(([mode, label]) => (
-                <a
+                <Link
                   key={mode}
-                  href={href({ sortierung: mode === "due" ? "faelligkeit" : undefined })}
+                  href={href({ sortierung: mode === "due" ? "faelligkeit" : undefined }) as never}
+                  scroll={false}
                   aria-current={sortBy === mode ? "true" : undefined}
                   className={
                     sortBy === mode
@@ -225,7 +227,7 @@ export async function BoardScreen({
                   }
                 >
                   {label}
-                </a>
+                </Link>
               ))}
             </div>
           </div>

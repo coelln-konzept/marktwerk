@@ -26,7 +26,7 @@ export function Page({
         id="main"
         tabIndex={-1}
         className={cn(
-          "flex flex-col gap-6 px-4 py-6 focus:outline-none lg:px-7",
+          "flex flex-col gap-6 px-4 py-6 [--sticky-top:3.5rem] focus:outline-none lg:px-7",
           !wide && "mx-auto w-full max-w-[1400px]",
           className,
         )}

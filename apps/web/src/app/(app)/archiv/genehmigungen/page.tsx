@@ -61,7 +61,7 @@ export default async function ArchivePermitsPage({
         />
       </form>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={SearchX} title={t("empty")}>
             {q && (

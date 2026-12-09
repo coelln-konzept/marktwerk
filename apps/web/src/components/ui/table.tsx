@@ -17,13 +17,28 @@ import { cn } from "@/lib/utils";
 export function Table({
   className,
   cards = false,
+  scrollX = false,
   ...props
-}: React.ComponentProps<"table"> & { cards?: boolean }) {
+}: React.ComponentProps<"table"> & {
+  cards?: boolean;
+  /**
+   * Keep the sideways scroller on wide screens too (tables wider than the page). A scroller is its own
+   * scroll container, so the header then can't stick under the top bar; it stays at the top of the table.
+   */
+  scrollX?: boolean;
+}) {
   return (
     // relative: sr-only cells are absolutely positioned and would otherwise escape the scroller and
     // widen the whole page on phones.
+    // Sticky header: THead sticks at `--sticky-top` (the top bar's height, set on <main>). That only works
+    // when no ancestor is a scroll container, so from 640 px the wrapper clips instead of scrolling, and
+    // panels around tables use `overflow-clip`, never `overflow-hidden` (which would pin the header
+    // 56 px down inside the panel, over the first row). Where the wrapper scrolls, the offset is reset.
     <div
-      className="relative overflow-x-auto sm:overflow-x-clip"
+      className={cn(
+        "relative overflow-x-auto [--sticky-top:0px]",
+        !scrollX && "sm:overflow-x-clip sm:[--sticky-top:inherit]",
+      )}
       data-cards={cards ? "true" : undefined}
     >
       <table
@@ -50,7 +65,10 @@ const CARDS = {
 
 export function THead({ className, ...props }: React.ComponentProps<"thead">) {
   return (
-    <thead className={cn("sticky top-14 z-[2] bg-surface-2", CARDS.head, className)} {...props} />
+    <thead
+      className={cn("sticky top-[var(--sticky-top,0px)] z-[2] bg-surface-2", CARDS.head, className)}
+      {...props}
+    />
   );
 }
 

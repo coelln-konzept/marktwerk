@@ -199,7 +199,7 @@ export default async function ArchiveDocumentsPage({
         {removed ? t("countRemoved", { count: total }) : t("count", { count: total })}
       </p>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={SearchX} title={removed ? t("emptyRemoved") : t("empty")}>
             {filtered && (

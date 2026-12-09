@@ -131,7 +131,7 @@ export default async function ArchiveEventsPage({
 
       <p className="text-muted-foreground text-small">{t("count", { count: rows.length })}</p>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={SearchX} title={t("empty")}>
             <Link

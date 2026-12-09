@@ -20,25 +20,8 @@ import { Panel, PanelBody, PanelHeading } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { callAction } from "@/lib/call-action";
 import type { SeasonBundleTemplateRow, StarterItemRow } from "@/server/queries/permits";
+import { germanToMd, mdToGerman } from "./month-day";
 import { usePermitErrorText } from "./use-permit-error";
-
-function mdToGerman(md: string | null): string {
-  if (!md) return "";
-  const m = /^(\d{2})-(\d{2})$/.exec(md.trim());
-  return m ? `${m[2]}.${m[1]}.` : md;
-}
-
-function germanToMd(raw: string): string | null {
-  const s = raw.trim();
-  if (!s) return null;
-  const de = /^(\d{1,2})\.(\d{1,2})\.?$/.exec(s);
-  if (de) {
-    const day = de[1]?.padStart(2, "0");
-    const month = de[2]?.padStart(2, "0");
-    return `${month}-${day}`;
-  }
-  return s;
-}
 
 export function PermitSettingsClient({
   starterItems,
@@ -283,7 +266,7 @@ export function PermitSettingsClient({
           </Panel>
         )}
 
-        <Panel className="overflow-hidden">
+        <Panel className="overflow-clip">
           <Table>
             <THead>
               <tr>
@@ -524,7 +507,7 @@ export function PermitSettingsClient({
           </Panel>
         )}
 
-        <Panel className="overflow-hidden">
+        <Panel className="overflow-clip">
           <Table>
             <THead>
               <tr>

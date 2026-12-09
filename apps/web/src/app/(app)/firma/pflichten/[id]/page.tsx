@@ -178,7 +178,7 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
         </PanelBody>
       </Panel>
 
-      <Panel title={td("history")} cardClassName="overflow-hidden">
+      <Panel title={td("history")} cardClassName="overflow-clip">
         {completions.length === 0 ? (
           <PanelBody className="text-muted-foreground">{td("noHistory")}</PanelBody>
         ) : (

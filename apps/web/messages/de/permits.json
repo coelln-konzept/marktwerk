@@ -27,8 +27,6 @@
     "sortUrgency": "Dringlichkeit",
     "sortDeadline": "Frist",
     "sortName": "Markt A–Z",
-    "searchPlaceholder": "Genehmigung, Behörde, Aktenzeichen …",
-    "searchLabel": "Genehmigungen durchsuchen",
     "statusOpen": "Offen",
     "statusNotRequired": "Nicht nötig",
     "batchMarkNotified": "Behörde informiert",

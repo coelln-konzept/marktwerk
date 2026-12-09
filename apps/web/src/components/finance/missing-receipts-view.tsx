@@ -103,7 +103,7 @@ export async function MissingReceiptsView({
         </PanelBody>
       </Panel>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {missing.length === 0 ? (
           <EmptyState icon={CheckCircle2} title={t("empty")} hint={t("emptyHint")} />
         ) : (

@@ -480,7 +480,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
         </p>
       )}
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={SearchX} title={q ? t("emptySearch", { q }) : t("emptyFiltered")}>
             <Link

@@ -137,7 +137,7 @@ export default async function ContactsPage({ searchParams }: PageProps<"/kontakt
         ))}
       </div>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 && total === 0 && !q ? (
           <EmptyState icon={SearchX} title={t("empty")} hint={t("emptyHint")} />
         ) : rows.length === 0 ? (

@@ -27,7 +27,6 @@ import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { buttonVariants } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { DueBadge } from "@/components/ui/due-badge";
-import { LiveSearch } from "@/components/ui/live-search";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -253,20 +252,19 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
   const selectedPresetParam = isPermitId(marketParam) ? marketParam : undefined;
   const drawerParam = param(sp.genehmigung);
   const drawerId = isPermitId(drawerParam) ? drawerParam : undefined;
-  const q = param(sp.q)?.trim() || undefined;
   const sortParam = param(sp.sortierung);
   const sort: PermitsHubSort =
     sortParam === "faelligkeit" ? "deadline" : sortParam === "name" ? "name" : "urgency";
 
   // Fetch all markets for the current filters so the left rail always shows the full market list.
   const [hub, markets, contacts, eventOptions] = await Promise.all([
-    listPermitsHub(actor, { season, category, status, focus, revealId: drawerId, q, sort }, today),
+    listPermitsHub(actor, { season, category, status, focus, revealId: drawerId, sort }, today),
     canWrite ? listActivePresetOptions() : Promise.resolve([]),
     canWrite ? listContactOptions() : Promise.resolve([]),
     canWrite ? listEventsForPermitDialog(actor) : Promise.resolve([]),
   ]);
 
-  const chosenFilters = Boolean(category || status || focus || seasonParam || q);
+  const chosenFilters = Boolean(category || status || focus || seasonParam);
   if (hub.drawerHidden && !chosenFilters) {
     redirect(
       hrefWith(PATH, sp, {
@@ -417,15 +415,6 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
           {status && <input type="hidden" name="status" value={status} />}
           {marketParam && <input type="hidden" name="markt" value={marketParam} />}
           {drawerId && <input type="hidden" name="genehmigung" value={drawerId} />}
-
-          <LiveSearch
-            defaultValue={q ?? ""}
-            submitForm
-            resetKeys={["genehmigung"]}
-            placeholder={t("searchPlaceholder")}
-            aria-label={t("searchLabel")}
-            className="min-h-8 w-52 py-1 text-small sm:w-60"
-          />
 
           <div className="inline-flex items-center gap-1.5 text-muted-foreground text-tiny">
             <label htmlFor="permits-season">{t("seasonLabel")}</label>

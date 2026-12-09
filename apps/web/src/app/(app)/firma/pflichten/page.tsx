@@ -120,7 +120,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
         </form>
       </div>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {all.length === 0 ? (
           <EmptyState icon={ClipboardList} title={to("empty")} hint={to("emptyHint")}>
             {canWrite && (

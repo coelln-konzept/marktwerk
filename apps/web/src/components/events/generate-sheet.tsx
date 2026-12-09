@@ -509,8 +509,12 @@ export function GenerateSheet({
   function choosePreset(id: string, market?: GenerationPreset) {
     if (id === presetId) return;
     setPresetId(id);
-    const next = market ?? all.find((p) => p.id === id);
-    const s = startFor(next, plannedYear, today);
+    seedFrom(market ?? all.find((p) => p.id === id), plannedYear);
+  }
+
+  /** Starts the dates of `market` from its own rule for `year` (dropping what was picked before). */
+  function seedFrom(market: GenerationPreset | undefined, year: number) {
+    const s = startFor(market, year, today);
     setRule(s.rule);
     setRuleSource(s.source);
     setPastLeftOut(s.pastLeftOut);
@@ -813,7 +817,16 @@ export function GenerateSheet({
                         key={y}
                         type="button"
                         aria-pressed={plannedYear === y}
-                        onClick={() => setPlannedYear(y)}
+                        onClick={() => {
+                          if (y === plannedYear) return;
+                          setPlannedYear(y);
+                          // A market already chosen gets its dates for the newly planned year.
+                          if (presetId)
+                            seedFrom(
+                              all.find((p) => p.id === presetId),
+                              y,
+                            );
+                        }}
                         className="tabular min-h-7 cursor-pointer rounded-md px-2.5 text-small font-medium text-foreground-2 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-card"
                       >
                         {y}

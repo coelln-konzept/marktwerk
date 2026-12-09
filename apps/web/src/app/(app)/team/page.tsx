@@ -80,7 +80,7 @@ export default async function TeamPage({ searchParams }: PageProps<"/team">) {
 
       <TeamTabs active="people" />
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {view.length === 0 ? (
           <EmptyState icon={Users} title={t("empty")} />
         ) : (

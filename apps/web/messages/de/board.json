@@ -300,7 +300,8 @@
         "doneToast": "{count, plural, one {# Aufgabe erledigt} other {# Aufgaben erledigt}}",
         "snoozeToast": "{count, plural, one {# Aufgabe zurückgestellt} other {# Aufgaben zurückgestellt}}",
         "categoryToast": "Kategorie bei {count, plural, one {# Aufgabe} other {# Aufgaben}} geändert",
-        "partialError": "{updated} aktualisiert, {failed} fehlgeschlagen"
+        "partialError": "{updated} aktualisiert, {failed} fehlgeschlagen",
+        "failed": "Das hat nicht geklappt. Bitte noch einmal versuchen."
       }
     },
     "nest": {

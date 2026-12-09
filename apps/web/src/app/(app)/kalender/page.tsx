@@ -568,7 +568,9 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
     });
   const addLabel = (day: string) =>
     t("addAppointment", { date: formatDateWithWeekday(day, locale) });
-  const addEventHref = (day: string) => `/veranstaltungen/neu?datum=${day}`;
+  // "Zurück" on the new-Termin page returns to this calendar view (same month, layers and filters).
+  const backHere = encodeURIComponent(hrefWith(PATH, sp, { vorschau: undefined }));
+  const addEventHref = (day: string) => `/veranstaltungen/neu?datum=${day}&zurueck=${backHere}`;
   const appointmentLink = (id: string) =>
     hrefWith(PATH, sp, { vorschau: appointmentVorschauValue(id) });
   for (const a of appointments) {
@@ -837,7 +839,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
               <div className="flex flex-wrap items-center gap-2">
                 {canCreateEvent && (
                   <Link
-                    href={"/veranstaltungen/neu" as never}
+                    href={`/veranstaltungen/neu?zurueck=${backHere}` as never}
                     className={buttonVariants({ variant: "outline" })}
                   >
                     <CalendarPlus aria-hidden className="size-4" />
@@ -916,7 +918,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
           }
         >
           {yearView ?? (
-            <Panel className="overflow-hidden" aria-label={title}>
+            <Panel className="overflow-clip" aria-label={title}>
               {view === "monat" ? (
                 <MonthGrid
                   month={month}

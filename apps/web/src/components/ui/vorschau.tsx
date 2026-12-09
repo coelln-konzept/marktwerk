@@ -92,7 +92,9 @@ export function Vorschau({
         </h2>
         {badges && <div className="flex flex-wrap gap-1.5">{badges}</div>}
       </header>
-      <div className="flex flex-col gap-3 overflow-y-auto px-4 py-3">{children}</div>
+      <div className="flex flex-col gap-3 overflow-y-auto px-4 py-3 [--sticky-top:0px]">
+        {children}
+      </div>
       {openHref && (
         <footer className="flex items-center justify-between gap-2 border-border-subtle border-t px-4 py-3">
           <span className="text-muted-foreground text-tiny touch:hidden">{t("keys")}</span>

@@ -3,14 +3,15 @@
 import type { PermitCategory, PermitScope } from "@marktwerk/core";
 import { Plus } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useTranslations } from "next-intl";
-import { useEffect, useState, useTransition } from "react";
+import { useLocale, useTranslations } from "next-intl";
+import { useState, useTransition } from "react";
 import { createPermitAction } from "@/app/(app)/genehmigungen/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { callAction } from "@/lib/call-action";
+import { formatDateShortYear } from "@/lib/format";
 import { usePermitErrorText } from "./use-permit-error";
 
 export function NewPermitDialog({
@@ -41,6 +42,7 @@ export function NewPermitDialog({
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -58,8 +60,9 @@ export function NewPermitDialog({
   const [applyBy, setApplyBy] = useState("");
   const [notes, setNotes] = useState("");
 
-  useEffect(() => {
-    if (!open) return;
+  // Fresh defaults each time the dialog opens (the page's market and season may have changed since), but
+  // never while it is open: a background refresh hands in new arrays and must not wipe the input.
+  function openDialog() {
     setSeason(String(defaultSeason));
     setPresetId(defaultPresetId ?? markets[0]?.id ?? "");
     const matchingEvents = defaultPresetId
@@ -67,7 +70,8 @@ export function NewPermitDialog({
       : events;
     setEventId((matchingEvents[0] ?? events[0])?.id ?? "");
     setErrorCode(null);
-  }, [open, defaultSeason, defaultPresetId, markets, events]);
+    setOpen(true);
+  }
 
   function toggleMarket(id: string) {
     setBundleMarkets((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
@@ -84,7 +88,12 @@ export function NewPermitDialog({
           category,
           presetId: !forEvent && scope === "market_season" ? presetId : null,
           eventId: forEvent ? forEvent.id : scope === "event" ? eventId : null,
-          season: Number(season) || defaultSeason,
+          // An event-scope permit belongs to its Termin's year.
+          season:
+            scope === "event" && !forEvent
+              ? Number(events.find((ev) => ev.id === eventId)?.startsOn.slice(0, 4)) ||
+                defaultSeason
+              : Number(season) || defaultSeason,
           presetIds: !forEvent && scope === "season_bundle" ? bundleMarkets : undefined,
           authorityContactId: authorityContactId || null,
           applyBy: applyBy || null,
@@ -113,7 +122,7 @@ export function NewPermitDialog({
         type="button"
         size="sm"
         variant={forEvent ? "outline" : "default"}
-        onClick={() => setOpen(true)}
+        onClick={openDialog}
       >
         <Plus className="size-4" aria-hidden />
         {label ?? t("button")}
@@ -218,7 +227,7 @@ export function NewPermitDialog({
               >
                 {events.map((ev) => (
                   <option key={ev.id} value={ev.id}>
-                    {ev.startsOn} · {ev.name}
+                    {formatDateShortYear(ev.startsOn, locale)} · {ev.name}
                   </option>
                 ))}
               </select>

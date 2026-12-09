@@ -72,7 +72,7 @@ export default async function VenuesPage({ searchParams }: PageProps<"/orte">) {
         maxQueryLength={100}
       />
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={SearchX} title={t("emptyFiltered")}>
             <Link

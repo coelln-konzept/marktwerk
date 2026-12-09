@@ -107,7 +107,7 @@ export function MonthGrid({
     <MonthGridKeys initial={initial} prevHref={prevHref} nextHref={nextHref}>
       {/* relative: the chips' sr-only status spans are absolutely positioned and would otherwise escape the
           scroller and widen the page on phones. */}
-      <div className="relative overflow-x-auto md:overflow-x-clip">
+      <div className="relative overflow-x-auto [--sticky-top:0px] md:overflow-x-clip md:[--sticky-top:inherit]">
         <table className="w-full table-fixed border-collapse md:min-w-[640px]">
           <colgroup>
             <col className="w-8 md:w-12" />
@@ -115,7 +115,7 @@ export function MonthGrid({
               <col key={d} className={i >= 5 ? "md:w-[15%]" : undefined} />
             ))}
           </colgroup>
-          <thead className="sticky top-14 z-[2] bg-surface-2">
+          <thead className="sticky top-[var(--sticky-top,0px)] z-[2] bg-surface-2">
             <tr className="bg-surface-2 text-left text-muted-foreground text-tiny">
               <th scope="col" className="border-b px-1 py-1.5 font-semibold md:px-2">
                 {weekLabel}

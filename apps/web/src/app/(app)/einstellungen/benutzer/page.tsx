@@ -90,7 +90,7 @@ export default async function UsersSettingsPage() {
         </details>
       </div>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {users.length === 0 ? (
           <EmptyState icon={Users} title={t("users.empty")} />
         ) : (

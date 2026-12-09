@@ -37,7 +37,6 @@ import {
   settings,
 } from "@marktwerk/db/schema";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
-import { foldText, tokenize } from "@/lib/search-query";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import type { CalendarItem, DueItem, DueUrgency } from "./due";
@@ -254,7 +253,6 @@ export type PermitsHubFilter = {
   focus?: "actionable" | "dates_changed";
   presetId?: string;
   revealId?: string;
-  q?: string;
   sort?: PermitsHubSort;
 };
 
@@ -469,8 +467,7 @@ export async function listPermitsHub(
           return false;
         });
 
-  // Base filters (category + search) apply before counting status/focus tabs so tab counts always match.
-  const queryTokens = filter.q ? tokenize(filter.q) : [];
+  // Base filters (category, market) apply before counting status/focus tabs so tab counts always match.
   const inScope = inSeason.filter((p) => {
     if (filter.category && p.category !== filter.category) return false;
     if (filter.presetId) {
@@ -479,21 +476,6 @@ export async function listPermitsHub(
       } else if (p.presetId !== filter.presetId) {
         return false;
       }
-    }
-    if (queryTokens.length > 0) {
-      const haystack = foldText(
-        [
-          p.title,
-          p.authorityName,
-          p.referenceNo,
-          p.presetName,
-          p.eventName,
-          ...p.bundleMarkets.map((m) => m.name),
-        ]
-          .filter(Boolean)
-          .join(" "),
-      );
-      if (!queryTokens.every((tok) => haystack.includes(tok))) return false;
     }
     return true;
   });
