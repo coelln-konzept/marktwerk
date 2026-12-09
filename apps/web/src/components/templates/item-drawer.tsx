@@ -255,8 +255,6 @@ export function ItemDrawer({
         ? t(`errors.${code}` as never)
         : t("errors.generic");
   const close = () => router.replace(closeHref as never, { scroll: false });
-  const _toggle = (list: string[], value: string) =>
-    list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
   const anchorOptions = [...new Set([...STANDARD_ANCHOR_KEYS, ...extraAnchors, form.anchorKey])];
   const anchorName = (key: string) =>

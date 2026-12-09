@@ -21,7 +21,7 @@ import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TH, THead } from "@/components/ui/table";
 import { isModuleHidden } from "@/lib/modules";
-import { EVENT_STATUS, EVENT_STATUSES } from "@/lib/status";
+import { EVENT_STATUSES } from "@/lib/status";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listEventTypeOptions } from "@/server/queries/event-form";
@@ -43,7 +43,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PATH = "/veranstaltungen";
-const _CancelledIcon = EVENT_STATUS.cancelled.icon;
 
 /** Sortable columns (`?sortierung=`; Datum is the default and the only one with month headers). */
 const SORT_KEYS = ["datum", "name", "art", "ort", "status"] as const;
@@ -60,7 +59,6 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   const actor = await getActor();
   const sp = await searchParams;
   const t = await getTranslations("events");
-  const _tSeason = await getTranslations("seasonPlan");
   const tNav = await getTranslations("nav");
   const tStatus = await getTranslations("status.event");
   const locale = await getLocale();

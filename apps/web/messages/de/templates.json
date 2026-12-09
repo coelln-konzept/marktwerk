@@ -191,7 +191,14 @@
       "search": "Name, Kürzel, Ort oder Art",
       "searchResult": "{count, plural, one {# Treffer} other {# Treffer}} für „{query}“",
       "resetSearch": "Suche zurücksetzen",
-      "emptySearch": "Kein Markt passt zu dieser Suche."
+      "emptySearch": "Kein Markt passt zu dieser Suche.",
+      "tplEdit": "Vorlage bearbeiten",
+      "tplView": "Vorlage ansehen",
+      "tabs": {
+        "stammdaten": "Stammdaten & Ort",
+        "checkliste": "Checkliste (Vorlage)",
+        "genehmigungen": "Genehmigungen"
+      }
     },
     "others": {
       "title": "Nicht verwendete Ablaufvorlagen",
@@ -225,6 +232,10 @@
       "promote": "Als Typvorlage verwenden",
       "promoteLabel": "„{name}“ als Typvorlage verwenden",
       "promoted": "„{name}“ ist jetzt die Typvorlage ihrer Art"
+    },
+    "folded": {
+      "title": "Standard-Checklisten & Vorlagen",
+      "summary": "{master} · {types, plural, one {# Typvorlage} other {# Typvorlagen}} · {others} weitere"
     }
   }
 }

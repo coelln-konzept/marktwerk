@@ -10,15 +10,15 @@ import { deleteEvent } from "./helpers";
 test('Market page: no Saison panel (ADR 0024), "Fürs nächste Mal" comes first', async ({
   page,
 }) => {
+  // The Bibliothek lists the markets on the left (`?markt=<id>`); the market page stays at /vorlagen/<id>.
   await page.goto("/einstellungen/bibliothek");
-  const href = await page
-    .locator('a[href^="/vorlagen/"]:not([href*="/ablauf/"])')
+  const listHref = (await page
+    .locator('main a[href*="markt="]')
     .first()
-    .getAttribute("href");
-  expect(href).toMatch(
-    /^\/vorlagen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
-  );
-  await page.goto(href as string);
+    .getAttribute("href")) as string;
+  const id = new URL(listHref, "http://localhost").searchParams.get("markt");
+  expect(id).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/);
+  await page.goto(`/vorlagen/${id}`);
 
   await expect(page.getByRole("heading", { level: 2, name: "Fürs nächste Mal" })).toBeVisible();
   await expect(page.getByRole("heading", { name: /^Saison \d{4}$/ })).toHaveCount(0);
@@ -37,6 +37,8 @@ test("Typvorlage: create the Flohmarkt Typvorlage, change it, hand it down to on
   // 1. Bibliothek → Typvorlagen: create the Flohmarkt one (or open it on a second run).
   await page.goto("/einstellungen/bibliothek");
   await page.waitForLoadState("networkidle");
+  // The Standard-Checklisten sit folded below the markets (simplification blueprint).
+  await page.getByText("Standard-Checklisten & Vorlagen", { exact: true }).click();
   const types = page.getByRole("region", { name: "Typvorlagen" });
   await expect(types).toBeVisible();
   const open = types.getByRole("link", { name: "Typvorlage Flohmarkt öffnen" });
@@ -99,8 +101,8 @@ test("Typvorlage: create the Flohmarkt Typvorlage, change it, hand it down to on
     [marketA, true],
     [marketB, false],
   ] as const) {
-    await page.goto(`/einstellungen/bibliothek?q=${encodeURIComponent(name)}`);
-    await page.getByRole("link", { name: "Eigene Vorlage" }).first().click();
+    await page.goto(`/einstellungen/bibliothek?q=${encodeURIComponent(name)}&tab=checkliste`);
+    await page.getByRole("link", { name: "Vorlage bearbeiten" }).first().click();
     await expect(page.getByRole("heading", { level: 1, name: `${name} – Aufgaben` })).toBeVisible();
     if (has) await expect(page.getByText(newTask).first()).toBeVisible();
     else await expect(page.getByText(newTask)).toHaveCount(0);
@@ -201,8 +203,8 @@ test("Markt planen: the previous date's changes are listed unticked; a ticked on
   await sheet
     .getByRole("radio", { name: new RegExp(CARRY_MARKET) })
     .first()
-    .check();
-  await sheet.getByRole("button", { name: "Weiter" }).click();
+    .click();
+  // Picking the market goes on to the dates by itself (simplification blueprint).
   await sheet.getByRole("button", { name: "Einzeln anklicken" }).click();
   const clear = sheet.getByRole("button", { name: "Alle abwählen" });
   if (await clear.isVisible()) await clear.click();

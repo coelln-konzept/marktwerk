@@ -9,12 +9,16 @@ import { expect, test } from "@playwright/test";
 test("Archiv: past events only, newest first; Als Vorlage speichern opens the prefilled market form", async ({
   page,
 }) => {
+  // /archiv opens on Dokumente (simplification blueprint); Vergangene Veranstaltungen is one click away.
   await page.goto("/archiv");
-  await expect(page).toHaveURL(/\/archiv\/veranstaltungen$/);
+  await expect(page).toHaveURL(/\/archiv\/dokumente$/);
+  await page.goto("/archiv/veranstaltungen");
   await expect(page.getByRole("heading", { level: 1, name: "Archiv" })).toBeVisible();
   const sections = page.getByRole("group", { name: "Archivbereich" });
-  for (const name of ["Vergangene Veranstaltungen", "Dokumente", "Aktivität", "Alte Genehmigungen"])
+  for (const name of ["Dokumente", "Vergangene Veranstaltungen", "Alte Genehmigungen"])
     await expect(sections.getByRole("link", { name })).toBeVisible();
+  // Aktivität has no tab any more; its page stays reachable by URL (simplification blueprint).
+  await expect(sections.getByRole("link", { name: "Aktivität" })).toHaveCount(0);
 
   // Only events that are over (the query is covered by an integration test); there are some in the seed.
   await expect(page.getByText(/^\d+ vergangene Veranstaltungen?$/)).toBeVisible();

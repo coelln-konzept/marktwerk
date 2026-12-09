@@ -317,18 +317,11 @@ export default async function LibraryPage({
                   </Link>
                 </div>
 
-                {/* 3 Clean Tabs */}
                 <nav
                   aria-label={activeListMarket.name}
                   className="flex gap-1 overflow-x-auto border-border-subtle border-t px-4"
                 >
-                  {(
-                    [
-                      ["stammdaten", "Stammdaten & Ort"],
-                      ["checkliste", "Checkliste (Vorlage)"],
-                      ["genehmigungen", "Genehmigungen"],
-                    ] as const
-                  ).map(([key, label]) => (
+                  {(["stammdaten", "checkliste", "genehmigungen"] as const).map((key) => (
                     <Link
                       key={key}
                       href={tabHref(key) as never}
@@ -341,7 +334,7 @@ export default async function LibraryPage({
                           : "border-transparent text-muted-foreground hover:text-foreground",
                       )}
                     >
-                      {label}
+                      {t(`markets.tabs.${key}`)}
                     </Link>
                   ))}
                 </nav>
@@ -433,7 +426,7 @@ export default async function LibraryPage({
                           ) : (
                             <Eye aria-hidden className="size-4" />
                           )}
-                          {canWrite ? t("master.edit") : t("master.view")}
+                          {canWrite ? t("markets.tplEdit") : t("markets.tplView")}
                         </Link>
                       </div>
                     ) : (
@@ -457,7 +450,7 @@ export default async function LibraryPage({
                               href={`/vorlagen/ablauf/${tpl.id}` as never}
                               className={buttonVariants({ variant: "outline", size: "sm" })}
                             >
-                              {canWrite ? t("master.edit") : t("master.view")}
+                              {canWrite ? t("markets.tplEdit") : t("markets.tplView")}
                             </Link>
                           </div>
                         ))}
@@ -491,10 +484,13 @@ export default async function LibraryPage({
       {/* Folded Standard-Checklisten & Ablaufvorlagen */}
       <details className="group rounded-xl border bg-card">
         <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3 px-4 py-3">
-          <span className="font-semibold text-[15px]">Standard-Checklisten & Vorlagen</span>
+          <span className="font-semibold text-[15px]">{t("folded.title")}</span>
           <span className="text-muted-foreground text-small">
-            {t("master.title")} · {typeTemplates.length} Typvorlagen ·{" "}
-            {inUse.length + unused.length} weitere
+            {t("folded.summary", {
+              master: t("master.title"),
+              types: typeTemplates.length,
+              others: inUse.length + unused.length,
+            })}
           </span>
         </summary>
         <div className="flex flex-col gap-4 border-border-subtle border-t p-4">

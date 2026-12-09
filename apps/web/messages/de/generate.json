@@ -157,6 +157,7 @@
     "search": "Markt oder Ort suchen …",
     "searchLabel": "Märkte durchsuchen",
     "noMarkets": "Noch keine Märkte angelegt.",
+    "singleWithoutMarket": "Einzeltermin ohne Markt anlegen",
     "noMatch": "Kein Markt passt zu „{query}“.",
     "lastHeld": "zuletzt am {date}",
     "neverHeld": "noch nicht stattgefunden",

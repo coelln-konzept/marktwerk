@@ -88,16 +88,6 @@ function patchSubtasks(rows: SubtaskRow[], patch: OptimisticPatch): SubtaskRow[]
 
 const WaitingIcon = TASK_STATUS_UI.waiting_external.icon;
 
-/** Every status a person sets, in the status badge's menu (Erledigt and Wartet also have their own buttons). */
-const _MENU_STATUSES = [
-  "todo",
-  "in_progress",
-  "waiting_external",
-  "blocked",
-  "skipped",
-  "done",
-] as const;
-
 function Section({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
     <section className="flex flex-col gap-2">

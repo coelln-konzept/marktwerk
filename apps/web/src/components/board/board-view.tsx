@@ -3,7 +3,6 @@
 import { isFinishedStatus, subtaskProgress, type TaskStatusKey } from "@marktwerk/core";
 import { useTranslations } from "next-intl";
 import { useMemo, useOptimistic, useState } from "react";
-import { useShell } from "@/components/shell/shell-context";
 import { SnoozeDialog } from "@/components/task/snooze";
 import type { BoardTask, StaffOption } from "@/server/queries/tasks";
 import { AblaufList } from "./ablauf-list";
@@ -11,8 +10,6 @@ import { BoardProvider } from "./board-context";
 import { ParentDialog } from "./parent-dialog";
 import { ReasonDialog } from "./reason-dialog";
 import { type OptimisticPatch, useTaskActions } from "./use-task-actions";
-
-const SINGLE_KEY_ROWS = new Set(["e", "a", "c"]);
 
 function applyPatch(state: BoardTask[], patch: OptimisticPatch, today: string): BoardTask[] {
   const task = state.find((t) => t.id === patch.id);
@@ -66,7 +63,6 @@ export function BoardView({
   filtered: boolean;
 }) {
   const t = useTranslations("board");
-  const { singleKeys } = useShell();
   const [reasonAsk, setReasonAsk] = useState<{ task: BoardTask; status: TaskStatusKey } | null>(
     null,
   );
@@ -123,13 +119,6 @@ export function BoardView({
     taskById: (id: string) => byId.get(id),
     askParent: (task: BoardTask) => setParentAsk(task),
   };
-
-  const _keyHints = [
-    { id: "jk", kbd: "J / K", text: t("keys.rowMove") },
-    { id: "enter", kbd: "↵", text: t("keys.rowOpen") },
-    { id: "e", kbd: "E", text: t("keys.rowTick") },
-    { id: "a", kbd: "A", text: t("keys.rowMenu") },
-  ].filter((k) => singleKeys || !SINGLE_KEY_ROWS.has(k.id));
 
   return (
     <BoardProvider value={contextValue}>

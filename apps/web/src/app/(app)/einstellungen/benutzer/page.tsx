@@ -113,7 +113,6 @@ export default async function UsersSettingsPage() {
                 const isMe = u.id === me.id;
                 const locked = u.id === lastOwnerId;
                 const lockId = `lock-${u.id}`;
-                const _roleHintId = `role-hint-${u.id}`;
                 const staffOptions = staff
                   .filter((s) => s.userId === null || s.userId === u.id)
                   .map(({ id, displayName }) => ({ id, displayName }));

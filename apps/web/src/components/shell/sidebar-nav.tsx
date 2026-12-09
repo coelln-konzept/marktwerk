@@ -3,8 +3,7 @@
 import { PanelLeftClose } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { UI_STATE_COOKIES, writeUiState } from "@/lib/ui-state";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { useShell } from "./shell-context";
 
@@ -131,10 +130,6 @@ export function SidebarNav({
   const pathname = usePathname();
   const { navOpen, setNavOpen, sidebarHidden, setSidebarHidden } = useShell();
   const groupId = useId();
-  const inGroup = group?.items.some((i) => isActive(pathname, i)) ?? false;
-  const [groupOpen, setGroupOpen] = useState(group?.defaultOpen ?? false);
-  // The group is collapsed but the page you are on is inside it: the group row says so.
-  const _collapsedActive = inGroup && !groupOpen;
   const isDesktop = useIsDesktop();
   const mobileOpen = navOpen && !isDesktop;
   const panelRef = useRef<HTMLDivElement>(null);
@@ -142,10 +137,6 @@ export function SidebarNav({
   // Close the mobile navigation after navigating.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on route change only
   useEffect(() => setNavOpen(false), [pathname]);
-  // Arriving on a page of the group (link, palette, back button) shows where you are.
-  useEffect(() => {
-    if (inGroup) setGroupOpen(true);
-  }, [inGroup]);
 
   // Opening the panel moves focus in and keeps it there; Esc or closing hands it back to the menu button.
   useEffect(() => {
@@ -183,12 +174,6 @@ export function SidebarNav({
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [mobileOpen, setNavOpen]);
-
-  function _toggleGroup() {
-    const next = !groupOpen;
-    setGroupOpen(next);
-    writeUiState(UI_STATE_COOKIES.navMasterData, next);
-  }
 
   return (
     <>

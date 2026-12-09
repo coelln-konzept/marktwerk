@@ -7,7 +7,7 @@ import { deleteEvent, permitDrawer, toastUndo } from "./helpers";
  * docs/development/testing.md).
  */
 
-test("Event page: no Team and Geld tabs, Dokumente is a tab, Notizen/Verlauf sit under Mehr", async ({
+test("Event page: no Team and Geld tabs, Dokumente and Verlauf are tabs, no Mehr menu", async ({
   page,
 }) => {
   await page.goto("/veranstaltungen?saison=alle");
@@ -18,18 +18,20 @@ test("Event page: no Team and Geld tabs, Dokumente is a tab, Notizen/Verlauf sit
   await expect(tabs.getByRole("link", { name: "Checkliste" })).toBeVisible();
   await expect(tabs.getByRole("link", { name: /^Team/ })).toHaveCount(0);
   await expect(tabs.getByRole("link", { name: /^Geld/ })).toHaveCount(0);
-  // Dokumente is a tab of its own (UX-039); Notizen and Verlauf are not.
+  // Flat tabs (simplification blueprint): Dokumente (UX-039) and Verlauf are tabs, Notizen live on the Überblick.
   await expect(tabs.getByRole("link", { name: /^Dokumente/ })).toBeVisible();
+  await expect(tabs.getByRole("link", { name: /^Verlauf/ })).toBeVisible();
   await expect(tabs.getByRole("link", { name: /^Notizen/ })).toHaveCount(0);
+  await expect(tabs.getByRole("button", { name: /^Mehr/ })).toHaveCount(0);
 
-  // Direct visits to the hidden tabs land on the Überblick.
+  // Direct visits to the hidden tabs show the "noch nicht freigeschaltet" page.
   for (const tab of ["team", "geld"]) {
     await page.goto(`${href}/${tab}`);
-    await expect(page).toHaveURL(new RegExp(`${href}$`));
+    await expect(page.getByText("Noch nicht freigeschaltet", { exact: true })).toBeVisible();
   }
 });
 
-test("Event page: the Mehr menu opens Notizen and Verlauf, each on its own URL", async ({
+test("Event page: Notizen are edited on the Überblick, Verlauf opens on its own URL", async ({
   page,
 }) => {
   await page.goto("/veranstaltungen?saison=alle");
@@ -38,17 +40,14 @@ test("Event page: the Mehr menu opens Notizen and Verlauf, each on its own URL",
     .first()
     .getAttribute("data-href")) as string;
   await page.goto(href);
+  await expect(page.getByRole("region", { name: "Notizen" })).toBeVisible();
   const tabs = page.getByRole("navigation", { name: "Bereiche der Veranstaltung" });
-  const more = tabs.getByRole("button", { name: "Mehr" });
-  await more.focus();
-  await page.keyboard.press("Enter");
-  const menu = page.getByRole("menu");
-  for (const entry of ["Notizen", "Verlauf"])
-    await expect(menu.getByRole("menuitem", { name: new RegExp(`^${entry}`) })).toBeVisible();
-  await menu.getByRole("menuitem", { name: /^Notizen/ }).click();
-  await expect(page).toHaveURL(new RegExp(`${href}/notizen$`));
-  // The menu button is the active tab while a page of the menu is open.
-  await expect(tabs.getByRole("button", { name: /^Mehr/ })).toHaveAttribute("aria-current", "page");
+  await tabs.getByRole("link", { name: /^Verlauf/ }).click();
+  await expect(page).toHaveURL(new RegExp(`${href}/verlauf$`));
+  await expect(tabs.getByRole("link", { name: /^Verlauf/ })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
 });
 
 test('Event page: one "…" menu holds Bearbeiten, Verschieben and Status ändern (keyboard reachable)', async ({
@@ -136,8 +135,8 @@ test("Markt planen: Saturday and Sunday picked become one two-day event (switcha
   await sheet
     .getByRole("radio", { name: /Flohmarkt/ })
     .first()
-    .check();
-  await sheet.getByRole("button", { name: "Weiter" }).click();
+    .click();
+  // Picking the market goes on to the dates by itself (simplification blueprint).
   await sheet.getByRole("button", { name: "Einzeln anklicken" }).click();
   // Start from nothing picked (a market with a rhythm or past dates starts with its dates picked, also in
   // months not shown), then pick one Saturday and the Sunday after it.
@@ -183,8 +182,8 @@ test("Markt planen: Shift-click from a Saturday to a later Sunday picks every we
   await sheet
     .getByRole("radio", { name: /Flohmarkt/ })
     .first()
-    .check();
-  await sheet.getByRole("button", { name: "Weiter" }).click();
+    .click();
+  // Picking the market goes on to the dates by itself (simplification blueprint).
   await sheet.getByRole("button", { name: "Einzeln anklicken" }).click();
   const clear = sheet.getByRole("button", { name: "Alle abwählen" });
   if (await clear.isVisible()) await clear.click();
@@ -219,8 +218,13 @@ test("Markt planen: a market with a rhythm starts with its own dates picked, in 
   await sheet
     .getByRole("radio", { name: /Kerpen Bauernmarkt/ })
     .first()
-    .check();
-  await sheet.getByRole("button", { name: "Weiter" }).click();
+    .click();
+  // Picking the market goes on to the dates by itself, in "Einzeln anklicken" (simplification blueprint);
+  // the rhythm's proposal is under "Regel".
+  await sheet
+    .getByRole("group", { name: "Auswahl" })
+    .getByRole("button", { name: "Regel" })
+    .click();
   await expect(sheet.getByText("Vorschlag aus dem Rhythmus des Markts")).toBeVisible();
   await expect(sheet.getByText(/Sonntag im Monat, Mai und Oktober \d{4}/)).toBeVisible();
   await expect(sheet.getByText("2 Termine gewählt")).toBeVisible();
@@ -249,7 +253,8 @@ test("Saison planen: nothing pre-ticked, one market's date is created and shows 
   // The seed holds this year's and next year's seasons, so the year after next is still empty: its proposal comes
   // from next year's dates.
   const season = new Date().getFullYear() + 2;
-  await page.goto("/veranstaltungen");
+  // Saison planen starts from Märkte & Vorlagen (simplification blueprint).
+  await page.goto("/einstellungen/bibliothek");
   await page.getByRole("link", { name: "Saison planen" }).click();
   await expect(page).toHaveURL(/\/veranstaltungen\/saison-planen$/);
   await expect(page.getByRole("heading", { level: 1, name: "Saison planen" })).toBeVisible();

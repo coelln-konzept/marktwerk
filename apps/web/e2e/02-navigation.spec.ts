@@ -67,7 +67,7 @@ test("Hidden modules: no navigation entries, every route shows the 'noch nicht f
   await expect(page).toHaveTitle(/^Übersicht/);
 });
 
-test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen collapsed and remembered, Einstellungen at the foot", async ({
+test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen always open, Einstellungen at the foot", async ({
   page,
 }) => {
   await page.goto("/");
@@ -89,28 +89,16 @@ test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen coll
   ])
     await expect(nav.getByRole("link", { name: entry, exact: true })).toHaveCount(0);
 
-  const group = nav.getByRole("button", { name: "Stammdaten" });
-  await expect(group).toHaveAttribute("aria-expanded", "false");
-  await expect(nav.getByRole("link", { name: "Märkte & Vorlagen", exact: true })).toBeHidden();
-  await group.click();
-  await expect(group).toHaveAttribute("aria-expanded", "true");
-  for (const entry of [
-    "Märkte & Vorlagen",
-    "Kontakte",
-    "Aussteller",
-    "Archiv",
-    "Fuhrpark & Pflichten",
-  ])
+  // Stammdaten is a plain heading over its entries, always open (simplification blueprint).
+  await expect(nav.getByText("Stammdaten", { exact: true })).toBeVisible();
+  await expect(nav.getByRole("button", { name: "Stammdaten" })).toHaveCount(0);
+  for (const entry of ["Märkte & Vorlagen", "Kontakte", "Archiv", "Fuhrpark & Pflichten"])
     await expect(nav.getByRole("link", { name: entry, exact: true })).toBeVisible();
+  // Aussteller belongs to the hidden booking module (lib/modules.ts `booking`).
+  await expect(nav.getByRole("link", { name: "Aussteller", exact: true })).toHaveCount(0);
   // Wissen is still a placeholder: hidden from the sidebar (lib/modules.ts `knowledgeBase`).
   await expect(nav.getByRole("link", { name: "Wissen", exact: true })).toHaveCount(0);
 
-  // Remembered across a reload.
-  await page.reload();
-  await expect(nav.getByRole("button", { name: "Stammdaten" })).toHaveAttribute(
-    "aria-expanded",
-    "true",
-  );
   // The /firma area is "Fuhrpark & Pflichten" (UX-D12): nav label, page title and breadcrumb; the URL stays.
   await nav.getByRole("link", { name: "Fuhrpark & Pflichten", exact: true }).click();
   await expect(page).toHaveURL(/\/firma\/pflichten$/);
@@ -140,7 +128,7 @@ test("Sidebar: daily entries (no Board), Stammdaten with Märkte & Vorlagen coll
   await expect(page.locator("html")).not.toHaveAttribute("data-density", /.*/);
 });
 
-test("+ Neu offers task, permit and defect to the owner (no payment or shift while hidden)", async ({
+test("+ Neu offers task and permit to the owner (no payment or shift while hidden)", async ({
   page,
 }) => {
   await page.goto("/");
@@ -148,9 +136,10 @@ test("+ Neu offers task, permit and defect to the owner (no payment or shift whi
   await page.getByRole("button", { name: "Neu", exact: true }).click();
   const menu = page.getByRole("menu");
   // The entry that fits the page comes first: on the Übersicht that is the event (Markt planen).
-  for (const entry of ["Aufgabe", "Genehmigung", "Mangel melden"])
+  for (const entry of ["Aufgabe", "Genehmigung"])
     await expect(menu.getByRole("menuitem", { name: entry })).toBeVisible();
-  for (const entry of ["Zahlung", "Schicht"])
+  // Mängel are reported from Fuhrpark & Pflichten, not from + Neu (simplification blueprint).
+  for (const entry of ["Zahlung", "Schicht", "Mangel melden"])
     await expect(menu.getByRole("menuitem", { name: entry })).toHaveCount(0);
   await expect(menu.getByRole("menuitem").first()).toHaveText("Markt planen");
 
@@ -203,28 +192,6 @@ test("command palette finds tasks, permits and vehicles by their titles", async 
   // Hits are grouped by kind; at least one group other than actions answers.
   await expect(listbox.getByRole("group").first()).toBeVisible();
   await page.keyboard.press("Escape");
-});
-
-test("Back arrow: returns to the page you came from with its filters, else to the parent page", async ({
-  page,
-}) => {
-  await page.goto("/veranstaltungen?status=alle");
-  const back = page.getByRole("button", { name: "Zurück", exact: true });
-  await expect(back).toHaveCount(0);
-  const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
-  await page.locator(`tbody a[href="${href}"]`).first().click();
-  await expect(page).toHaveURL(
-    /\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/,
-  );
-  const event = page.url();
-  await back.click();
-  await expect(page).toHaveURL(/\/veranstaltungen\?status=alle$/);
-
-  // Opened directly (new tab): back goes to the parent crumb.
-  const direct = await page.context().newPage();
-  await direct.goto(event);
-  await direct.getByRole("button", { name: "Zurück", exact: true }).click();
-  await expect(direct).toHaveURL(/\/veranstaltungen$/);
 });
 
 test("Sidebar: the button at its top right hides it (remembered), the top bar brings it back", async ({

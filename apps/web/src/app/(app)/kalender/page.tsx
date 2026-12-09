@@ -82,7 +82,6 @@ import {
 } from "@/lib/format";
 import { type CalendarHoliday, quietHoursValues } from "@/lib/holidays";
 import { HIDDEN_MODULES, isModuleVisible } from "@/lib/modules";
-import { EVENT_STATUS } from "@/lib/status";
 import { hrefWith, param } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { getActor } from "@/server/actor";
@@ -97,7 +96,6 @@ import {
 import { getCalendarYear, listLegendMarkets } from "@/server/queries/kalender-year";
 import { getMarketShortCodes } from "@/server/queries/market-short-codes";
 import { requirePermission } from "@/server/session";
-import { getUiState } from "@/server/ui-state";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("nav"))("calendar") };
@@ -143,7 +141,6 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   const vorschauEvent = eventVorschauId(param(rawVorschau));
   const sp = vorschauEvent ? rest : { ...rest, vorschau: rawVorschau };
   const t = await getTranslations("kalenderPage");
-  const _tSeason = await getTranslations("seasonPlan");
   const tNav = await getTranslations("nav");
   const tCal = await getTranslations("calendar");
   const tAppt = await getTranslations("appointments");
@@ -158,7 +155,6 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   // "Nur meine Zuständigkeit" is not offered without Team: a saved selection must not narrow silently.
   const layers = canMine ? chosen : { ...chosen, mine: false };
   const vorschauAppointment = appointmentVorschauId(param(sp.vorschau));
-  const _layersOpen = await getUiState("calendarLayers");
 
   // View: an explicit `?ansicht=` always wins. Without one phones (below md) open in Liste and wider
   // screens in Monat (decision 2026-10-28); the width comes from a cookie that `ViewDefault` keeps in
@@ -593,9 +589,6 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
 
   const pill =
     "inline-flex min-h-8 items-center rounded-lg border border-input bg-card px-3 font-medium hover:bg-hover";
-
-  const _PlannedIcon = EVENT_STATUS.planned.icon;
-  const _ConfirmedIcon = EVENT_STATUS.confirmed.icon;
 
   const toolbar = (
     <>

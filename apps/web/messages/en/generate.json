@@ -157,6 +157,7 @@
     "search": "Search market or venue …",
     "searchLabel": "Search markets",
     "noMarkets": "No markets yet.",
+    "singleWithoutMarket": "Add a single date without a market",
     "noMatch": "No market matches “{query}”.",
     "lastHeld": "last held {date}",
     "neverHeld": "not held yet",

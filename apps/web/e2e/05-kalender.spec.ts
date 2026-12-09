@@ -55,13 +55,12 @@ test("Kalender: Ebenen collapsed by default, two presets, tasks off, full market
   await expect(page).toHaveURL(/ebenen=1/);
   await expect(panel.getByRole("checkbox", { name: /Genehmigungen/ })).not.toBeChecked();
 
-  // The open state is remembered.
+  // Ebenen always opens collapsed (simplification blueprint): the open state is not remembered.
   await page.reload();
   await expect(page.getByRole("button", { name: "Ebenen" })).toHaveAttribute(
     "aria-expanded",
-    "true",
+    "false",
   );
-  await page.getByRole("button", { name: "Ebenen" }).click();
 
   // Event chips stay links to the Überblick (new tab; a plain click opens the popover, see below) and show
   // the whole market name.
@@ -286,6 +285,8 @@ test("Besprechung: appears in the Kalender (Monat and Liste) and under Besprechu
   const dialog = page.getByRole("dialog", { name: "Neue Besprechung" });
   await expect(dialog).toBeVisible();
   await dialog.getByLabel("Name", { exact: true }).first().fill(name);
+  // The contact list opens once the search has focus (simplification blueprint).
+  await dialog.getByPlaceholder("Kontakt suchen").click();
   await dialog.getByRole("button", { name: "Neuer Kontakt …" }).click();
   await dialog.getByLabel("Name", { exact: true }).nth(1).fill("Frau E2E-Kontakt");
   await dialog.getByLabel("Telefon").fill("+49 221 1234567");
