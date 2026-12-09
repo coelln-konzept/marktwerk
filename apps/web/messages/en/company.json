@@ -1,9 +1,9 @@
 {
   "company": {
-    "title": "Fleet & duties",
+    "title": "Fleet & obligations",
     "subtitle": "Recurring obligations, vehicles and defects.",
     "tabs": {
-      "label": "Fleet & duties sections",
+      "label": "Fleet & obligations sections",
       "obligations": "Obligations",
       "vehicles": "Vehicles",
       "issues": "Defects",
@@ -54,7 +54,8 @@
       "equipmentInsurance": "Equipment insurance",
       "vehicleTax": "Vehicle tax",
       "licenceCheck": "Driver's licence check",
-      "kskReport": "KSK report (artists' social insurance levy)"
+      "kskReport": "KSK report (artists' social insurance levy)",
+      "standpipe": "Standpipe permit renewal"
     },
     "interval": {
       "months": "every {months, plural, one {# month} other {# months}}",
@@ -74,7 +75,7 @@
       "emptyFiltered": "No obligations for this selection.",
       "resetFilters": "Reset filters",
       "empty": "No obligations yet.",
-      "emptyHint": "Add the HU, UVV inspection, insurances or the KSK report. You get a reminder in good time.",
+      "emptyHint": "e.g. inspection, UVV check, insurance or KSK filing.",
       "cols": {
         "status": "Status",
         "title": "Obligation",
@@ -142,7 +143,7 @@
       "reverted": "Undone.",
       "nextKm": "{km} km",
       "nextBoth": "{date} or {km} km",
-      "payableHint": "With a cost, a payment is created under Finance, due on the completion date (today at the earliest).",
+      "payableHint": "Entering a cost also creates a payable under Finance.",
       "savedWithPayable": "Marked as done. Next due: {next}. Payment created.",
       "kmBelow": "The vehicle was already at {km} km on {date}. Please enter the current reading.",
       "kmBelowNoDate": "The vehicle is already at {km} km. Please enter the current reading.",
@@ -155,9 +156,9 @@
     },
     "form": {
       "newTitle": "Add obligation",
-      "newSubtitle": "Pick a preset or enter the obligation by hand. You can change every value.",
+      "newSubtitle": "Pick a preset or enter manually.",
       "editTitle": "Edit obligation",
-      "editSubtitle": "You can also correct the next due date by hand here.",
+      "editSubtitle": "You can also adjust the next due date directly here.",
       "preset": "Preset",
       "noPreset": "No preset",
       "presetHint": "Pre-fills type, interval and lead time.",
@@ -170,14 +171,14 @@
       "choose": "Please choose",
       "schedule": "Rhythm and due date",
       "intervalMonths": "Every … months",
-      "intervalMonthsHint": "Leave empty if it only goes by kilometres.",
-      "intervalMonthsHintDate": "12 = yearly, 4 = three times a year. Leave empty if it is due only once.",
+      "intervalMonthsHint": "Leave empty for km-only interval.",
+      "intervalMonthsHintDate": "e.g. 12 = yearly; leave empty for one-off.",
       "intervalKm": "Every … km",
-      "intervalKmHint": "Vehicles only. Whichever comes first counts: date or kilometres.",
+      "intervalKmHint": "Whichever comes first (date or km).",
       "nextDueOn": "Next due (date)",
       "nextDueKm": "Next due (km)",
       "leadDays": "Remind from (days before)",
-      "leadDaysHint": "From then on it shows under Today on the overview, and the responsible person is reminded.",
+      "leadDaysHint": "Days before due date for reminders and Overview.",
       "responsibleSection": "Responsibility",
       "responsible": "Responsible",
       "createsPayable": "Create a payment when done (e.g. the workshop invoice)",
@@ -190,7 +191,7 @@
       "created": "“{title}” added.",
       "saved": "“{title}” saved.",
       "unchanged": "Nothing changed.",
-      "dueMissingHint": "Without a next due date there is no reminder. The obligation then shows as “No due date” in the list."
+      "dueMissingHint": "No reminders without a due date."
     },
     "vehicles": {
       "title": "Vehicles",
@@ -198,7 +199,7 @@
       "new": "Add vehicle",
       "caption": "Company vehicles",
       "empty": "No vehicles yet.",
-      "emptyHint": "With plate and permitted gross weight the HU interval can be suggested correctly.",
+      "emptyHint": "Add vehicles with licence plate and gross weight.",
       "cols": {
         "vehicle": "Vehicle",
         "model": "Model",
@@ -252,7 +253,7 @@
       "newTitle": "Add vehicle",
       "newSubtitle": "Name and plate are required; you can add the rest later. With the gross weight the HU interval is suggested correctly.",
       "editTitle": "Edit vehicle",
-      "editSubtitle": "Best enter the odometer through “Enter odometer reading”; here you can fix a typo.",
+      "editSubtitle": "For new readings, use “Record odometer” instead.",
       "basics": "Vehicle",
       "name": "Name",
       "nameHint": "Short name for lists, e.g. “Van 1”.",
@@ -364,7 +365,7 @@
       "title": "Archived on {date}.",
       "vehicleNote": "The vehicle and its obligations are in no list and trigger no reminders.",
       "withVehicle": "This obligation was archived with its vehicle and comes back with it.",
-      "vehicleAlsoArchived": "This obligation was archived on its own, its vehicle later too. It does not come back with the vehicle: restore the vehicle first, then this obligation here.",
+      "vehicleAlsoArchived": "Restore the vehicle first, then this obligation.",
       "toVehicle": "Go to vehicle",
       "restore": "Restore",
       "archivedAgain": "Archived again."

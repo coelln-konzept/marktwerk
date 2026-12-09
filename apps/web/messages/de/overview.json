@@ -8,7 +8,7 @@
     "due": {
       "title": "Heute & nächste Tage",
       "emptyTitle": "Nichts fällig.",
-      "emptyHint": "Überfälliges und Heutiges aus Genehmigungen, Aufgaben und Pflichten erscheint hier.",
+      "emptyHint": "Überfälliges und Heutiges erscheint hier.",
       "openItem": "Öffnen: {title}",
       "assignee": "zuständig: {name}",
       "companyWide": "Ganze Firma",
@@ -60,7 +60,7 @@
       "title": "Dieses Wochenende",
       "all": "Alle Veranstaltungen",
       "emptyNext": "An diesem Wochenende ist nichts geplant. Als Nächstes:",
-      "emptyNone": "An diesem Wochenende ist nichts geplant, und es sind keine weiteren Veranstaltungen angelegt.",
+      "emptyNone": "An diesem Wochenende ist nichts geplant; keine weiteren Termine angelegt.",
       "nextLabel": "Nächste Veranstaltungen",
       "checklist": {
         "label": "Checkliste von {name}",
@@ -82,7 +82,7 @@
       "action": "Aufräumen",
       "kind": "Aufräumen",
       "title": "Offene Aufgaben aus vergangenen Märkten",
-      "intro": "Diese Märkte sind länger als 7 Tage vorbei. Ihre offenen Aufgaben stehen nicht mehr in Übersicht, Board und Kalender. Überspringen setzt sie auf „Übersprungen“; Rückgängig stellt sie wieder her.",
+      "intro": "Märkte seit über 7 Tagen vorbei. Überspringen blendet offene Aufgaben aus (mit Rückgängig).",
       "summary": "{tasks, plural, one {# offene Aufgabe} other {# offene Aufgaben}} in {markets, plural, one {# Markt} other {# Märkten}}",
       "open": "{count} offen",
       "tasksOf": "Offene Aufgaben von {name}",

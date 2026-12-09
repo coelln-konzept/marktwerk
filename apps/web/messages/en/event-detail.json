@@ -57,12 +57,12 @@
     },
     "cancel": {
       "title": "Cancel event",
-      "description": "“{name}” will be marked as cancelled. Open tasks are cancelled with it. The reason shows in the history; “Lift cancellation” brings everything back at any time.",
+      "description": "“{name}” and open tasks will be cancelled. Can be undone any time.",
       "reason": "Reason for cancelling",
       "placeholder": "e.g. permit refused, weather warning …",
       "submit": "Cancel event",
       "cancel": "Back",
-      "descriptionCount": "“{name}” will be marked as cancelled. {count, plural, =0 {No tasks are open.} one {The # open task is cancelled with it.} other {The # open tasks are cancelled with it.}} The reason shows in the history; “Lift cancellation” brings everything back at any time."
+      "descriptionCount": "“{name}” will be cancelled ({count, plural, =0 {no open tasks} one {1 open task} other {# open tasks}}). Can be undone any time."
     },
     "overview": {
       "dates": {
@@ -101,9 +101,9 @@
       },
       "team": {
         "title": "Team",
-        "summary": "{assigned}/{total} duties filled",
+        "summary": "{assigned}/{total} roles filled",
         "open": "Open: {roles}",
-        "allSet": "All duties are filled.",
+        "allSet": "All roles are filled.",
         "link": "Go to team"
       },
       "status": {
@@ -159,15 +159,15 @@
       }
     },
     "team": {
-      "title": "Duties",
-      "caption": "Duties of this event",
-      "role": "Duty",
+      "title": "Roles",
+      "caption": "Roles of this event",
+      "role": "Role",
       "person": "Person",
       "unassigned": "not filled",
       "assigned": "filled",
-      "summary": "{assigned} of {total} duties filled",
-      "hint": "Applies to this event only. The preset's default team stays as it is.",
-      "hintReadOnly": "Read only: owners and office managers can change duties.",
+      "summary": "{assigned} of {total} roles filled",
+      "hint": "Only for this event; the template stays unchanged.",
+      "hintReadOnly": "Read only: owners and office managers can change roles.",
       "actions": "Actions",
       "change": "Change",
       "assign": "Assign",
@@ -189,9 +189,9 @@
       },
       "errors": {
         "not_found": "This event no longer exists.",
-        "invalid_role": "This duty no longer exists. The page was refreshed.",
+        "invalid_role": "This role no longer exists. The page was refreshed.",
         "invalid_staff": "This person is no longer active. The page was refreshed.",
-        "conflict": "The duty was changed in the meantime. Nothing was reverted.",
+        "conflict": "The role was changed in the meantime. Nothing was reverted.",
         "generic": "That didn't work. Please try again."
       }
     },
@@ -219,7 +219,7 @@
       "who": "Who",
       "what": "Change",
       "empty": "No changes since the import yet.",
-      "emptyHint": "Status changes, completed tasks, uploaded documents, edited notes and other changes appear here.",
+      "emptyHint": "Changes to this event, tasks and documents appear here.",
       "unknownActor": "System",
       "created": "Created from preset",
       "createdManual": "Created",
@@ -275,7 +275,7 @@
       "price": "Pitch price",
       "perMeter": "€ per m",
       "fee": "Booking fee",
-      "presetHint": "Applies to this event only; the preset stays as it is.",
+      "presetHint": "Only for this event; the template stays unchanged.",
       "save": "Save",
       "cancel": "Cancel",
       "saved": "Key facts saved",
@@ -362,7 +362,7 @@
       "losses": {
         "tasks": "{count, plural, one {# task} other {# tasks}} with subtasks and comments",
         "permitLinks": "{count, plural, one {# link to a permit} other {# links to permits}}",
-        "duties": "{count, plural, one {# duty assignment} other {# duty assignments}}",
+        "duties": "{count, plural, one {# role assignment} other {# role assignments}}",
         "checklists": "{count, plural, one {# checklist} other {# checklists}}",
         "notes": "the notes",
         "permits": "{count, plural, one {# permit for this date only} other {# permits for this date only}}"
@@ -372,7 +372,7 @@
     "move": {
       "open": "Move",
       "title": "Move event",
-      "description": "New first day; the duration stays. Setup, teardown and booking cut-off are recalculated.",
+      "description": "Duration stays; setup, teardown and booking close shift along.",
       "newDate": "New first day",
       "loading": "Loading preview …",
       "caption": "Dates before and after",
@@ -424,7 +424,7 @@
     "basics": {
       "open": "Edit",
       "title": "Name, type, length and venue",
-      "description": "Applies to this event only. We ask once more before saving.",
+      "description": "Applies to this event only.",
       "name": "Name",
       "venue": "Venue",
       "type": "Type",
@@ -432,7 +432,7 @@
       "days": "Days",
       "archivedVenue": "Current venue (archived)",
       "newDays": "New: {from} – {to}",
-      "presetHint": "The preset stays as it is. With more or fewer days, setup, teardown and booking cut-off are recalculated.",
+      "presetHint": "The template stays unchanged. Changing duration recalculates times.",
       "save": "Save",
       "cancel": "Cancel",
       "saved": "Name, length and venue saved",
@@ -484,7 +484,7 @@
   },
   "nextTimeNotes": {
     "title": "For next time",
-    "intro": "What should go differently at the next date of “{market}”. Open notes are shown on top of the next date and in “Plan market”.",
+    "intro": "Open notes appear on the next date of “{market}” and in “Plan market”.",
     "label": "New note for next time",
     "placeholder": "e.g. No power at stand 12",
     "add": "Note it",
@@ -535,11 +535,11 @@
       "cancel": "Cancel"
     },
     "market": {
-      "intro": "Notes from the dates of this market. Open ones are shown on top of the next date and in “Plan market”."
+      "intro": "Open notes appear on the next date and in “Plan market”."
     },
     "generate": {
       "title": "For next time",
-      "intro": "Open notes of this market. Tick off what is done; the rest is shown on top of the next date again.",
+      "intro": "Open notes for this market — tick off what is done.",
       "loading": "Loading notes …",
       "failed": "The notes for next time could not be loaded.",
       "retry": "Try again"

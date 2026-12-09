@@ -35,12 +35,17 @@ export type VersionChip = {
  * start a new draft from the published version, apply the published version to events.
  * Publishing never touches existing events (data model principle 5); the toast offers the deliberate next step.
  */
+function withQuery(base: string, query: string): string {
+  return `${base}${base.includes("?") ? "&" : "?"}${query}`;
+}
+
 export function VersionBar({
   templateId,
   versions,
   selected,
   canWrite,
   canPush = false,
+  baseUrl,
 }: {
   templateId: string;
   versions: VersionChip[];
@@ -48,6 +53,8 @@ export function VersionBar({
   canWrite: boolean;
   /** The Grundvorlage or a Typvorlage: "An Märkte weitergeben…" (ADR 0025). */
   canPush?: boolean;
+  /** Base URL for version/sheet links; defaults to `/vorlagen/ablauf/${templateId}`. */
+  baseUrl?: string;
 }) {
   const t = useTranslations("taskTemplates");
   const tNet = useTranslations("errors");
@@ -60,7 +67,7 @@ export function VersionBar({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  const base = `/vorlagen/ablauf/${templateId}`;
+  const base = baseUrl ?? `/vorlagen/ablauf/${templateId}`;
   const hasDraft = versions.some((v) => v.status === "draft");
   const published = versions.find((v) => v.status === "published");
   const errorText = (code: string) =>
@@ -77,7 +84,7 @@ export function VersionBar({
         showError(errorText(result.error));
         return;
       }
-      router.push(`${base}?v=${result.data.version}` as never);
+      router.push(withQuery(base, `v=${result.data.version}`) as never);
       showToast({ message: t("versions.draftCreated", { version: result.data.version }) });
     });
   }
@@ -113,7 +120,7 @@ export function VersionBar({
       }
       setPublishing(false);
       setNote("");
-      router.push(`${base}?v=${result.data.version}` as never);
+      router.push(withQuery(base, `v=${result.data.version}`) as never);
       showToast({
         message: t("versions.published", { version: result.data.version }),
         // The Grundvorlage and a Typvorlage hand a new version down to their copies; other templates to events.
@@ -122,7 +129,10 @@ export function VersionBar({
         undoable: false,
         onAction: () =>
           router.push(
-            `${base}?v=${result.data.version}&${canPush ? "weitergeben" : "anwenden"}=1` as never,
+            withQuery(
+              base,
+              `v=${result.data.version}&${canPush ? "weitergeben" : "anwenden"}=1`,
+            ) as never,
           ),
       });
     });
@@ -135,7 +145,7 @@ export function VersionBar({
           {versions.map((v) => (
             <Link
               key={v.id}
-              href={`${base}?v=${v.version}` as never}
+              href={withQuery(base, `v=${v.version}`) as never}
               scroll={false}
               aria-current={v.id === selected.id ? "true" : undefined}
               title={v.publishedOn ? formatDate(v.publishedOn, locale) : undefined}
@@ -178,7 +188,7 @@ export function VersionBar({
             )}
             {selected.status === "published" && canPush && (
               <Link
-                href={`${base}?v=${selected.version}&weitergeben=1` as never}
+                href={withQuery(base, `v=${selected.version}&weitergeben=1`) as never}
                 scroll={false}
                 className={buttonVariants({ variant: "outline" })}
               >
@@ -188,7 +198,7 @@ export function VersionBar({
             )}
             {selected.status === "published" && (
               <Link
-                href={`${base}?v=${selected.version}&anwenden=1` as never}
+                href={withQuery(base, `v=${selected.version}&anwenden=1`) as never}
                 scroll={false}
                 className={buttonVariants({ variant: "outline" })}
               >

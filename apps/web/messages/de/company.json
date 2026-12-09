@@ -54,7 +54,8 @@
       "equipmentInsurance": "Inventarversicherung",
       "vehicleTax": "Kfz-Steuer",
       "licenceCheck": "Führerscheinkontrolle",
-      "kskReport": "KSK-Meldung (Künstlersozialabgabe)"
+      "kskReport": "KSK-Meldung (Künstlersozialabgabe)",
+      "standpipe": "Standrohr-Genehmigung verlängern"
     },
     "interval": {
       "months": "alle {months, plural, one {# Monat} other {# Monate}}",
@@ -74,7 +75,7 @@
       "emptyFiltered": "Keine Pflichten für diese Auswahl.",
       "resetFilters": "Filter zurücksetzen",
       "empty": "Noch keine Pflichten angelegt.",
-      "emptyHint": "Lege HU, UVV-Prüfung, Versicherungen oder die KSK-Meldung an. Du bekommst rechtzeitig eine Erinnerung.",
+      "emptyHint": "z. B. HU, UVV-Prüfung, Versicherungen oder KSK-Meldung.",
       "cols": {
         "status": "Status",
         "title": "Pflicht",
@@ -142,7 +143,7 @@
       "reverted": "Rückgängig gemacht.",
       "nextKm": "{km} km",
       "nextBoth": "{date} oder {km} km",
-      "payableHint": "Mit Kosten wird unter Finanzen eine Zahlung angelegt, fällig am Erledigt-Datum (frühestens heute).",
+      "payableHint": "Mit Kosten wird eine Zahlung unter Finanzen angelegt.",
       "savedWithPayable": "Erledigt eingetragen. Nächste Fälligkeit: {next}. Zahlung angelegt.",
       "kmBelow": "Das Fahrzeug stand am {date} schon bei {km} km. Bitte den aktuellen Stand eintragen.",
       "kmBelowNoDate": "Das Fahrzeug steht schon bei {km} km. Bitte den aktuellen Stand eintragen.",
@@ -155,9 +156,9 @@
     },
     "form": {
       "newTitle": "Pflicht anlegen",
-      "newSubtitle": "Wähle eine Vorlage oder lege die Pflicht von Hand an. Alle Werte kannst du ändern.",
+      "newSubtitle": "Vorlage wählen oder frei anlegen.",
       "editTitle": "Pflicht bearbeiten",
-      "editSubtitle": "Hier kannst du auch die nächste Fälligkeit von Hand korrigieren.",
+      "editSubtitle": "Nächste Fälligkeit lässt sich hier auch direkt korrigieren.",
       "preset": "Vorlage",
       "noPreset": "Ohne Vorlage",
       "presetHint": "Füllt Art, Intervall und Vorlauf vor.",
@@ -170,14 +171,14 @@
       "choose": "Auswählen …",
       "schedule": "Rhythmus und Fälligkeit",
       "intervalMonths": "Alle … Monate",
-      "intervalMonthsHint": "Leer lassen, wenn es nur nach Kilometern geht.",
-      "intervalMonthsHintDate": "12 = jährlich, 4 = dreimal im Jahr. Leer lassen, wenn es nur einmal fällig ist.",
+      "intervalMonthsHint": "Leer bei reinem km-Intervall.",
+      "intervalMonthsHintDate": "z. B. 12 = jährlich; leer für einmalig.",
       "intervalKm": "Alle … km",
-      "intervalKmHint": "Nur bei Fahrzeugen. Gilt, was zuerst eintritt: Datum oder Kilometer.",
+      "intervalKmHint": "Es gilt, was zuerst eintritt (Datum oder km).",
       "nextDueOn": "Nächste Fälligkeit (Datum)",
       "nextDueKm": "Nächste Fälligkeit (km)",
       "leadDays": "Erinnerung ab (Tage vorher)",
-      "leadDaysHint": "Ab dann steht die Pflicht auf der Übersicht unter Heute, und die verantwortliche Person wird erinnert.",
+      "leadDaysHint": "Tage vor Fälligkeit für Erinnerung und Übersicht.",
       "responsibleSection": "Zuständigkeit",
       "responsible": "Verantwortlich",
       "createsPayable": "Beim Erledigen eine Zahlung anlegen (z. B. Rechnung der Werkstatt)",
@@ -190,7 +191,7 @@
       "created": "„{title}“ angelegt.",
       "saved": "„{title}“ gespeichert.",
       "unchanged": "Nichts geändert.",
-      "dueMissingHint": "Ohne nächste Fälligkeit gibt es keine Erinnerung. Die Pflicht steht dann als „Fälligkeit fehlt“ in der Liste."
+      "dueMissingHint": "Ohne Fälligkeit keine Erinnerung."
     },
     "vehicles": {
       "title": "Fahrzeuge",
@@ -198,7 +199,7 @@
       "new": "Fahrzeug anlegen",
       "caption": "Fahrzeuge der Firma",
       "empty": "Noch keine Fahrzeuge angelegt.",
-      "emptyHint": "Mit Kennzeichen und zulässigem Gesamtgewicht kann das Intervall der HU richtig vorgeschlagen werden.",
+      "emptyHint": "Fahrzeuge mit Kennzeichen und Gewicht anlegen.",
       "cols": {
         "vehicle": "Fahrzeug",
         "model": "Modell",
@@ -252,7 +253,7 @@
       "newTitle": "Fahrzeug anlegen",
       "newSubtitle": "Name und Kennzeichen sind nötig, alles Weitere kannst du später ergänzen. Mit dem zulässigen Gesamtgewicht wird das HU-Intervall richtig vorgeschlagen.",
       "editTitle": "Fahrzeug bearbeiten",
-      "editSubtitle": "Den Kilometerstand trägst du am besten über „Kilometerstand eintragen“ ein; hier kannst du einen Tippfehler korrigieren.",
+      "editSubtitle": "Für neue Kilometerstände besser „Kilometerstand eintragen“ nutzen.",
       "basics": "Fahrzeug",
       "name": "Name",
       "nameHint": "Kurzname für Listen, z. B. „Transporter 1“.",
@@ -364,7 +365,7 @@
       "title": "Archiviert am {date}.",
       "vehicleNote": "Das Fahrzeug und seine Pflichten stehen in keiner Liste und lösen keine Erinnerungen aus.",
       "withVehicle": "Diese Pflicht wurde mit ihrem Fahrzeug archiviert und kommt mit ihm zurück.",
-      "vehicleAlsoArchived": "Diese Pflicht wurde einzeln archiviert, ihr Fahrzeug später ebenfalls. Sie kommt mit dem Fahrzeug nicht zurück: erst das Fahrzeug wiederherstellen, dann hier die Pflicht.",
+      "vehicleAlsoArchived": "Erst das Fahrzeug wiederherstellen, dann diese Pflicht.",
       "toVehicle": "Zum Fahrzeug",
       "restore": "Wiederherstellen",
       "archivedAgain": "Wieder archiviert."

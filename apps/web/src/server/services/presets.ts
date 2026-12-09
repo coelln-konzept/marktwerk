@@ -31,7 +31,7 @@ import {
   staffMember,
   venue,
 } from "@marktwerk/db/schema";
-import { and, asc, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, ne } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
@@ -662,5 +662,72 @@ export async function updateMarketRules(
       },
     ]);
     return { changed: true, previous, rules };
+  });
+}
+
+/**
+ * Soft-archive a market (event_preset) along with its own checklist template (`ownerPresetId`).
+ * Historical events linked to this preset keep their `presetId` and stay intact; the market
+ * disappears from active lists, season planning, and pickers.
+ */
+export async function archivePreset(
+  actor: Actor,
+  id: string,
+): Promise<{ id: string; name: string }> {
+  if (!can(actor.role, "template", "delete")) forbidden();
+  if (typeof id !== "string" || !isUuid(id)) throw new PresetInputError("not_found");
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ id: eventPreset.id, name: eventPreset.name })
+      .from(eventPreset)
+      .where(and(eq(eventPreset.id, id), isNull(eventPreset.archivedAt)))
+      .for("update");
+    if (!row) throw new PresetInputError("not_found");
+    const now = new Date();
+    await tx.update(eventPreset).set({ archivedAt: now }).where(eq(eventPreset.id, id));
+    await tx
+      .update(checklistTemplate)
+      .set({ archivedAt: now })
+      .where(and(eq(checklistTemplate.ownerPresetId, id), isNull(checklistTemplate.archivedAt)));
+    await audit(tx, actor.id, [
+      {
+        action: "preset.archive",
+        entityType: "event_preset",
+        entityId: id,
+        diff: { name: row.name },
+      },
+    ]);
+    return row;
+  });
+}
+
+/** Restore a soft-archived market and its own checklist template (Undo of archive). */
+export async function restorePreset(
+  actor: Actor,
+  id: string,
+): Promise<{ id: string; name: string }> {
+  if (!can(actor.role, "template", "delete")) forbidden();
+  if (typeof id !== "string" || !isUuid(id)) throw new PresetInputError("not_found");
+  return db.transaction(async (tx) => {
+    const [row] = await tx
+      .select({ id: eventPreset.id, name: eventPreset.name })
+      .from(eventPreset)
+      .where(and(eq(eventPreset.id, id), isNotNull(eventPreset.archivedAt)))
+      .for("update");
+    if (!row) throw new PresetInputError("not_found");
+    await tx.update(eventPreset).set({ archivedAt: null }).where(eq(eventPreset.id, id));
+    await tx
+      .update(checklistTemplate)
+      .set({ archivedAt: null })
+      .where(and(eq(checklistTemplate.ownerPresetId, id), isNotNull(checklistTemplate.archivedAt)));
+    await audit(tx, actor.id, [
+      {
+        action: "preset.restore",
+        entityType: "event_preset",
+        entityId: id,
+        diff: { name: row.name },
+      },
+    ]);
+    return row;
   });
 }

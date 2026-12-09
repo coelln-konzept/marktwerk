@@ -1,7 +1,7 @@
 {
   "finance": {
     "title": "Finance",
-    "subtitle": "Payables with instalments, expenses and receipts. The books stay with the tax advisor.",
+    "subtitle": "Payables, instalments, expenses and receipts.",
     "new": "Add payable",
     "critical": "Critical",
     "viewsLabel": "View",
@@ -47,7 +47,7 @@
       "apply": "Filter"
     },
     "empty": "No payables yet.",
-    "emptyHint": "Add location fees, permit fees, rents or insurances with their instalments so nothing gets paid late.",
+    "emptyHint": "Add payables with instalments to track due dates.",
     "emptyFiltered": "No payables for these filters.",
     "resetFilters": "Reset filters",
     "status": {
@@ -119,7 +119,7 @@
     "pay": {
       "trigger": "Paid",
       "title": "Mark {position} as paid",
-      "description": "{title}. Still open: {open}. Marking it paid is also the expense.",
+      "description": "{title} · open: {open}",
       "paidOn": "Paid on",
       "amount": "Amount",
       "method": "Payment method",
@@ -127,7 +127,7 @@
       "nobody": "Nobody given",
       "reference": "Reference / invoice number",
       "referencePlaceholder": "e.g. INV-2027-0042",
-      "partHint": "A smaller amount counts as a part payment; the instalment stays open with the rest.",
+      "partHint": "Smaller amount = partial payment; remainder stays open.",
       "cancel": "Cancel",
       "save": "Save as paid",
       "done": "{position} paid ({amount}). Don't forget the receipt.",
@@ -139,7 +139,7 @@
       "titleNew": "Add payable",
       "titleEdit": "Edit payable",
       "subtitleNew": "Something the company has to pay, with its instalments",
-      "subtitleEdit": "Paid instalments stay as they are. You can change, add or remove open ones.",
+      "subtitleEdit": "Paid instalments stay locked; open ones can be edited.",
       "sectionBasics": "Payable",
       "sectionPlan": "Instalment plan",
       "sectionNotes": "Notes",
@@ -166,7 +166,7 @@
       "vat": "VAT",
       "vatUnknown": "Unknown / exempt",
       "critical": "Critical payment",
-      "criticalHint": "Landlord, permit or penalty: shown first and reported to the office manager when late.",
+      "criticalHint": "Shown first and escalates to office management if overdue.",
       "generator": "Generate instalments",
       "genCount": "Number of instalments",
       "genFirst": "First instalment on",
@@ -278,7 +278,7 @@
       "anyEvent": "All events",
       "apply": "Filter",
       "empty": "No expenses recorded yet.",
-      "emptyHint": "This is where things paid right away go: fuel, cable ties, small supplies. Add a photo of the receipt and you're done.",
+      "emptyHint": "Directly paid items such as fuel or supplies.",
       "emptyFiltered": "No expenses for these filters.",
       "resetFilters": "Reset filters",
       "caption": "Expenses",
@@ -310,7 +310,7 @@
       "vehicle": "Vehicle",
       "noVehicle": "No vehicle",
       "method": "Payment method",
-      "receiptHint": "Without a receipt the expense shows up under “Missing receipts”.",
+      "receiptHint": "Attach the receipt on the row afterwards.",
       "cancel": "Cancel",
       "save": "Save",
       "saved": "{description} ({amount}) recorded.",
@@ -323,7 +323,7 @@
     "missing": {
       "bundle": {
         "title": "Monthly bundle for the tax advisor",
-        "hint": "All payments of a month with their receipts: a zip file with the receipts and a list (CSV); receipts are named date_payee_amount_event. marktwerk only forwards; keep the paper originals unless the tax advisor says otherwise.",
+        "hint": "ZIP with receipts and CSV list for the tax office. Keep originals.",
         "month": "Month",
         "show": "Show",
         "summary": "{payments, plural, =0 {No payments} one {# payment} other {# payments}} in this month, {withReceipt} with a receipt, {missing} without.",
@@ -331,7 +331,7 @@
         "csv": "List only (CSV)"
       },
       "empty": "Every payment has a receipt.",
-      "emptyHint": "As soon as you mark something paid or record an expense, it appears here until a receipt is attached.",
+      "emptyHint": "Paid items and expenses without a receipt appear here.",
       "caption": "Payments without a receipt",
       "cols": {
         "date": "Date",
@@ -448,7 +448,7 @@
     },
     "costs": {
       "title": "Costs by category",
-      "hint": "Plan is what you budget. Committed is everything the event costs (payables with all instalments, plus expenses). Paid is what has already gone out. Variance = plan minus committed."
+      "hint": "Plan = budget · Committed = payables + expenses · Variance = Plan − Committed."
     },
     "health": {
       "ok": "On track",
@@ -476,7 +476,7 @@
     },
     "season": {
       "title": "Venue costs {venue}, season {season}",
-      "hint": "These payables cover the whole venue for the whole season. They are not part of the categories above; here is this event's share ({count, plural, one {divided by # event} other {divided by # events}} at the venue).",
+      "hint": "Season-wide venue payables, split across {count, plural, one {# event} other {# events}}.",
       "caption": "Payables for venue and season with this event's share",
       "cols": {
         "payable": "Payable",
@@ -525,6 +525,6 @@
       "undo": "Undo",
       "remove": "Remove: {label}"
     },
-    "nothingYet": "As soon as you add a payable or enter a plan, you'll see this event's costs here."
+    "nothingYet": "Add a payable or enter a budget."
   }
 }

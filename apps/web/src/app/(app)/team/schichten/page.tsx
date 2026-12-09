@@ -67,7 +67,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/team/schi
 
   return (
     <Page crumbs={[{ label: tNav("team"), href: "/team" }, { label: tTeam("tabs.shifts") }]} wide>
-      <PageHeader title={tTeam("title")} subtitle={t("subtitle")} />
+      <PageHeader title={tTeam("title")} />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <TeamTabs active="shifts" month={month} />
         <MonthNav path={PATH} month={month} current={current} sp={sp} />

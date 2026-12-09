@@ -104,7 +104,7 @@
     },
     "single": {
       "title": "New single event",
-      "subtitle": "A single date without a market, with its own times and prices. It starts as planned, the team is still empty.",
+      "subtitle": "Single event without a market.",
       "name": "Name",
       "type": "Type",
       "venue": "Venue",
@@ -115,9 +115,9 @@
       "perMeter": "€ per m",
       "fee": "Booking fee",
       "hints": "Notes on this date",
-      "hintsPending": "Choose venue, first day and number of days and we check holidays, venue bookings and the weekend.",
+      "hintsPending": "Pick venue and date to check holidays and conflicts.",
       "hintsNote": "Notes never block anything: you decide.",
-      "note": "Prices are pre-filled from the event type and only apply to this date.",
+      "note": "Prices prefilled from event type.",
       "cancel": "Cancel",
       "create": "Create event",
       "creating": "Creating …",
@@ -148,10 +148,10 @@
         "noTypeTemplate": "no type template",
         "marketLabel": "Which market?",
         "marketPlaceholder": "Search markets …",
-        "hintMarket": "Type, venue, length, schedule and prices come from the market and can be changed. The tasks are copied once from “{template}”; the date does not belong to the market.",
-        "hintMarketPick": "Choose a market: its details are pre-filled, its tasks copied once.",
-        "hintTemplate": "The tasks are copied once from the template. Later changes to the template do not reach this date.",
-        "hintEmpty": "The date starts without tasks. You can import some later."
+        "hintMarket": "Details prefilled from market; tasks copied once from “{template}”.",
+        "hintMarketPick": "Pick a market to prefill details and copy tasks.",
+        "hintTemplate": "Tasks are copied once from the template.",
+        "hintEmpty": "Starts without tasks."
       }
     },
     "search": "Search market or venue …",
@@ -163,9 +163,9 @@
     "neverHeld": "not held yet",
     "market": {
       "new": "Add a new market",
-      "newHint": "For a market that is not in the list yet. You pick its dates right after.",
+      "newHint": "Create a new market and plan dates right away.",
       "title": "New market",
-      "hint": "Set name, venue and the usual times once. The market starts with the tasks of its type's type template (else the master template) and is in this list from then on.",
+      "hint": "Set market defaults once, then pick dates.",
       "rhythm": "Rhythm",
       "cancel": "Cancel",
       "create": "Add market",
@@ -220,7 +220,7 @@
     "createNone": "Nothing to create",
     "catchUp": {
       "title": "{count, plural, one {# change from {date} is not in the template yet} other {# changes from {date} are not in the template yet}}",
-      "intro": "Ticked changes go into the template of {market} with “Create”, and so into the new dates. Unticked ones stay on {date} only.",
+      "intro": "Checked changes update the template of {market}; unchecked ones stay on {date}.",
       "kinds": {
         "added": "New",
         "edited": "Changed",
@@ -258,7 +258,7 @@
   "seasonPlan": {
     "title": "Plan season",
     "entry": "Plan season",
-    "subtitle": "Every market's dates for a new season at once: each date of the source season on the same weekday in the same calendar week. Nothing is pre-selected.",
+    "subtitle": "Carry over dates from the previous season by weekday and week number. Nothing pre-selected.",
     "toCalendar": "Calendar {season}",
     "target": "Season",
     "seasonOption": "Season {season}",
@@ -290,7 +290,7 @@
     "skipped": "{count, plural, one {# date skipped} other {# dates skipped}}: that week already has {dates}.",
     "summary": "{dates, plural, =0 {Nothing selected yet} one {# date} other {# dates}}{markets, plural, =0 {} one { for # market} other { for # markets}}",
     "create": "Create",
-    "note": "New dates start as planned, with their market's tasks; the permits of the {season} season are added as in “Plan market”.",
+    "note": "New dates start as planned with tasks and permits for season {season}.",
     "created": "{dates, plural, =0 {No dates created} one {# date} other {# dates}}{markets, plural, =0 {} one { created for # market} other { created for # markets}}",
     "createdSkipped": "{count} skipped (already planned)",
     "errors": {

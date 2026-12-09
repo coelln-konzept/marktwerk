@@ -69,13 +69,13 @@
         "bundesland": "State",
         "bundeslandHint": "Public holidays are only available for North Rhine-Westphalia so far.",
         "accessInfo": "Access",
-        "accessInfoHint": "Access, gates, keys, contact on site. Line breaks are kept.",
+        "accessInfoHint": "Access, gates, keys, on-site contact",
         "landowner": "Landowner",
         "noLandowner": "No landowner",
         "landownerHint": "You can pick from the contacts of type landowner.",
         "capacity": "Capacity",
         "capacityHint": "Total stall frontage in metres, e.g. 450 or 450.5.",
-        "capacityFromRows": "Once rows exist, their total ({length}) is used instead of this value.",
+        "capacityFromRows": "Row total ({length}) takes precedence.",
         "lat": "Latitude",
         "lng": "Longitude",
         "coordinates": "Coordinates",
@@ -109,7 +109,7 @@
       "zone": {
         "add": "Add zone",
         "addTitle": "Add zone",
-        "addDescription": "An area of the venue, e.g. “North meadow”. Rows go into it afterwards.",
+        "addDescription": "e.g. North meadow",
         "renameTitle": "Rename zone",
         "name": "Zone name",
         "submitAdd": "Add",
@@ -250,7 +250,7 @@
     },
     "quick": {
       "title": "New location",
-      "description": "Address and type are enough. Add zones, rows and access later on the location's page."
+      "description": "Add zones, rows and access info on the venue page later."
     },
     "searchPlaceholder": "Name, city or street"
   }

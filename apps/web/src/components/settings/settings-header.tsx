@@ -19,11 +19,7 @@ export async function SettingsHeader({ actions }: { actions?: React.ReactNode })
   const t = await getTranslations("settings");
   return (
     <>
-      <PageHeader
-        title={t("title")}
-        subtitle={t(isModuleVisible("team") ? "subtitleWithLegal" : "subtitle")}
-        actions={actions}
-      />
+      <PageHeader title={t("title")} actions={actions} />
       <SettingsTabs
         label={t("tabsLabel")}
         tabs={(["company", "users", "legal"] as const)

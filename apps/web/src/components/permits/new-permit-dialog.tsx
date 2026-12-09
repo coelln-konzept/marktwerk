@@ -106,9 +106,7 @@ export function NewPermitDialog({
         open={open}
         onOpenChange={setOpen}
         title={forEvent ? t("titleForEvent") : t("title")}
-        description={
-          forEvent ? t("descriptionForEvent", { event: forEvent.name }) : t("description")
-        }
+        description={forEvent ? t("descriptionForEvent", { event: forEvent.name }) : undefined}
         closeLabel={t("cancel")}
         className="max-w-lg"
       >

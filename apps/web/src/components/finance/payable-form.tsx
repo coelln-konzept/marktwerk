@@ -347,16 +347,9 @@ export function PayableForm({
               placeholder={t("noCounterparty")}
               kinds={COUNTERPARTY_KINDS}
               canCreate={canCreateContact}
-              aria-describedby={
-                error?.field === "counterparty"
-                  ? `${id("counterparty-hint")} ${id("error")}`
-                  : id("counterparty-hint")
-              }
+              aria-describedby={error?.field === "counterparty" ? id("error") : undefined}
               aria-invalid={error?.field === "counterparty"}
             />
-            <p id={id("counterparty-hint")} className="text-faint-foreground text-small">
-              {t("counterpartyHint")}
-            </p>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={id("category")}>{t("category")}</Label>
@@ -484,7 +477,6 @@ export function PayableForm({
                 €
               </span>
             </div>
-            <p className="text-faint-foreground text-small">{t("totalHint")}</p>
           </div>
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={id("vat")}>{t("vat")}</Label>

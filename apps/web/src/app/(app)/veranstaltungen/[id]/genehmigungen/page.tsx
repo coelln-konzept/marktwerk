@@ -135,7 +135,7 @@ export default async function EventPermitsPage({
         <div className="flex flex-wrap items-center gap-2">
           {ev.preset && (
             <Link
-              href={`/vorlagen/${ev.preset.id}` as never}
+              href={`/einstellungen/bibliothek?markt=${ev.preset.id}&tab=genehmigungen` as never}
               className={buttonVariants({ variant: "ghost", size: "sm" })}
             >
               {t("configureMarket")}

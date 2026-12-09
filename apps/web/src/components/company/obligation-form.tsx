@@ -287,7 +287,6 @@ export function ObligationForm({
                 <select
                   id={f("preset")}
                   value={presetKey}
-                  aria-describedby={f("preset-hint")}
                   className={SELECT_CLASS}
                   onChange={(e) => choosePreset(e.target.value)}
                 >
@@ -298,9 +297,6 @@ export function ObligationForm({
                     </option>
                   ))}
                 </select>
-                <p id={f("preset-hint")} className={hint}>
-                  {tf("presetHint")}
-                </p>
               </div>
             </fieldset>
           )}

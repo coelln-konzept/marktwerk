@@ -206,12 +206,10 @@ export function VehicleForm({
                   maxLength={120}
                   required
                   autoComplete="off"
+                  placeholder={tf("nameHint")}
                   onChange={(e) => setName(e.target.value)}
-                  {...invalid("name", f("name-hint"))}
+                  {...invalid("name")}
                 />
-                <p id={f("name-hint")} className={hint}>
-                  {tf("nameHint")}
-                </p>
                 <FieldError id={f("name")} text={errors.name} />
               </div>
               <div className={cn(cell, "sm:col-span-3")}>

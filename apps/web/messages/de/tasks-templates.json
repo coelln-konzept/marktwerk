@@ -5,7 +5,7 @@
       "subtitle": "{count, plural, =0 {Noch keine Ablaufvorlagen} one {# Ablaufvorlage} other {# Ablaufvorlagen}}",
       "caption": "Ablaufvorlagen mit Version und Veranstaltungs-Vorlagen",
       "empty": "Noch keine Ablaufvorlagen.",
-      "emptyHint": "Eine Ablaufvorlage legt fest, welche Aufgaben bei einer neuen Veranstaltung entstehen und wann sie fällig sind (z. B. 60 Tage vor dem Termin).",
+      "emptyHint": "Legt fest, welche Aufgaben bei neuen Terminen entstehen und wann sie fällig sind.",
       "new": "Neue Ablaufvorlage",
       "cols": {
         "name": "Name",
@@ -21,18 +21,18 @@
       "draft": "Entwurf v{version}",
       "noPresets": "Keine Veranstaltungs-Vorlage verknüpft",
       "open": "Öffnen: {name}",
-      "hint": "Änderungen an einer Ablaufvorlage gelten für neu erzeugte Veranstaltungen. Bestehende Veranstaltungen ändern sich nur, wenn du die Vorlage dort ausdrücklich anwendest.",
+      "hint": "Änderungen gelten für neue Termine; bestehende nur über „Auf Veranstaltungen anwenden …“.",
       "usedBy": "{count, plural, one {# Markt} other {# Märkte}}"
     },
     "form": {
       "newTitle": "Neue Ablaufvorlage",
-      "newDescription": "Du legst zuerst Name und Art fest und baust danach die Aufgaben im Entwurf.",
+      "newDescription": "Name und Art festlegen, danach Aufgaben im Entwurf ergänzen.",
       "editTitle": "Ablaufvorlage bearbeiten",
       "edit": "Einstellungen",
       "name": "Name",
       "type": "Art der Veranstaltung",
       "anyType": "Alle Arten",
-      "typeHint": "Nur zur Orientierung. Welche Veranstaltungen den Ablauf bekommen, bestimmst du über „Gilt für Vorlagen“.",
+      "typeHint": "Nur zur Orientierung; Zuordnung über „Gilt für Vorlagen“.",
       "description": "Beschreibung",
       "cancel": "Abbrechen",
       "create": "Anlegen",
@@ -54,7 +54,7 @@
       "masterBannerLink": "Welche Vorlage nutzt welcher Markt?",
       "usedBanner": "Diese Vorlage liefert die Aufgaben für {count, plural, one {# Markt} other {# Märkte}}: {names}.",
       "typeTemplate": "Typvorlage",
-      "typeBanner": "Typvorlage für {type}: Neue Märkte dieser Art starten mit einer Kopie. Bestehende Märkte bekommen Änderungen nur über „An Märkte weitergeben …“."
+      "typeBanner": "Typvorlage für {type}: gilt für neue Märkte; bestehende über „An Märkte weitergeben …“."
     },
     "versions": {
       "label": "Versionen",
@@ -68,8 +68,8 @@
       "publishedBadge": "v{version} veröffentlicht",
       "retiredBadge": "v{version} zurückgezogen",
       "hint": {
-        "draft": "Nur der Entwurf lässt sich bearbeiten. Veröffentlichen ändert keine bestehenden Veranstaltungen.",
-        "published": "Veröffentlichte Versionen sind unveränderlich. Für Änderungen legst du einen neuen Entwurf an.",
+        "draft": "Entwurf bearbeitbar · Veröffentlichen ändert keine bestehenden Termine.",
+        "published": "Veröffentlichte Versionen sind fest; für Änderungen neuen Entwurf anlegen.",
         "retired": "Diese Version wurde durch eine neuere ersetzt und bleibt zur Ansicht erhalten."
       },
       "newDraft": "Neuer Entwurf aus v{version}",
@@ -82,7 +82,7 @@
       "cancel": "Abbrechen",
       "publish": "Veröffentlichen",
       "publishTitle": "Version {version} veröffentlichen",
-      "publishDescription": "Die Version ist danach unveränderlich und gilt für neu erzeugte Veranstaltungen. Bestehende Veranstaltungen ändern sich nicht.",
+      "publishDescription": "Gilt ab sofort für neue Veranstaltungen; bestehende bleiben unverändert.",
       "note": "Was ist neu?",
       "notePlaceholder": "z. B. Plakate früher bestellen",
       "retires": "Die bisherige Version v{version} wird zurückgezogen.",
@@ -91,10 +91,10 @@
       "applyAction": "Auf Veranstaltungen anwenden …"
     },
     "ruler": {
-      "caption": "Zeitstrahl (nur Ansicht): jeder Punkt steht für eine oder mehrere Aufgaben, T ist der Anker. Ab ±30 Tagen ist der Maßstab gestaucht.",
+      "caption": "Zeitstrahl (T = Anker, ab ±30 Tagen gestaucht).",
       "dot": "{offset}: {titles}",
       "anchorGroup": "Gerechnet ab {anchor}",
-      "hint": "Punkt berühren oder anwählen, dann steht hier, welche Aufgaben dahinter liegen. Ein Klick öffnet die erste."
+      "hint": "Punkt wählen für Details; Klick öffnet die erste Aufgabe."
     },
     "grid": {
       "title": "Aufgaben",
@@ -155,7 +155,7 @@
       "dueLegend": "Wann fällig",
       "anchor": "Anker",
       "offset": "Versatz in Tagen",
-      "offsetHint": "Negativ = vor dem Anker, positiv = danach. −30 heißt „T-30“, 3 heißt „T+3“.",
+      "offsetHint": "Negativ = vor Anker (z. B. −30 = T-30), positiv = danach.",
       "dayMode": "Tage zählen",
       "time": "Uhrzeit",
       "timeHint": "Leer = Standardzeit der Firma ({time} Uhr).",
@@ -165,22 +165,22 @@
       "noRole": "Niemand festgelegt",
       "approver": "Freigabe durch",
       "noApprover": "Keine Freigabe nötig",
-      "roleHint": "Eine Rolle, keine Person: bei jeder Veranstaltung übernimmt, wer die Rolle dort hat.",
+      "roleHint": "Übernimmt bei jedem Termin die Person mit dieser Rolle.",
       "priority": "Priorität",
       "estimate": "Aufwand (Minuten)",
       "evidence": "Nachweis beim Erledigen",
       "permitType": "Gehört zur Genehmigung",
       "noPermitType": "Keine",
-      "permitTypeHint": "Erledigt sich, sobald diese Genehmigung dieser Veranstaltung beantragt oder erteilt ist. Nur für Aufgaben, die eine Genehmigung beantragen.",
+      "permitTypeHint": "Erledigt sich automatisch, sobald die Genehmigung beantragt oder erteilt ist.",
       "contactRole": "Kontakt der Aufgabe",
       "noContactRole": "Keiner",
       "contactRoles": {
         "authority": "Behörde des Orts",
         "landowner": "Eigentümer des Orts"
       },
-      "contactRoleHint": "Neue Aufgaben bekommen diesen Kontakt vom Ort der Veranstaltung, z. B. für „Ordnungsamt anrufen“. Bestehende Aufgaben bleiben, wie sie sind.",
+      "contactRoleHint": "Übernimmt diesen Kontakt vom Veranstaltungsort (nur neue Aufgaben).",
       "isKey": "Kernaufgabe",
-      "isKeyHint": "Jeder Markt braucht diese Aufgabe. Sie erscheint in der Kernaufgaben-Übersicht und wird bei Verzug stärker hervorgehoben.",
+      "isKeyHint": "Erscheint in der Kernaufgaben-Übersicht und wird bei Verzug hervorgehoben.",
       "conditionLegend": "Gilt nur für",
       "conditionHint": "Ohne Auswahl entsteht die Aufgabe bei jeder Veranstaltung.",
       "conditionTypes": "Veranstaltungsarten",
@@ -199,15 +199,15 @@
       "openParent": "„{title}“ öffnen",
       "parent": "Unteraufgabe von",
       "standalone": "Eigenständig (keine Unteraufgabe)",
-      "parentHint": "Unteraufgaben entstehen bei jeder Veranstaltung unter ihrer Hauptaufgabe und stehen in deren Phase.",
+      "parentHint": "Entsteht unter der Hauptaufgabe in derselben Phase.",
       "hasChildrenHint": "Diese Aufgabe hat Unteraufgaben und kann deshalb selbst keine Unteraufgabe werden (nur eine Ebene).",
       "ownDue": "Eigene Fälligkeit",
-      "ownDueHint": "Ohne Haken ist die Unteraufgabe fällig wie ihre Hauptaufgabe und zieht mit, wenn sich deren Fälligkeit ändert.",
+      "ownDueHint": "Ohne Haken fällig wie die Hauptaufgabe.",
       "inheritedDue": "Fällig wie die Hauptaufgabe: {text}",
       "roleAsParent": "Wie Hauptaufgabe",
       "children": {
         "legend": "Unteraufgaben",
-        "hint": "Unteraufgaben sind fällig wie die Hauptaufgabe und gehen an dieselbe Rolle, solange du nichts anderes festlegst.",
+        "hint": "Standardmäßig fällig wie die Hauptaufgabe und für dieselbe Rolle.",
         "empty": "Noch keine Unteraufgaben.",
         "newLabel": "Neue Unteraufgabe",
         "newPlaceholder": "Titel der Unteraufgabe",
@@ -226,14 +226,14 @@
     },
     "links": {
       "title": "Gilt für Vorlagen",
-      "hint": "Aus diesen Veranstaltungs-Vorlagen entstehen bei neuen Veranstaltungen die Aufgaben dieses Ablaufs (aus der veröffentlichten Version). Bestehende Veranstaltungen ändern sich dadurch nicht.",
+      "hint": "Verknüpfte Märkte nutzen bei neuen Terminen die veröffentlichte Version.",
       "none": "Es gibt noch keine Veranstaltungs-Vorlagen.",
       "inactive": "(inaktiv)",
       "save": "Verknüpfung speichern",
       "saved": "Verknüpfung gespeichert",
-      "master": "Die Grundvorlage gehört keinem einzelnen Markt: Jeder neue Markt startet mit einer eigenen Kopie. Änderungen hier gelten nur für Märkte, die du danach anlegst.",
-      "owned": "Das ist die eigene Aufgabenvorlage von {name}. Sie entstand als Kopie der Grundvorlage und ändert sich nur hier.",
-      "typeTemplate": "Die Typvorlage für {type} gehört keinem einzelnen Markt: Neue Märkte dieser Art starten mit einer eigenen Kopie."
+      "master": "Grundvorlage: neue Märkte starten mit einer Kopie.",
+      "owned": "Eigene Aufgabenvorlage von {name}.",
+      "typeTemplate": "Typvorlage für {type}: neue Märkte dieser Art starten mit einer Kopie."
     },
     "rules": {
       "title": "So funktioniert es",
@@ -250,7 +250,7 @@
       "steps": "Schritte",
       "step1": "Veranstaltungen wählen",
       "step2": "Vorschau",
-      "intro": "Hier übernehmen bestehende Veranstaltungen die veröffentlichte Version. Es ist nichts vorausgewählt: du entscheidest je Veranstaltung. Erledigte und von Hand angepasste Aufgaben bleiben, wie sie sind.",
+      "intro": "Wähle die Veranstaltungen aus (nichts vorausgewählt). Erledigte und manuell geänderte Aufgaben bleiben.",
       "changeNote": "Was ist neu:",
       "empty": "Keine bevorstehende Veranstaltung braucht diese Version.",
       "selected": "{count} gewählt",
@@ -292,7 +292,7 @@
         "customized": "von Hand angepasst",
         "closed": "erledigt oder abgeschlossen"
       },
-      "rules": "Von Hand gesetzte Fälligkeiten und Zuweisungen bleiben bei geänderten Aufgaben erhalten. Unteraufgaben, deren Zeile entfernt wurde, werden abgebrochen. Nichts wird gelöscht.",
+      "rules": "Manuelle Fälligkeiten und Zuweisungen bleiben; entfernte Unteraufgaben werden abgebrochen, nichts gelöscht.",
       "cancel": "Abbrechen",
       "back": "Zurück",
       "next": "Weiter zur Vorschau",
@@ -425,8 +425,8 @@
       "title": "An Märkte weitergeben",
       "subtitle": "{name}, Version {version}",
       "close": "Schließen",
-      "introMaster": "Die Typvorlagen und die Märkte, die direkt aus der Grundvorlage kopiert wurden, können diese Version übernehmen. Nichts ist vorausgewählt. Was ein Markt selbst geändert hat, bleibt. Die Märkte einer Typvorlage erreichst du danach aus der Typvorlage.",
-      "introType": "Die Märkte, die aus dieser Typvorlage kopiert wurden, können diese Version übernehmen. Nichts ist vorausgewählt. Was ein Markt selbst geändert hat, bleibt.",
+      "introMaster": "Wähle Typvorlagen und Märkte (nichts vorausgewählt). Eigene Änderungen bleiben erhalten.",
+      "introType": "Wähle Märkte (nichts vorausgewählt). Eigene Änderungen bleiben erhalten.",
       "changeNote": "Was ist neu:",
       "emptyMaster": "Keine Typvorlage und kein Markt wurde aus der Grundvorlage kopiert.",
       "emptyType": "Noch kein Markt wurde aus dieser Typvorlage kopiert.",
@@ -481,9 +481,9 @@
       },
       "removeItem": "„{title}“ entfernen",
       "removeWithChildren": "mit Unteraufgaben",
-      "rules": "Übernehmen legt eine neue veröffentlichte Version der gewählten Vorlagen an. Bestehende Termine ändern sich nur mit dem Haken unten. Zum Entfernen Angebotenes bleibt, solange du es nicht ankreuzt.",
+      "rules": "Legt eine neue veröffentlichte Version an. Bestehende Termine nur mit Haken unten; Entferntes bleibt ohne Haken.",
       "applyToDates": "auch auf kommende Termine anwenden",
-      "applyToDatesHint": "Die kommenden Termine der gewählten Märkte übernehmen die neue Version wie bei „Auf Veranstaltungen anwenden …“: Erledigte und von Hand angepasste Aufgaben bleiben.",
+      "applyToDatesHint": "Übernimmt die neue Version für kommende Termine (erledigte und manuelle Aufgaben bleiben).",
       "dueNowTotal": "Auf den kommenden Terminen {count, plural, one {ist # neue Aufgabe} other {sind # neue Aufgaben}} sofort fällig: Das Datum liegt schon in der Vergangenheit, deshalb {count, plural, one {wird sie} other {werden sie}} heute fällig.",
       "cancel": "Abbrechen",
       "confirm": "An {count, plural, =0 {…} one {# Vorlage} other {# Vorlagen}} weitergeben",
@@ -500,6 +500,18 @@
         "invalid_input": "Die Auswahl ist ungültig.",
         "draft_exists": "Eine der gewählten Vorlagen hat einen offenen Entwurf."
       }
+    },
+    "archive": {
+      "button": "Entfernen",
+      "buttonLabel": "Vorlage „{name}“ entfernen",
+      "confirmTitle": "Vorlage „{name}“ entfernen?",
+      "confirmDescription": "Die Ablaufvorlage wird archiviert und aus der Übersicht entfernt. Bestehende Veranstaltungen bleiben unverändert.",
+      "confirmButton": "Ja, Vorlage entfernen",
+      "cancel": "Abbrechen",
+      "toast": "Vorlage „{name}“ entfernt.",
+      "restored": "Vorlage „{name}“ wiederhergestellt.",
+      "undo": "Rückgängig",
+      "error": "Das hat nicht geklappt. Bitte noch einmal versuchen."
     }
   }
 }

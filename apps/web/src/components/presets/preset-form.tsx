@@ -272,9 +272,11 @@ export function PresetForm({
         submit(false);
       }}
     >
-      <p className="rounded-lg border border-border-subtle bg-sunken px-3 py-2 text-small">
-        {t("propagationHint")}
-      </p>
+      {editing && (
+        <p className="rounded-lg border border-border-subtle bg-sunken px-3 py-2 text-small">
+          {t("propagationHint")}
+        </p>
+      )}
 
       <Panel title={t("basics.title")} titleId="preset-basics-title">
         <PanelBody className="grid gap-4 sm:grid-cols-2">
@@ -567,7 +569,7 @@ export function PresetForm({
       )}
 
       {/* Sticky: the form is about 2500 px long, Speichern and the error count stay in reach. */}
-      <div className="sticky bottom-0 z-10 -mx-4 -mb-6 flex flex-wrap items-center justify-between gap-3 border-t bg-card px-4 py-3 lg:-mx-7 lg:px-7">
+      <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
         <p role="alert" className="m-0 text-small text-status-critical">
           {errorCount > 0 ? t("errors.summary", { count: errorCount }) : null}
         </p>

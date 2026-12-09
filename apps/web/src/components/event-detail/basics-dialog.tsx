@@ -173,7 +173,7 @@ export function BasicsDialog({
         open={open}
         onOpenChange={(next) => !pending && onOpenChange(next)}
         title={t("title")}
-        description={t("description")}
+        description={t("presetHint")}
         closeLabel={t("cancel")}
       >
         <form
@@ -281,7 +281,6 @@ export function BasicsDialog({
               {error}
             </p>
           )}
-          <p className="text-faint-foreground text-small">{t("presetHint")}</p>
           <div className="flex justify-end gap-2">
             <Button disabled={pending} onClick={() => onOpenChange(false)}>
               {t("cancel")}

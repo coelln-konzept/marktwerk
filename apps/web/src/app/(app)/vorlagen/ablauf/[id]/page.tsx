@@ -6,6 +6,7 @@ import { notFound } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Page, PageHeader } from "@/components/shell/page";
 import { ApplySheet } from "@/components/templates/apply-sheet";
+import { ArchiveTemplateButton } from "@/components/templates/archive-template-button";
 import { ItemDrawer } from "@/components/templates/item-drawer";
 import { ItemGrid } from "@/components/templates/item-grid";
 import { PHASES } from "@/components/templates/labels";
@@ -60,6 +61,7 @@ export default async function TemplateEditorPage({
 }: PageProps<"/vorlagen/ablauf/[id]">) {
   const user = await requirePermission("template", "read");
   const canWrite = can(user.role, "template", "write");
+  const canDelete = can(user.role, "template", "delete");
   const { id } = await params;
   const sp = await searchParams;
   const template = await getTemplateForEditor(id);
@@ -174,19 +176,24 @@ export default async function TemplateEditorPage({
         }
         actions={
           canWrite && (
-            <TemplateSettingsButton
-              template={{
-                id: template.id,
-                name: template.name,
-                description: template.description,
-                eventTypeId: template.eventTypeId,
-              }}
-              types={options.types.map((type) => ({
-                id: type.id,
-                nameDe: type.nameDe,
-                nameEn: type.nameEn,
-              }))}
-            />
+            <div className="flex flex-wrap items-center gap-2">
+              <TemplateSettingsButton
+                template={{
+                  id: template.id,
+                  name: template.name,
+                  description: template.description,
+                  eventTypeId: template.eventTypeId,
+                }}
+                types={options.types.map((type) => ({
+                  id: type.id,
+                  nameDe: type.nameDe,
+                  nameEn: type.nameEn,
+                }))}
+              />
+              {canDelete && !template.isMaster && !isTypeTemplate && !template.ownerPresetId && (
+                <ArchiveTemplateButton id={template.id} name={template.name} redirectAfter />
+              )}
+            </div>
           )
         }
       />

@@ -224,7 +224,6 @@ export function CompleteButton({
         open={open}
         onOpenChange={(next) => !pending && setOpen(next)}
         title={tc("title", { title: target.title })}
-        description={tc("description")}
         closeLabel={t("close")}
       >
         <form
@@ -309,9 +308,8 @@ export function CompleteButton({
                 <FieldError id={f("cost")} text={errors.cost} />
               </div>
             )}
-            {target.onVehicle && <p className="text-faint-foreground text-small">{tc("kmHint")}</p>}
             {isModuleVisible("finance") && target.createsPayable && (
-              <p className="text-faint-foreground text-small">{tc("payableHint")}</p>
+              <p className="text-faint-foreground text-small sm:col-span-2">{tc("payableHint")}</p>
             )}
           </div>
           <div className="flex flex-col gap-1.5">

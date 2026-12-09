@@ -81,7 +81,6 @@ export function IncomeDialog({ eventId }: { eventId: string }) {
         open={open}
         onOpenChange={(next) => !pending && setOpen(next)}
         title={t("dialogTitle")}
-        description={t("description")}
         closeLabel={t("cancel")}
       >
         <form

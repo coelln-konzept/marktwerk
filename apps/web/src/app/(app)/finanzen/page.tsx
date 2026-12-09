@@ -120,7 +120,6 @@ export default async function FinancePage({ searchParams }: PageProps<"/finanzen
     <Page crumbs={[{ label: t("title") }]}>
       <PageHeader
         title={t("title")}
-        subtitle={t("subtitle")}
         actions={
           canWrite &&
           view === "posten" && (
@@ -316,24 +315,33 @@ async function PayablesView({
         </Panel>
       )}
 
-      {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of links, not form controls */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t("statusLabel")}>
-        {STATUS_VIEWS.map((s) => (
-          <FilterChip
-            key={s}
-            href={hrefWith(PATH, sp, { status: s === "open" ? undefined : s })}
-            active={status === s}
-            count={list.counts[s]}
-          >
-            {t(`statusChips.${s}`)}
-          </FilterChip>
-        ))}
-        <FilterChip
-          href={hrefWith(PATH, sp, { kritisch: filters?.critical ? undefined : "1" })}
-          active={Boolean(filters?.critical)}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b">
+        {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of links, not form controls */}
+        <div
+          className="flex max-w-full items-center gap-1 overflow-x-auto"
+          role="group"
+          aria-label={t("statusLabel")}
         >
-          {t("criticalOnly")}
-        </FilterChip>
+          {STATUS_VIEWS.map((s) => (
+            <FilterChip
+              key={s}
+              href={hrefWith(PATH, sp, { status: s === "open" ? undefined : s })}
+              active={status === s}
+              count={list.counts[s]}
+            >
+              {t(`statusChips.${s}`)}
+            </FilterChip>
+          ))}
+        </div>
+        <div className="pb-1.5">
+          <FilterChip
+            variant="toggle"
+            href={hrefWith(PATH, sp, { kritisch: filters?.critical ? undefined : "1" })}
+            active={Boolean(filters?.critical)}
+          >
+            {t("criticalOnly")}
+          </FilterChip>
+        </div>
       </div>
 
       <form method="get" action={PATH} className="flex flex-wrap items-center gap-2">

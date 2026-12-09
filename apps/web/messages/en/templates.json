@@ -47,7 +47,7 @@
       "editTitle": "Edit market",
       "editCrumb": "Edit",
       "back": "Back to the library",
-      "propagationHint": "Changes to the market only apply to events you generate afterwards. Events that already exist stay unchanged.",
+      "propagationHint": "Changes apply to new events only; existing ones stay unchanged.",
       "basics": {
         "title": "Basics",
         "name": "Name",
@@ -57,10 +57,10 @@
         "retired": "(no longer active)",
         "duration": "Duration (days)",
         "active": "Active",
-        "activeHint": "Inactive markets do not show up under “Plan a market”. Tick the box to bring it back.",
+        "activeHint": "Shown under “Plan market”.",
         "shortCode": "Short code",
-        "shortCodeHint": "Shown next to the colour in the calendar, 1 to 4 letters or digits. Leave it empty to use “{code}” from the name.",
-        "shortCodeHintOwn": "Shown next to the colour in the calendar, 1 to 4 letters or digits."
+        "shortCodeHint": "1–4 characters in calendar (empty: “{code}”).",
+        "shortCodeHintOwn": "1–4 characters in calendar."
       },
       "color": {
         "legend": "Market colour",
@@ -91,7 +91,7 @@
         "price": "Stall price",
         "perMeter": "€ per m",
         "fee": "Booking fee",
-        "hint": "Prefilled with the values of the chosen type until you change them."
+        "hint": "Default for the chosen type."
       },
       "rhythm": {
         "title": "Recurrence",
@@ -110,10 +110,10 @@
       },
       "team": {
         "title": "Default team",
-        "hint": "Who is entered per duty on new events. It can be changed on each event.",
+        "hint": "Default assignees for new events.",
         "nobody": "nobody",
         "retired": "(no longer active)",
-        "noRoles": "No duties set up yet."
+        "noRoles": "No roles set up yet."
       },
       "save": "Save",
       "create": "Create market",
@@ -138,7 +138,7 @@
         "invalid_type": "Please choose a type.",
         "invalid_color": "Please choose a colour from the list.",
         "invalid_venue": "Please choose a venue that is not archived.",
-        "invalid_duty_role": "This duty no longer exists.",
+        "invalid_duty_role": "This role no longer exists.",
         "invalid_staff": "This person is not (or no longer) active. Please choose somebody else.",
         "not_found": "This preset no longer exists.",
         "invalid_input": "The details are incomplete. Please reload the page.",
@@ -152,20 +152,32 @@
       "schedule": {
         "title": "Schedule"
       }
+    },
+    "archive": {
+      "button": "Remove",
+      "buttonLabel": "Remove market “{name}”",
+      "confirmTitle": "Remove market “{name}”?",
+      "confirmDescription": "This market and its own checklist template will be archived and removed from active lists and pickers. Existing events stay intact.",
+      "confirmButton": "Yes, remove market",
+      "cancel": "Cancel",
+      "toast": "Market “{name}” removed.",
+      "restored": "Market “{name}” restored.",
+      "undo": "Undo",
+      "error": "That didn't work. Please try again."
     }
   },
   "library": {
-    "subtitle": "The master template every new market starts with, the type templates per type, the timeline templates the existing markets work from, and the markets themselves.",
+    "subtitle": "Markets, checklists and task templates.",
     "master": {
       "title": "Master template",
-      "description": "The tasks every market needs. A new market starts with its own copy of it and adjusts it for itself.",
+      "description": "Default tasks for new markets.",
       "published": "Published: v{version} · {date}",
       "notPublished": "Not published yet",
       "draft": "Draft v{version}",
       "items": "{count, plural, =0 {No tasks} one {# task} other {# tasks}}",
       "edit": "Edit master template",
       "view": "View master template",
-      "rule": "Changes apply to markets you add afterwards. Existing markets and type templates only get them through “Hand down to markets …” in the editor.",
+      "rule": "Applies to new markets; existing ones via “Push to markets …”.",
       "none": "There is no master template yet.",
       "noneHint": "Without one, new markets start without tasks.",
       "create": "Create master template"
@@ -203,15 +215,15 @@
     "others": {
       "title": "Unused timeline templates",
       "summary": "{count, plural, =0 {none} one {# template} other {# templates}} without a market",
-      "hint": "Timeline templates no market uses yet. You can also create a new one here."
+      "hint": "Task templates without a linked market."
     },
     "inUse": {
       "title": "Timeline templates in use",
-      "hint": "The existing markets work from these templates. Add a new task for all flea markets here, then “Apply to events…”."
+      "hint": "Task templates used by existing markets."
     },
     "types": {
       "title": "Type templates",
-      "hint": "Tasks for all markets of one kind, between the master template and the market. A new market starts with its kind's type template, or the master template if there is none. A type template starts as a copy of the master template.",
+      "hint": "Tasks per event type (copied from master; starting point for new markets of that type).",
       "caption": "Type templates per event type",
       "count": "{count} of {total} types with a type template",
       "none": "No type template",

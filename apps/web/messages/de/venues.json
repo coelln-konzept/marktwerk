@@ -69,13 +69,13 @@
         "bundesland": "Bundesland",
         "bundeslandHint": "Feiertage sind derzeit nur für Nordrhein-Westfalen hinterlegt.",
         "accessInfo": "Zufahrt",
-        "accessInfoHint": "Zufahrt, Tore, Schlüssel, Ansprechpartner vor Ort. Zeilenumbrüche bleiben erhalten.",
+        "accessInfoHint": "Zufahrt, Tore, Schlüssel, Ansprechpartner vor Ort",
         "landowner": "Eigentümer",
         "noLandowner": "Kein Eigentümer",
         "landownerHint": "Zur Auswahl stehen die Kontakte der Art „Eigentümer“.",
         "capacity": "Kapazität",
         "capacityHint": "Gesamtlänge der Stände in Metern, z. B. 450 oder 450,5.",
-        "capacityFromRows": "Sobald Reihen angelegt sind, zählt deren Summe ({length}) statt dieses Werts.",
+        "capacityFromRows": "Reihen-Summe ({length}) hat Vorrang.",
         "lat": "Breitengrad",
         "lng": "Längengrad",
         "coordinates": "Koordinaten",
@@ -109,7 +109,7 @@
       "zone": {
         "add": "Zone hinzufügen",
         "addTitle": "Zone hinzufügen",
-        "addDescription": "Ein Bereich des Ortes, z. B. „Nordwiese“. Die Reihen kommen danach hinein.",
+        "addDescription": "z. B. Nordwiese",
         "renameTitle": "Zone umbenennen",
         "name": "Name der Zone",
         "submitAdd": "Hinzufügen",
@@ -250,7 +250,7 @@
     },
     "quick": {
       "title": "Ort anlegen",
-      "description": "Adresse und Art reichen. Zonen, Reihen und Zufahrt ergänzt du später auf der Seite des Ortes."
+      "description": "Zonen, Reihen und Zufahrt ergänzt du später am Ort."
     },
     "searchPlaceholder": "Name, Stadt oder Straße"
   }

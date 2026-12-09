@@ -104,7 +104,7 @@
     },
     "single": {
       "title": "Neuer Einzeltermin",
-      "subtitle": "Ein einzelner Termin ohne Markt, mit eigenen Zeiten und Preisen. Er startet als geplant, das Team ist noch leer.",
+      "subtitle": "Einzelner Termin ohne Markt.",
       "name": "Name",
       "type": "Art",
       "venue": "Ort",
@@ -115,9 +115,9 @@
       "perMeter": "€ je m",
       "fee": "Buchungsgebühr",
       "hints": "Hinweise zum Termin",
-      "hintsPending": "Wähle Ort, ersten Tag und Anzahl Tage, dann prüfen wir Feiertage, Belegung und Wochenende.",
+      "hintsPending": "Ort und Datum wählen, um Feiertage und Belegung zu prüfen.",
       "hintsNote": "Hinweise blockieren nichts: du entscheidest.",
-      "note": "Die Preise sind aus der Veranstaltungsart vorbelegt und gelten nur für diesen Termin.",
+      "note": "Preise aus der Veranstaltungsart vorbelegt.",
       "cancel": "Abbrechen",
       "create": "Veranstaltung anlegen",
       "creating": "Wird angelegt …",
@@ -148,10 +148,10 @@
         "noTypeTemplate": "keine Typvorlage",
         "marketLabel": "Welcher Markt?",
         "marketPlaceholder": "Markt suchen …",
-        "hintMarket": "Art, Ort, Dauer, Zeitplan und Preise sind vom Markt übernommen und änderbar. Die Aufgaben werden einmal aus „{template}“ kopiert; der Termin gehört nicht zum Markt.",
-        "hintMarketPick": "Wähle einen Markt: seine Angaben werden vorbelegt, seine Aufgaben einmal kopiert.",
-        "hintTemplate": "Die Aufgaben werden einmal aus der Vorlage kopiert. Spätere Änderungen an der Vorlage erreichen diesen Termin nicht.",
-        "hintEmpty": "Der Termin startet ohne Aufgaben. Du kannst später welche importieren."
+        "hintMarket": "Angaben vom Markt vorbelegt; Aufgaben werden einmal aus „{template}“ kopiert.",
+        "hintMarketPick": "Markt wählen, um Angaben vorzubelegen und Aufgaben zu kopieren.",
+        "hintTemplate": "Aufgaben werden einmal aus der Vorlage kopiert.",
+        "hintEmpty": "Startet ohne Aufgaben."
       }
     },
     "search": "Markt oder Ort suchen …",
@@ -163,9 +163,9 @@
     "neverHeld": "noch nicht stattgefunden",
     "market": {
       "new": "Neuen Markt anlegen",
-      "newHint": "Für einen Markt, der noch nicht in der Liste steht. Danach wählst du gleich die Termine.",
+      "newHint": "Neuen Markt anlegen und direkt Termine planen.",
       "title": "Neuer Markt",
-      "hint": "Name, Ort und übliche Zeiten legst du einmal fest. Der Markt startet mit den Aufgaben der Typvorlage seiner Art (sonst der Grundvorlage) und steht danach in dieser Liste.",
+      "hint": "Stammdaten einmal festlegen, danach Termine wählen.",
       "rhythm": "Rhythmus",
       "cancel": "Abbrechen",
       "create": "Markt anlegen",
@@ -220,7 +220,7 @@
     "createNone": "Nichts anzulegen",
     "catchUp": {
       "title": "{count, plural, one {# Änderung vom {date} ist noch nicht in der Vorlage} other {# Änderungen vom {date} sind noch nicht in der Vorlage}}",
-      "intro": "Angehakte Änderungen kommen mit „Erzeugen“ in die Vorlage von {market} und damit in die neuen Termine. Nicht angehakte bleiben nur beim {date}.",
+      "intro": "Angehakte Änderungen werden in die Vorlage von {market} übernommen; übrige bleiben beim {date}.",
       "kinds": {
         "added": "Neu",
         "edited": "Geändert",
@@ -258,7 +258,7 @@
   "seasonPlan": {
     "title": "Saison planen",
     "entry": "Saison planen",
-    "subtitle": "Die Termine aller Märkte für eine neue Saison auf einmal: jeder Termin der Vorlage-Saison auf denselben Wochentag in derselben KW. Nichts ist vorausgewählt.",
+    "subtitle": "Termine aus der Vorsaison auf denselben Wochentag und dieselbe KW übertragen. Nichts vorausgewählt.",
     "toCalendar": "Kalender {season}",
     "target": "Saison",
     "seasonOption": "Saison {season}",
@@ -290,7 +290,7 @@
     "skipped": "{count, plural, one {# Termin übersprungen} other {# Termine übersprungen}}: in der KW gibt es schon {dates}.",
     "summary": "{dates, plural, =0 {Noch nichts ausgewählt} one {# Termin} other {# Termine}}{markets, plural, =0 {} one { für # Markt} other { für # Märkte}}",
     "create": "Erzeugen",
-    "note": "Neue Termine starten als geplant, mit den Aufgaben ihres Markts; die Genehmigungen der Saison {season} kommen wie bei „Markt planen“ dazu.",
+    "note": "Neue Termine starten als geplant mit den Aufgaben und Genehmigungen der Saison {season}.",
     "created": "{dates, plural, =0 {Keine Termine angelegt} one {# Termin} other {# Termine}}{markets, plural, =0 {} one { für # Markt angelegt} other { für # Märkte angelegt}}",
     "createdSkipped": "{count} übersprungen (schon geplant)",
     "errors": {

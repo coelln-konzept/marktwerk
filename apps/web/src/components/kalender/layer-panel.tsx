@@ -191,6 +191,48 @@ export function LayerPanel({
       apply({ ...layers, types: [...p.types], deadlines: [...p.deadlines], holidays: p.holidays });
   }
 
+  const allTypesOn = typeKeys.every((k) => layers.types.includes(k));
+  const allDeadlinesOn = eventsOnly || available.every((k) => layers.deadlines.includes(k));
+  const allHolidaysOn = eventsOnly || layers.holidays;
+  const allMarketsOn = markets.every((m) => !m.hidden);
+  const allLayersOn = allTypesOn && allDeadlinesOn && allHolidaysOn && allMarketsOn;
+
+  const anyTypeOn = layers.types.length > 0;
+  const anyDeadlineOn = !eventsOnly && available.some((k) => layers.deadlines.includes(k));
+  const anyHolidayOn = !eventsOnly && layers.holidays;
+  const anyMarketOn = markets.some((m) => !m.hidden);
+  const anyLayerOn = anyTypeOn || anyDeadlineOn || anyHolidayOn || anyMarketOn;
+
+  function showAllLayers() {
+    apply(
+      {
+        ...layers,
+        types: [...typeKeys],
+        deadlines: eventsOnly
+          ? layers.deadlines
+          : [...new Set([...layers.deadlines, ...available])],
+        holidays: eventsOnly ? layers.holidays : true,
+      },
+      markets.length > 0 ? [] : undefined,
+    );
+  }
+
+  function hideAllLayers() {
+    const listed = new Set(markets.map((m) => m.key));
+    const elsewhere = (keep.ohne ?? "").split(",").filter((k) => k && !listed.has(k));
+    apply(
+      {
+        ...layers,
+        types: [],
+        deadlines: eventsOnly
+          ? layers.deadlines
+          : layers.deadlines.filter((l) => !available.includes(l)),
+        holidays: eventsOnly ? layers.holidays : false,
+      },
+      markets.length > 0 ? [...elsewhere, ...markets.map((m) => m.key)] : undefined,
+    );
+  }
+
   return (
     <>
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 print:hidden">
@@ -281,6 +323,27 @@ export function LayerPanel({
               className="-mr-2 grid size-8 cursor-pointer place-items-center rounded-lg hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring lg:hidden"
             >
               <X aria-hidden className="size-4" />
+            </button>
+          </div>
+          <div className="flex items-center gap-2 border-border-subtle border-b px-4 py-2 text-tiny">
+            <button
+              type="button"
+              disabled={allLayersOn || pending}
+              onClick={showAllLayers}
+              className="cursor-pointer font-medium text-accent-soft-foreground hover:underline disabled:cursor-default disabled:opacity-40 disabled:no-underline"
+            >
+              {t("showAll")}
+            </button>
+            <span className="text-border" aria-hidden>
+              ·
+            </span>
+            <button
+              type="button"
+              disabled={!anyLayerOn || pending}
+              onClick={hideAllLayers}
+              className="cursor-pointer font-medium text-muted-foreground hover:text-foreground hover:underline disabled:cursor-default disabled:opacity-40 disabled:no-underline"
+            >
+              {t("hideAll")}
             </button>
           </div>
           <form
@@ -489,7 +552,7 @@ function LayerCheck({
   label: string;
 }) {
   return (
-    <label className="flex min-h-8 items-center gap-2 rounded-md px-1 text-small hover:bg-hover">
+    <label className="flex min-h-8 shrink-0 items-center gap-2 rounded-md px-1 py-1 text-small leading-snug hover:bg-hover">
       <input
         type="checkbox"
         name={name}
@@ -500,7 +563,7 @@ function LayerCheck({
         className="size-4 shrink-0 accent-primary"
       />
       {swatch}
-      <span className="min-w-0 flex-1">{label}</span>
+      <span className="min-w-0 flex-1 break-words">{label}</span>
       {/* Counted whether the layer is on or off (UX-051), so an off layer does not read as empty. */}
       {count !== undefined && (
         <span

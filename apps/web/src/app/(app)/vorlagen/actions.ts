@@ -3,9 +3,11 @@
 import { refresh } from "next/cache";
 import { getActor } from "@/server/actor";
 import {
+  archivePreset,
   createPreset,
   type PresetInput,
   PresetInputError,
+  restorePreset,
   updatePreset,
 } from "@/server/services/presets";
 import { requirePermission } from "@/server/session";
@@ -48,6 +50,44 @@ export async function updatePresetAction(
       // Somebody else saved first or the preset is gone: show the current state next time.
       if (error.code === "conflict" || error.code === "not_found") refresh();
       return { ok: false, error: error.code, field: error.field };
+    }
+    throw error;
+  }
+}
+
+/** Archive a market (soft-delete): hides it from active lists without affecting past events. */
+export async function archivePresetAction(
+  id: string,
+): Promise<PresetActionResult<{ id: string; name: string }>> {
+  await requirePermission("template", "delete");
+  const actor = await getActor();
+  try {
+    const data = await archivePreset(actor, id);
+    refresh();
+    return { ok: true, data };
+  } catch (error) {
+    if (error instanceof PresetInputError) {
+      if (error.code === "not_found") refresh();
+      return { ok: false, error: error.code };
+    }
+    throw error;
+  }
+}
+
+/** Restore a soft-archived market (Undo toast). */
+export async function restorePresetAction(
+  id: string,
+): Promise<PresetActionResult<{ id: string; name: string }>> {
+  await requirePermission("template", "delete");
+  const actor = await getActor();
+  try {
+    const data = await restorePreset(actor, id);
+    refresh();
+    return { ok: true, data };
+  } catch (error) {
+    if (error instanceof PresetInputError) {
+      if (error.code === "not_found") refresh();
+      return { ok: false, error: error.code };
     }
     throw error;
   }

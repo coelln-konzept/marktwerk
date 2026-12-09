@@ -119,7 +119,7 @@ export async function NextTimeNotesSection({
   );
 }
 
-/** Market page: every note of the market, with the form (written on the market page: no date). */
+/** Market page: compact "Fürs nächste Mal" bar so the market form stays immediately visible below. */
 export async function MarketNextTimeNotesPanel({
   presetId,
   notes,
@@ -130,6 +130,7 @@ export async function MarketNextTimeNotesPanel({
   canWrite: boolean;
 }) {
   const t = await getTranslations("nextTimeNotes");
+  const hasNotes = notes.open.length > 0 || notes.doneCount > 0;
   return (
     <Panel
       id={NEXT_TIME_ANCHOR}
@@ -137,18 +138,22 @@ export async function MarketNextTimeNotesPanel({
       titleId="next-time-title"
       meta={t("openCount", { count: notes.open.length })}
     >
-      <PanelBody className="flex max-w-[70ch] flex-col gap-3">
-        <p className="m-0 text-foreground-2 text-small">{t("market.intro")}</p>
-        {canWrite && <NextTimeNoteForm target={{ presetId }} />}
-      </PanelBody>
-      <div className="border-border-subtle border-t">
-        <NoteList
-          open={notes.open}
-          done={notes.done}
-          doneCount={notes.doneCount}
-          canWrite={canWrite}
-        />
-      </div>
+      {canWrite && (
+        <PanelBody className="py-2.5">
+          <NextTimeNoteForm target={{ presetId }} compact />
+        </PanelBody>
+      )}
+      {hasNotes && (
+        <div className={canWrite ? "border-border-subtle border-t" : undefined}>
+          <NoteList
+            open={notes.open}
+            done={notes.done}
+            doneCount={notes.doneCount}
+            canWrite={canWrite}
+            emptyText={null}
+          />
+        </div>
+      )}
     </Panel>
   );
 }

@@ -1,7 +1,7 @@
 {
   "settings": {
     "title": "Einstellungen",
-    "subtitle": "Firmendaten, Benutzer mit Rollen und die Bibliothek der Märkte und Aufgabenvorlagen.",
+    "subtitle": "Firmendaten, Benutzer und Vorlagen-Bibliothek.",
     "tabsLabel": "Bereiche der Einstellungen",
     "tabs": {
       "company": "Firma",
@@ -13,7 +13,7 @@
     "noValue": "–",
     "company": {
       "title": "Firma",
-      "readOnly": "Nur die Geschäftsführung kann die Firmendaten ändern. Du siehst sie hier zum Nachlesen.",
+      "readOnly": "Nur die Geschäftsführung kann Firmendaten ändern.",
       "notCreated": "Es sind noch keine Firmendaten gespeichert. Mit „Speichern“ legst du sie an.",
       "sections": {
         "identity": "Firma",
@@ -50,7 +50,7 @@
         "bundesland": "Feiertage sind derzeit nur für Nordrhein-Westfalen hinterlegt.",
         "defaultLocale": "Sprache, die für neue Benutzer vorgesehen ist.",
         "defaultDueTime": "Uhrzeit für Aufgaben aus Vorlagen ohne eigene Fälligkeitszeit.",
-        "emailEnabled": "Solange das ausgeschaltet ist, verschickt marktwerk keine E-Mails. Benachrichtigungen in der App funktionieren weiterhin.",
+        "emailEnabled": "Aus: keine E-Mails; In-App-Hinweise laufen weiter.",
         "dailyDigestEnabled": "Täglich eine Zusammenfassung dessen, was fällig ist, per E-Mail versenden.",
         "permitHorizonDays": "So viele Tage vor dem Antragsdatum erscheinen Genehmigungen in der Übersicht.",
         "dailyDigestNeedsEmail": "Erst verfügbar, wenn „E-Mails versenden“ eingeschaltet ist."
@@ -105,7 +105,7 @@
       "subtitle": "{count, plural, one {# Benutzer} other {# Benutzer}} · Rollen bestimmen, was jemand sehen und ändern darf.",
       "readOnly": "Nur die Geschäftsführung kann Rollen ändern und Benutzer deaktivieren.",
       "inviteTitle": "Neuen Benutzer anlegen",
-      "inviteHow": "Das geht noch nicht hier. Schick Name, E-Mail-Adresse und Rolle an die Person, die marktwerk für euch betreut. Danach stellst du hier Rolle und verknüpfte Person ein.",
+      "inviteHow": "Neue Zugänge legt derzeit euer marktwerk-Betreuer an (Name, E-Mail, Rolle). Rolle und Person stellst du danach hier ein.",
       "caption": "Benutzer mit Rolle, verknüpfter Person und Status",
       "empty": "Noch keine Benutzer vorhanden.",
       "cols": {
@@ -159,14 +159,14 @@
       },
       "confirmOwn": {
         "title": "Deine eigene Rolle ändern?",
-        "description": "Als {role} kannst du keine Benutzer, Rollen und Firmendaten mehr ändern. Zurückgeben kann dir die Rolle dann nur eine andere Geschäftsführung.",
+        "description": "Als {role} kannst du keine Benutzer, Rollen oder Firmendaten mehr ändern.",
         "confirm": "Rolle ändern",
         "cancel": "Abbrechen"
       }
     },
     "legal": {
       "title": "Rechtliche Werte",
-      "subtitle": "Mindestlohn, Minijob-Grenze und Prüfintervalle. Nur zum Nachlesen: Die Werte werden mit Datum gepflegt, damit alte Abrechnungen stimmen.",
+      "subtitle": "Mindestlohn, Minijob-Grenze und Prüfintervalle (nur Lesen, historisiert).",
       "caption": "Gesetzliche Werte mit Gültigkeitszeitraum",
       "empty": "Noch keine rechtlichen Werte hinterlegt.",
       "cols": {
@@ -199,6 +199,6 @@
         "hu_interval_months_over_3500kg": "Hauptuntersuchung über 3,5 t"
       }
     },
-    "subtitleWithLegal": "Firmendaten, Benutzer mit Rollen, die gesetzlichen Werte, mit denen marktwerk rechnet, und die Bibliothek der Märkte und Aufgabenvorlagen."
+    "subtitleWithLegal": "Firmendaten, Benutzer, gesetzliche Werte und Vorlagen-Bibliothek."
   }
 }

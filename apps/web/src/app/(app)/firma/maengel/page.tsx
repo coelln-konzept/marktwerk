@@ -56,7 +56,10 @@ export default async function IssuesPage({ searchParams }: PageProps<"/firma/mae
         }
       />
 
-      <nav aria-label={ti("filterLabel")} className="flex flex-wrap gap-2">
+      <nav
+        aria-label={ti("filterLabel")}
+        className="flex max-w-full items-center gap-1 overflow-x-auto border-b"
+      >
         {FILTERS.map((f) => (
           <FilterChip
             key={f}

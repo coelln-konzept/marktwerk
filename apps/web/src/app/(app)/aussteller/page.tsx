@@ -116,11 +116,19 @@ export default async function VendorsPage({ searchParams }: PageProps<"/ausstell
           </FilterChips>
         </FilterGroup>
         <FilterGroup label={t("filters")}>
-          <FilterChips>
-            <FilterChip href={withFilter({ stamm: regular ? undefined : 1 })} active={regular}>
+          <FilterChips variant="toggles">
+            <FilterChip
+              variant="toggle"
+              href={withFilter({ stamm: regular ? undefined : 1 })}
+              active={regular}
+            >
               {t("regular")}
             </FilterChip>
-            <FilterChip href={withFilter({ auto: car ? undefined : 1 })} active={car}>
+            <FilterChip
+              variant="toggle"
+              href={withFilter({ auto: car ? undefined : 1 })}
+              active={car}
+            >
               {t("withCar")}
             </FilterChip>
           </FilterChips>

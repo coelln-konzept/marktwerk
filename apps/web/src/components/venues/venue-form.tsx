@@ -367,7 +367,10 @@ export function VenueForm({
                   value={bundesland}
                   className={SELECT_CLASS}
                   onChange={(e) => setBundesland(e.target.value)}
-                  {...invalid(f("bundesland"), `${uid}-bundesland`)}
+                  {...invalid(
+                    f("bundesland"),
+                    bundesland !== "NW" ? `${uid}-bundesland` : undefined,
+                  )}
                 >
                   {BUNDESLAENDER.map((code) => (
                     <option key={code} value={code}>
@@ -376,9 +379,11 @@ export function VenueForm({
                   ))}
                 </select>
                 {errorAt(f("bundesland"))}
-                <p id={`${uid}-bundesland`} className={hint}>
-                  {tf("bundeslandHint")}
-                </p>
+                {bundesland !== "NW" && (
+                  <p id={`${uid}-bundesland`} className={hint}>
+                    {tf("bundeslandHint")}
+                  </p>
+                )}
               </div>
             </div>
           </fieldset>
@@ -395,14 +400,12 @@ export function VenueForm({
                   value={accessInfo}
                   rows={4}
                   maxLength={2000}
+                  placeholder={tf("accessInfoHint")}
                   className={TEXTAREA_CLASS}
                   onChange={(e) => setAccessInfo(e.target.value)}
-                  {...invalid(f("access"), `${uid}-access`)}
+                  {...invalid(f("access"))}
                 />
                 {errorAt(f("access"))}
-                <p id={`${uid}-access`} className={hint}>
-                  {tf("accessInfoHint")}
-                </p>
               </div>
               <div className={cell}>
                 <Label htmlFor={f("landowner")} optional>
@@ -416,12 +419,16 @@ export function VenueForm({
                   allowNone
                   noneLabel={tf("noLandowner")}
                   placeholder={tf("noLandowner")}
-                  aria-describedby={[
-                    error?.field === f("landowner") ? `${f("landowner")}-error` : null,
-                    `${uid}-landowner`,
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
+                  aria-describedby={
+                    [
+                      error?.field === f("landowner") ? `${f("landowner")}-error` : null,
+                      landownerBlocked && error?.field !== f("landowner")
+                        ? `${uid}-landowner`
+                        : null,
+                    ]
+                      .filter(Boolean)
+                      .join(" ") || undefined
+                  }
                   aria-invalid={error?.field === f("landowner")}
                   onCreate={(text) => setNewLandowner(text)}
                 />
@@ -436,8 +443,7 @@ export function VenueForm({
                   }}
                 />
                 {errorAt(f("landowner"))}
-                {/* While the error says it, the hint goes back to normal so it is not read twice. */}
-                {landownerBlocked && error?.field !== f("landowner") ? (
+                {landownerBlocked && error?.field !== f("landowner") && (
                   <p
                     id={`${uid}-landowner`}
                     className="flex items-center gap-1.5 text-small text-status-warn"
@@ -446,10 +452,6 @@ export function VenueForm({
                     {landownerKindCode === "landowner_kind"
                       ? tf("landownerKindMismatch")
                       : tf("landownerKindMismatchOther")}
-                  </p>
-                ) : (
-                  <p id={`${uid}-landowner`} className={hint}>
-                    {kind === "municipal" ? tf("landownerHintMunicipal") : tf("landownerHint")}
                   </p>
                 )}
               </div>
@@ -469,24 +471,25 @@ export function VenueForm({
                     value={capacity}
                     inputMode="decimal"
                     autoComplete="off"
+                    placeholder="450"
                     className="tabular pr-9"
                     onChange={(e) => setCapacity(e.target.value)}
                     onBlur={(e) => {
                       const cm = parseMetresToCm(e.target.value);
                       if (cm) setCapacity(formatMetres(cm, locale));
                     }}
-                    {...invalid(f("capacity"), `${uid}-capacity`)}
+                    {...invalid(f("capacity"), rowLengthCm > 0 ? `${uid}-capacity` : undefined)}
                   />
                   <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
                     m
                   </span>
                 </div>
                 {errorAt(f("capacity"))}
-                <p id={`${uid}-capacity`} className={hint}>
-                  {tf("capacityHint")}
-                  {rowLengthCm > 0 &&
-                    ` ${tf("capacityFromRows", { length: formatLength(rowLengthCm, locale) })}`}
-                </p>
+                {rowLengthCm > 0 && (
+                  <p id={`${uid}-capacity`} className={hint}>
+                    {tf("capacityFromRows", { length: formatLength(rowLengthCm, locale) })}
+                  </p>
+                )}
               </div>
             </div>
             {/* The coordinates are their own group, so the hint belongs to Breite/Länge and not to the capacity. */}
@@ -502,9 +505,10 @@ export function VenueForm({
                     value={lat}
                     inputMode="decimal"
                     autoComplete="off"
+                    placeholder="50,9375"
                     className="tabular"
                     onChange={(e) => setLat(e.target.value)}
-                    {...invalid(f("lat"), `${uid}-coordinates`)}
+                    {...invalid(f("lat"))}
                   />
                   {errorAt(f("lat"))}
                 </div>
@@ -515,15 +519,13 @@ export function VenueForm({
                     value={lng}
                     inputMode="decimal"
                     autoComplete="off"
+                    placeholder="6,9603"
                     className="tabular"
                     onChange={(e) => setLng(e.target.value)}
-                    {...invalid(f("lng"), `${uid}-coordinates`)}
+                    {...invalid(f("lng"))}
                   />
                   {errorAt(f("lng"))}
                 </div>
-                <p id={`${uid}-coordinates`} className={cn(hint, "sm:col-span-2")}>
-                  {tf("coordinatesHint")}
-                </p>
               </div>
             </fieldset>
           </fieldset>

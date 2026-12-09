@@ -113,7 +113,11 @@ export default async function ContactsPage({ searchParams }: PageProps<"/kontakt
       />
 
       {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of links, not form controls */}
-      <div className="flex flex-wrap gap-2" role="group" aria-label={t("kindsLabel")}>
+      <div
+        className="flex max-w-full items-center gap-1 overflow-x-auto border-b"
+        role="group"
+        aria-label={t("kindsLabel")}
+      >
         <FilterChip
           href={hrefWith(PATH, sp, { art: undefined, vorschau: undefined })}
           active={!kind}

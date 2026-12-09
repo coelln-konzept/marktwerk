@@ -785,7 +785,6 @@ export function ItemDrawer({
                       })}
                     </p>
                   )}
-                  <p className="text-muted-foreground text-tiny">{t("drawer.offsetHint")}</p>
                   <p className="rounded-md bg-sunken px-3 py-2 text-small" aria-live="polite">
                     {example
                       ? t("drawer.example", {
@@ -829,11 +828,9 @@ export function ItemDrawer({
             </div>
 
             <footer className="flex items-center justify-between gap-2 border-border-subtle border-t px-5 py-3">
-              {!editable ? (
-                <span className="text-muted-foreground text-tiny">{t("drawer.readOnly")}</span>
-              ) : (
-                <span className="text-muted-foreground text-tiny">{t("drawer.draftHint")}</span>
-              )}
+              <span className="text-muted-foreground text-tiny">
+                {!editable ? t("drawer.readOnly") : null}
+              </span>
               <span className="flex gap-2">
                 <Button disabled={pending} onClick={close}>
                   {editable ? t("drawer.cancel") : t("drawer.close")}

@@ -490,9 +490,25 @@ export async function listPermitsHub(
     marketMap.set(p.presetId, g);
   }
 
-  const marketGroups = [...marketMap.values()].sort((a, b) =>
-    a.presetName.localeCompare(b.presetName, "de"),
-  );
+  const groupUrgency = (g: PermitMarketGroup): number => {
+    let score = 0;
+    for (const p of [...g.seasonPermits, ...g.eventPermits]) {
+      const pastEvent = p.scope === "event" && p.eventStartsOn !== null && p.eventStartsOn < today;
+      if (pastEvent && (p.status === "granted" || p.status === "not_required")) continue;
+      if (p.datesChangedAt) score += 100;
+      if (p.overdue || p.expired) score += 90;
+      if (p.answerOverdue || p.expiring) score += 60;
+      if (p.actionable) score += 30;
+      if (p.status === "open") score += 2;
+      if (p.status === "applied") score += 1;
+    }
+    return score;
+  };
+
+  const marketGroups = [...marketMap.values()].sort((a, b) => {
+    const diff = groupUrgency(b) - groupUrgency(a);
+    return diff !== 0 ? diff : a.presetName.localeCompare(b.presetName, "de");
+  });
   for (const g of marketGroups) {
     g.eventPermits.sort((a, b) => (a.eventStartsOn ?? "").localeCompare(b.eventStartsOn ?? ""));
   }

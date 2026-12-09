@@ -763,7 +763,6 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
       <div className="print:hidden">
         <PageHeader
           title={tNav("calendar")}
-          subtitle={t("subtitle")}
           actions={
             canCreateAppointment && (
               <Link

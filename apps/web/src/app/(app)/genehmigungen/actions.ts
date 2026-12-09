@@ -141,3 +141,65 @@ export async function restorePermitAction(id: string): Promise<ActionResult<null
     return handleError(error);
   }
 }
+
+/** Batch status transition for multi-selected per-Termin permits in the PermitMatrix. */
+export async function batchSetPermitStatusAction(
+  ids: string[],
+  to: string,
+): Promise<ActionResult<{ updatedIds: string[]; skipped: number }>> {
+  await requirePermission("permit", "write");
+  const actor = await getActor();
+  const uniqueIds = [...new Set(ids)];
+  const updatedIds: string[] = [];
+  let skipped = 0;
+
+  try {
+    for (const id of uniqueIds) {
+      try {
+        const res = await setPermitStatus(actor, id, to);
+        if (res.changed) updatedIds.push(id);
+        else skipped += 1;
+      } catch (err) {
+        if (err instanceof PermitInputError) {
+          skipped += 1;
+        } else {
+          throw err;
+        }
+      }
+    }
+    if (updatedIds.length > 0) revalidatePermitViews();
+    return { ok: true, data: { updatedIds, skipped } };
+  } catch (error) {
+    return handleError(error);
+  }
+}
+
+/** Undo toast for a batch status transition: restores every updated permit from its audit entry. */
+export async function batchRestorePermitStatusAction(
+  ids: string[],
+  expected: string,
+): Promise<ActionResult<{ restored: number; conflicts: number }>> {
+  await requirePermission("permit", "write");
+  const actor = await getActor();
+  let restored = 0;
+  let conflicts = 0;
+
+  try {
+    for (const id of [...new Set(ids)]) {
+      try {
+        await restorePermitStatus(actor, id, expected);
+        restored += 1;
+      } catch (err) {
+        if (err instanceof PermitInputError) {
+          conflicts += 1;
+        } else {
+          throw err;
+        }
+      }
+    }
+    if (restored > 0) revalidatePermitViews();
+    return { ok: true, data: { restored, conflicts } };
+  } catch (error) {
+    return handleError(error);
+  }
+}

@@ -126,7 +126,6 @@ export function ContactQuickCreate({
           ? tQuick("titleKind", { kind: tKinds(kinds[0] as ContactKindKey) })
           : tQuick("title")
       }
-      description={tQuick("description")}
       pending={pending}
       error={error ? errorText(error.code) : null}
       onSubmit={submit}

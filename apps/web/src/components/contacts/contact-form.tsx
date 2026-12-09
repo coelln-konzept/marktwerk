@@ -253,9 +253,11 @@ export function ContactForm({
               {...describe("phone", showPhoneHint ? id("phone-hint") : undefined)}
             />
             {errorFor("phone")}
-            <p id={id("phone-hint")} className="text-faint-foreground text-small">
-              {showPhoneHint ? t("phoneNormalized", { value: phoneNormalized }) : t("phoneHint")}
-            </p>
+            {showPhoneHint && (
+              <p id={id("phone-hint")} className="text-faint-foreground text-small">
+                {t("phoneNormalized", { value: phoneNormalized })}
+              </p>
+            )}
           </div>
           <div className="flex flex-col gap-1.5 sm:col-span-2">
             <Label htmlFor={id("email")} optional>

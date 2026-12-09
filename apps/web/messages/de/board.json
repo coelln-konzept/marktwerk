@@ -47,7 +47,7 @@
       "alle": "Alles"
     },
     "empty": {
-      "board": "Noch keine Aufgaben. Mit „Aufgabe“ legst du eine an, oder sie kommen aus der Ablaufvorlage der Veranstaltung.",
+      "board": "Noch keine Aufgaben. Lege eine an oder übernimm sie aus einer Vorlage.",
       "filtered": "Keine Treffer. Setze die Filter zurück, um alle Aufgaben zu sehen.",
       "noStaff": "Du bist als Benutzer keinem Teammitglied zugeordnet",
       "noStaffHint": "Deshalb gibt es keine „Meine Aufgaben“. Wähle „Alle“, um alle Aufgaben zu sehen."
@@ -171,7 +171,7 @@
       "tasks": "{count, plural, one {# Aufgabe} other {# Aufgaben}}",
       "load": "Auslastung {name}",
       "unassigned": "Nicht zugewiesen",
-      "capacityNote": "Last = geschätzte offene Stunden dieser Woche, Überfälliges eingerechnet. Kapazität = Vertragsstunden pro Woche, sonst 20 Stunden."
+      "capacityNote": "Last: offene Stunden diese Woche inkl. Überfälligem · Kapazität: Vertragsstunden (sonst 20 Std.)."
     },
     "load": {
       "ok": "im Rahmen",
@@ -188,7 +188,7 @@
       "person": "Person",
       "capacity": "Kapazität / Woche",
       "unassigned": "Nicht zugewiesen",
-      "footnote": "Aus offenen Aufgaben mit Fälligkeitsdatum; Überfälliges zählt in der aktuellen Woche. Kapazität = Vertragsstunden pro Woche, sonst 20 Stunden.",
+      "footnote": "Offene Aufgaben mit Datum (Überfälliges in dieser Woche) · Kapazität: Vertragsstunden, sonst 20 Std.",
       "undated": "{count, plural, one {# Aufgabe ohne Datum ist nicht enthalten.} other {# Aufgaben ohne Datum sind nicht enthalten.}}"
     },
     "drawer": {
@@ -325,7 +325,7 @@
         "event": "Termin suchen …"
       },
       "none": "keine vorhanden",
-      "sourceHint": "Es wird nur kopiert, was du im nächsten Schritt ankreuzt. Was dieser Termin schon hat, bleibt wie es ist.",
+      "sourceHint": "Im nächsten Schritt wählst du aus, was kopiert wird.",
       "selected": "{count, plural, =0 {Nichts ausgewählt} one {# Aufgabe ausgewählt} other {# Aufgaben ausgewählt}}",
       "listCount": "{total, plural, one {# Aufgabe} other {# Aufgaben}}, davon {present} schon vorhanden",
       "selectAll": "Alle auswählen",
@@ -338,8 +338,8 @@
       "dueNow": "sofort fällig",
       "previewIntro": "{count, plural, one {# Aufgabe wird} other {# Aufgaben werden}} angelegt, fällig nach den Daten dieses Termins:",
       "overdue": "{count, plural, one {# Aufgabe ist} other {# Aufgaben sind}} sofort fällig: das Datum ist schon vorbei.",
-      "rulesTemplate": "Die Aufgaben gehören danach zur Vorlage: „Auf Veranstaltungen anwenden …“ kann sie später aktualisieren.",
-      "rulesEvent": "Kopiert werden Titel, Beschreibung, Zeitpunkt (relativ zum Termin) und Unteraufgaben; nicht übernommen werden Zuständige, Status, Kommentare und Dateien.",
+      "rulesTemplate": "Verknüpft mit der Vorlage; spätere Änderungen lassen sich anwenden.",
+      "rulesEvent": "Kopiert Titel, Beschreibung, Zeitabstand und Unteraufgaben (ohne Status, Zuständige oder Dateien).",
       "cancel": "Abbrechen",
       "back": "Zurück",
       "next": "Weiter",

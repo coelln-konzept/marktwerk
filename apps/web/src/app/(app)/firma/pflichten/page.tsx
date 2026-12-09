@@ -76,9 +76,12 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
         }
       />
 
-      {/* One filter row: status chips (links) and the scope as a select, all in the URL. */}
-      <div className="flex flex-wrap items-center gap-2">
-        <nav aria-label={to("filterStatus")} className="flex flex-wrap gap-2">
+      {/* One filter row: status underline tabs (links) and the scope as a select, all in the URL. */}
+      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b">
+        <nav
+          aria-label={to("filterStatus")}
+          className="flex max-w-full items-center gap-1 overflow-x-auto"
+        >
           <FilterChip
             href={hrefWith(PATH, sp, { status: undefined })}
             active={!status && statusParam !== "handlungsbedarf"}
@@ -101,7 +104,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
             {t("status.ok")}
           </FilterChip>
         </nav>
-        <form method="get" action={PATH} className="ml-auto">
+        <form method="get" action={PATH} className="ml-auto pb-2">
           {status && <input type="hidden" name="status" value={status} />}
           <label className="sr-only" htmlFor="filter-bereich">
             {to("filterScope")}

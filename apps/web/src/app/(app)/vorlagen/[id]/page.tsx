@@ -6,6 +6,7 @@ import { getTranslations } from "next-intl/server";
 import { PresetStatusBadge } from "@/components/catalogue/preset-status";
 import { MarketNextTimeNotesPanel } from "@/components/next-time-notes/next-time-note-panels";
 import { MarketBlueprintsSection } from "@/components/permits/market-blueprints-section";
+import { ArchivePresetButton } from "@/components/presets/archive-preset-button";
 import { PresetForm } from "@/components/presets/preset-form";
 import { Page, PageHeader } from "@/components/shell/page";
 import { getActor } from "@/server/actor";
@@ -82,7 +83,14 @@ export default async function EditPresetPage({ params }: PageProps<"/vorlagen/[i
             {t("form.back")}
           </Link>
         }
-        actions={<PresetStatusBadge active={preset.active} />}
+        actions={
+          <div className="flex items-center gap-2">
+            <PresetStatusBadge active={preset.active} />
+            {can(actor.role, "template", "delete") && (
+              <ArchivePresetButton id={preset.id} name={preset.name} />
+            )}
+          </div>
+        }
       />
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-foreground-2 text-small">
         <p className="m-0">
@@ -120,11 +128,6 @@ export default async function EditPresetPage({ params }: PageProps<"/vorlagen/[i
           </p>
         )}
       </div>
-      <MarketNextTimeNotesPanel
-        presetId={preset.id}
-        notes={nextTimeNotes}
-        canWrite={can(actor.role, "nextTimeNote", "write")}
-      />
       <PresetForm
         options={options}
         colorUsage={colorUsage}
@@ -156,6 +159,11 @@ export default async function EditPresetPage({ params }: PageProps<"/vorlagen/[i
           canDelete={canDeletePermits}
         />
       )}
+      <MarketNextTimeNotesPanel
+        presetId={preset.id}
+        notes={nextTimeNotes}
+        canWrite={can(actor.role, "nextTimeNote", "write")}
+      />
     </Page>
   );
 }

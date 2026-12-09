@@ -111,9 +111,28 @@ export function FilterDisclosure({
   );
 }
 
-/** Wrapping row of filter chips (one-of-many or toggles, usually with counts). */
-export function FilterChips({ children }: { children: React.ReactNode }) {
-  return <div className="flex flex-wrap items-center gap-2">{children}</div>;
+/** Row of underline-tab filter links (or toggle chips when `variant="toggles"`). */
+export function FilterChips({
+  children,
+  variant = "tabs",
+  className,
+}: {
+  children: React.ReactNode;
+  variant?: "tabs" | "toggles";
+  className?: string;
+}) {
+  return (
+    <div
+      className={cn(
+        variant === "toggles"
+          ? "flex flex-wrap items-center gap-2"
+          : "flex max-w-full items-center gap-1 overflow-x-auto border-b",
+        className,
+      )}
+    >
+      {children}
+    </div>
+  );
 }
 
 export type { SegmentItem };

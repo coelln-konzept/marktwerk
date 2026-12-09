@@ -52,7 +52,7 @@
     "archive": "Archive",
     "editRow": "Edit: {name}",
     "empty": "No contacts yet.",
-    "emptyHint": "Add authorities, landowners, suppliers and service providers so they can be picked for venues and agreements.",
+    "emptyHint": "Add authorities, landowners, suppliers and service providers.",
     "form": {
       "titleNew": "New contact",
       "titleEdit": "Edit contact",
@@ -114,19 +114,19 @@
     "quick": {
       "title": "New contact",
       "titleKind": "New {kind}",
-      "description": "Just the essentials. Add the address and notes later on the contact."
+      "description": "You can add more details later."
     },
     "searchPlaceholder": "Name, city or phone",
     "assign": {
       "button": "Enter as landowner of a venue …",
       "title": "Enter {name} as landowner",
       "description": "Pick the venue this contact owns.",
-      "descriptionAuthority": "An authority can own a municipal venue, so only municipal venues are listed.",
+      "descriptionAuthority": "Only municipal venues can be selected.",
       "close": "Close",
       "venue": "Venue",
       "loading": "Loading venues …",
       "placeholder": "Pick a venue",
-      "hint": "Venues this contact already owns are not listed.",
+      "hint": "Already assigned venues are hidden.",
       "noVenues": "No matching venue.",
       "willReplace": "{previous} is entered now and will be replaced. You can undo this.",
       "pickVenue": "Please pick a venue.",

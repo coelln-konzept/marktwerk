@@ -5,26 +5,42 @@ import {
   type PermitCategory,
   type PermitStatus,
 } from "@marktwerk/core";
-import { ChevronDown, FileCheck2, Settings2, TriangleAlert } from "lucide-react";
+import {
+  Check,
+  CircleAlert,
+  CircleDot,
+  FileCheck2,
+  Hourglass,
+  Settings2,
+  TriangleAlert,
+} from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
 import { NewPermitDialog } from "@/components/permits/new-permit-dialog";
 import { PermitDrawer } from "@/components/permits/permit-drawer";
+import { PermitMatrix } from "@/components/permits/permit-matrix";
 import { DatesChangedBadge, PermitStateBadge } from "@/components/permits/permit-state-badge";
 import { Page, PageHeader } from "@/components/shell/page";
+import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { buttonVariants } from "@/components/ui/button";
+import { FilterChip } from "@/components/ui/chip";
 import { DueBadge } from "@/components/ui/due-badge";
-import { FilterBar, FilterChip, FilterChips, FilterGroup } from "@/components/ui/filter-bar";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDateShortYear } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { getActor } from "@/server/actor";
 import { listContactOptions } from "@/server/queries/contacts";
-import { isPermitId, listPermitsHub, type PermitListItem } from "@/server/queries/permits";
+import {
+  isPermitId,
+  listPermitsHub,
+  type PermitListItem,
+  type PermitMarketGroup,
+} from "@/server/queries/permits";
 import { listActivePresetOptions } from "@/server/queries/presets";
 import { requirePermission } from "@/server/session";
 
@@ -33,6 +49,7 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PATH = "/genehmigungen";
+const OTHER_KEY = "sonstige";
 
 const isStatus = (v: string | undefined): v is PermitStatus =>
   Boolean(v && (PERMIT_STATUSES as readonly string[]).includes(v));
@@ -44,6 +61,7 @@ function PermitRow({
   today,
   locale,
   tHub,
+  canOpenEvents,
 }: {
   item: PermitListItem;
   href: string;
@@ -51,6 +69,7 @@ function PermitRow({
   today: string;
   locale: string;
   tHub: Awaited<ReturnType<typeof getTranslations<"logbook">>>;
+  canOpenEvents?: boolean;
 }) {
   const secondary =
     item.scope === "season_bundle"
@@ -79,11 +98,20 @@ function PermitRow({
           <Link href={href as never} className="truncate font-medium hover:underline">
             {item.title}
           </Link>
-          {item.scope === "event" && item.eventStartsOn && (
-            <span className="shrink-0 tabular text-muted-foreground text-tiny">
-              {formatDateShortYear(item.eventStartsOn, locale, today)}
-            </span>
-          )}
+          {item.scope === "event" &&
+            item.eventStartsOn &&
+            (canOpenEvents && item.eventId ? (
+              <Link
+                href={`/veranstaltungen/${item.eventId}` as never}
+                className="shrink-0 tabular text-muted-foreground text-tiny transition-colors hover:text-primary hover:underline"
+              >
+                {formatDateShortYear(item.eventStartsOn, locale, today)}
+              </Link>
+            ) : (
+              <span className="shrink-0 tabular text-muted-foreground text-tiny">
+                {formatDateShortYear(item.eventStartsOn, locale, today)}
+              </span>
+            ))}
           {secondary && (
             <span className="truncate text-muted-foreground text-tiny">{secondary}</span>
           )}
@@ -125,9 +153,67 @@ function PermitRow({
   );
 }
 
+function MarketHealthBadge({
+  items,
+  today,
+  tHub,
+}: {
+  items: PermitListItem[];
+  today: string;
+  tHub: Awaited<ReturnType<typeof getTranslations<"logbook">>>;
+}) {
+  const relevant = items.filter((p) => {
+    const isPastEvent = p.scope === "event" && p.eventStartsOn !== null && p.eventStartsOn < today;
+    return !(isPastEvent && (p.status === "granted" || p.status === "not_required"));
+  });
+
+  const datesChanged = relevant.filter((p) => p.datesChangedAt !== null).length;
+  if (datesChanged > 0) {
+    return (
+      <StatusBadge tone="warn" icon={TriangleAlert}>
+        {tHub("healthDatesChanged")}
+      </StatusBadge>
+    );
+  }
+
+  const overdue = relevant.filter((p) => p.overdue || p.expired || p.answerOverdue).length;
+  if (overdue > 0) {
+    return (
+      <StatusBadge tone="critical" icon={CircleAlert}>
+        {tHub("healthOverdue", { count: overdue })}
+      </StatusBadge>
+    );
+  }
+
+  const open = relevant.filter((p) => p.status === "open").length;
+  if (open > 0) {
+    return (
+      <StatusBadge tone="neutral" icon={CircleDot}>
+        {tHub("healthOpen", { count: open })}
+      </StatusBadge>
+    );
+  }
+
+  const applied = relevant.filter((p) => p.status === "applied").length;
+  if (applied > 0) {
+    return (
+      <StatusBadge tone="waiting" icon={Hourglass}>
+        {tHub("healthApplied", { count: applied })}
+      </StatusBadge>
+    );
+  }
+
+  return (
+    <StatusBadge tone="ok" icon={Check}>
+      {tHub("healthComplete")}
+    </StatusBadge>
+  );
+}
+
 /**
- * Genehmigungen & Buchungen (ADR 0026): Saison-first hub showing cross-market Saison-Buchungen
- * (e.g. Toiletten) at the top, followed by each Markt's seasonal & per-Termin permits.
+ * Genehmigungen & Buchungen (ADR 0026): Cross-market Saison-Buchungen at the top, followed by
+ * a Master–Detail split view (urgency-sorted Markets rail on the left, selected Market's
+ * seasonal permits + Termin × Permit-Type matrix on the right).
  */
 export default async function PermitsPage({ searchParams }: PageProps<"/genehmigungen">) {
   await requirePermission("permit", "read");
@@ -139,6 +225,7 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
   const locale = await getLocale();
   const today = businessDate();
   const canWrite = can(actor.role, "permit", "write");
+  const canOpenEvents = can(actor.role, "event", "read");
 
   const seasonParam = param(sp.saison);
   const season: number | "all" | undefined =
@@ -156,17 +243,18 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
   const focus =
     focusParam === "actionable" || focusParam === "dates_changed" ? focusParam : undefined;
   const marketParam = param(sp.markt);
-  const presetId = isPermitId(marketParam) ? marketParam : undefined;
+  const selectedPresetParam = isPermitId(marketParam) ? marketParam : undefined;
   const drawerParam = param(sp.genehmigung);
   const drawerId = isPermitId(drawerParam) ? drawerParam : undefined;
 
+  // Fetch all markets for the current filters so the left rail always shows the full market list.
   const [hub, markets, contacts] = await Promise.all([
-    listPermitsHub(actor, { season, category, status, focus, presetId, revealId: drawerId }, today),
+    listPermitsHub(actor, { season, category, status, focus, revealId: drawerId }, today),
     canWrite ? listActivePresetOptions() : Promise.resolve([]),
     canWrite ? listContactOptions() : Promise.resolve([]),
   ]);
 
-  const chosenFilters = Boolean(category || status || focus || presetId || seasonParam);
+  const chosenFilters = Boolean(category || status || focus || seasonParam);
   if (hub.drawerHidden && !chosenFilters) {
     redirect(
       hrefWith(PATH, sp, {
@@ -185,6 +273,42 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
     hub.bundles.length +
     hub.marketGroups.reduce((s, g) => s + g.seasonPermits.length + g.eventPermits.length, 0) +
     hub.unassignedEventPermits.length;
+
+  // Resolve which market (or "sonstige") is active in the right detail pane.
+  const drawerMarketId = drawerId
+    ? hub.marketGroups.find(
+        (g) =>
+          g.seasonPermits.some((p) => p.id === drawerId) ||
+          g.eventPermits.some((p) => p.id === drawerId),
+      )?.presetId
+    : undefined;
+  const drawerInUnassigned =
+    Boolean(drawerId) && hub.unassignedEventPermits.some((p) => p.id === drawerId);
+
+  let selectedKey: string | null = null;
+  if (marketParam === OTHER_KEY && hub.unassignedEventPermits.length > 0) {
+    selectedKey = OTHER_KEY;
+  } else if (
+    selectedPresetParam &&
+    hub.marketGroups.some((g) => g.presetId === selectedPresetParam)
+  ) {
+    selectedKey = selectedPresetParam;
+  } else if (drawerMarketId) {
+    selectedKey = drawerMarketId;
+  } else if (drawerInUnassigned) {
+    selectedKey = OTHER_KEY;
+  } else if (hub.marketGroups[0]) {
+    selectedKey = hub.marketGroups[0].presetId;
+  } else if (hub.unassignedEventPermits.length > 0) {
+    selectedKey = OTHER_KEY;
+  }
+
+  const selectedGroup: PermitMarketGroup | null =
+    selectedKey && selectedKey !== OTHER_KEY
+      ? (hub.marketGroups.find((g) => g.presetId === selectedKey) ?? null)
+      : null;
+
+  const hasSplitContent = hub.marketGroups.length > 0 || hub.unassignedEventPermits.length > 0;
 
   return (
     <Page crumbs={[{ label: t("title") }]}>
@@ -212,66 +336,90 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
         }
       />
 
-      {/* Season + Focus + Status Filters */}
-      <FilterBar>
-        <FilterGroup label={t("seasonLabel")}>
-          <FilterChips>
-            {hub.seasons.map((y) => (
-              <FilterChip
-                key={y}
-                href={hrefWith(PATH, sp, { saison: String(y) })}
-                active={hub.selectedSeason === y}
-              >
-                {y}
-              </FilterChip>
-            ))}
+      {/* Option A Toolbar: Status/Focus underline tabs on the left, Season & Category selects on the right */}
+      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b">
+        <nav
+          aria-label={t("focusLabel")}
+          className="flex max-w-full items-center gap-1 overflow-x-auto"
+        >
+          <FilterChip
+            href={hrefWith(PATH, sp, { fokus: undefined, status: undefined })}
+            active={!focus && !status}
+            count={hub.counts.total}
+          >
+            {t("focusAll")}
+          </FilterChip>
+          <FilterChip
+            href={hrefWith(PATH, sp, { fokus: "actionable", status: undefined })}
+            active={focus === "actionable"}
+            count={hub.counts.actionable}
+          >
+            {t("focusActionable")}
+          </FilterChip>
+          {hub.counts.datesChanged > 0 && (
             <FilterChip
-              href={hrefWith(PATH, sp, { saison: "alle" })}
-              active={hub.selectedSeason === "all"}
+              href={hrefWith(PATH, sp, { fokus: "dates_changed", status: undefined })}
+              active={focus === "dates_changed"}
+              count={hub.counts.datesChanged}
             >
-              {t("allSeasons")}
+              <TriangleAlert className="size-3.5 text-warn-foreground" aria-hidden />
+              {tStatus("datesChanged")}
             </FilterChip>
-          </FilterChips>
-        </FilterGroup>
+          )}
+          <FilterChip
+            href={hrefWith(PATH, sp, { status: "applied", fokus: undefined })}
+            active={status === "applied"}
+            count={hub.counts.applied}
+          >
+            {tStatus("applied")}
+          </FilterChip>
+          <FilterChip
+            href={hrefWith(PATH, sp, { status: "granted", fokus: undefined })}
+            active={status === "granted"}
+            count={hub.counts.granted}
+          >
+            {tStatus("granted")}
+          </FilterChip>
+        </nav>
 
-        <FilterGroup label={t("focusLabel")}>
-          <FilterChips>
-            <FilterChip
-              href={hrefWith(PATH, sp, { fokus: undefined, status: undefined })}
-              active={!focus && !status}
+        <form method="get" action={PATH} className="flex flex-wrap items-center gap-2 pb-2">
+          {focus && <input type="hidden" name="fokus" value={focus} />}
+          {status && <input type="hidden" name="status" value={status} />}
+          {marketParam && <input type="hidden" name="markt" value={marketParam} />}
+          {drawerId && <input type="hidden" name="genehmigung" value={drawerId} />}
+
+          <div className="inline-flex items-center gap-1.5 text-muted-foreground text-tiny">
+            <label htmlFor="permits-season">{t("seasonLabel")}</label>
+            <AutoSubmitSelect
+              id="permits-season"
+              name="saison"
+              defaultValue={hub.selectedSeason === "all" ? "alle" : String(hub.selectedSeason)}
+              className="min-h-8 py-1 text-small"
             >
-              {t("allCount", { count: hub.counts.total })}
-            </FilterChip>
-            <FilterChip
-              href={hrefWith(PATH, sp, { fokus: "actionable", status: undefined })}
-              active={focus === "actionable"}
+              {hub.seasons.map((y) => (
+                <option key={y} value={String(y)}>
+                  {y}
+                </option>
+              ))}
+              <option value="alle">{t("allSeasons")}</option>
+            </AutoSubmitSelect>
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 text-muted-foreground text-tiny">
+            <label htmlFor="permits-category">{t("categoryLabel")}</label>
+            <AutoSubmitSelect
+              id="permits-category"
+              name="kategorie"
+              defaultValue={category ?? ""}
+              className="min-h-8 py-1 text-small"
             >
-              {t("actionableCount", { count: hub.counts.actionable })}
-            </FilterChip>
-            {hub.counts.datesChanged > 0 && (
-              <FilterChip
-                href={hrefWith(PATH, sp, { fokus: "dates_changed", status: undefined })}
-                active={focus === "dates_changed"}
-              >
-                <TriangleAlert className="mr-1 inline size-3.5 text-warn-foreground" aria-hidden />
-                {t("datesChangedCount", { count: hub.counts.datesChanged })}
-              </FilterChip>
-            )}
-            <FilterChip
-              href={hrefWith(PATH, sp, { status: "applied", fokus: undefined })}
-              active={status === "applied"}
-            >
-              {tStatus("applied")} ({hub.counts.applied})
-            </FilterChip>
-            <FilterChip
-              href={hrefWith(PATH, sp, { status: "granted", fokus: undefined })}
-              active={status === "granted"}
-            >
-              {tStatus("granted")} ({hub.counts.granted})
-            </FilterChip>
-          </FilterChips>
-        </FilterGroup>
-      </FilterBar>
+              <option value="">{t("allCategories")}</option>
+              <option value="city">{tCat("city")}</option>
+              <option value="external">{tCat("external")}</option>
+            </AutoSubmitSelect>
+          </div>
+        </form>
+      </div>
 
       {totalShown === 0 ? (
         <Panel>
@@ -280,7 +428,7 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
           </PanelBody>
         </Panel>
       ) : (
-        <div className="flex flex-col gap-4">
+        <div className="flex flex-col gap-5">
           {/* Block 1: Cross-market Season Bundles (e.g. Toiletten) */}
           {hub.bundles.length > 0 && (
             <Panel
@@ -304,114 +452,230 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
             </Panel>
           )}
 
-          {/* Block 2: Market-grouped permits */}
-          {hub.marketGroups.map((group) => {
-            const perEventOpen = group.eventPermits.filter((p) => p.status === "open").length;
-            const perEventAllGranted =
-              group.eventPermits.length > 0 &&
-              group.eventPermits.every(
-                (p) => p.status === "granted" || p.status === "not_required",
-              );
-            const perEventContainsSelected = group.eventPermits.some((p) => p.id === drawerId);
-
-            return (
-              <Panel
-                key={group.presetId}
-                title={group.presetName}
-                meta={
-                  <span className="flex items-center gap-3 text-muted-foreground text-tiny">
-                    {group.coveredEventCount > 0 && (
-                      <span className="tabular">
-                        {t("datesCount", { count: group.coveredEventCount })}
-                      </span>
-                    )}
-                    {canWrite && (
-                      <Link
-                        href={`/vorlagen/${group.presetId}` as never}
-                        title={t("editBlueprints")}
-                        aria-label={`${group.presetName}: ${t("editBlueprints")}`}
-                        className="inline-flex items-center gap-1 text-muted-foreground transition-colors hover:text-foreground"
-                      >
-                        <Settings2 className="size-3.5" aria-hidden />
-                      </Link>
-                    )}
-                  </span>
-                }
-                cardClassName="overflow-hidden"
+          {/* Block 2: Master–Detail Split View for Markets */}
+          {hasSplitContent && (
+            <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[276px_minmax(0,1fr)]">
+              {/* Left Rail: Urgency-sorted Markets */}
+              <nav
+                aria-label={t("marketsRailTitle")}
+                className="overflow-hidden rounded-xl border bg-card lg:sticky lg:top-4"
               >
-                {group.seasonPermits.length > 0 && (
+                <div className="flex items-center justify-between gap-2 border-b bg-surface-2/40 px-3.5 py-2.5 text-muted-foreground text-tiny">
+                  <span className="font-semibold text-foreground-2">{t("marketsRailTitle")}</span>
+                  <span className="tabular">
+                    {t("marketsCount", { count: hub.marketGroups.length })}
+                  </span>
+                </div>
+                <ul className="m-0 list-none divide-y p-0">
+                  {hub.marketGroups.map((group) => {
+                    const active = selectedKey === group.presetId;
+                    const allItems = [...group.seasonPermits, ...group.eventPermits];
+                    return (
+                      <li key={group.presetId}>
+                        <Link
+                          href={hrefWith(PATH, sp, { markt: group.presetId }) as never}
+                          aria-current={active ? "page" : undefined}
+                          className={cn(
+                            "flex items-center justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover",
+                            active && "bg-accent-soft/65",
+                          )}
+                        >
+                          <div className="flex min-w-0 items-center gap-2">
+                            <span
+                              className="size-2.5 shrink-0 rounded-full"
+                              style={{
+                                backgroundColor: group.presetColor ?? "var(--muted-foreground)",
+                              }}
+                              aria-hidden
+                            />
+                            <div className="min-w-0">
+                              <div
+                                className={cn(
+                                  "truncate text-small",
+                                  active ? "font-semibold text-foreground" : "font-medium",
+                                )}
+                              >
+                                {group.presetName}
+                              </div>
+                              {group.coveredEventCount > 0 && (
+                                <div className="tabular text-muted-foreground text-tiny">
+                                  {t("datesCount", { count: group.coveredEventCount })}
+                                </div>
+                              )}
+                            </div>
+                          </div>
+                          <div className="shrink-0">
+                            <MarketHealthBadge items={allItems} today={today} tHub={t} />
+                          </div>
+                        </Link>
+                      </li>
+                    );
+                  })}
+
+                  {hub.unassignedEventPermits.length > 0 && (
+                    <li>
+                      <Link
+                        href={hrefWith(PATH, sp, { markt: OTHER_KEY }) as never}
+                        aria-current={selectedKey === OTHER_KEY ? "page" : undefined}
+                        className={cn(
+                          "flex items-center justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover",
+                          selectedKey === OTHER_KEY && "bg-accent-soft/65",
+                        )}
+                      >
+                        <span
+                          className={cn(
+                            "truncate text-small",
+                            selectedKey === OTHER_KEY
+                              ? "font-semibold text-foreground"
+                              : "font-medium",
+                          )}
+                        >
+                          {t("otherEventsTitle")}
+                        </span>
+                        <div className="shrink-0">
+                          <MarketHealthBadge
+                            items={hub.unassignedEventPermits}
+                            today={today}
+                            tHub={t}
+                          />
+                        </div>
+                      </Link>
+                    </li>
+                  )}
+                </ul>
+              </nav>
+
+              {/* Right Detail Pane: Selected Market (or Unassigned Single Dates) */}
+              {selectedGroup ? (
+                <section
+                  aria-labelledby="selected-market-heading"
+                  className="min-w-0 overflow-hidden rounded-xl border bg-card"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+                    <div className="flex min-w-0 flex-wrap items-center gap-2.5">
+                      <span
+                        className="size-3 shrink-0 rounded-full"
+                        style={{
+                          backgroundColor: selectedGroup.presetColor ?? "var(--muted-foreground)",
+                        }}
+                        aria-hidden
+                      />
+                      <h2
+                        id="selected-market-heading"
+                        className="m-0 truncate font-semibold text-[16px] leading-tight"
+                      >
+                        {selectedGroup.presetName}
+                      </h2>
+                      {selectedGroup.coveredEventCount > 0 && (
+                        <span className="tabular text-muted-foreground text-tiny">
+                          {t("datesCount", { count: selectedGroup.coveredEventCount })}
+                        </span>
+                      )}
+                    </div>
+                    <div className="flex items-center gap-2.5">
+                      <MarketHealthBadge
+                        items={[...selectedGroup.seasonPermits, ...selectedGroup.eventPermits]}
+                        today={today}
+                        tHub={t}
+                      />
+                      {canWrite && (
+                        <Link
+                          href={
+                            `/einstellungen/bibliothek?markt=${selectedGroup.presetId}&tab=genehmigungen` as never
+                          }
+                          title={t("editBlueprints")}
+                          aria-label={`${selectedGroup.presetName}: ${t("editBlueprints")}`}
+                          className={buttonVariants({ variant: "outline", size: "sm" })}
+                        >
+                          <Settings2 className="size-3.5" aria-hidden />
+                          <span className="hidden sm:inline">{t("editBlueprints")}</span>
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Season Permits */}
+                  {selectedGroup.seasonPermits.length > 0 && (
+                    <div>
+                      <div className="border-b bg-surface-2/40 px-4 py-2 font-semibold text-foreground-2 text-tiny">
+                        {t("seasonSectionHeading", {
+                          count: selectedGroup.seasonPermits.length,
+                        })}
+                      </div>
+                      <ul className="m-0 list-none divide-y p-0">
+                        {selectedGroup.seasonPermits.map((item) => (
+                          <PermitRow
+                            key={item.id}
+                            item={item}
+                            href={hrefWith(PATH, sp, {
+                              markt: selectedGroup.presetId,
+                              genehmigung: item.id,
+                            })}
+                            selected={drawerId === item.id}
+                            today={today}
+                            locale={locale}
+                            tHub={t}
+                          />
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {/* Per-Termin Matrix */}
+                  <PermitMatrix
+                    key={selectedGroup.presetId}
+                    permits={selectedGroup.eventPermits}
+                    today={today}
+                    locale={locale}
+                    drawerId={drawerId}
+                    canWrite={canWrite}
+                    canOpenEvents={canOpenEvents}
+                    hrefById={Object.fromEntries(
+                      selectedGroup.eventPermits.map((p) => [
+                        p.id,
+                        hrefWith(PATH, sp, {
+                          markt: selectedGroup.presetId,
+                          genehmigung: p.id,
+                        }),
+                      ]),
+                    )}
+                    hasSeasonAbove={selectedGroup.seasonPermits.length > 0}
+                  />
+                </section>
+              ) : selectedKey === OTHER_KEY && hub.unassignedEventPermits.length > 0 ? (
+                <section
+                  aria-labelledby="selected-other-heading"
+                  className="min-w-0 overflow-hidden rounded-xl border bg-card"
+                >
+                  <div className="flex items-center justify-between gap-2 border-b px-4 py-3">
+                    <h2
+                      id="selected-other-heading"
+                      className="m-0 font-semibold text-[16px] leading-tight"
+                    >
+                      {t("otherEventsTitle")}
+                    </h2>
+                    <MarketHealthBadge items={hub.unassignedEventPermits} today={today} tHub={t} />
+                  </div>
                   <ul className="m-0 list-none divide-y p-0">
-                    {group.seasonPermits.map((item) => (
+                    {hub.unassignedEventPermits.map((item) => (
                       <PermitRow
                         key={item.id}
                         item={item}
-                        href={hrefWith(PATH, sp, { genehmigung: item.id })}
+                        href={hrefWith(PATH, sp, {
+                          markt: OTHER_KEY,
+                          genehmigung: item.id,
+                        })}
                         selected={drawerId === item.id}
                         today={today}
                         locale={locale}
                         tHub={t}
+                        canOpenEvents={canOpenEvents}
                       />
                     ))}
                   </ul>
-                )}
-
-                {group.eventPermits.length > 0 && (
-                  <details
-                    open={perEventContainsSelected}
-                    className={cn("group", group.seasonPermits.length > 0 && "border-t")}
-                  >
-                    <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-surface-2/40 px-4 py-2 text-muted-foreground text-tiny transition-colors hover:bg-hover [&::-webkit-details-marker]:hidden">
-                      <span className="inline-flex items-center gap-1.5 font-medium">
-                        <ChevronDown
-                          className="size-3.5 transition-transform duration-150 group-open:rotate-180"
-                          aria-hidden
-                        />
-                        {t("perEventSubheading", { count: group.eventPermits.length })}
-                      </span>
-                      <span className="tabular">
-                        {perEventOpen > 0
-                          ? t("perEventOpenSummary", { count: perEventOpen })
-                          : perEventAllGranted
-                            ? t("perEventAllGranted")
-                            : null}
-                      </span>
-                    </summary>
-                    <ul className="m-0 list-none divide-y border-t p-0">
-                      {group.eventPermits.map((item) => (
-                        <PermitRow
-                          key={item.id}
-                          item={item}
-                          href={hrefWith(PATH, sp, { genehmigung: item.id })}
-                          selected={drawerId === item.id}
-                          today={today}
-                          locale={locale}
-                          tHub={t}
-                        />
-                      ))}
-                    </ul>
-                  </details>
-                )}
-              </Panel>
-            );
-          })}
-
-          {/* Unassigned ad-hoc event permits */}
-          {hub.unassignedEventPermits.length > 0 && (
-            <Panel title={t("otherEventsTitle")} cardClassName="overflow-hidden">
-              <ul className="m-0 list-none divide-y p-0">
-                {hub.unassignedEventPermits.map((item) => (
-                  <PermitRow
-                    key={item.id}
-                    item={item}
-                    href={hrefWith(PATH, sp, { genehmigung: item.id })}
-                    selected={drawerId === item.id}
-                    today={today}
-                    locale={locale}
-                    tHub={t}
-                  />
-                ))}
-              </ul>
-            </Panel>
+                </section>
+              ) : null}
+            </div>
           )}
         </div>
       )}

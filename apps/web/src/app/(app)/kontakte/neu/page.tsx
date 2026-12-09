@@ -23,7 +23,7 @@ export default async function NewContactPage({ searchParams }: PageProps<"/konta
     <Page
       crumbs={[{ label: t("title"), href: contactListHref(liste) }, { label: t("form.titleNew") }]}
     >
-      <PageHeader title={t("form.titleNew")} subtitle={t("form.subtitleNew")} />
+      <PageHeader title={t("form.titleNew")} />
       <ContactForm kinds={kinds} liste={liste} />
     </Page>
   );

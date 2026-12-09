@@ -21,7 +21,7 @@ export default async function NewVenuePage() {
 
   return (
     <Page crumbs={[{ label: t("title"), href: "/orte" }, { label: tm("newTitle") }]}>
-      <PageHeader title={tm("newTitle")} subtitle={tm("newSubtitle")} />
+      <PageHeader title={tm("newTitle")} />
       <VenueForm initial={EMPTY_VENUE} landowners={landowners} canSetNeeds={canSetNeeds} />
     </Page>
   );

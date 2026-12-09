@@ -82,7 +82,7 @@
       "venue": "Venue",
       "times": "Times",
       "team": "Team",
-      "teamValue": "{assigned} of {total} duties staffed",
+      "teamValue": "{assigned} of {total} roles filled",
       "price": "Stall price",
       "cutoff": "Booking cut-off",
       "health": "Health"
