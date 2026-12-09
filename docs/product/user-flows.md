@@ -10,7 +10,7 @@ stateDiagram-v2
     [*] --> planned: create / plan a market or agreement (announced online right away)
     draft --> planned: manual
     planned --> draft: manual
-    planned --> confirmed: all required permits granted (automatic) or manual
+    planned --> confirmed: all required permits granted or not needed (automatic) or manual
     confirmed --> live: event day
     live --> completed: event over, post tasks running
     completed --> closed: close-out (money, rentals, receipts, lessons)
@@ -35,15 +35,37 @@ flowchart TD
     E --> T[Timeline tasks<br/>with estimates, duty roles → people]
     E --> L{Logbook check per permit requirement}
     L -->|valid permit held| OK[✔ ticked, linked to document]
-    L -->|missing| NP[New permit · apply-by from lead time / window<br/>+ prep tasks, sorted by urgency]
+    L -->|missing, covers several dates| SP[Season permit, once per Ort and season<br/>own '… beantragen' task, made by the first date · ADR 0024]
+    SP --> SA[Übersicht · Saison-Anträge]
+    L -->|missing, per date| NP[New permit · apply-by from lead time / window<br/>+ prep tasks, sorted by urgency]
     NP --> PAY[Fee → payable with instalments]
-    T & NP --> B[Event board]
+    T & NP --> B[Event Checkliste]
 ```
 
-## 3. Kanban: assign by drag (P1); WhatsApp notification (P2, M7)
+### 2a. Planning a new season: all markets at once (UX-D16)
 
-In Phase 1 the drop assigns the task and notifies office users in-app/by email; field crew tasks are
-tracked by the office. The WhatsApp part below starts in Phase 2.
+```mermaid
+flowchart TD
+    PF[Pflicht 'Termine für die neue Saison planen'] --> SP[Saison planen<br/>/veranstaltungen/saison-planen]
+    SP -->|pick Saison 2027, source 2026| PV[Combined preview by market<br/>same weekday, same KW · nothing ticked]
+    PV -->|week already has a date of the market| SK[left out, named under the table]
+    PV -->|tick dates / Alle auswählen · edit · remove| ER[Erzeugen]
+    ER -->|one transaction, one instantiation path per market| E[Events of 2027<br/>tasks · season permits via the logbook fill · audit]
+    E --> T[Toast: N Termine für M Märkte · Rückgängig]
+    E --> K[Kalender 2027]
+    LATE[Market or date added during the year] --> MP[Markt planen, per market]
+```
+
+Run once a year for all markets (ADR 0024: the dates are planned in one go, then the season's applications go out);
+it can be run again later, because weeks a market already has a date in are skipped. A new market or a single extra
+date still goes through "Markt planen".
+
+## 3. Kanban: assign by drag (hidden for now); WhatsApp notification (P2, M7)
+
+The kanban columns and Team are hidden since 2026-11-03 (`HIDDEN_MODULES`: the event tab is the Checkliste, the
+global Board and Team have no entry), so this flow is not in use; it returns with team allocation. When it does,
+the drop assigns the task and notifies office users in-app/by email; field crew tasks are tracked by the office.
+The WhatsApp part below starts in Phase 2.
 
 ```mermaid
 sequenceDiagram
@@ -76,6 +98,12 @@ sequenceDiagram
     App->>App: one grouped "dates shifted" message per person (no push)
 ```
 
+"Antrag bis" (UX-D3, built 2026-12-01): the permits of the date still to apply for follow the new first day by the
+logbook fill's rule (`movedApplyBy`; a permit covering several dates only when its earliest date moved), with their open
+"… beantragen" tasks. Dates a person set (`permit.apply_by_overridden`) and hand-made permits without a requirement stay
+and are named as such. The preview lists both; the undo puts back what the move changed (kept in the `event.move` audit
+entry).
+
 ## 5. Template change (P1): always deliberate
 
 ```mermaid
@@ -85,9 +113,25 @@ flowchart LR
     PUB --> NEW[New events use n+1]
     PUB -.->|optional, separate action| AP["Apply to events…"<br/>nothing pre-selected]
     AP --> PV[Preview per event]
-    PV --> GO[Apply: done tasks, comments, evidence untouched]
-    EV[Event with learned extra tasks] -->|"update template from this event"| DR
+    PV --> GO[Apply: done tasks, evidence untouched]
+    EV[Change on a market's date] -.->|"'Auch für künftige Termine' ticked · ADR 0025"| CF[New published version n+1<br/>+ same change in an open draft]
+    CF --> LATER[Later open dates of that market:<br/>add / update untouched / cancel removed]
+    PREV[Previous date's changes<br/>not in the template] -.->|"'Markt planen' step 3: tick, nothing pre-ticked"| CF
+    CF --> NEW
 ```
+
+Changes made on one date of a market reach its template only when someone with `template:write` ticks
+**"Auch für künftige Termine von <Markt>"** (task drawer: editing title/description/evidence and "+ Aufgabe"; the
+delete toast offers "Auch aus künftigen Terminen entfernen"), or ticks them in the catch-up list of "Markt planen"
+step 3 before "Erzeugen". Each carry-forward has an undo toast; never across markets.
+
+A one-off date can **start with** a market's template, the type's Typvorlage or the Grundvorlage ("+ Neu →
+Einzeltermin", "Starten mit"): its tasks are an unlinked copy, so no template change ever reaches it, and it never
+appears in "Auf Veranstaltungen anwenden…". Any date can take tasks from a template or another date with
+**"Aufgaben importieren …"** (Checkliste "…" menu): pick the source, tick the tasks (what is there already shows
+"schon vorhanden"), check the due dates, import; the toast undoes it. Copies and imports keep the rule "one task
+applies for a permit": a copied "… beantragen" task takes the place of the permit's own apply task, and an import
+never adds a second one (TV15).
 
 ## 6. Deadlines, carry-over, escalation (P1)
 
@@ -99,9 +143,10 @@ flowchart TD
     S -->|overdue| O[Overdue → responsible person]
     O --> E1{"+1 day still open?"}
     E1 -->|yes| MG[Escalate → office manager]
-    N[Nightly 00:05] --> RO[Overdue tasks roll into 'Heute' ↻n]
-    RO -->|n ≥ 3| MG
-    R & O & MG --> DG[07:00 digest · Übersicht 'Heute fällig']
+    N[Nightly 00:05] --> RO[Overdue tasks roll into 'Heute' ↻n<br/>not waiting ones]
+    RO -->|"n = 1, once (not for permit tasks, if snoozed, past market or > 30 days overdue)"| AS[Notice → assignee]
+    RO -->|"n = 3, once (same filters)"| MG
+    R & O & MG --> DG[07:00 digest · Übersicht 'Heute & nächste Tage']
 ```
 
 ## 7. Staff hours & Minijob month (P1)

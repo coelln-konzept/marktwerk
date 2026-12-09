@@ -1,6 +1,7 @@
 "use client";
 
 import type { CandidateCheck, Holiday } from "@marktwerk/core";
+import { businessDate } from "@marktwerk/core";
 import {
   CalendarClock,
   CalendarRange,
@@ -10,13 +11,13 @@ import {
   XCircle,
 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
-import { formatDate, formatDateRange, todayIn } from "@/lib/format";
+import { formatDate, formatDateRange } from "@/lib/format";
 import { quietHoursValues } from "@/lib/holidays";
 import { cn } from "@/lib/utils";
 
 /** The date lies before today: every task would be overdue the moment the event exists. */
 export function isPastCandidate(c: Pick<CandidateCheck, "startsOn">): boolean {
-  return c.startsOn < todayIn();
+  return c.startsOn < businessDate();
 }
 
 /**

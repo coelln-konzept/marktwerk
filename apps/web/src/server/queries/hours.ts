@@ -3,6 +3,7 @@ import {
   ARBZG_STATUTORY_LIMITS,
   addDays,
   addMonthsToMonth,
+  businessDate,
   type ContractTerms,
   can,
   checkWorkingTime,
@@ -164,14 +165,6 @@ export async function getPeriod(month: string, reader: Reader = db): Promise<Per
     approvedByName: row.approvedById ? (names.get(row.approvedById) ?? null) : null,
     exportedAt: row.exportedAt,
   };
-}
-
-/** Status of each month that has a period row (for the month picker). */
-export async function listPeriodStatuses(reader: Reader = db): Promise<Map<string, PeriodStatus>> {
-  const rows = await reader
-    .select({ month: payrollPeriod.month, status: payrollPeriod.status })
-    .from(payrollPeriod);
-  return new Map(rows.map((r) => [r.month.slice(0, 7), r.status]));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -866,7 +859,7 @@ export async function calendarItems(
   const canReadAll = can(actor.role, "team", "read");
   if (!canReadAll && (actor.role !== "field" || !actor.staffMemberId)) return [];
   const t = await dueMessages(actor.locale);
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date());
+  const today = businessDate();
 
   const conditions: (SQL | undefined)[] = [
     gte(shift.workDate, from),

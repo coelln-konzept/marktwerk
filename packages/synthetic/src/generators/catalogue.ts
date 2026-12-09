@@ -25,7 +25,6 @@ export function buildSettings(rng: Rng): Settings {
     currency: "EUR",
     defaultVatRateBp: 1900,
     defaultDueTime: "09:00",
-    reminderPolicy: { overdueEscalationDays: 1, rolloverEscalationAt: 3 },
   };
 }
 

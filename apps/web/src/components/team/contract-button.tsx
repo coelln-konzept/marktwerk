@@ -1,6 +1,12 @@
 "use client";
 
-import { EMPLOYMENT_TYPES, type EmploymentType, isIsoDate, parseEuroCents } from "@marktwerk/core";
+import {
+  EMPLOYMENT_TYPES,
+  type EmploymentType,
+  isIsoDate,
+  MAX_PRICE_CENTS,
+  parseMoneyCents,
+} from "@marktwerk/core";
 import { Pencil, Plus } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
@@ -10,8 +16,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
-import { SELECT_CLASS } from "../settings/select-class";
 
 export type ContractView = {
   id: string;
@@ -64,6 +71,7 @@ export function ContractButton({
 }) {
   const t = useTranslations("hours.contract");
   const tErr = useTranslations("hours.contract.errors");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const { showToast } = useShell();
   const [open, setOpen] = useState(false);
@@ -106,6 +114,7 @@ export function ContractButton({
   }
 
   const errorText = (e: { code: string; detail?: string }) => {
+    if (e.code === NETWORK_ERROR) return tErrors("network");
     if (e.code === "overlap") {
       const date = e.detail && isIsoDate(e.detail) ? formatDate(e.detail, locale) : "";
       return tErr("overlap", { date });
@@ -116,8 +125,9 @@ export function ContractButton({
   };
 
   function submit() {
-    const hourlyRateCents = rate.trim() === "" ? null : parseEuroCents(rate);
-    const fixedMonthlyPayCents = fixed.trim() === "" ? null : parseEuroCents(fixed);
+    const hourlyRateCents = rate.trim() === "" ? null : parseMoneyCents(rate, MAX_PRICE_CENTS);
+    const fixedMonthlyPayCents =
+      fixed.trim() === "" ? null : parseMoneyCents(fixed, MAX_PRICE_CENTS);
     const contractedHoursPerWeek = hours.trim() === "" ? null : parseDecimal(hours);
     const monthlyHourBudget = budget.trim() === "" ? null : parseDecimal(budget);
     if (
@@ -136,24 +146,26 @@ export function ContractButton({
     if (!isIsoDate(validFrom)) return setError({ code: "invalid_dates" });
     setError(null);
     startTransition(async () => {
-      const result = await saveContractAction(
-        staffMemberId,
-        {
-          type,
-          hourlyRateCents,
-          contractedHoursPerWeek,
-          fixedMonthlyPayCents,
-          workingTimeAccount: account,
-          otherMinijobDeclared: other,
-          validFrom,
-          validUntil: validUntil === "" ? null : validUntil,
-          monthlyHourBudget,
-        },
-        contract?.id,
-        !contract && endPrevious,
+      const result = await callAction(() =>
+        saveContractAction(
+          staffMemberId,
+          {
+            type,
+            hourlyRateCents,
+            contractedHoursPerWeek,
+            fixedMonthlyPayCents,
+            workingTimeAccount: account,
+            otherMinijobDeclared: other,
+            validFrom,
+            validUntil: validUntil === "" ? null : validUntil,
+            monthlyHourBudget,
+          },
+          contract?.id,
+          !contract && endPrevious,
+        ),
       );
       if (!result.ok) {
-        setError({ code: result.error, detail: result.detail });
+        setError({ code: result.error, detail: "detail" in result ? result.detail : undefined });
         return;
       }
       setOpen(false);
@@ -164,7 +176,7 @@ export function ContractButton({
   const bad = (...codes: string[]) =>
     error && codes.includes(error.code) ? { "aria-invalid": true as const } : {};
   // "≈ 40 h × 13,90 € = 556,00 €": plain information, only with an hourly rate.
-  const hintRate = rate.trim() === "" ? null : parseEuroCents(rate);
+  const hintRate = rate.trim() === "" ? null : parseMoneyCents(rate, MAX_PRICE_CENTS);
   const typedBudget = budget.trim() === "" ? null : parseDecimal(budget);
   const hintHours = budget.trim() === "" ? defaultBudget : typedBudget;
   const budgetHint =
@@ -180,7 +192,7 @@ export function ContractButton({
 
   return (
     <>
-      <Button size="sm" variant={variant} onClick={openDialog}>
+      <Button size="sm" variant="ghost" onClick={openDialog}>
         {contract ? <Pencil aria-hidden /> : <Plus aria-hidden />}
         {contract ? t("edit") : t("new")}
       </Button>

@@ -74,19 +74,6 @@ export function mondayBefore(date: DateString): DateString {
   return addDays(date, -daysSinceMonday);
 }
 
-/** Saturday dates of every weekend that the inclusive range [from, to] touches. */
-export function weekendSaturdaysTouched(from: DateString, to: DateString): DateString[] {
-  const saturdays = new Set<DateString>();
-  const span = daysBetween(from, to);
-  for (let offset = 0; offset <= span; offset += 1) {
-    const day = addDays(from, offset);
-    const dow = weekday(day);
-    if (dow === 6) saturdays.add(day);
-    if (dow === 0) saturdays.add(addDays(day, -1));
-  }
-  return [...saturdays].sort();
-}
-
 export function addMonths(date: DateString, months: number): DateString {
   const year = yearOf(date);
   const month0 = monthOf(date) - 1 + months;

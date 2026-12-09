@@ -63,6 +63,8 @@ export async function listCalendarDeadlines(
   layers: Pick<Layers, "deadlines" | "critical" | "mine">,
   today: string,
   hide: ModuleHide = {},
+  /** The text items are ordered by within a day and tone (the page passes the translated permit titles). */
+  sortText: (item: CalendarItem) => string = (item) => item.title,
 ): Promise<CalendarItem[]> {
   const allowed = new Set(availableLayers(actor.role, actor.staffMemberId !== null, hide));
   const wanted = new Set(layers.deadlines.filter((l) => allowed.has(l)));
@@ -83,7 +85,7 @@ export async function listCalendarDeadlines(
     (a, b) =>
       a.date.localeCompare(b.date) ||
       rank(a.tone) - rank(b.tone) ||
-      a.title.localeCompare(b.title, "de"),
+      sortText(a).localeCompare(sortText(b), "de"),
   );
 }
 

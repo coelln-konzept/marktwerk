@@ -1,7 +1,12 @@
 import { addDays, daysBetween } from "../dates/calendar";
 import { PERMIT_HORIZON_DEFAULT_DAYS } from "../deadlines/permit-horizon";
-import { permitNeedsActionForEvent } from "../permits/action";
-import { type EventPermitInput, isHeld, permitStateForEvent } from "../permits/status";
+import {
+  type EventPermitHealthInput,
+  isPermitActionable,
+  isPermitHeld,
+  PERMIT_CRITICAL_DAYS,
+  permitEndsBeforeEvent,
+} from "../permits/status";
 import { isFinishedStatus, isOpenStatus, type TaskStatusKey } from "../tasks/board";
 import { isSnoozed } from "../tasks/snooze";
 import { isOverdueTask, isWaitingPastDue } from "../tasks/waiting";
@@ -77,32 +82,30 @@ export function taskProgress(tasks: readonly Pick<OverviewTask, "status">[]): Ta
 }
 
 /**
- * Does the permit let the event happen? Held (granted, also "expiring"), not expired and, if it has an end
- * date, valid on the first event day. Same rule as the automatic confirmation.
+ * Does the permit let the event happen? Held (granted or not_required), not expired and, if it has an end
+ * date, valid on the first event day.
  */
 export function permitCoversEvent(
-  permit: EventPermitInput,
+  permit: EventPermitHealthInput,
   startsOn: string,
   today: string,
-  endsOn: string = startsOn,
+  _endsOn: string = startsOn,
 ): boolean {
-  if (!isHeld(permitStateForEvent(permit, { endsOn }, today))) return false;
-  return permit.validUntil === null || permit.validUntil >= startsOn;
+  if (permitEndsBeforeEvent(permit, startsOn)) return false;
+  return isPermitHeld(permit, today, startsOn);
 }
 
-/** Permits the event needs: required and not marked "nicht nötig" or replaced by a renewal. */
-export function neededPermits<T extends Pick<EventPermitInput, "required" | "status">>(
+/** Permits the event needs: everything not marked "nicht nötig". */
+export function neededPermits<T extends Pick<EventPermitHealthInput, "status">>(
   permits: readonly T[],
 ): T[] {
-  return permits.filter(
-    (p) => p.required && p.status !== "not_required" && p.status !== "superseded",
-  );
+  return permits.filter((p) => p.status !== "not_required");
 }
 
 export type PermitProgress = { granted: number; total: number };
 
 export function permitProgress(
-  permits: readonly EventPermitInput[],
+  permits: readonly EventPermitHealthInput[],
   startsOn: string,
   today: string,
   endsOn: string = startsOn,
@@ -160,12 +163,11 @@ export function missingTasks(tasks: readonly OverviewTask[], today: string): Mis
     .sort(compareTasks);
 }
 
-export type OverviewPermit = EventPermitInput & { id: string; title: string };
+export type OverviewPermit = EventPermitHealthInput & { id: string; title: string };
 
 /**
- * Needed permits that do not cover the event yet and need action (`permitNeedsActionForEvent`: not just
- * filed, apply-by overdue or within the permit horizon, anything within 14 days of the market); the most
- * pressing (earliest apply-by) first.
+ * Needed permits that do not cover the event yet and need action (or within 14 days of the market);
+ * the most pressing (earliest apply-by) first.
  */
 export function missingPermits<T extends OverviewPermit>(
   permits: readonly T[],
@@ -174,11 +176,12 @@ export function missingPermits<T extends OverviewPermit>(
   endsOn: string = startsOn,
   horizonDays: number = PERMIT_HORIZON_DEFAULT_DAYS,
 ): T[] {
+  const close = daysBetween(today, startsOn) <= PERMIT_CRITICAL_DAYS;
   return neededPermits(permits)
     .filter(
       (p) =>
         !permitCoversEvent(p, startsOn, today, endsOn) &&
-        permitNeedsActionForEvent(p, { startsOn, endsOn }, today, horizonDays),
+        (close || permitEndsBeforeEvent(p, startsOn) || isPermitActionable(p, today, horizonDays)),
     )
     .sort((a, b) => {
       if (a.applyBy !== b.applyBy) {
@@ -188,6 +191,37 @@ export function missingPermits<T extends OverviewPermit>(
       }
       return a.title.localeCompare(b.title, "de");
     });
+}
+
+/**
+ * The permit line of an event (Übersicht weekend box, UX-064), worst first:
+ * - `missing`: some needed permit is missing by the rule of "Was fehlt" ({@link missingPermits}).
+ * - `pending`: nothing needs the office yet, but not every needed permit covers the event: filed and waiting
+ *   for the authority, or not filed with its apply-by date beyond the permit horizon. Never "vollständig".
+ * - `ending`: every needed permit covers the event, but one ends before its last day.
+ * - `ok`: every needed permit covers the whole event (also when every linked permit is optional or
+ *   "nicht nötig").
+ * - `open`: no permit is linked to the event yet ("noch nicht geklärt", never "keine nötig").
+ */
+export type EventPermitLine = "missing" | "pending" | "ending" | "ok" | "open";
+
+/** {@link EventPermitLine} of one event from its linked (not archived) permits, and the "Was fehlt" count. */
+export function eventPermitLine(
+  permits: readonly OverviewPermit[],
+  startsOn: string,
+  today: string,
+  endsOn: string = startsOn,
+  horizonDays: number = PERMIT_HORIZON_DEFAULT_DAYS,
+): { line: EventPermitLine; missing: number } {
+  if (permits.length === 0) return { line: "open", missing: 0 };
+  const missing = missingPermits(permits, startsOn, today, endsOn, horizonDays).length;
+  if (missing > 0) return { line: "missing", missing };
+  const needed = neededPermits(permits);
+  if (needed.some((p) => !permitCoversEvent(p, startsOn, today, endsOn)))
+    return { line: "pending", missing: 0 };
+  if (needed.some((p) => p.validUntil !== null && p.validUntil < endsOn))
+    return { line: "ending", missing: 0 };
+  return { line: "ok", missing: 0 };
 }
 
 // ---------------------------------------------------------------------------------------------

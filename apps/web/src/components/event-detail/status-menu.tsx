@@ -13,6 +13,7 @@ import {
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
+import { callAction, NETWORK_ERROR, SERVER_ERROR } from "@/lib/call-action";
 import { isModuleHidden } from "@/lib/modules";
 import { TEXTAREA_CLASS } from "./textarea-class";
 
@@ -52,24 +53,27 @@ export function useRestoreCancelled(eventId: string) {
   const messages = useStatusMessages();
   const { showToast, showError } = useShell();
   const [pending, startTransition] = useTransition();
+  const tErrors = useTranslations("errors");
   const errorText = (code: string) =>
-    t.has(`status.errors.${code}` as never)
-      ? t(`status.errors.${code}` as never)
-      : t("status.errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`status.errors.${code}` as never)
+        ? t(`status.errors.${code}` as never)
+        : t("status.errors.generic");
 
   function restore() {
     startTransition(async () => {
-      const result = await restoreCancelled(eventId);
+      const result = await callAction(() => restoreCancelled(eventId));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
       }
-      const { to, previousReason, tasks, shifts } = result.data;
+      const { to, tasks, shifts } = result.data;
       showToast({
         message: messages.restored(to, tasks, shifts),
         actionLabel: t("status.undo"),
         onAction: async () => {
-          const undone = await undoStatus(eventId, to, "cancelled", previousReason);
+          const undone = await callAction(() => undoStatus(eventId, to));
           if (undone.ok)
             showToast({
               message: messages.reverted("cancelled", undone.data.tasks, undone.data.shifts),
@@ -125,17 +129,26 @@ export function useStatusChange({
     (to) => !(to === "closed" && isModuleHidden("finance")) && !(canRestore && to === "draft"),
   );
 
+  const tErrors = useTranslations("errors");
   const errorText = (code: string) =>
-    t.has(`status.errors.${code}` as never)
-      ? t(`status.errors.${code}` as never)
-      : t("status.errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`status.errors.${code}` as never)
+        ? t(`status.errors.${code}` as never)
+        : t("status.errors.generic");
 
   function run(to: EventStatus, why?: string) {
     setError(null);
     startTransition(async () => {
-      const result = await changeStatus(eventId, to, why);
+      const result = await callAction(() => changeStatus(eventId, to, why));
       if (!result.ok) {
-        if (to === "cancelled" && result.error === "reason_required") {
+        // The cancel dialog keeps the typed reason: a missing reason or a failed request shows inside it.
+        if (
+          to === "cancelled" &&
+          (result.error === "reason_required" ||
+            result.error === NETWORK_ERROR ||
+            result.error === SERVER_ERROR)
+        ) {
           setError(errorText(result.error));
           return;
         }
@@ -145,12 +158,12 @@ export function useStatusChange({
       }
       setCancelOpen(false);
       setReason("");
-      const { from, previousReason, tasks, shifts } = result.data;
+      const { from, tasks, shifts } = result.data;
       showToast({
         message: messages.changed(from, to, tasks, shifts),
         actionLabel: t("status.undo"),
         onAction: async () => {
-          const undone = await undoStatus(eventId, to, from, previousReason);
+          const undone = await callAction(() => undoStatus(eventId, to));
           if (undone.ok)
             showToast({ message: messages.reverted(from, undone.data.tasks, undone.data.shifts) });
           else showError(errorText(undone.error));

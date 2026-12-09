@@ -9,19 +9,8 @@ import { getEvent } from "@/server/queries/events";
 import { EventStatusBadge } from "./event-status";
 import { HealthSummary } from "./health-summary";
 
-/**
- * Vorschau of one event: key facts and dates. "Öffnen" goes to the event page (Überblick), or to the
- * given tab, e.g. `openTab="board"` from the Übersicht and the Kalender.
- */
-export async function EventVorschau({
-  id,
-  closeHref,
-  openTab,
-}: {
-  id: string;
-  closeHref: string;
-  openTab?: "board";
-}) {
+/** Vorschau of one event: key facts and dates. "Öffnen" goes to the event page (Überblick). */
+export async function EventVorschau({ id, closeHref }: { id: string; closeHref: string }) {
   const actor = await getActor();
   const event = await getEvent(actor, id);
   if (!event) return null;
@@ -36,7 +25,7 @@ export async function EventVorschau({
       kind={t("kind")}
       title={event.name}
       closeHref={closeHref}
-      openHref={`/veranstaltungen/${event.id}${openTab ? `/${openTab}` : ""}`}
+      openHref={`/veranstaltungen/${event.id}`}
       badges={
         <>
           <EventTypeTag typeKey={event.type.key}>

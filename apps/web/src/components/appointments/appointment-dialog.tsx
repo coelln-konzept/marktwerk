@@ -11,14 +11,14 @@ import {
   restoreAppointmentAction,
   updateAppointmentAction,
 } from "@/app/(app)/appointment-actions";
-import { SELECT_CLASS } from "@/components/settings/select-class";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label, OptionalMark } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { APPOINTMENT_PARAM } from "./appointment-params";
-import { guardedCall } from "./guarded-call";
 
 type FormData = Awaited<ReturnType<typeof loadAppointmentFormAction>>;
 type ContactOption = FormData["contacts"][number];
@@ -132,6 +132,7 @@ function AppointmentForm({
 }) {
   const t = useTranslations("appointments");
   const tKind = useTranslations("appointments.contactKind");
+  const tErrors = useTranslations("errors");
   const { showToast, showError } = useShell();
   const uid = useId();
   const existing = data.appointment;
@@ -139,7 +140,7 @@ function AppointmentForm({
 
   const [title, setTitle] = useState(existing?.title ?? "");
   const [date, setDate] = useState(existing?.onDate ?? day ?? data.today);
-  const [allDay, setAllDay] = useState(existing ? existing.startsAt === null : true);
+  const [allDay, setAllDay] = useState(existing ? existing.startsAt === null : false);
   const [start, setStart] = useState(existing?.startsAt ?? "");
   const [end, setEnd] = useState(existing?.endsAt ?? "");
   const [venueId, setVenueId] = useState(existing?.venueId ?? "");
@@ -164,6 +165,7 @@ function AppointmentForm({
   );
   const [saveContact, setSaveContact] = useState(!existing?.contact || !!existing.contact.id);
   const [query, setQuery] = useState("");
+  const [contactOpen, setContactOpen] = useState(false);
   const [error, setError] = useState<{ code: string; field?: Field } | null>(
     notFound ? { code: "not_found" } : null,
   );
@@ -198,7 +200,11 @@ function AppointmentForm({
   }, [data.contacts, query]);
 
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
   const invalid = (field: Field) => error?.field === field || undefined;
   const hint = (field: Field) => (error?.field === field ? `${uid}-error` : undefined);
 
@@ -225,18 +231,13 @@ function AppointmentForm({
       saveContact: typed && saveContact,
     };
     startTransition(async () => {
-      let result: Awaited<ReturnType<typeof createAppointmentAction>>;
-      try {
-        result = editId
-          ? await updateAppointmentAction(editId, draft)
-          : await createAppointmentAction(draft);
-      } catch {
-        setError({ code: "generic" });
-        return;
-      }
+      const result = await callAction(() =>
+        editId ? updateAppointmentAction(editId, draft) : createAppointmentAction(draft),
+      );
       if (!result.ok) {
-        setError({ code: result.error, field: result.field as Field | undefined });
-        setFocusField((result.field as Field | undefined) ?? null);
+        const field = "field" in result ? (result.field as Field | undefined) : undefined;
+        setError({ code: result.error, field });
+        setFocusField(field ?? null);
         return;
       }
       onDone();
@@ -251,7 +252,7 @@ function AppointmentForm({
         message: t("toast.created", named),
         actionLabel: t("toast.undo"),
         onAction: async () => {
-          const undone = await guardedCall(() => archiveAppointmentAction(id));
+          const undone = await callAction(() => archiveAppointmentAction(id));
           if (!undone.ok) {
             showError(errorText(undone.error));
             return;
@@ -260,7 +261,7 @@ function AppointmentForm({
             message: t("toast.createdUndone", named),
             actionLabel: t("toast.undo"),
             onAction: async () => {
-              const restored = await guardedCall(() => restoreAppointmentAction(id));
+              const restored = await callAction(() => restoreAppointmentAction(id));
               if (!restored.ok) showError(errorText(restored.error));
             },
           });
@@ -438,42 +439,52 @@ function AppointmentForm({
               aria-label={t("contactSearch")}
               placeholder={t("contactSearch")}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onFocus={() => setContactOpen(true)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setContactOpen(true);
+              }}
               aria-invalid={invalid("contact")}
               aria-describedby={hint("contact")}
             />
-            <ul className="flex flex-col rounded-lg border">
-              {matches.map((option) => (
-                <li key={option.id}>
+            {(contactOpen || query.trim() !== "") && (
+              <ul className="flex flex-col rounded-lg border">
+                {matches.map((option) => (
+                  <li key={option.id}>
+                    <button
+                      type="button"
+                      className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-3 px-3 py-1 text-left hover:bg-hover"
+                      onClick={() => {
+                        pick(option);
+                        setContactOpen(false);
+                      }}
+                    >
+                      <span className="truncate">{option.name}</span>
+                      <span className="shrink-0 text-muted-foreground text-tiny">
+                        {tKind(option.kind)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+                {matches.length === 0 && query.trim() !== "" && (
+                  <li className="px-3 py-2 text-muted-foreground text-small">{t("contactNone")}</li>
+                )}
+                <li className="border-border-subtle border-t first:border-t-0">
                   <button
                     type="button"
-                    className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-3 px-3 py-1 text-left hover:bg-hover"
-                    onClick={() => pick(option)}
+                    className="flex min-h-9 w-full cursor-pointer items-center px-3 py-1 text-left font-medium text-accent-soft-foreground hover:bg-hover"
+                    onClick={() => {
+                      setContact({ mode: "new" });
+                      setContactName(query.trim());
+                      setQuery("");
+                      setContactOpen(false);
+                    }}
                   >
-                    <span className="truncate">{option.name}</span>
-                    <span className="shrink-0 text-muted-foreground text-tiny">
-                      {tKind(option.kind)}
-                    </span>
+                    {t("contactNew")}
                   </button>
                 </li>
-              ))}
-              {matches.length === 0 && query.trim() !== "" && (
-                <li className="px-3 py-2 text-muted-foreground text-small">{t("contactNone")}</li>
-              )}
-              <li className="border-border-subtle border-t first:border-t-0">
-                <button
-                  type="button"
-                  className="flex min-h-9 w-full cursor-pointer items-center px-3 py-1 text-left font-medium text-accent-soft-foreground hover:bg-hover"
-                  onClick={() => {
-                    setContact({ mode: "new" });
-                    setContactName(query.trim());
-                    setQuery("");
-                  }}
-                >
-                  {t("contactNew")}
-                </button>
-              </li>
-            </ul>
+              </ul>
+            )}
           </>
         )}
         {contact.mode === "new" && (

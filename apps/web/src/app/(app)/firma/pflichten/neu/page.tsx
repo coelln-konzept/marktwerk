@@ -1,17 +1,12 @@
-import { OBLIGATION_PRESETS } from "@marktwerk/core";
+import { businessDate, OBLIGATION_PRESETS } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import type { Metadata } from "next";
 import { getTranslations } from "next-intl/server";
 import { ObligationForm } from "@/components/company/obligation-form";
 import { Page, PageHeader } from "@/components/shell/page";
-import { todayIn } from "@/lib/format";
 import { param } from "@/lib/url";
 import { getActor } from "@/server/actor";
-import {
-  isUuid,
-  legalIntervals,
-  listStaffOptions,
-  listVehicleOptions,
-} from "@/server/queries/company";
+import { legalIntervals, listStaffOptions, listVehicleOptions } from "@/server/queries/company";
 import { listVenueOptions } from "@/server/queries/venues";
 import { requirePermission } from "@/server/session";
 
@@ -27,7 +22,7 @@ export default async function NewObligationPage({
   const sp = await searchParams;
   const t = await getTranslations("company");
   const tf = await getTranslations("company.form");
-  const today = todayIn();
+  const today = businessDate();
   const [vehicles, venues, staff, legal] = await Promise.all([
     listVehicleOptions(),
     listVenueOptions(),
@@ -45,7 +40,7 @@ export default async function NewObligationPage({
   return (
     <Page
       crumbs={[
-        { label: t("title"), href: "/firma" },
+        // The area and its first tab are both "Pflichten": one crumb, not two.
         { label: t("obligations.title"), href: "/firma/pflichten" },
         { label: tf("newTitle") },
       ]}

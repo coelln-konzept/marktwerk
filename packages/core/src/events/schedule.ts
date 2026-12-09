@@ -1,4 +1,4 @@
-import { type EventTimesInput, isClockTime, normalizeClockTime } from "./details";
+import { isClockTime, normalizeClockTime } from "./details";
 
 /**
  * Zeitplan (ADR 0022): a market's and an event's times as a list of windows, each saying who it is for,
@@ -55,46 +55,6 @@ export const DEFAULT_SCHEDULE: readonly Readonly<ScheduleRow>[] = Object.freeze(
 /** A fresh, mutable copy of DEFAULT_SCHEDULE. */
 export function defaultSchedule(): Schedule {
   return DEFAULT_SCHEDULE.map((row) => ({ ...row }));
-}
-
-/** End of a "before" setup window migrated from a setup time later than opening (see scheduleFromTimes). */
-const END_OF_DAY = "23:59";
-
-/**
- * The old four fields (`times`) → a Zeitplan, per ADR 0022's migration rule:
- * - visitors · open · each · open–close;
- * - vendors · setup · first · setup–open, only if setup is before open. A setup time after opening was
- *   allowed for multi-day markets meaning "set up the day before", so it becomes
- *   vendors · setup · before · setup–23:59. Setup equal to open gives no setup row;
- * - vendors · teardown · last · close–teardown, only if teardown is after close (equal: no row).
- *
- * Missing, empty or malformed fields fall back to the DEFAULT_SCHEDULE value of that field
- * (setup 06:00, open 08:00, close 16:00, teardown 18:00). If open/close still don't form a window
- * (open ≥ close), both fall back to the default 08:00–16:00. Rows come out sorted (sortSchedule).
- */
-export function scheduleFromTimes(
-  times: Partial<Record<keyof EventTimesInput, string | null>> | null | undefined,
-): Schedule {
-  const pick = (value: string | null | undefined, fallback: string) =>
-    isClockTime(value) ? value : fallback;
-  let open = pick(times?.open, "08:00");
-  let close = pick(times?.close, "16:00");
-  if (open >= close) {
-    open = "08:00";
-    close = "16:00";
-  }
-  const setup = pick(times?.setup, "06:00");
-  const teardown = pick(times?.teardown, "18:00");
-
-  const rows: Schedule = [];
-  if (setup < open)
-    rows.push({ audience: "vendors", kind: "setup", day: "first", from: setup, to: open });
-  else if (setup > open && setup < END_OF_DAY)
-    rows.push({ audience: "vendors", kind: "setup", day: "before", from: setup, to: END_OF_DAY });
-  rows.push({ audience: "visitors", kind: "open", day: "each", from: open, to: close });
-  if (teardown > close)
-    rows.push({ audience: "vendors", kind: "teardown", day: "last", from: close, to: teardown });
-  return sortSchedule(rows);
 }
 
 export type ScheduleIssueCode =

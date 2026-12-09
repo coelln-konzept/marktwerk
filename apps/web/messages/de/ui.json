@@ -10,10 +10,5 @@
       "tooEarly": "Bitte ein Datum ab {date} angeben.",
       "tooLate": "Bitte ein Datum bis {date} angeben."
     }
-  },
-  "emptyState": {
-    "query": "Nichts gefunden für „{query}“",
-    "filtered": "Nichts gefunden für diese Filter",
-    "reset": "Filter zurücksetzen"
   }
 }

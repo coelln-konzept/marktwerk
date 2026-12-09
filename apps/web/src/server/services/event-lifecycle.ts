@@ -1,14 +1,13 @@
 import "server-only";
-import { can, shouldAutoConfirm } from "@marktwerk/core";
+import { can } from "@marktwerk/core";
 import {
   allowedTransitions,
-  canTransition,
   type EventStatus,
   isEventStatus,
   requiresReason,
   statusBeforeCancel,
 } from "@marktwerk/core/events/lifecycle";
-import { insertNotifications } from "@marktwerk/db";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   auditLog,
   checklist,
@@ -18,7 +17,6 @@ import {
   eventBudgetLine,
   eventDuty,
   eventIncome,
-  eventPermit,
   expense,
   payable,
   permit,
@@ -27,13 +25,14 @@ import {
 } from "@marktwerk/db/schema";
 import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
+import { forgetNotificationsOfDeletedEvent } from "./notification-cleanup";
 import { PayrollInputError } from "./payroll";
-import { syncSeasonsTx } from "./seasons";
+import { flagPermitsOnDateChange } from "./permit-sync";
 import { reviseShiftTx } from "./staffing";
+import { auditTaskEffects, statusEffects } from "./task-effects";
 
 export type EventLifecycleError =
   | "not_found"
@@ -63,6 +62,7 @@ export const MAX_REASON_LENGTH = 500;
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 async function lockEvent(tx: Tx, id: string) {
+  if (!isUuid(id)) throw new EventLifecycleInputError("not_found");
   const [row] = await tx
     .select({
       id: event.id,
@@ -119,7 +119,7 @@ async function cancelOpenTasksOfEvent(tx: Tx, eventId: string): Promise<Cancelle
  * backfill) unless a newer entry already reopened them (`reopenedTaskIds`). Each task goes back to its
  * recorded status, but only while it is still "cancelled" (someone may have changed it since).
  */
-async function reopenTasksOfEvent(tx: Tx, eventId: string): Promise<string[]> {
+async function reopenTasksOfEvent(tx: Tx, eventId: string): Promise<CancelledTask[]> {
   const [last] = await tx
     .select({ diff: auditLog.diff })
     .from(auditLog)
@@ -134,15 +134,16 @@ async function reopenTasksOfEvent(tx: Tx, eventId: string): Promise<string[]> {
     .limit(1);
   const recorded = (last?.diff as { cancelledTasks?: unknown } | null)?.cancelledTasks;
   if (!Array.isArray(recorded)) return [];
-  const reopened: string[] = [];
+  const reopened: CancelledTask[] = [];
   for (const entry of recorded as { id?: unknown; from?: unknown }[]) {
     if (typeof entry?.id !== "string" || !isOpenTaskStatus(entry.from)) continue;
+    const to = entry.from;
     const rows = await tx
       .update(task)
-      .set({ status: entry.from })
+      .set({ status: to })
       .where(and(eq(task.id, entry.id), eq(task.eventId, eventId), eq(task.status, "cancelled")))
       .returning({ id: task.id });
-    reopened.push(...rows.map((r) => r.id));
+    reopened.push(...rows.map((r) => ({ id: r.id, from: to })));
   }
   return reopened;
 }
@@ -232,32 +233,48 @@ async function inOpenPayroll<T>(run: () => Promise<T>): Promise<T> {
 }
 
 /**
- * The task side of a status change: cancel when entering "abgesagt", reopen when leaving it; the event's planned
- * shifts follow the same way (`cancelledShifts` / `reopenedShiftIds`). Either way the
- * event's Saison record recomputes its dates (a cancelled date does not count, R10) and its open season tasks
- * follow.
+ * The task side of a status change: cancel when entering "abgesagt", reopen when leaving it. Each task it changes
+ * gets a "task.effect" entry (AU27), so its Verlauf says why. The event's planned shifts follow the same way
+ * (`cancelledShifts` / `reopenedShiftIds`, each a shift revision).
  */
 async function cascadeToTasks(
   tx: Tx,
   actor: Actor,
-  current: { id: string; presetId: string | null; season: number },
+  eventId: string,
   from: EventStatus,
   to: EventStatus,
 ) {
-  const cancelling = to === "cancelled" && from !== "cancelled";
-  const reopening = from === "cancelled" && to !== "cancelled";
-  if (!cancelling && !reopening) return {};
-  const cascade = cancelling
-    ? {
-        cancelledTasks: await cancelOpenTasksOfEvent(tx, current.id),
-        cancelledShifts: await inOpenPayroll(() => cancelShiftsOfEvent(tx, actor, current.id)),
-      }
-    : {
-        reopenedTaskIds: await reopenTasksOfEvent(tx, current.id),
-        reopenedShiftIds: await inOpenPayroll(() => restoreShiftsOfEvent(tx, actor, current.id)),
-      };
-  await syncSeasonsTx(tx, actor, [current], "event_status");
-  return cascade;
+  if (to === "cancelled" && from !== "cancelled") {
+    const cancelledTasks = await cancelOpenTasksOfEvent(tx, eventId);
+    await auditTaskEffects(
+      tx,
+      actor.id,
+      "event_status",
+      statusEffects(cancelledTasks, "cancelled"),
+      {
+        eventId,
+      },
+    );
+    const cancelledShifts = await inOpenPayroll(() => cancelShiftsOfEvent(tx, actor, eventId));
+    return { cancelledTasks, cancelledShifts };
+  }
+  if (from === "cancelled" && to !== "cancelled") {
+    const reopened = await reopenTasksOfEvent(tx, eventId);
+    await auditTaskEffects(
+      tx,
+      actor.id,
+      "event_status",
+      reopened.map((r) => ({
+        taskId: r.id,
+        before: { status: "cancelled" },
+        after: { status: r.from },
+      })),
+      { eventId },
+    );
+    const reopenedShiftIds = await inOpenPayroll(() => restoreShiftsOfEvent(tx, actor, eventId));
+    return { reopenedTaskIds: reopened.map((r) => r.id), reopenedShiftIds };
+  }
+  return {};
 }
 
 type Cascade = {
@@ -305,7 +322,10 @@ export async function changeEventStatus(
       .update(event)
       .set({ status: to, cancelledReason: requiresReason(to) ? trimmed : null })
       .where(eq(event.id, id));
-    const cascade = await cascadeToTasks(tx, actor, current, current.status, to);
+    const cascade = await cascadeToTasks(tx, actor, current.id, current.status, to);
+    if (to === "cancelled" || current.status === "cancelled") {
+      await flagPermitsOnDateChange(tx, current.presetId, current.season);
+    }
     await audit(tx, actor.id, [
       {
         action: "event.status",
@@ -329,141 +349,60 @@ export async function changeEventStatus(
   });
 }
 
-/** The reason written to the audit entry and the notification of an automatic confirmation. */
-export const AUTO_CONFIRM_REASON = "alle Genehmigungen erteilt";
-
-export type AutoConfirmSource =
-  | "permit_status"
-  | "permit_link"
-  | "permit_required"
-  | "logbook_fill";
-
 /**
- * THE one place that confirms events automatically (client decision 2026-10-22): planned events whose
- * required permits are all granted move to "bestätigt" (rule: `shouldAutoConfirm` in packages/core).
- * Called inside the transaction of every change that can complete an event's permits: a permit set to
- * granted, an event linked to a permit or marked "not needed" for a permit, and the logbook fill on
- * creation. The transition respects the lifecycle table like a manual one, is audited as
- * "event.status" with `auto: true` (actor = the user whose change triggered it) and notifies the
- * event's team in-app. Never moves an event back.
- *
- * `source` is written to the audit diff; the generation undo accepts only "logbook_fill".
+ * Undo of a status change (toast "Rückgängig"): sets the event back to the status it had before its newest
+ * status change, read from that change's audit entry (AU11: the client only names the event and the status it
+ * expects, never the status to go back to). Only while the event still has the status that change produced
+ * (`expected`), so nobody else's newer change is overwritten; an undo entry itself cannot be undone this way.
+ * Not limited to the forward table (e.g. "läuft" → "bestätigt"), but it can only reverse a step that happened.
+ * Back to "abgesagt", the reason is the one of the newest cancellation. Audited as event.status with undo.
  */
-export async function autoConfirmEvents(
-  tx: Tx,
-  actor: Pick<Actor, "id" | "staffMemberId">,
-  eventIds: readonly string[],
-  source: AutoConfirmSource,
-): Promise<string[]> {
-  const ids = [...new Set(eventIds)];
-  if (ids.length === 0) return [];
-  const planned = await tx
-    .select({ id: event.id, name: event.name, startsOn: event.startsOn, status: event.status })
-    .from(event)
-    .where(and(inArray(event.id, ids), eq(event.status, "planned"), isNull(event.archivedAt)))
-    .orderBy(event.startsOn, event.id)
-    .for("update");
-  if (planned.length === 0) return [];
-  const rows = await tx
-    .select({
-      eventId: eventPermit.eventId,
-      required: eventPermit.required,
-      status: permit.status,
-      applyBy: permit.applyBy,
-      validUntil: permit.validUntil,
-    })
-    .from(eventPermit)
-    .innerJoin(permit, eq(permit.id, eventPermit.permitId))
-    .where(
-      and(
-        inArray(
-          eventPermit.eventId,
-          planned.map((e) => e.id),
-        ),
-        isNull(permit.archivedAt),
-      ),
-    );
-  const today = todayIn();
-  const confirmed = planned.filter(
-    (e) =>
-      canTransition(e.status, "confirmed") &&
-      shouldAutoConfirm(
-        e,
-        rows.filter((r) => r.eventId === e.id),
-        today,
-      ),
-  );
-  if (confirmed.length === 0) return [];
-  const confirmedIds = confirmed.map((e) => e.id);
-  await tx.update(event).set({ status: "confirmed" }).where(inArray(event.id, confirmedIds));
-  await audit(
-    tx,
-    actor.id,
-    confirmed.map((e) => ({
-      action: "event.status",
-      entityType: "event",
-      entityId: e.id,
-      diff: { from: "planned", to: "confirmed", auto: true, reason: AUTO_CONFIRM_REASON, source },
-    })),
-  );
-  // In-app only (the e-mail master switch decides about mail separately). The event's team is told,
-  // except the person who is creating events right now (they see the result on screen).
-  const team = await tx
-    .select({ eventId: eventDuty.eventId, staffMemberId: eventDuty.staffMemberId })
-    .from(eventDuty)
-    .where(inArray(eventDuty.eventId, confirmedIds));
-  const stamp = Date.now();
-  await insertNotifications(
-    tx,
-    confirmed.flatMap((e) => {
-      const people = new Set(team.filter((t) => t.eventId === e.id).map((t) => t.staffMemberId));
-      if (source === "logbook_fill" && actor.staffMemberId) people.delete(actor.staffMemberId);
-      return [...people].map((recipientStaffMemberId) => ({
-        recipientStaffMemberId,
-        reason: "event_confirmed" as const,
-        subjectType: "event",
-        subjectId: e.id,
-        // Notification text is data in German, like the other server-written titles.
-        title: `${e.name} bestätigt`,
-        body: `Automatisch bestätigt: ${AUTO_CONFIRM_REASON}.`,
-        link: `/veranstaltungen/${e.id}/genehmigungen`,
-        dedupeKey: `event_confirmed:${e.id}:${stamp}`,
-      }));
-    }),
-  );
-  return confirmedIds;
-}
-
-/**
- * Undo of a status change (toast "Rückgängig"): sets the event back to `previous`, but only while it
- * still has the status the change produced (`expected`), so nobody else's newer change is overwritten.
- * Not limited to the forward table (e.g. "läuft" → "bestätigt"); audited as event.status with undo.
- */
-export async function revertEventStatus(
-  actor: Actor,
-  id: string,
-  expected: string,
-  previous: string,
-  previousReason?: string | null,
-) {
+export async function revertEventStatus(actor: Actor, id: string, expected: string) {
   if (!can(actor.role, "event", "write")) forbidden();
-  if (!isEventStatus(expected) || !isEventStatus(previous))
-    throw new EventLifecycleInputError("invalid_status");
+  if (!isEventStatus(expected)) throw new EventLifecycleInputError("invalid_status");
   return db.transaction(async (tx) => {
     const current = await lockEvent(tx, id);
     if (current.status !== expected) throw new EventLifecycleInputError("conflict");
-    const reason = previous === "cancelled" ? previousReason?.trim() || null : null;
+    const [last] = await tx
+      .select({ diff: auditLog.diff })
+      .from(auditLog)
+      .where(and(eq(auditLog.action, "event.status"), eq(auditLog.entityId, id)))
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(1);
+    const diff = (last?.diff ?? null) as {
+      from?: unknown;
+      to?: unknown;
+      undo?: unknown;
+      backfill?: unknown;
+    } | null;
+    if (
+      !diff ||
+      diff.to !== expected ||
+      diff.undo === true ||
+      diff.backfill === true ||
+      !isEventStatus(diff.from) ||
+      diff.from === expected
+    )
+      throw new EventLifecycleInputError("conflict");
+    const previous = diff.from;
+    const reason = previous === "cancelled" ? await lastCancellationReason(tx, id) : null;
     await tx
       .update(event)
       .set({ status: previous, cancelledReason: reason })
       .where(eq(event.id, id));
-    const cascade = await cascadeToTasks(tx, actor, current, expected, previous);
+    const cascade = await cascadeToTasks(tx, actor, current.id, expected, previous);
     await audit(tx, actor.id, [
       {
         action: "event.status",
         entityType: "event",
         entityId: id,
-        diff: { from: expected, to: previous, undo: true, ...cascade },
+        diff: {
+          from: expected,
+          to: previous,
+          undo: true,
+          ...(previous === "cancelled" ? { reason } : {}),
+          ...cascade,
+        },
       },
     ]);
     return {
@@ -473,6 +412,25 @@ export async function revertEventStatus(
       shifts: cascadeShifts(cascade),
     };
   });
+}
+
+/** The reason of the newest entry that set the event to "abgesagt" with one (null when there is none). */
+async function lastCancellationReason(x: Pick<typeof db, "select">, eventId: string) {
+  const [last] = await x
+    .select({ diff: auditLog.diff })
+    .from(auditLog)
+    .where(
+      and(
+        eq(auditLog.action, "event.status"),
+        eq(auditLog.entityId, eventId),
+        sql`${auditLog.diff} ->> 'to' = 'cancelled'`,
+        sql`${auditLog.diff} ? 'reason'`,
+      ),
+    )
+    .orderBy(desc(auditLog.at), desc(auditLog.id))
+    .limit(1);
+  const reason = (last?.diff as { reason?: unknown } | null)?.reason;
+  return typeof reason === "string" && reason.trim() !== "" ? reason : null;
 }
 
 /**
@@ -527,7 +485,7 @@ async function lastCancelledTaskCount(x: Pick<typeof db, "select">, eventId: str
  * `from` of the newest entry that set it to "abgesagt", core `statusBeforeCancel`), not only to the draft,
  * and reopens the tasks the cancellation closed. Works any time, also once the undo toast is gone. Like the
  * undo it is not limited to the forward table; audited as "event.status" with `restored: true`. The toast's
- * undo cancels again through {@link revertEventStatus} with the returned `previousReason`.
+ * undo cancels again through {@link revertEventStatus} (with the reason of the newest cancellation).
  */
 export async function restoreCancelledEvent(
   actor: Actor,
@@ -545,7 +503,7 @@ export async function restoreCancelledEvent(
     if (current.status !== "cancelled") throw new EventLifecycleInputError("conflict");
     const to = statusBeforeCancel((await lastCancellation(tx, id))?.from);
     await tx.update(event).set({ status: to, cancelledReason: null }).where(eq(event.id, id));
-    const cascade = await cascadeToTasks(tx, actor, current, "cancelled", to);
+    const cascade = await cascadeToTasks(tx, actor, current.id, "cancelled", to);
     await audit(tx, actor.id, [
       {
         action: "event.status",
@@ -646,10 +604,15 @@ export async function countEventDeleteBlockers(
   return { payables, expenses, shifts, documents };
 }
 
-/** What a deletion takes with it that people work with (UX-061); the permits themselves and "Fürs nächste Mal" stay. */
+/**
+ * What a deletion takes with it that people work with (UX-061). The date's own permits (scope `event`) go with it;
+ * the Markt's season permits and "Fürs nächste Mal" stay (ADR 0026).
+ */
 export type EventDeleteLosses = {
   tasks: number;
   permitLinks: number;
+  /** Permits of only this date (scope `event`), deleted with it. */
+  permits: number;
   duties: number;
   checklists: number;
   notes: boolean;
@@ -666,6 +629,7 @@ export type EventDeleteInfo = {
 /** For the delete dialog: the event's name and dates, what blocks deleting it and what would be lost. */
 export async function getEventDeleteInfo(actor: Actor, id: string): Promise<EventDeleteInfo> {
   if (!can(actor.role, "event", "delete")) forbidden();
+  if (!isUuid(id)) throw new EventLifecycleInputError("not_found");
   const [row] = await db
     .select({
       name: event.name,
@@ -677,10 +641,15 @@ export async function getEventDeleteInfo(actor: Actor, id: string): Promise<Even
     .where(eq(event.id, id));
   if (!row) throw new EventLifecycleInputError("not_found");
   const n = async (q: PromiseLike<{ n: number }[]>) => (await q)[0]?.n ?? 0;
-  const [blockers, tasks, permitLinks, duties, checklists] = await Promise.all([
+  const [blockers, tasks, eventPermits, duties, checklists] = await Promise.all([
     countEventDeleteBlockers(db, id),
     n(db.select({ n: count() }).from(task).where(eq(task.eventId, id))),
-    n(db.select({ n: count() }).from(eventPermit).where(eq(eventPermit.eventId, id))),
+    n(
+      db
+        .select({ n: count() })
+        .from(permit)
+        .where(and(eq(permit.eventId, id), isNull(permit.archivedAt))),
+    ),
     n(db.select({ n: count() }).from(eventDuty).where(eq(eventDuty.eventId, id))),
     n(db.select({ n: count() }).from(checklist).where(eq(checklist.eventId, id))),
   ]);
@@ -689,7 +658,14 @@ export async function getEventDeleteInfo(actor: Actor, id: string): Promise<Even
     startsOn: row.startsOn,
     endsOn: row.endsOn,
     blockers,
-    losses: { tasks, permitLinks, duties, checklists, notes: !!row.notes?.trim() },
+    losses: {
+      tasks,
+      permitLinks: 0,
+      permits: eventPermits,
+      duties,
+      checklists,
+      notes: !!row.notes?.trim(),
+    },
   };
 }
 
@@ -697,8 +673,11 @@ export async function getEventDeleteInfo(actor: Actor, id: string): Promise<Even
  * Deletes an event for good (product owner 2026-11-04): the caller must type the event's exact name
  * (surrounding spaces ignored, case-sensitive). Refused while payments, expenses, shifts or documents hang
  * on it. Everything that only belongs to the event goes with it through the foreign-key cascades (tasks and
- * their comments / check items, checklists, duties, permit links, anchors, budget lines, income); the
- * permit itself stays. The audit entry is written first and keeps a snapshot, since the event is gone after.
+ * their comments / check items, checklists, duties, the date's own permits (scope `event`), anchors, budget lines,
+ * income); the market's season permits stay and get the "Termine geändert" flag (ADR 0026). Notifications and
+ * escalation rows about the event, its tasks and its own permits are removed (AU44,
+ * `forgetNotificationsOfDeletedEvent`). The audit entry is written first and keeps a snapshot, since the event is
+ * gone after.
  */
 export async function deleteEvent(
   actor: Actor,
@@ -706,6 +685,7 @@ export async function deleteEvent(
   confirmName: string,
 ): Promise<{ name: string }> {
   if (!can(actor.role, "event", "delete")) forbidden();
+  if (!isUuid(id)) throw new EventLifecycleInputError("not_found");
   try {
     return await deleteEventTx(actor, id, confirmName);
   } catch (error) {
@@ -740,8 +720,11 @@ async function deleteEventTx(actor: Actor, id: string, confirmName: string) {
         tx.select({ n: count() }).from(checklist).where(eq(checklist.eventId, id)),
       ),
       duties: await n(tx.select({ n: count() }).from(eventDuty).where(eq(eventDuty.eventId, id))),
-      permitLinks: await n(
-        tx.select({ n: count() }).from(eventPermit).where(eq(eventPermit.eventId, id)),
+      permits: await n(
+        tx
+          .select({ n: count() })
+          .from(permit)
+          .where(and(eq(permit.eventId, id), isNull(permit.archivedAt))),
       ),
       anchors: await n(
         tx.select({ n: count() }).from(eventAnchor).where(eq(eventAnchor.eventId, id)),
@@ -772,9 +755,10 @@ async function deleteEventTx(actor: Actor, id: string, confirmName: string) {
         },
       },
     ]);
+    await flagPermitsOnDateChange(tx, row.presetId, row.season);
+    // notification.subject_id has no FK: nothing may keep pointing at the deleted event, its tasks or permits (AU44).
+    await forgetNotificationsOfDeletedEvent(tx, id);
     await tx.delete(event).where(eq(event.id, id));
-    // The date no longer counts for its season (R10).
-    await syncSeasonsTx(tx, actor, [row], "event_delete");
     return { name: row.name };
   });
 }

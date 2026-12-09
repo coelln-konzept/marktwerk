@@ -91,17 +91,20 @@
     "creating": "Wird angelegt …",
     "created": "{count, plural, one {# Veranstaltung angelegt} other {# Veranstaltungen angelegt}}",
     "undo": "Rückgängig",
+    "undoTooLate": "Nicht mehr rückgängig zu machen: die Veranstaltungen wurden schon bearbeitet.",
     "errors": {
       "no_dates": "Bitte mindestens einen Termin wählen.",
       "too_many_dates": "Zu viele Termine auf einmal (höchstens 60).",
       "invalid_date": "Ein Datum ist ungültig.",
+      "date_out_of_range": "Ein Datum liegt außerhalb der planbaren Jahre (letztes Jahr bis fünf Jahre voraus).",
       "preset_not_found": "Den Markt gibt es nicht mehr oder er ist inaktiv.",
       "invalid_selection": "Auswahl ungültig.",
-      "invalid_duration": "Eine Veranstaltung dauert 1 bis 14 Tage."
+      "invalid_duration": "Eine Veranstaltung dauert 1 bis 14 Tage.",
+      "carry_failed": "Eine angehakte Änderung ließ sich nicht übernehmen: lade die Liste neu."
     },
     "single": {
-      "title": "Neue Veranstaltung ohne Vorlage",
-      "subtitle": "Ein einzelner Termin mit eigenen Zeiten und Preisen. Er startet als geplant, das Team ist noch leer.",
+      "title": "Neuer Einzeltermin",
+      "subtitle": "Ein einzelner Termin ohne Markt, mit eigenen Zeiten und Preisen. Er startet als geplant, das Team ist noch leer.",
       "name": "Name",
       "type": "Art",
       "venue": "Ort",
@@ -131,14 +134,30 @@
         "invalid_duration": "Die Anzahl der Tage muss zwischen 1 und 14 liegen.",
         "invalid_price": "Bitte einen Betrag in Euro angeben, z. B. 12,50 (höchstens 10.000 €).",
         "generic": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
-        "invalid_schedule": "Bitte den Zeitplan prüfen (Hinweise an den Zeilen)."
+        "invalid_schedule": "Bitte den Zeitplan prüfen (Hinweise an den Zeilen).",
+        "invalid_start": "Bitte wählen, womit der Termin startet (der gewählte Markt oder die Vorlage hat keine veröffentlichte Fassung)."
       },
       "hintsRetry": "Erneut prüfen",
-      "schedule": "Zeitplan"
+      "schedule": "Zeitplan",
+      "startWith": {
+        "label": "Starten mit",
+        "market": "Markt …",
+        "type": "Typvorlage {type}",
+        "master": "Grundvorlage",
+        "empty": "Leer",
+        "noTypeTemplate": "keine Typvorlage",
+        "marketLabel": "Welcher Markt?",
+        "marketPlaceholder": "Markt suchen …",
+        "hintMarket": "Art, Ort, Dauer, Zeitplan und Preise sind vom Markt übernommen und änderbar. Die Aufgaben werden einmal aus „{template}“ kopiert; der Termin gehört nicht zum Markt.",
+        "hintMarketPick": "Wähle einen Markt: seine Angaben werden vorbelegt, seine Aufgaben einmal kopiert.",
+        "hintTemplate": "Die Aufgaben werden einmal aus der Vorlage kopiert. Spätere Änderungen an der Vorlage erreichen diesen Termin nicht.",
+        "hintEmpty": "Der Termin startet ohne Aufgaben. Du kannst später welche importieren."
+      }
     },
     "search": "Markt oder Ort suchen …",
     "searchLabel": "Märkte durchsuchen",
     "noMarkets": "Noch keine Märkte angelegt.",
+    "singleWithoutMarket": "Einzeltermin ohne Markt anlegen",
     "noMatch": "Kein Markt passt zu „{query}“.",
     "lastHeld": "zuletzt am {date}",
     "neverHeld": "noch nicht stattgefunden",
@@ -146,19 +165,21 @@
       "new": "Neuen Markt anlegen",
       "newHint": "Für einen Markt, der noch nicht in der Liste steht. Danach wählst du gleich die Termine.",
       "title": "Neuer Markt",
-      "hint": "Name, Ort und übliche Zeiten legst du einmal fest. Der Markt startet mit den Aufgaben der Grundvorlage und steht danach in dieser Liste.",
+      "hint": "Name, Ort und übliche Zeiten legst du einmal fest. Der Markt startet mit den Aufgaben der Typvorlage seiner Art (sonst der Grundvorlage) und steht danach in dieser Liste.",
       "rhythm": "Rhythmus",
       "cancel": "Abbrechen",
       "create": "Markt anlegen",
       "creating": "Wird angelegt …",
-      "created": "{name} angelegt, mit {count, plural, one {# Aufgabe} other {# Aufgaben}} aus der Grundvorlage",
+      "created": "{name} angelegt, mit {count, plural, one {# Aufgabe} other {# Aufgaben}}",
       "createdNoTasks": "{name} angelegt, ohne Aufgaben (es gibt noch keine Grundvorlage)",
       "noMasterNote": "Dieser Markt hat noch keine Aufgaben, weil es keine veröffentlichte Grundvorlage gibt. Lege sie unter Einstellungen → Bibliothek an.",
       "errors": {
         "invalid_fee": "Bitte die Buchungsgebühr in Euro angeben, z. B. 5,00.",
         "invalid_rrule": "Bitte mindestens einen Wochentag für den Rhythmus wählen oder „Kein Rhythmus“ ankreuzen.",
         "event_not_found": "Diese Veranstaltung gibt es nicht mehr."
-      }
+      },
+      "tasksFromType": "Aufgaben aus: Typvorlage {type}",
+      "tasksFromMaster": "Aufgaben aus: Grundvorlage"
     },
     "plannedIn": "{year}: {count, plural, =0 {noch nichts geplant} one {# Termin geplant} other {# Termine geplant}}",
     "calendarLabel": "Kalender: Tage wählen",
@@ -196,12 +217,93 @@
       "permitsUnknown": "Genehmigungen: noch nicht geklärt",
       "noRequirements": "Für {venue} sind noch keine Genehmigungen hinterlegt. Ob welche nötig sind, ist noch nicht geklärt. <link>Anforderungen am Ort anlegen</link>"
     },
-    "createNone": "Nichts anzulegen"
+    "createNone": "Nichts anzulegen",
+    "catchUp": {
+      "title": "{count, plural, one {# Änderung vom {date} ist noch nicht in der Vorlage} other {# Änderungen vom {date} sind noch nicht in der Vorlage}}",
+      "intro": "Angehakte Änderungen kommen mit „Erzeugen“ in die Vorlage von {market} und damit in die neuen Termine. Nicht angehakte bleiben nur beim {date}.",
+      "kinds": {
+        "added": "Neu",
+        "edited": "Geändert",
+        "removed": "Entfernt"
+      },
+      "fields": {
+        "title": "Titel",
+        "description": "Beschreibung",
+        "phase": "Phase",
+        "category": "Kategorie",
+        "priority": "Priorität",
+        "estimate": "Aufwand",
+        "evidence": "Nachweis",
+        "key": "Kernaufgabe",
+        "duty": "Rolle",
+        "due": "Fälligkeit",
+        "subtasks": "Unteraufgaben"
+      },
+      "with": "mit {list}",
+      "changed": "geändert: {list}",
+      "removedHint": "beim {date} gelöscht",
+      "tick": "{kind}: „{title}“ in die Vorlage übernehmen",
+      "loading": "Änderungen vom letzten Termin werden geladen …",
+      "failed": "Die Änderungen vom letzten Termin konnten nicht geladen werden.",
+      "retry": "Noch einmal",
+      "picked": "{count, plural, one {# Änderung wird übernommen} other {# Änderungen werden übernommen}}"
+    }
   },
   "holidayNotes": {
     "quiet": "Stiller Feiertag – Märkte meist nicht erlaubt ({kind, select, allDay {ganztägig} from {ab {from} Uhr} other {{from}–{until} Uhr}})",
     "warnQuiet": "{name}: stiller Feiertag – Märkte meist nicht erlaubt ({kind, select, allDay {ganztägig} from {ab {from} Uhr} other {{from}–{until} Uhr}})",
     "legendQuiet": "Stiller Feiertag",
     "legendWeekend": "Oster- und Pfingstwochenende"
+  },
+  "seasonPlan": {
+    "title": "Saison planen",
+    "entry": "Saison planen",
+    "subtitle": "Die Termine aller Märkte für eine neue Saison auf einmal: jeder Termin der Vorlage-Saison auf denselben Wochentag in derselben KW. Nichts ist vorausgewählt.",
+    "toCalendar": "Kalender {season}",
+    "target": "Saison",
+    "seasonOption": "Saison {season}",
+    "source": "Termine übernehmen aus",
+    "sourceOption": "Saison {season}",
+    "show": "Anzeigen",
+    "intro": "{dates, plural, =0 {Keine neuen Termine vorgeschlagen} one {# Termin} other {# Termine}} aus {source} für {season}{markets, plural, =0 {} one { (# Markt)} other { (# Märkte)}}.",
+    "emptyTitle": "Nichts zu übernehmen",
+    "empty": "Vor {season} hat noch kein aktiver Markt Termine. Plane die Märkte einzeln mit „Markt planen“.",
+    "withoutTitle": "Ohne Termine {source}",
+    "withoutHint": "Diese aktiven Märkte hatten in der Vorlage-Saison keine Termine. Plane sie einzeln mit „Markt planen“.",
+    "marketMeta": "{count, plural, one {# Termin} other {# Termine}} {source}{existing, plural, =0 {} other { · # schon geplant}}",
+    "allOfMarket": "Alle auswählen",
+    "noneOfMarket": "Alle abwählen",
+    "allOfMarketLabel": "Alle Termine von {name} auswählen",
+    "noneOfMarketLabel": "Alle Termine von {name} abwählen",
+    "reset": "Vorschlag wiederherstellen",
+    "allPlanned": "Alle Termine dieser Saison sind schon geplant.",
+    "allRemoved": "Alle Vorschläge entfernt.",
+    "cols": {
+      "pick": "Auswählen",
+      "date": "Termin",
+      "from": "Vorlage {source}"
+    },
+    "pick": "{name} am {date} auswählen",
+    "dateLabel": "Datum für {name} ({date})",
+    "days": "{count} Tage",
+    "skippedHint": "In dieser KW hat der Markt schon einen Termin: er wird nicht angelegt.",
+    "skipped": "{count, plural, one {# Termin übersprungen} other {# Termine übersprungen}}: in der KW gibt es schon {dates}.",
+    "summary": "{dates, plural, =0 {Noch nichts ausgewählt} one {# Termin} other {# Termine}}{markets, plural, =0 {} one { für # Markt} other { für # Märkte}}",
+    "create": "Erzeugen",
+    "note": "Neue Termine starten als geplant, mit den Aufgaben ihres Markts; die Genehmigungen der Saison {season} kommen wie bei „Markt planen“ dazu.",
+    "created": "{dates, plural, =0 {Keine Termine angelegt} one {# Termin} other {# Termine}}{markets, plural, =0 {} one { für # Markt angelegt} other { für # Märkte angelegt}}",
+    "createdSkipped": "{count} übersprungen (schon geplant)",
+    "errors": {
+      "generic": "Das hat nicht geklappt. Bitte noch einmal versuchen.",
+      "no_dates": "Bitte mindestens einen Termin auswählen.",
+      "too_many_dates": "Zu viele Termine auf einmal (höchstens 60 je Markt und 400 insgesamt).",
+      "invalid_date": "Ein Datum ist ungültig.",
+      "date_out_of_range": "Ein Datum liegt außerhalb der planbaren Jahre (letztes Jahr bis fünf Jahre voraus).",
+      "date_out_of_season": "Ein Termin liegt nicht in der gewählten Saison.",
+      "invalid_season": "Die Saison ist ungültig.",
+      "invalid_selection": "Auswahl ungültig.",
+      "invalid_duration": "Eine Veranstaltung dauert 1 bis 14 Tage.",
+      "preset_not_found": "Einen der Märkte gibt es nicht mehr oder er ist inaktiv. Lade die Seite neu."
+    }
   }
 }

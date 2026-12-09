@@ -1,8 +1,7 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { getTranslations } from "next-intl/server";
 import { type EventTab, EventTabs } from "@/components/event-detail/event-tabs";
 import { PageHeader } from "@/components/shell/page";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "@/server/actor";
 import { companyCounts } from "@/server/queries/company";
 
@@ -17,7 +16,7 @@ export async function CompanyHeader({
 }) {
   const t = await getTranslations("company");
   if (!can(actor.role, "company", "read")) return null;
-  const counts = await companyCounts(todayIn());
+  const counts = await companyCounts(businessDate());
 
   const obligationCount: EventTab["count"] =
     counts.needsAction > 0
@@ -57,8 +56,7 @@ export async function CompanyHeader({
       label: t("tabs.obligations"),
       count: obligationCount,
     },
-    { key: "vehicles", href: "/firma/fahrzeuge", label: t("tabs.vehicles") },
-    { key: "issues", href: "/firma/maengel", label: t("tabs.issues"), count: issueCount },
+    { key: "vehicles", href: "/firma/fahrzeuge", label: t("tabs.vehicles"), count: issueCount },
   ];
 
   return (

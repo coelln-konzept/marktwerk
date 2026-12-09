@@ -10,7 +10,8 @@
     "permits": "Genehmigungen",
     "permitsBadge": "Genehmigungen jetzt zu beantragen (Antrag überfällig oder bald fällig)",
     "masterData": "Stammdaten",
-    "duties": "Pflichten",
+    "duties": "Fuhrpark & Pflichten",
+    "marketsTemplates": "Märkte & Vorlagen",
     "team": "Team",
     "finance": "Finanzen",
     "vendors": "Aussteller",
@@ -55,15 +56,27 @@
     "failedTitle": "Hier ist etwas schiefgelaufen",
     "failedHint": "Die Seite konnte nicht geladen werden oder eine Änderung ist nicht angekommen. Bitte versuche es noch einmal.",
     "retry": "Erneut versuchen",
-    "network": "Keine Verbindung zum Server. Bitte versuche es noch einmal."
+    "network": "Keine Verbindung zum Server. Bitte versuche es noch einmal.",
+    "server": "Das hat nicht geklappt. Nichts wurde gespeichert. Bitte versuche es noch einmal.",
+    "networkKept": "Nicht gespeichert: keine Verbindung. Deine Eingaben sind noch da, bitte versuche es gleich noch einmal.",
+    "serverKept": "Das hat nicht geklappt, nichts wurde gespeichert. Deine Eingaben sind noch da, bitte versuche es noch einmal.",
+    "offlineTitle": "Keine Verbindung",
+    "offlineHint": "Die Seite lädt, sobald die Verbindung wieder da ist.",
+    "offlinePage": "Keine Verbindung: Diese Seite kann gerade nicht geladen werden."
   },
   "states": {
-    "loading": "Lädt …"
+    "loading": "Lädt …",
+    "saving": "Wird gespeichert …",
+    "offline": "Keine Verbindung. Du kannst weiterlesen; Speichern und Seitenwechsel gehen wieder, sobald die Verbindung zurück ist.",
+    "online": "Verbindung wieder da"
   },
   "toasts": {
     "region": "Hinweise",
     "close": "Hinweis schließen",
-    "undoKey": "Strg Z"
+    "undoKey": "Strg Z",
+    "action": "{action}: {what}",
+    "undone": "Rückgängig gemacht: {what}",
+    "nothingToUndo": "Nichts zum Rückgängigmachen"
   },
   "language": {
     "label": "Sprache",
@@ -77,14 +90,9 @@
       "light": "Hell",
       "dark": "Dunkel"
     },
-    "density": "Dichte",
-    "densities": {
-      "standard": "Standard",
-      "compact": "Kompakt"
-    },
     "signOut": "Abmelden",
-    "settings": "Einstellungen",
-    "shortcuts": "Tastenkürzel"
+    "shortcuts": "Tastenkürzel",
+    "singleKeys": "Tastenkürzel mit einzelnen Tasten"
   },
   "topbar": {
     "menu": "Navigation öffnen",
@@ -148,6 +156,7 @@
     },
     "actions": {
       "generate": "Markt planen (Termine für einen Markt anlegen)",
+      "planSeason": "Saison planen (Termine aller Märkte für eine neue Saison)",
       "calendar": "Kalender öffnen",
       "events": "Alle Veranstaltungen",
       "vendors": "Aussteller öffnen",
@@ -160,7 +169,6 @@
       "appointment": "Besprechung anlegen",
       "issue": "Mangel melden",
       "settings": "Einstellungen öffnen",
-      "notifications": "Benachrichtigungen öffnen",
       "pages": {
         "permits": "Genehmigungen öffnen",
         "permitsKeywords": "Erlaubnis Antrag",
@@ -170,9 +178,9 @@
         "contactsKeywords": "Ansprechpartner Telefon",
         "archive": "Archiv öffnen",
         "archiveKeywords": "Vergangene Archiviert",
-        "duties": "Pflichten öffnen",
-        "dutiesKeywords": "Firma Fahrzeuge Mängel",
-        "library": "Vorlagen öffnen",
+        "duties": "Fuhrpark & Pflichten öffnen",
+        "dutiesKeywords": "Firma Fahrzeuge Mängel Pflichten",
+        "library": "Märkte & Vorlagen öffnen",
         "libraryKeywords": "Bibliothek Märkte"
       }
     }
@@ -203,7 +211,9 @@
       "today": "Zu heute springen",
       "month": "Monatsansicht",
       "list": "Listenansicht"
-    }
+    },
+    "singleKeys": "Tastenkürzel mit einzelnen Tasten",
+    "singleKeysHint": "Aus: J, K, E, C, T und die anderen einzelnen Tasten tun nichts. Strg K und Strg Z gehen weiter."
   },
   "vorschau": {
     "label": "Vorschau",
@@ -214,6 +224,12 @@
   "comingSoon": {
     "title": "Kommt später",
     "knowledgeBase": "Die Wissenssammlung folgt nach den Kernmodulen."
+  },
+  "notUnlocked": {
+    "title": "{area} – noch nicht freigeschaltet",
+    "heading": "Noch nicht freigeschaltet",
+    "hint": "{area} ist in marktwerk noch nicht freigeschaltet. Sobald der Bereich dazukommt, findest du ihn hier.",
+    "back": "Zur Übersicht"
   },
   "status": {
     "event": {

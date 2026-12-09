@@ -1,5 +1,5 @@
-import { addDays, can, weekday } from "@marktwerk/core";
-import { Info, Layers } from "lucide-react";
+import { addDays, businessDate, can, weekday } from "@marktwerk/core";
+import { Layers, Shapes } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -8,16 +8,15 @@ import { Page, PageHeader } from "@/components/shell/page";
 import { ApplySheet } from "@/components/templates/apply-sheet";
 import { ItemDrawer } from "@/components/templates/item-drawer";
 import { ItemGrid } from "@/components/templates/item-grid";
-import { dateOfInstant, PHASES } from "@/components/templates/labels";
+import { PHASES } from "@/components/templates/labels";
 import { PresetLinks } from "@/components/templates/preset-links";
+import { PushSheet } from "@/components/templates/push-sheet";
 import { TemplateSettingsButton } from "@/components/templates/template-dialogs";
-import { TimelineRuler } from "@/components/templates/timeline-ruler";
 import type { ItemView } from "@/components/templates/types";
 import { VersionBar } from "@/components/templates/version-bar";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
-import { Panel, PanelBody } from "@/components/ui/panel";
+import { Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { todayIn } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { param } from "@/lib/url";
 import { getActor } from "@/server/actor";
@@ -33,6 +32,7 @@ import {
   previewTemplateApplication,
   TemplateApplyError,
 } from "@/server/services/template-propagation";
+import { previewTemplatePush, TemplatePushError } from "@/server/services/template-push";
 import { itemFields } from "@/server/services/templates";
 import { requirePermission } from "@/server/session";
 
@@ -52,7 +52,7 @@ function sampleEventDay(today: string): string {
 /**
  * Timeline template editor (`/vorlagen/ablauf/[id]`): version chips, timeline ruler, the grid of rows and the
  * links to presets. Only the draft is editable (template:write); published versions are immutable.
- * Overlays are addressed by search params: `?v=<version>`, `?zeile=<key>|neu[&phase=…|&gilt=saison]`, `?anwenden=1`.
+ * Overlays are addressed by search params: `?v=<version>`, `?zeile=<key>|neu[&phase=…]`, `?anwenden=1`.
  */
 export default async function TemplateEditorPage({
   params,
@@ -79,7 +79,7 @@ export default async function TemplateEditorPage({
   if (!selected) notFound();
   const editable = canWrite && selected.status === "draft";
 
-  const [rows, options, defaults, marketCount] = await Promise.all([
+  const [rows, options, defaults, _marketCount] = await Promise.all([
     getVersionItems(selected.id),
     getTemplateOptions(),
     loadDueDefaults(db),
@@ -100,8 +100,6 @@ export default async function TemplateEditorPage({
   const zeile = param(sp.zeile);
   const drawerItem = zeile && zeile !== "neu" ? items.find((i) => i.key === zeile) : undefined;
   const newPhase = PHASES.find((p) => p === param(sp.phase)) ?? "pre";
-  // "Saison-Aufgabe hinzufügen" in the grid's Saison section: a new row for the whole season.
-  const newScope = param(sp.gilt) === "saison" ? "season" : "event";
   const drawerOpen = Boolean(drawerItem) || (editable && zeile === "neu");
 
   let apply = null;
@@ -111,6 +109,19 @@ export default async function TemplateEditorPage({
       apply = await previewTemplateApplication(actor, template.id);
     } catch (error) {
       if (!(error instanceof TemplateApplyError)) throw error;
+    }
+  }
+
+  // The Grundvorlage and a Typvorlage hand their published version down one level (ADR 0025).
+  const isTypeTemplate = template.typeTemplateForId !== null;
+  const canPush = template.isMaster || isTypeTemplate;
+  let push = null;
+  if (canWrite && canPush && param(sp.weitergeben) === "1" && selected.status === "published") {
+    const actor = await getActor();
+    try {
+      push = await previewTemplatePush(actor, template.id);
+    } catch (error) {
+      if (!(error instanceof TemplatePushError)) throw error;
     }
   }
 
@@ -138,6 +149,11 @@ export default async function TemplateEditorPage({
             {template.isMaster && (
               <StatusBadge tone="info" icon={Layers}>
                 {t("editor.master")}
+              </StatusBadge>
+            )}
+            {isTypeTemplate && (
+              <StatusBadge tone="info" icon={Shapes}>
+                {t("editor.typeTemplate")}
               </StatusBadge>
             )}
             {template.typeKey ? (
@@ -175,78 +191,25 @@ export default async function TemplateEditorPage({
         }
       />
 
-      {template.isMaster ? (
-        <p
-          role="note"
-          className="m-0 flex flex-wrap items-start gap-2 rounded-lg bg-status-info-bg px-3 py-2 text-small text-status-info"
-        >
-          <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-          <span>
-            {t("editor.masterBanner", { count: marketCount })}{" "}
-            <Link
-              href={"/einstellungen/bibliothek" as never}
-              className="font-medium underline underline-offset-2"
-            >
-              {t("editor.masterBannerLink")}
-            </Link>
-          </span>
-        </p>
-      ) : (
-        template.presets.length > 0 && (
-          <p
-            role="note"
-            className="m-0 flex flex-wrap items-start gap-2 rounded-lg bg-status-info-bg px-3 py-2 text-small text-status-info"
-          >
-            <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-            <span>
-              {t("editor.usedBanner", {
-                count: template.presets.length,
-                names: template.presets.map((p) => p.name).join(", "),
-              })}
-            </span>
-          </p>
-        )
-      )}
-
       <VersionBar
         templateId={template.id}
         versions={template.versions.map((v) => ({
           id: v.id,
           version: v.version,
           status: v.status,
-          publishedOn: v.publishedAt ? dateOfInstant(v.publishedAt) : null,
+          publishedOn: v.publishedAt ? businessDate(v.publishedAt) : null,
           itemCount: v.itemCount,
         }))}
         selected={{
           id: selected.id,
           version: selected.version,
           status: selected.status,
-          publishedOn: selected.publishedAt ? dateOfInstant(selected.publishedAt) : null,
+          publishedOn: selected.publishedAt ? businessDate(selected.publishedAt) : null,
           itemCount: selected.itemCount,
         }}
         canWrite={canWrite}
+        canPush={canPush}
       />
-
-      {items.length > 0 && (
-        <Panel>
-          <PanelBody>
-            <TimelineRuler
-              // Child items without their own due date sit on their parent's spot (ADR 0021).
-              items={items
-                .filter((i) => i.parentKey === null || i.ownDue)
-                .map((i) => ({
-                  key: i.key,
-                  title: i.title,
-                  phase: i.phase,
-                  offsetDays: i.offsetDays,
-                  dayMode: i.dayMode,
-                  anchorKey: i.anchorKey,
-                }))}
-              baseHref={baseHref}
-            />
-          </PanelBody>
-        </Panel>
-      )}
 
       <Panel
         title={t("grid.title")}
@@ -267,57 +230,38 @@ export default async function TemplateEditorPage({
         )}
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {template.isMaster || template.ownerPresetId ? (
-          <Panel title={t("links.title")}>
-            <PanelBody>
-              <p className="m-0 text-small text-foreground-2">
-                {template.isMaster
-                  ? t("links.master")
-                  : t("links.owned", { name: template.ownerPresetName ?? "" })}
-              </p>
-            </PanelBody>
-          </Panel>
-        ) : (
-          <PresetLinks
-            templateId={template.id}
-            canWrite={canWrite}
-            linkedIds={template.presets.map((p) => p.id)}
-            presets={options.presets.map((p) => ({
-              id: p.id,
-              name: p.name,
-              typeKey: p.typeKey,
-              typeName: locale === "en" ? p.typeNameEn : p.typeNameDe,
-              active: p.active,
-            }))}
-          />
-        )}
-        <Panel title={t("rules.title")}>
-          <PanelBody>
-            <ul className="flex list-disc flex-col gap-1.5 pl-5 text-small text-foreground-2">
-              <li>{t("rules.published")}</li>
-              <li>{t("rules.newEvents")}</li>
-              <li>{t("rules.apply")}</li>
-              <li>{t("rules.followAnchors", { time: defaults.defaultDueTime })}</li>
-            </ul>
-          </PanelBody>
-        </Panel>
-      </div>
+      {!(
+        template.isMaster ||
+        template.ownerPresetId ||
+        (isTypeTemplate && template.presets.length === 0)
+      ) && (
+        <PresetLinks
+          templateId={template.id}
+          canWrite={canWrite}
+          linkedIds={template.presets.map((p) => p.id)}
+          presets={options.presets.map((p) => ({
+            id: p.id,
+            name: p.name,
+            typeKey: p.typeKey,
+            typeName: locale === "en" ? p.typeNameEn : p.typeNameDe,
+            active: p.active,
+          }))}
+        />
+      )}
 
       {drawerOpen && (
         <ItemDrawer
-          key={drawerItem ? `${drawerItem.key}:${selected.id}` : `neu:${newPhase}:${newScope}`}
+          key={drawerItem ? `${drawerItem.key}:${selected.id}` : `neu:${newPhase}`}
           versionId={selected.id}
           editable={editable}
           item={drawerItem ?? null}
           newPhase={newPhase}
-          newScope={newScope}
           items={items}
           roles={roles}
           eventTypes={eventTypes}
           extraAnchors={[...new Set(items.map((i) => i.anchorKey))]}
           defaultDueTime={defaults.defaultDueTime}
-          exampleDay={sampleEventDay(todayIn())}
+          exampleDay={sampleEventDay(businessDate())}
           closeHref={baseHref}
         />
       )}
@@ -328,11 +272,12 @@ export default async function TemplateEditorPage({
           templateName={template.name}
           version={{ version: apply.version.version, changeNote: apply.version.changeNote }}
           events={apply.events}
-          seasons={apply.seasons}
           today={apply.today}
           closeHref={baseHref}
         />
       )}
+
+      {push && <PushSheet preview={push} closeHref={baseHref} />}
     </Page>
   );
 }

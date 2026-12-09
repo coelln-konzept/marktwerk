@@ -1,6 +1,6 @@
 "use client";
 
-import { CopyPlus, FilePen, GitBranch, Rocket, Trash2, Undo2, Users } from "lucide-react";
+import { CopyPlus, FilePen, GitBranch, Rocket, Send, Trash2, Undo2, Users } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
@@ -17,6 +17,7 @@ import { useConfirm } from "@/components/ui/confirm";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -39,13 +40,17 @@ export function VersionBar({
   versions,
   selected,
   canWrite,
+  canPush = false,
 }: {
   templateId: string;
   versions: VersionChip[];
   selected: VersionChip;
   canWrite: boolean;
+  /** The Grundvorlage or a Typvorlage: "An Märkte weitergeben…" (ADR 0025). */
+  canPush?: boolean;
 }) {
   const t = useTranslations("taskTemplates");
+  const tNet = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast, showError } = useShell();
@@ -59,11 +64,15 @@ export function VersionBar({
   const hasDraft = versions.some((v) => v.status === "draft");
   const published = versions.find((v) => v.status === "published");
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tNet("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 
   function createDraft() {
     startTransition(async () => {
-      const result = await createDraftAction(templateId);
+      const result = await callAction(() => createDraftAction(templateId));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -82,7 +91,7 @@ export function VersionBar({
     });
     if (!ok) return;
     startTransition(async () => {
-      const result = await discardDraftAction(selected.id);
+      const result = await callAction(() => discardDraftAction(selected.id));
       if (!result.ok) {
         showError(errorText(result.error));
         return;
@@ -95,7 +104,9 @@ export function VersionBar({
   function publish() {
     setError(null);
     startTransition(async () => {
-      const result = await publishDraftAction(selected.id, note.trim() === "" ? null : note);
+      const result = await callAction(() =>
+        publishDraftAction(selected.id, note.trim() === "" ? null : note),
+      );
       if (!result.ok) {
         setError(errorText(result.error));
         return;
@@ -105,10 +116,14 @@ export function VersionBar({
       router.push(`${base}?v=${result.data.version}` as never);
       showToast({
         message: t("versions.published", { version: result.data.version }),
-        actionLabel: t("versions.applyAction"),
-        // Opens the apply sheet; Strg+Z must not trigger it.
+        // The Grundvorlage and a Typvorlage hand a new version down to their copies; other templates to events.
+        actionLabel: canPush ? t("push.open") : t("versions.applyAction"),
+        // Opens the sheet; Strg+Z must not trigger it.
         undoable: false,
-        onAction: () => router.push(`${base}?v=${result.data.version}&anwenden=1` as never),
+        onAction: () =>
+          router.push(
+            `${base}?v=${result.data.version}&${canPush ? "weitergeben" : "anwenden"}=1` as never,
+          ),
       });
     });
   }
@@ -160,6 +175,16 @@ export function VersionBar({
                 <CopyPlus aria-hidden />
                 {t("versions.newDraft", { version: published.version })}
               </Button>
+            )}
+            {selected.status === "published" && canPush && (
+              <Link
+                href={`${base}?v=${selected.version}&weitergeben=1` as never}
+                scroll={false}
+                className={buttonVariants({ variant: "outline" })}
+              >
+                <Send aria-hidden />
+                {t("push.open")}
+              </Link>
             )}
             {selected.status === "published" && (
               <Link

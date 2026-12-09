@@ -1,13 +1,13 @@
 "use client";
 
-import type { BoardColumn, TaskStatusKey } from "@marktwerk/core";
+import type { TaskStatusKey } from "@marktwerk/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useTransition } from "react";
 import {
   assignCard,
   deleteCard,
-  moveCard,
+  type PageRefresh,
   restoreCard,
   setParent as setParentAction,
   setStatus as setStatusAction,
@@ -15,7 +15,8 @@ import {
   undoChange,
   unsnoozeCard,
 } from "@/app/(app)/board/actions";
-import { useShell } from "@/components/shell/shell-context";
+import { type Toast, useShell } from "@/components/shell/shell-context";
+import { useJustDoneStore } from "@/components/task/just-done";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateWeekdayDay } from "@/lib/format";
 import type { BoardTask } from "@/server/queries/tasks";
@@ -27,9 +28,10 @@ import { useNestProblemText } from "./nesting";
  */
 type TaskRef = Pick<BoardTask, "id" | "title" | "status"> & { openSubtasks?: number };
 
+const finishedNow = (task: TaskRef) => task.status === "done" || task.status === "skipped";
+
 /** What the board shows immediately, before the server has answered. */
 export type OptimisticPatch =
-  | { kind: "move"; id: string; column: BoardColumn; afterId: string | null }
   | { kind: "assign"; id: string; assigneeId: string | null; assigneeName: string | null }
   | { kind: "status"; id: string; status: TaskStatusKey }
   | { kind: "snooze"; id: string; until: string | null }
@@ -67,29 +69,32 @@ export function useDrawerHrefs() {
 
 /**
  * Card and drawer actions with their toasts: every change is applied at once, confirmed by an undo
- * toast (UX concept §6: undo instead of asking first) and reverted through the audit entry.
- * `confirmDone` is the one exception (user test 2026-11, decision D1): where a task leaves the list
- * once it is done, "Erledigt" asks first; the undo toast stays. A task the caller knows has open subtasks
- * (`openSubtasks`) is not asked about at all: "Erledigt" opens its drawer (R29).
+ * toast (UX concept §6: undo instead of asking first) and reverted through the audit entry. Ticking a task
+ * done never asks either (UX-D1, 2026-12-01): the row stays, crossed out, with an inline "Rückgängig"
+ * (`JustDoneUndo`) for as long as the toast. A task the caller knows has open subtasks (`openSubtasks`) is not
+ * ticked at all: "Erledigt" opens its drawer (R29).
  */
 export function useTaskActions({
   staff,
-  scopeEventId,
   apply,
-  confirmDone = false,
+  doneLeavesList = false,
 }: {
   staff: Person[];
-  /** Event board: the card order is kept per event. */
-  scopeEventId?: string | null;
   apply?: (patch: OptimisticPatch) => void;
-  /** Ask before "Erledigt" (lists the task disappears from: Übersicht, Benachrichtigungen, global Board). */
-  confirmDone?: boolean;
+  /**
+   * The list drops a task once it is done (Übersicht, "Was fehlt", Bereitschaft panel, Benachrichtigungen):
+   * status changes and their undo keep the page as it is (`refresh: false`), so the ticked row stays until
+   * `JustDoneProvider` refreshes the page after the undo window.
+   */
+  doneLeavesList?: boolean;
 }) {
   const t = useTranslations("board");
   const tTasks = useTranslations("tasks");
   const tShell = useTranslations("errors");
   const locale = useLocale();
-  const { showToast, showError, confirm } = useShell();
+  const { showToast, showToastWithId, showError } = useShell();
+  const justDone = useJustDoneStore();
+  const quiet = doneLeavesList;
   const router = useRouter();
   const drawer = useDrawerHrefs();
   const [pending, startTransition] = useTransition();
@@ -122,24 +127,54 @@ export function useTaskActions({
     [tTasks],
   );
 
-  /** The change's toast with "Rückgängig"; the confirmation of the undo names the task too (UX-031). */
+  /**
+   * The change's toast with "Rückgängig"; the confirmation of the undo names the task too. A newer toast
+   * about the same task replaces this one (UX-031). Returns the toast's id when it can be undone (the inline
+   * "Rückgängig" of a just-ticked row runs the same undo). `keepPage`: the change did not refresh the page,
+   * so its undo does not either (`doneLeavesList`).
+   */
   const showUndo = useCallback(
-    (message: string, auditId: string | null, title: string) => {
+    (
+      message: string,
+      auditId: string | null,
+      task: { id: string; title: string },
+      keepPage = false,
+      secondary?: Toast["secondary"],
+    ): number | null => {
+      const key = `task:${task.id}`;
+      const { title } = task;
       if (!auditId) {
-        showToast({ message });
-        return;
+        showToast({ message, key, secondary });
+        return null;
       }
-      showToast({
+      return showToastWithId({
         message,
+        key,
+        secondary,
         actionLabel: t("toast.undo"),
         onAction: async () => {
-          const result = await callAction(() => undoChange(auditId));
-          if (result.ok) showToast({ message: t("toast.revertedTitle", { title }) });
-          else showError(errorText(result.error));
+          const result = await callAction(() => undoChange(auditId, { refresh: !keepPage }));
+          if (result.ok) {
+            // Undone: the row is an ordinary open row again.
+            justDone.forget(task.id, keepPage);
+            showToast({ message: t("toast.revertedTitle", { title }) });
+          } else showError(errorText(result.error));
         },
       });
     },
-    [showToast, showError, t, errorText],
+    [showToast, showError, t, errorText, justDone, showToastWithId],
+  );
+
+  /**
+   * After a status change went through: a task just ticked done keeps its row crossed out with an inline
+   * "Rückgängig" (UX-D1); any other change of it ends that.
+   */
+  const settle = useCallback(
+    (task: { id: string }, completes: boolean, undoId: number | null, keepPage: boolean) => {
+      if (completes) justDone.mark(task.id, { undoId, quiet: keepPage });
+      else justDone.forget(task.id, keepPage);
+    },
+    [justDone],
   );
 
   /**
@@ -186,6 +221,7 @@ export function useTaskActions({
       const ref: TaskRef = { id: parent.id, title: parent.title, status: "todo" };
       showToast({
         message: t("toast.parentReady", { title: parent.title }),
+        key: `task:${parent.id}:parent`,
         actionLabel: t("toast.completeParent"),
         undoable: false,
         onAction: () =>
@@ -195,10 +231,11 @@ export function useTaskActions({
               const result = await callAction(() => setStatusAction(parent.id, "done"));
               if (result.ok) {
                 if (result.data.changed)
-                  showUndo(
-                    t("toast.done", { title: parent.title }),
-                    result.data.auditId,
-                    parent.title,
+                  settle(
+                    parent,
+                    true,
+                    showUndo(t("toast.done", { title: parent.title }), result.data.auditId, parent),
+                    false,
                   );
               } else fail(result, ref);
               resolve();
@@ -206,7 +243,7 @@ export function useTaskActions({
           ),
       });
     },
-    [apply, showToast, showUndo, fail, t],
+    [apply, showToast, showUndo, settle, fail, t],
   );
 
   /**
@@ -226,38 +263,66 @@ export function useTaskActions({
     [router, drawer, showToast, t, evidenceText],
   );
 
+  /**
+   * The one rule for every way a task gets done (UX-037, UX-D1): the tick, the "Erledigt" button, E, the
+   * "⋯" menu. Open subtasks open the
+   * drawer (R29); everything else runs `go` at once, without a question (its row then stays crossed out
+   * with an inline "Rückgängig"). Missing evidence (photo, attachment) is refused by the server and opens
+   * the drawer (`fail`). Returns whether `go` ran, so a caller announces a move only once it happens.
+   */
+  const whenDone = useCallback(
+    (task: TaskRef, go: () => void): boolean => {
+      // A parent with open subtasks can't be done yet (ADR 0021 done gate): nothing the server would
+      // refuse anyway; its drawer opens on the subtasks with a short hint (R29).
+      if ((task.openSubtasks ?? 0) > 0) {
+        openForSubtasks(task);
+        return false;
+      }
+      go();
+      return true;
+    },
+    [openForSubtasks],
+  );
+
+  /**
+   * One change with its optimistic patch and undo toast. `status`: the call changes the task's status
+   * (`done` when it completes it): with `doneLeavesList` it keeps the page as it is, and a completed task's
+   * row stays crossed out with an inline "Rückgängig".
+   */
   const run = useCallback(
     (
       patch: OptimisticPatch | null,
       task: TaskRef,
-      call: () => Promise<Result>,
+      call: (options: PageRefresh) => Promise<Result>,
       success: string,
+      status: "done" | "other" | null = null,
+      secondary?: Toast["secondary"],
     ) => {
+      const keepPage = quiet && status !== null;
       startTransition(async () => {
         if (patch) apply?.(patch);
-        const result = await callAction(call);
+        const result = await callAction(() => call({ refresh: !keepPage }));
         if (result.ok) {
-          if (result.data.changed) showUndo(success, result.data.auditId, task.title);
+          if (result.data.changed) {
+            const undoId = showUndo(
+              // A permit's own apply task filed its permit with it (SAI8): the toast says so.
+              result.data.permitFiled
+                ? `${success} · ${t("toast.permitFiled", { permit: result.data.permitFiled })}`
+                : success,
+              result.data.auditId,
+              task,
+              keepPage,
+              secondary,
+            );
+            if (status !== null) settle(task, status === "done", undoId, keepPage);
+          }
           if (result.data.parentReady) offerParent(result.data.parentReady);
           return;
         }
         fail(result, task);
       });
     },
-    [apply, showUndo, fail, offerParent],
-  );
-
-  const move = useCallback(
-    (task: TaskRef, column: BoardColumn, afterId: string | null) =>
-      run(
-        { kind: "move", id: task.id, column, afterId },
-        task,
-        () => moveCard(task.id, column, { after: afterId }, { eventId: scopeEventId ?? null }),
-        column === "done"
-          ? t("toast.done", { title: task.title })
-          : t("toast.moved", { title: task.title, column: t(`columns.${column}`) }),
-      ),
-    [run, scopeEventId, t],
+    [apply, quiet, showUndo, settle, fail, offerParent, t],
   );
 
   const assign = useCallback(
@@ -280,58 +345,6 @@ export function useTaskActions({
     [run, staff, t],
   );
 
-  /**
-   * Drag and drop onto another swimlane in a different column: one gesture, two server calls (move,
-   * then assign), one toast whose "Rückgängig" reverts both.
-   */
-  const moveAndAssign = useCallback(
-    (task: TaskRef, column: BoardColumn, afterId: string | null, staffMemberId: string | null) => {
-      const person = staff.find((s) => s.id === staffMemberId) ?? null;
-      startTransition(async () => {
-        apply?.({ kind: "move", id: task.id, column, afterId });
-        apply?.({
-          kind: "assign",
-          id: task.id,
-          assigneeId: person?.id ?? null,
-          assigneeName: person?.displayName ?? null,
-        });
-        const moved = await callAction(() =>
-          moveCard(task.id, column, { after: afterId }, { eventId: scopeEventId ?? null }),
-        );
-        if (!moved.ok) return fail(moved, task);
-        const assigned = await callAction(() => assignCard(task.id, staffMemberId));
-        if (!assigned.ok) return fail(assigned, task);
-        const audits = [assigned.data.auditId, moved.data.auditId].filter((id) => id !== null);
-        const message = person
-          ? t("toast.assignedMoved", {
-              title: task.title,
-              name: person.displayName,
-              column: t(`columns.${column}`),
-            })
-          : t("toast.unassignedMoved", { title: task.title, column: t(`columns.${column}`) });
-        if (audits.length === 0) return;
-        showToast({
-          message,
-          actionLabel: t("toast.undo"),
-          onAction: async () => {
-            // newest change first, so each undo still finds the state it expects
-            let failure: string | null = null;
-            for (const auditId of audits) {
-              const result = await callAction(() => undoChange(auditId));
-              if (!result.ok) {
-                failure = result.error;
-                break;
-              }
-            }
-            if (failure) showError(errorText(failure));
-            else showToast({ message: t("toast.revertedTitle", { title: task.title }) });
-          },
-        });
-      });
-    },
-    [apply, staff, scopeEventId, fail, showToast, showError, t, errorText],
-  );
-
   const setStatus = useCallback(
     (
       task: TaskRef,
@@ -342,26 +355,18 @@ export function useTaskActions({
         run(
           { kind: "status", id: task.id, status },
           task,
-          () => setStatusAction(task.id, status, input),
+          (options) => setStatusAction(task.id, status, input, options),
           status === "done"
             ? t("toast.done", { title: task.title })
-            : status === "todo" && (task.status === "done" || task.status === "skipped")
+            : status === "todo" && finishedNow(task)
               ? t("toast.reopened", { title: task.title })
               : t("toast.status", { title: task.title, status: tTasks(`status.${status}`) }),
+          status === "done" ? "done" : "other",
         );
       if (status !== "done") return go();
-      // A parent with open subtasks can't be done yet (ADR 0021 done gate): no question the server would
-      // refuse anyway; its drawer opens on the subtasks with a short hint (R29).
-      if ((task.openSubtasks ?? 0) > 0) return openForSubtasks(task);
-      if (!confirmDone) return go();
-      void confirm({
-        title: t("confirmDone.title"),
-        description: t("confirmDone.description", { title: task.title }),
-        confirmLabel: t("confirmDone.confirm"),
-        cancelLabel: t("confirmDone.cancel"),
-      }).then((ok) => ok && go());
+      whenDone(task, go);
     },
-    [run, t, tTasks, confirmDone, confirm, openForSubtasks],
+    [run, t, tTasks, whenDone],
   );
 
   /** "Zurückstellen": hides the task from due lists until `until`; the toast offers undo. */
@@ -387,14 +392,19 @@ export function useTaskActions({
     [run, t],
   );
 
-  /** "Löschen" (UT2-13): no question first; the toast offers undo. */
+  /**
+   * "Löschen" (UT2-13): no question first; the toast offers undo, and `secondary` a second action (the drawer's
+   * "Auch aus künftigen Terminen entfernen", ADR 0025).
+   */
   const remove = useCallback(
-    (task: TaskRef) =>
+    (task: TaskRef, secondary?: Toast["secondary"]) =>
       run(
         { kind: "remove", id: task.id },
         task,
         () => deleteCard(task.id),
         t("toast.deleted", { title: task.title }),
+        null,
+        secondary,
       ),
     [run, t],
   );
@@ -433,7 +443,7 @@ export function useTaskActions({
               ? t("toast.unnestedFrom", { title: task.title, parent: from.title })
               : t("toast.unnested", { title: task.title }),
           result.data.auditId,
-          task.title,
+          task,
         );
       });
     },
@@ -443,9 +453,7 @@ export function useTaskActions({
   return {
     pending,
     setParent,
-    move,
     assign,
-    moveAndAssign,
     setStatus,
     snooze,
     unsnooze,
@@ -464,6 +472,8 @@ type Result =
         auditId: string | null;
         /** Status changes: the parent whose subtasks are all finished now (ADR 0021). */
         parentReady?: { id: string; title: string } | null;
+        /** Done on a permit's own apply task: the permit it marked "Beantragt" (SAI8). */
+        permitFiled?: string | null;
       };
     }
   | { ok: false; error: string; detail?: string[]; count?: number };

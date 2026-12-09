@@ -1,5 +1,6 @@
 import "server-only";
-import { type HealthDimensions, type HealthLevel, teamHealth } from "@marktwerk/core";
+import { businessDate, type HealthDimensions, type HealthLevel, teamHealth } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   dutyRole,
   event,
@@ -11,7 +12,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, asc, count, eq, gte, lt, lte, ne, type SQL, sql } from "drizzle-orm";
 import { cache } from "react";
-import { todayIn } from "@/lib/format";
 import {
   escapeLike,
   escapeRegex,
@@ -22,6 +22,7 @@ import {
 } from "@/lib/search-query";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
+import { foldSql } from "../search-fold";
 import { eventMoneyHealthFor } from "./finance";
 import { permitSummaryByEvent } from "./permits";
 import { taskSummaryByEvent } from "./tasks";
@@ -71,13 +72,10 @@ function where(actor: Actor, f: EventFilters, withType = true): SQL {
  */
 export type EventSearchMode = "wordStarts" | "words" | "typos";
 
-/** Folds umlauts and accents like the palette: "koln" finds Köln. */
-function fold(column: SQL): SQL {
-  return sql`translate(lower(${column}), 'äöüßéèêáàâóòôíìîúùûç', 'aousseeeaaaoooiiiuuuc')`;
-}
-
 function searchWhere(tokens: string[], mode: EventSearchMode): SQL {
-  const haystack = fold(
+  // Folded exactly like the query words (`tokenize`), so "Düsseldorf", "Bauernmarkt" and "Messe" match as
+  // typed (AU24).
+  const haystack = foldSql(
     sql`concat_ws(' ', ${event.name}, ${venue.city}, ${venue.name}, to_char(${event.startsOn}, 'DD.MM.YYYY'))`,
   );
   const has = (t: string) => sql`${haystack} like ${`%${escapeLike(t)}%`}`;
@@ -162,7 +160,7 @@ export async function listEvents(actor: Actor, filters: EventFilters) {
     .leftJoin(eventPreset, eq(eventPreset.id, event.presetId))
     .where(where(actor, filters))
     .orderBy(asc(event.startsOn), asc(event.name));
-  const dims = await dimensionHealth(actor, rows, todayIn());
+  const dims = await dimensionHealth(actor, rows, businessDate());
   return rows.map((r) => ({
     ...r,
     health: healthOf(r.status, r.duties, required, dims.get(r.id)),
@@ -213,7 +211,7 @@ async function dimensionHealth(
 ): Promise<Map<string, Dimensions>> {
   const ids = events.map((e) => e.id);
   const [permits, tasks, money] = await Promise.all([
-    permitSummaryByEvent(events, today),
+    permitSummaryByEvent(actor, events, today),
     taskSummaryByEvent(actor, ids, today),
     eventMoneyHealthFor(actor, ids, today),
   ]);
@@ -288,7 +286,7 @@ export async function listSeasons(actor: Actor): Promise<number[]> {
 
 /** One event with everything the header and the Überblick tab need. Null if not visible. */
 export const getEvent = cache(async (actor: Actor, id: string) => {
-  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  if (!isUuid(id)) return null;
   // Not `db.query.event.findFirst`: the relational API aliases the table as "event", and the
   // `exists (…)` of visibleEvents() for field users references "app"."event", which then fails to resolve.
   const [found] = await db
@@ -328,7 +326,7 @@ export const getEvent = cache(async (actor: Actor, id: string) => {
     await dimensionHealth(
       actor,
       [{ id, startsOn: found.startsOn, endsOn: found.endsOn }],
-      todayIn(),
+      businessDate(),
     )
   ).get(id);
   return {
@@ -350,7 +348,7 @@ export type EventDetail = NonNullable<Awaited<ReturnType<typeof getEvent>>>;
  * length, Zeitplan and prices. Null when the event is gone or not visible to the person.
  */
 export async function getPresetSource(actor: Actor, id: string) {
-  if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
+  if (!isUuid(id)) return null;
   const [row] = await db
     .select({
       id: event.id,

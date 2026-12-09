@@ -1,8 +1,9 @@
 "use client";
 
-import { eventDateRange, isEventDateInRange } from "@marktwerk/core";
+import { businessDate, eventDateRange, isEventDateInRange } from "@marktwerk/core";
 import {
   BellRing,
+  CalendarClock,
   ChevronRight,
   CircleAlert,
   Megaphone,
@@ -16,19 +17,18 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { moveToDate, previewMove, undoMove } from "@/app/(app)/veranstaltungen/[id]/actions";
 import { HolidayNote } from "@/components/events/candidate-notes";
-import { formatPermitTitle } from "@/components/permits/permit-title";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import {
   formatDateShort,
   formatDateShortYear,
   formatDateWithWeekday,
   formatWeek,
-  todayIn,
 } from "@/lib/format";
 import type { EventSchedulePreview } from "@/server/services/event-details";
 
@@ -37,7 +37,8 @@ type ShiftRow = EventSchedulePreview["shifting"][number];
 /**
  * "Verschieben" (decided 2026-10-21): pick a new first day; the duration stays and the named dates are
  * recomputed. The preview shows old → new, the event's and the season's tasks that move, the tasks that stay,
- * who is told, the permits whose "Antrag bis" stays (UX-046, UX-D3 open) and the same hints as the generation
+ * who is told, the permits whose "Antrag bis" follows the date and those whose hand-set one stays (UX-046, UX-D3) and
+ * the same hints as the generation
  * (holiday, venue booked). Hints never block; undo via toast. A preview taken before someone else moved the
  * event is dropped (the page refreshes and the preview loads again from the new date).
  */
@@ -66,14 +67,17 @@ export function MoveDialog({
   const [loading, startLoading] = useTransition();
   const [pending, startTransition] = useTransition();
   const latest = useRef("");
-  const range = eventDateRange(todayIn());
+  const range = eventDateRange(businessDate());
 
+  const tErrors = useTranslations("errors");
   const errorText = (code: string) =>
-    code === "out_of_range"
-      ? t("errors.out_of_range", { from: range.min.slice(0, 4), to: range.max.slice(0, 4) })
-      : t.has(`errors.${code}` as never)
-        ? t(`errors.${code}` as never)
-        : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : code === "out_of_range"
+        ? t("errors.out_of_range", { from: range.min.slice(0, 4), to: range.max.slice(0, 4) })
+        : t.has(`errors.${code}` as never)
+          ? t(`errors.${code}` as never)
+          : t("errors.generic");
   const fail = (code: string) => setError({ code, text: errorText(code) });
   /** Only a wrong date marks the field invalid; a failed request or a stale preview does not. */
   const dateInvalid = error?.code === "out_of_range" || error?.code === "invalid_date";
@@ -106,13 +110,13 @@ export function MoveDialog({
       return;
     }
     // A typo such as 9999 is answered here, without a server round trip (UX-041).
-    if (!isEventDateInRange(next, todayIn())) {
+    if (!isEventDateInRange(next, businessDate())) {
       setPreview(null);
       fail("out_of_range");
       return;
     }
     startLoading(async () => {
-      const result = await previewMove(eventId, next);
+      const result = await callAction(() => previewMove(eventId, next));
       if (latest.current !== next) return; // a newer date was picked meanwhile
       if (!result.ok) {
         setPreview(null);
@@ -131,7 +135,7 @@ export function MoveDialog({
     if (!preview) return;
     const to = preview.to.startsOn;
     startTransition(async () => {
-      const result = await moveToDate(eventId, to, startsOn);
+      const result = await callAction(() => moveToDate(eventId, to, startsOn));
       if (!result.ok) {
         // A concurrent move: the old preview must not be confirmed again (the page refreshes and the
         // preview loads again from the new first day, with this note kept).
@@ -142,12 +146,12 @@ export function MoveDialog({
         return;
       }
       onOpenChange(false);
-      const { tasksShifted, seasonTasksShifted, confirmationsReset, resetShifts } = result.data;
+      const { tasksShifted, permitsShifted, confirmationsReset, resetShifts } = result.data;
       showToast({
         message: [
           t("moved", { date: formatDateShort(to, locale) }),
           ...(tasksShifted > 0 ? [t("movedTasks", { count: tasksShifted })] : []),
-          ...(seasonTasksShifted > 0 ? [t("movedSeasonTasks", { count: seasonTasksShifted })] : []),
+          ...(permitsShifted > 0 ? [t("movedPermits", { count: permitsShifted })] : []),
           ...(confirmationsReset > 0
             ? [t("movedConfirmations", { count: confirmationsReset })]
             : []),
@@ -155,7 +159,7 @@ export function MoveDialog({
         actionLabel: t("undo"),
         onAction: async () => {
           // The undo also confirms again the shifts this move set back to angefragt.
-          const undone = await undoMove(eventId, to, startsOn, resetShifts);
+          const undone = await callAction(() => undoMove(eventId, to, startsOn, resetShifts));
           if (undone.ok)
             showToast({ message: t("reverted", { date: formatDateShort(startsOn, locale) }) });
           else showError(errorText(undone.error));
@@ -167,7 +171,7 @@ export function MoveDialog({
   const check = preview?.check;
   // Years appear as soon as any date shown is not in the current year (a move across New Year, or
   // a season in 2027): "Sa 13.03. → Fr 20.11." would be ambiguous. Passing "" as today makes every date carry its year.
-  const thisYear = todayIn().slice(0, 4);
+  const thisYear = businessDate().slice(0, 4);
   const showYear =
     !!preview &&
     [
@@ -177,7 +181,7 @@ export function MoveDialog({
       preview.to.endsOn,
       ...preview.anchors.flatMap((a) => [a.from, a.to]),
       ...preview.shifting.flatMap((s) => [s.from, s.to]),
-      ...preview.seasonShifting.flatMap((s) => [s.from, s.to]),
+      ...preview.permitsMoving.flatMap((p) => [p.from, p.to]),
       ...preview.permitsKept.map((p) => p.applyBy),
     ].some((d) => d != null && d.slice(0, 4) !== thisYear);
   const short = (d: string) =>
@@ -186,8 +190,7 @@ export function MoveDialog({
     r.startsOn === r.endsOn
       ? formatDateWithWeekday(r.startsOn, locale)
       : `${formatDateWithWeekday(r.startsOn, locale)} – ${formatDateWithWeekday(r.endsOn, locale)}`;
-  const seasonOverdue = preview?.seasonShifting.filter((s) => s.overdue).length ?? 0;
-  const overdueAfter = (preview?.tasksOverdueAfter ?? 0) + seasonOverdue;
+  const overdueAfter = preview?.tasksOverdueAfter ?? 0;
   const keptTotal = preview ? preview.kept.manual + preview.kept.noRule : 0;
   const hints =
     (overdueAfter > 0 ? 1 : 0) +
@@ -302,22 +305,6 @@ export function MoveDialog({
                     short={short}
                   />
                 )}
-                {preview.seasonShifting.length > 0 && (
-                  <>
-                    <p className="text-small">
-                      <span className="font-semibold">
-                        {t("seasonShifting", { count: preview.seasonShifting.length })}
-                      </span>{" "}
-                      <span className="text-muted-foreground">{t("seasonShiftingNote")}</span>
-                    </p>
-                    <ShiftList
-                      rows={preview.seasonShifting}
-                      summary={t("seasonShow", { count: preview.seasonShifting.length })}
-                      caption={t("seasonCaption")}
-                      short={short}
-                    />
-                  </>
-                )}
                 {preview.tasksShifting > 0 && (
                   <p className="flex items-start gap-1.5 text-foreground-2 text-small">
                     <BellRing aria-hidden className="mt-0.5 size-3.5 shrink-0" />
@@ -344,6 +331,25 @@ export function MoveDialog({
                     {t("keptAfterEnd", { count: preview.kept.afterEnd })}
                   </li>
                 )}
+                {preview.permitsMoving.length > 0 && (
+                  <li data-permits-moving className="flex items-start gap-1.5 text-foreground-2">
+                    <CalendarClock aria-hidden className="mt-0.5 size-3.5 shrink-0" />
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      {t("permitsMoving", { count: preview.permitsMoving.length })}
+                      <ul className="list-disc pl-4">
+                        {preview.permitsMoving.map((p) => (
+                          <li key={p.id} className="break-words">
+                            {t("permitMoving", {
+                              title: p.title,
+                              from: p.from ? short(p.from) : "–",
+                              to: short(p.to),
+                            })}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  </li>
+                )}
                 {preview.permitsKept.length > 0 && (
                   <li className="flex items-start gap-1.5 text-status-warn">
                     <ShieldAlert aria-hidden className="mt-0.5 size-3.5 shrink-0" />
@@ -353,7 +359,7 @@ export function MoveDialog({
                         {preview.permitsKept.map((p) => (
                           <li key={p.id} className="break-words">
                             {t("permitKept", {
-                              title: formatPermitTitle(p.title, locale),
+                              title: p.title,
                               date: short(p.applyBy),
                             })}
                           </li>

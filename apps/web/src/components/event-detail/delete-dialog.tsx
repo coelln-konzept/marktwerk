@@ -11,6 +11,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateRangeYear } from "@/lib/format";
 import type { EventDeleteInfo } from "@/server/services/event-lifecycle";
 
@@ -18,7 +19,7 @@ type Info = EventDeleteInfo;
 
 const BLOCKER_KEYS = ["payables", "expenses", "shifts", "documents"] as const;
 /** What goes with the event, in the order of the list (UX-061); a zero count is left out. */
-const LOSS_KEYS = ["tasks", "permitLinks", "duties", "checklists"] as const;
+const LOSS_KEYS = ["tasks", "permitLinks", "permits", "duties", "checklists"] as const;
 
 /**
  * "Veranstaltung löschen" (product owner 2026-11-04): permanent, so a deliberate exception to "undo toasts
@@ -47,8 +48,13 @@ export function DeleteDialog({
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  const tErrors = useTranslations("errors");
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 
   // Every time the dialog opens it asks the server again and starts with an empty field.
   // biome-ignore lint/correctness/useExhaustiveDependencies: reload only when opening
@@ -58,7 +64,7 @@ export function DeleteDialog({
     setInfo(null);
     setTyped("");
     setError(null);
-    void loadDeleteInfo(eventId).then((result) => {
+    void callAction(() => loadDeleteInfo(eventId)).then((result) => {
       if (!current) return;
       if (result.ok) setInfo(result.data);
       else setError(errorText(result.error));
@@ -96,13 +102,7 @@ export function DeleteDialog({
     if (!info || !matches || blocked.length > 0) return;
     setError(null);
     startTransition(async () => {
-      let result: Awaited<ReturnType<typeof removeEvent>>;
-      try {
-        result = await removeEvent(eventId, typed);
-      } catch {
-        setError(t("errors.generic"));
-        return;
-      }
+      const result = await callAction(() => removeEvent(eventId, typed));
       if (!result.ok) {
         if (result.error === "blocked" && result.blockers) {
           setInfo({ ...info, blockers: result.blockers });

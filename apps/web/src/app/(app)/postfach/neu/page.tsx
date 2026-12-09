@@ -1,7 +1,7 @@
+import { businessDate } from "@marktwerk/core";
 import { getTranslations } from "next-intl/server";
 import { NewMailView } from "@/components/postfach/new-mail-view";
 import { Page, PageHeader } from "@/components/shell/page";
-import { todayIn } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { loadMailDemo } from "@/server/postfach/demo-mail";
 import { requirePermission } from "@/server/session";
@@ -13,7 +13,7 @@ export default async function NewMailPage({ searchParams }: PageProps<"/postfach
   const t = await getTranslations("postfach");
   const sp = await searchParams;
   const str = (v: string | string[] | undefined) => (typeof v === "string" ? v : null);
-  const { mail, plan } = await loadMailDemo(actor, todayIn());
+  const { mail, plan } = await loadMailDemo(actor, businessDate());
   const an = str(sp.an);
   return (
     <Page crumbs={[{ label: t("title"), href: "/postfach" }, { label: t("nav.new") }]}>

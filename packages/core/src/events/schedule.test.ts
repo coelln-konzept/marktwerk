@@ -7,7 +7,6 @@ import {
   rowsForDay,
   type ScheduleRow,
   sameSchedule,
-  scheduleFromTimes,
   scheduleSummary,
   sortSchedule,
   validateSchedule,
@@ -41,68 +40,6 @@ describe("DEFAULT_SCHEDULE", () => {
     (copy[0] as ScheduleRow).from = "05:00";
     expect(DEFAULT_SCHEDULE[0]?.from).toBe("06:00");
     expect(Object.isFrozen(DEFAULT_SCHEDULE[0])).toBe(true);
-  });
-});
-
-describe("scheduleFromTimes", () => {
-  it("migrates the usual times to the three default-shaped rows", () => {
-    expect(
-      scheduleFromTimes({ setup: "05:00", open: "08:00", close: "16:00", teardown: "18:00" }),
-    ).toEqual([
-      row("vendors", "setup", "first", "05:00", "08:00"),
-      openEach,
-      row("vendors", "teardown", "last", "16:00", "18:00"),
-    ]);
-  });
-
-  it("leaves out windows of zero length", () => {
-    expect(
-      scheduleFromTimes({ setup: "08:00", open: "08:00", close: "16:00", teardown: "16:00" }),
-    ).toEqual([openEach]);
-  });
-
-  it("turns a setup after opening (multi-day: set up the day before) into a before row", () => {
-    expect(
-      scheduleFromTimes({ setup: "14:00", open: "10:00", close: "18:00", teardown: "20:00" }),
-    ).toEqual([
-      row("vendors", "setup", "before", "14:00", "23:59"),
-      row("visitors", "open", "each", "10:00", "18:00"),
-      row("vendors", "teardown", "last", "18:00", "20:00"),
-    ]);
-  });
-
-  it("falls back to the default value of each missing or malformed field", () => {
-    expect(scheduleFromTimes(null)).toEqual(defaultSchedule());
-    expect(scheduleFromTimes({})).toEqual(defaultSchedule());
-    expect(scheduleFromTimes({ setup: "", open: "7:00", close: null, teardown: "24:00" })).toEqual(
-      defaultSchedule(),
-    );
-    expect(scheduleFromTimes({ open: "10:00" })).toEqual([
-      row("vendors", "setup", "first", "06:00", "10:00"),
-      row("visitors", "open", "each", "10:00", "16:00"),
-      teardownLast,
-    ]);
-  });
-
-  it("uses the default opening hours if open/close don't form a window", () => {
-    expect(
-      scheduleFromTimes({ setup: "05:00", open: "17:00", close: "09:00", teardown: "19:00" }),
-    ).toEqual([
-      row("vendors", "setup", "first", "05:00", "08:00"),
-      openEach,
-      row("vendors", "teardown", "last", "16:00", "19:00"),
-    ]);
-  });
-
-  it("always produces a valid Zeitplan", () => {
-    const inputs = [
-      { setup: "05:00", open: "08:00", close: "16:00", teardown: "18:00" },
-      { setup: "14:00", open: "10:00", close: "18:00", teardown: "20:00" },
-      { setup: "23:59", open: "10:00", close: "18:00", teardown: "18:00" },
-      { open: "17:00", close: "09:00" },
-      {},
-    ];
-    for (const input of inputs) expect(validateSchedule(scheduleFromTimes(input), 2)).toEqual([]);
   });
 });
 

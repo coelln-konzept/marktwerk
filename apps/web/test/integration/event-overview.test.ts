@@ -1,4 +1,4 @@
-import { type event, eventPermit, permit } from "@marktwerk/db/schema";
+import { type event, permit } from "@marktwerk/db/schema";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
@@ -21,24 +21,19 @@ afterAll(async () => {
   await db.$client.end();
 });
 
-async function requirePermit(
-  patch: Partial<typeof permit.$inferInsert> = {},
-  required = true,
-  eventId = ev.id,
-) {
+async function requirePermit(patch: Partial<typeof permit.$inferInsert> = {}, eventId = ev.id) {
   const [row] = await db
     .insert(permit)
     .values({
-      venueId: cat.venue.id,
+      scope: "event",
+      eventId,
       category: "city",
-      permitType: "water",
       title: "Wasser",
       season: 2026,
       ...patch,
     })
     .returning();
   if (!row) throw new Error("no permit");
-  await db.insert(eventPermit).values({ eventId, permitId: row.id, required });
   return row;
 }
 
@@ -211,17 +206,15 @@ describe("getEventOverview: permits", () => {
       applyBy: "2026-10-01",
       expectedDecisionOn: "2026-10-05",
     });
-    await requirePermit({ title: "Offen", status: "not_started" });
+    await requirePermit({ title: "Offen", status: "open" });
     // Not filed, but the apply-by date lies beyond the permit horizon (30 days): not due yet.
     await requirePermit({
       title: "Noch nicht fällig",
-      status: "not_started",
+      status: "open",
       applyBy: "2027-05-01",
     });
-    await requirePermit({ title: "Optional", status: "not_started" }, false);
     await requirePermit({ title: "Nicht nötig", status: "not_required" });
-    await requirePermit({ title: "Abgelöst", status: "superseded" });
-    await requirePermit({ title: "Archiviert", status: "not_started", archivedAt: new Date() });
+    await requirePermit({ title: "Archiviert", status: "open", archivedAt: new Date() });
 
     const { permits } = await getEventOverview(owner, ev, TODAY);
     expect(permits?.progress).toEqual({ granted: 1, total: 5 });
@@ -238,7 +231,7 @@ describe("getEventOverview: permits", () => {
 
   it("only looks at this event's permits", async () => {
     const other = await insertEvent(cat, "Anderer Markt", "2026-11-21");
-    await requirePermit({ title: "Fremd", status: "not_started" }, true, other.id);
+    await requirePermit({ title: "Fremd", status: "open" }, other.id);
     const { permits } = await getEventOverview(owner, ev, TODAY);
     expect(permits).toMatchObject({ missing: [], progress: { granted: 0, total: 0 } });
   });

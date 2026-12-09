@@ -25,7 +25,6 @@
       "type": "Art",
       "venue": "Ort",
       "status": "Status",
-      "effort": "Aufwand",
       "actions": "Aktionen"
     },
     "preview": "Vorschau: {name}",

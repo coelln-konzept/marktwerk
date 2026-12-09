@@ -29,17 +29,19 @@ import {
 import { SimilarHint, useSimilar } from "@/components/contacts/similar-hint";
 import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
 import { useShell } from "@/components/shell/shell-context";
+import { useSafeAction } from "@/components/shell/use-safe-action";
 import { Button } from "@/components/ui/button";
 import { FORM_SECTION, FORM_SECTION_TITLE } from "@/components/ui/form-section";
 import { Input } from "@/components/ui/input";
 import { Label, OptionalMark } from "@/components/ui/label";
 import { DiscardBar, useBeforeUnload } from "@/components/ui/leave-guard";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
 import { RecordPicker } from "@/components/ui/record-picker";
 import { formatLength } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { VenueFormValues } from "./defaults";
-import { fieldOfVenueError, SELECT_CLASS, useErrorText } from "./shared";
+import { fieldOfVenueError, useErrorText } from "./shared";
 
 const KINDS = VENUE_KINDS;
 
@@ -53,7 +55,7 @@ export function VenueForm({
   initial,
   landowners,
   rowLengthCm = 0,
-  canSetNeeds = false,
+  canSetNeeds: _canSetNeeds = false,
 }: {
   /** Set when editing; without it the form creates a venue. */
   venueId?: string;
@@ -71,6 +73,7 @@ export function VenueForm({
   const locale = useLocale();
   const router = useRouter();
   const { showToast } = useShell();
+  const safe = useSafeAction();
   const errorText = useErrorText();
   const [pending, startTransition] = useTransition();
   const uid = useId();
@@ -206,9 +209,11 @@ export function VenueForm({
       lng: lngValue,
     };
     startTransition(async () => {
-      const result = editing
-        ? await updateVenueAction(venueId, input)
-        : await createVenueAction(input);
+      const result = await safe(async () =>
+        editing ? await updateVenueAction(venueId, input) : await createVenueAction(input),
+      );
+      // Offline or a server error: the toast says so, the form keeps what was typed (UX-007).
+      if (!result) return;
       if (!result.ok) {
         fail(result.error);
         // Archived or gone while the form was open: nothing to edit any more.
@@ -223,15 +228,7 @@ export function VenueForm({
           message: tf(editing ? "saved" : "created", { name: name.trim() || derivedName }),
         });
       }
-      // A new Ort, or one that changed between Städtisch and Privat, asks what it needs (Fahrplan R30).
-      const needs = !canSetNeeds
-        ? null
-        : !editing
-          ? "neu"
-          : kind !== initial.kind && "changed" in result.data && result.data.changed
-            ? "art"
-            : null;
-      router.push(`/orte/${id}${needs ? `?bedarf=${needs}` : ""}` as never);
+      router.push(`/orte/${id}` as never);
     });
   }
 

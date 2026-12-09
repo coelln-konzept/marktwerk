@@ -1,9 +1,9 @@
+import { businessDate } from "@marktwerk/core";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { ObligationForm } from "@/components/company/obligation-form";
 import { Page, PageHeader } from "@/components/shell/page";
-import { todayIn } from "@/lib/format";
 import {
   getObligation,
   legalIntervals,
@@ -16,7 +16,7 @@ import { requirePermission } from "@/server/session";
 export async function generateMetadata({
   params,
 }: PageProps<"/firma/pflichten/[id]/bearbeiten">): Promise<Metadata> {
-  const found = await getObligation((await params).id, todayIn());
+  const found = await getObligation((await params).id, businessDate());
   return { title: found?.obligation.title ?? (await getTranslations("company.form"))("editTitle") };
 }
 
@@ -25,7 +25,7 @@ export default async function EditObligationPage({
 }: PageProps<"/firma/pflichten/[id]/bearbeiten">) {
   await requirePermission("company", "write");
   const { id } = await params;
-  const today = todayIn();
+  const today = businessDate();
   const found = await getObligation(id, today);
   if (!found || found.archived) notFound();
   const o = found.obligation;
@@ -43,7 +43,7 @@ export default async function EditObligationPage({
   return (
     <Page
       crumbs={[
-        { label: t("title"), href: "/firma" },
+        // The area and its first tab are both "Pflichten": one crumb, not two.
         { label: t("obligations.title"), href: "/firma/pflichten" },
         { label: o.title, href: `/firma/pflichten/${o.id}` },
         { label: tf("editTitle") },

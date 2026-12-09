@@ -26,7 +26,6 @@ export const baseItem = (patch: Partial<TemplateItemFields> = {}): TemplateItemF
   requiresNote: false,
   requiresAttachment: false,
   isKey: false,
-  permitType: null,
   parentKey: null,
   approverDutyRoleId: null,
   ownDue: false,

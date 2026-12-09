@@ -13,8 +13,6 @@
       "today": "Overdue & today",
       "done": "Done"
     },
-    "doneRange": "last 14 days",
-    "emptyColumn": "No tasks",
     "showMore": "Show {count} more",
     "showMoreLeft": "Show {count} more ({left} left)",
     "showLess": "Show fewer",
@@ -60,50 +58,20 @@
     },
     "keys": {
       "title": "Keyboard",
-      "picked": "“{title}” picked up, column {column}, position {position} of {total}. Arrow keys move, Space drops, Escape cancels.",
-      "moved": "“{title}”: column {column}, position {position} of {total}.",
-      "cancelled": "Move cancelled.",
-      "dropped": "“{title}” moved to {column}.",
-      "banner": "“{title}” picked up",
-      "column": "change column",
-      "position": "position",
-      "space": "Space",
-      "drop": "drop",
-      "cancel": "cancel",
-      "pickUp": "Pick up a card (at the handle)",
-      "moveArrows": "Move the card",
-      "dropShort": "Drop the card",
-      "cancelShort": "Cancel moving",
       "markDone": "Mark done (on the card)",
       "openMenu": "Action menu (on the card)",
       "newTask": "New task",
-      "dropHere": "Drop here",
       "rowMove": "Next or previous row",
       "rowOpen": "Open the task",
       "rowTick": "Done or open again",
       "rowMenu": "Action menu"
     },
-    "mobileColumns": "Column",
     "card": {
       "actions": "Actions for “{title}”",
-      "grip": "Move “{title}”",
-      "gripHint": "Drag, or pick up with Space",
       "reopen": "Reopen “{title}”",
       "complete": "Mark “{title}” as done",
       "completeHint": "Mark as done (E)",
       "unassigned": "Unassigned"
-    },
-    "dnd": {
-      "roleDescription": "movable card",
-      "instructions": "Space picks the card up, arrow keys move it, Space drops it, Escape cancels. With a mouse or finger, drag the card straight to its place or onto a person.",
-      "start": "“{title}” picked up.",
-      "moveTo": "“{title}”: column {column}, position {position} of {total}.",
-      "assignTo": "“{title}”: assign to {name}.",
-      "unassignTo": "“{title}”: remove assignment.",
-      "assignMoveTo": "“{title}”: assign to {name}, column {column}, position {position} of {total}.",
-      "unassignMoveTo": "“{title}”: remove assignment, column {column}, position {position} of {total}.",
-      "noDrop": "“{title}”: cannot be dropped here.",
-      "cancelled": "Move cancelled."
     },
     "menu": {
       "open": "Open",
@@ -111,17 +79,13 @@
       "assignTo": "Assign to",
       "current": "Current",
       "unassign": "Assign to nobody",
-      "move": "Move to…",
       "status": "Status",
       "reopen": "Reopen",
       "done": "Done",
       "delete": "Delete"
     },
     "toast": {
-      "moved": "“{title}” moved to {column}",
       "assigned": "“{title}” assigned to {name}",
-      "assignedMoved": "“{title}” assigned to {name} and moved to {column}",
-      "unassignedMoved": "Assignment of “{title}” removed, moved to {column}",
       "unassigned": "Assignment of “{title}” removed",
       "done": "“{title}” done",
       "reopened": "“{title}” reopened",
@@ -138,20 +102,14 @@
       "completeParent": "Complete main task",
       "nested": "“{title}” is now a subtask of “{parent}”",
       "unnestedFrom": "“{title}” taken out of “{parent}”",
-      "unnested": "“{title}” is no longer a subtask"
-    },
-    "confirmDone": {
-      "title": "Task done?",
-      "description": "Mark “{title}” as done?",
-      "confirm": "Yes, done",
-      "cancel": "Cancel"
+      "unnested": "“{title}” is no longer a subtask",
+      "permitFiled": "permit “{permit}” marked as applied"
     },
     "errors": {
       "generic": "That didn't work. Please try again.",
       "not_found": "The task no longer exists or you cannot see it.",
       "invalid_input": "The input is not valid.",
       "invalid_status": "That status is not possible.",
-      "invalid_column": "That column does not exist.",
       "invalid_notify": "The notification does not fit the due date.",
       "invalid_staff": "This person cannot be assigned.",
       "invalid_event": "This event is not available.",
@@ -160,7 +118,8 @@
       "evidence_missing": "“{title}” can't be marked done yet: {what}.",
       "not_undoable": "This can no longer be undone.",
       "invalid_parent": "That can't be a subtask here (one level only, same event, parent still open).",
-      "conflict": "The task has changed since. Undo is no longer possible."
+      "conflict": "The task has changed since. Undo is no longer possible.",
+      "invalid_contact": "This contact no longer exists. Please choose another one."
     },
     "notify": {
       "legend": "Send notification to",
@@ -340,6 +299,66 @@
         "parent_closed": "“{parent}” is already done",
         "not_found": "the main task no longer exists or you can't see it",
         "other": "one level only, same event, main task open"
+      }
+    },
+    "import": {
+      "menu": "More checklist actions",
+      "open": "Import tasks …",
+      "title": "Import tasks",
+      "subtitle": "Take over tasks from a template or another date.",
+      "subtitleSource": "From: {source}",
+      "close": "Close",
+      "steps": "Steps",
+      "step1": "Source",
+      "step2": "Tasks",
+      "step3": "Preview",
+      "sourceLabel": "Where do the tasks come from?",
+      "kind": {
+        "master": "Master template",
+        "type": "Type template",
+        "market": "A market's template",
+        "event": "Another date"
+      },
+      "placeholder": {
+        "type": "Choose a type template …",
+        "market": "Search markets …",
+        "event": "Search dates …"
+      },
+      "none": "none yet",
+      "sourceHint": "Only what you tick in the next step is copied. What this date has already stays as it is.",
+      "selected": "{count, plural, =0 {Nothing selected} one {# task selected} other {# tasks selected}}",
+      "listCount": "{total, plural, one {# task} other {# tasks}}, {present} of them already here",
+      "selectAll": "Select all",
+      "clear": "Clear selection",
+      "empty": "This source has no tasks for this date.",
+      "present": "already here",
+      "subtasks": "{count, plural, one {# subtask} other {# subtasks}}",
+      "noDue": "no date",
+      "dueOn": "due {date}",
+      "dueNow": "due right away",
+      "previewIntro": "{count, plural, one {# task is} other {# tasks are}} created, due by the dates of this event:",
+      "overdue": "{count, plural, one {# task is} other {# tasks are}} due right away: the date has passed.",
+      "rulesTemplate": "The tasks then belong to the template: “Apply to events …” can update them later.",
+      "rulesEvent": "Title, description, timing (relative to the date) and subtasks are copied; assignees, status, comments and files are not.",
+      "cancel": "Cancel",
+      "back": "Back",
+      "next": "Next",
+      "toPreview": "On to the preview",
+      "confirm": "{count, plural, one {Import # task} other {Import # tasks}}",
+      "done": "{count, plural, one {# task} other {# tasks}} imported from “{source}”",
+      "undo": "Undo",
+      "undone": "Import undone ({count, plural, one {# task} other {# tasks}})",
+      "undoNothing": "Can no longer be undone: the tasks have already been worked on.",
+      "errors": {
+        "not_found": "This date no longer exists.",
+        "invalid_source": "This source no longer exists. Please choose another one.",
+        "no_published_version": "This template has no published version yet.",
+        "nothing_chosen": "Please tick at least one task.",
+        "already_present": "One of the tasks is here already by now. Please check the selection.",
+        "invalid_selection": "The selection no longer matches the source. Please check again.",
+        "network": "No connection. Please try again.",
+        "server": "The server did not answer. Please try again.",
+        "generic": "That didn't work. Please try again."
       }
     }
   },

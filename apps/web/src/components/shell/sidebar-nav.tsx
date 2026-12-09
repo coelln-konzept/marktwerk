@@ -1,10 +1,9 @@
 "use client";
 
-import { ChevronRight, PanelLeftClose } from "lucide-react";
+import { PanelLeftClose } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { UI_STATE_COOKIES, writeUiState } from "@/lib/ui-state";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { useShell } from "./shell-context";
 
@@ -15,8 +14,10 @@ export type NavEntry = {
   badge?: number;
   /** Spoken explanation of the badge (what the number counts). */
   badgeLabel?: string;
-  /** The section the entry stands for, when it links deeper into it (Team → /team/planung); defaults to `href`. */
-  section?: string;
+  /** Further pages that belong to this entry (it is marked current there too), e.g. a market's Vorlage. */
+  also?: string[];
+  /** Pages under `href` that belong to another entry (Einstellungen → Bibliothek is "Märkte & Vorlagen"). */
+  except?: string[];
 };
 
 /** A collapsible group of less frequent entries (Stammdaten). */
@@ -50,10 +51,15 @@ function tabStops(panel: HTMLElement): HTMLElement[] {
   );
 }
 
-function isActive(pathname: string, target: string) {
+function isUnder(pathname: string, target: string) {
   // An entry may link with a query (Genehmigungen → its work list); the page is what counts.
   const href = target.split("?")[0] ?? target;
   return href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
+}
+
+function isActive(pathname: string, item: NavEntry) {
+  if (item.except?.some((path) => isUnder(pathname, path))) return false;
+  return [item.href, ...(item.also ?? [])].some((path) => isUnder(pathname, path));
 }
 
 /** The icon of a link; it pulses while the page behind the link loads (so it must sit inside the Link). */
@@ -70,7 +76,7 @@ function NavIcon({ icon }: { icon: React.ReactNode }) {
 }
 
 function NavLink({ item, pathname }: { item: NavEntry; pathname: string }) {
-  const active = isActive(pathname, item.section ?? item.href);
+  const active = isActive(pathname, item);
   return (
     <Link
       href={item.href as never}
@@ -97,13 +103,15 @@ function NavLink({ item, pathname }: { item: NavEntry; pathname: string }) {
 /**
  * Labelled module navigation. Fixed 232 px column from 1024 px; below that it slides in over the page
  * from the top bar's menu button (a dialog while open: focus moves in and stays, Esc closes and hands
- * focus back; inert while closed). Five daily entries, then one collapsible group (Stammdaten) whose
- * state is remembered; it opens by itself when the current page is inside it.
+ * focus back; inert while closed). The daily entries, then one collapsible group (Stammdaten) whose
+ * state is remembered; it opens by itself when the current page is inside it. `bottom` entries
+ * (Einstellungen) sit at the foot of the navigation, right above the profile menu (UX-D12).
  */
 export function SidebarNav({
   brand,
   items,
   group,
+  bottom = [],
   navLabel,
   closeLabel,
   hideLabel,
@@ -112,6 +120,7 @@ export function SidebarNav({
   brand: string;
   items: NavEntry[];
   group: NavGroup | null;
+  bottom?: NavEntry[];
   navLabel: string;
   closeLabel: string;
   /** The button at the top right: hides the sidebar on wide screens, closes it on phones. */
@@ -121,10 +130,6 @@ export function SidebarNav({
   const pathname = usePathname();
   const { navOpen, setNavOpen, sidebarHidden, setSidebarHidden } = useShell();
   const groupId = useId();
-  const inGroup = group?.items.some((i) => isActive(pathname, i.href)) ?? false;
-  const [groupOpen, setGroupOpen] = useState(group?.defaultOpen ?? false);
-  // The group is collapsed but the page you are on is inside it: the group row says so.
-  const collapsedActive = inGroup && !groupOpen;
   const isDesktop = useIsDesktop();
   const mobileOpen = navOpen && !isDesktop;
   const panelRef = useRef<HTMLDivElement>(null);
@@ -132,10 +137,6 @@ export function SidebarNav({
   // Close the mobile navigation after navigating.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on route change only
   useEffect(() => setNavOpen(false), [pathname]);
-  // Arriving on a page of the group (link, palette, back button) shows where you are.
-  useEffect(() => {
-    if (inGroup) setGroupOpen(true);
-  }, [inGroup]);
 
   // Opening the panel moves focus in and keeps it there; Esc or closing hands it back to the menu button.
   useEffect(() => {
@@ -174,12 +175,6 @@ export function SidebarNav({
     };
   }, [mobileOpen, setNavOpen]);
 
-  function toggleGroup() {
-    const next = !groupOpen;
-    setGroupOpen(next);
-    writeUiState(UI_STATE_COOKIES.navMasterData, next);
-  }
-
   return (
     <>
       {navOpen && (
@@ -193,6 +188,8 @@ export function SidebarNav({
       )}
       {/* A labelled complementary landmark (a dialog while the phone panel is open), so the logo row is inside a landmark too. */}
       {/* biome-ignore lint/a11y/useAriaPropsSupportedByRole: a dialog only while the phone panel is open */}
+      {/* biome-ignore lint/a11y/noStaticElementInteractions: only listens for clicks on the links inside it */}
+      {/* biome-ignore lint/a11y/useKeyWithClickEvents: Enter on a link fires the same click */}
       <div
         ref={panelRef}
         tabIndex={-1}
@@ -201,6 +198,13 @@ export function SidebarNav({
         aria-modal={mobileOpen ? true : undefined}
         aria-label={navLabel}
         data-closed={navOpen ? undefined : ""}
+        // A tap on the entry of the page already shown (or the logo on the Übersicht) changes no route, so the
+        // route effect above never closes the phone panel: close it here (AU25).
+        onClick={(event) => {
+          const link = (event.target as Element).closest("a[href]");
+          if (link instanceof HTMLAnchorElement && link.pathname === window.location.pathname)
+            setNavOpen(false);
+        }}
         className={cn(
           "fixed inset-y-0 left-0 z-40 flex w-[232px] shrink-0 flex-col gap-0.5 border-sidebar-border border-r bg-sidebar px-2 py-3 text-sidebar-foreground transition-[transform,visibility] focus:outline-none max-lg:data-[closed]:invisible lg:sticky lg:top-0 lg:h-svh lg:translate-x-0 print:hidden",
           navOpen ? "translate-x-0" : "-translate-x-full",
@@ -251,41 +255,22 @@ export function SidebarNav({
             <NavLink key={item.href} item={item} pathname={pathname} />
           ))}
           {group && group.items.length > 0 && (
-            <div className="mt-3 flex flex-col gap-0.5 border-sidebar-border border-t pt-2">
-              <button
-                type="button"
-                onClick={toggleGroup}
-                aria-expanded={groupOpen}
-                aria-controls={groupId}
-                className={cn(
-                  "flex min-h-8 w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-1 text-left font-medium text-foreground-2 hover:bg-hover",
-                  collapsedActive &&
-                    "bg-card font-semibold text-foreground shadow-[0_0_0_1px_var(--border)]",
-                )}
-              >
-                <ChevronRight
-                  aria-hidden
-                  className={cn(
-                    "size-4 text-muted-foreground transition-transform",
-                    groupOpen && "rotate-90",
-                  )}
-                />
-                <span className="truncate">{group.label}</span>
-                {collapsedActive && (
-                  <>
-                    <span
-                      aria-hidden
-                      className="ml-auto size-1.5 shrink-0 rounded-full bg-accent-soft-foreground"
-                    />
-                    <span className="sr-only">{group.activeLabel}</span>
-                  </>
-                )}
-              </button>
-              <div id={groupId} className={cn("flex-col gap-0.5", groupOpen ? "flex" : "hidden")}>
+            <div className="mt-3 flex flex-col gap-0.5 border-sidebar-border border-t pt-2.5">
+              <div className="px-2 pb-1 font-medium text-muted-foreground text-tiny">
+                {group.label}
+              </div>
+              <div id={groupId} className="flex flex-col gap-0.5">
                 {group.items.map((item) => (
                   <NavLink key={item.href} item={item} pathname={pathname} />
                 ))}
               </div>
+            </div>
+          )}
+          {bottom.length > 0 && (
+            <div className="mt-auto flex flex-col gap-0.5 pt-3">
+              {bottom.map((item) => (
+                <NavLink key={item.href} item={item} pathname={pathname} />
+              ))}
             </div>
           )}
         </nav>

@@ -2,20 +2,24 @@ import {
   auditLog,
   checklist,
   document,
+  escalationLog,
   event,
   eventDuty,
-  eventPermit,
   expense,
+  marketPermitBlueprint,
+  notification,
   payable,
   permit,
   shift,
   task,
 } from "@marktwerk/db/schema";
-import { and, eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { and, eq, inArray } from "drizzle-orm";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
 import { deleteEvent, getEventDeleteInfo } from "@/server/services/event-lifecycle";
+import { createEventsFromPreset } from "@/server/services/events";
+import { setPermitStatus } from "@/server/services/permits";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { insertEvent, insertTask } from "../helpers/tasks";
 
@@ -54,17 +58,22 @@ describe("deleteEvent", () => {
       dutyRoleId: cat.roles.lead.id,
       staffMemberId: cat.staff.anna.id,
     });
-    const [p] = await db
-      .insert(permit)
-      .values({
-        venueId: cat.venue.id,
+    await db.insert(permit).values([
+      {
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
         season: 2026,
         category: "city",
-        permitType: "market_permit",
         title: "Marktgenehmigung",
-      })
-      .returning();
-    await db.insert(eventPermit).values({ eventId, permitId: p?.id as string });
+      },
+      {
+        scope: "event",
+        eventId,
+        season: 2026,
+        category: "city",
+        title: "Halteverbot",
+      },
+    ]);
 
     await expect(deleteEvent(owner, eventId, NAME)).resolves.toEqual({ name: NAME });
 
@@ -72,10 +81,44 @@ describe("deleteEvent", () => {
     expect(await db.select().from(task).where(eq(task.eventId, eventId))).toHaveLength(0);
     expect(await db.select().from(checklist).where(eq(checklist.eventId, eventId))).toHaveLength(0);
     expect(await db.select().from(eventDuty).where(eq(eventDuty.eventId, eventId))).toHaveLength(0);
-    expect(await db.select().from(eventPermit)).toHaveLength(0);
-    expect(await db.select().from(permit)).toHaveLength(1);
+    // Per-event permit cascades; market season permit stays.
+    const remainingPermits = await db.select().from(permit);
+    expect(remainingPermits.map((r) => r.title)).toEqual(["Marktgenehmigung"]);
     expect(await exists(other.id)).toBe(true);
     expect(await db.select().from(task).where(eq(task.id, kept.id))).toHaveLength(1);
+  });
+
+  it("leaves no notification or escalation row about the event or its tasks (AU44)", async () => {
+    const own = await insertTask({ title: "Plakate", eventId });
+    const other = await insertEvent(cat, "Anderer", "2026-11-15");
+    const kept = await insertTask({ title: "Bleibt", eventId: other.id });
+    const about = (subjectType: string, subjectId: string, recipient: string) => ({
+      recipientStaffMemberId: recipient,
+      reason: "overdue" as const,
+      subjectType,
+      subjectId,
+      title: "Überfällig",
+      dedupeKey: `t:${subjectType}:${subjectId}:${recipient}`,
+    });
+    await db
+      .insert(notification)
+      .values([
+        about("task", own.id, cat.staff.anna.id),
+        about("task", own.id, cat.staff.ben.id),
+        about("event", eventId, cat.staff.ben.id),
+        about("task", kept.id, cat.staff.anna.id),
+      ]);
+    await db.insert(escalationLog).values([
+      { subjectType: "task", subjectId: own.id, level: 2, dedupeKey: "e:own" },
+      { subjectType: "task", subjectId: kept.id, level: 2, dedupeKey: "e:kept" },
+    ]);
+
+    await deleteEvent(owner, eventId, NAME);
+
+    const left = await db.select().from(notification);
+    expect(left.map((n) => n.subjectId)).toEqual([kept.id]);
+    const logs = await db.select().from(escalationLog);
+    expect(logs.map((l) => l.subjectId)).toEqual([kept.id]);
   });
 
   it("writes the audit entry first, with a snapshot and the cascaded counts", async () => {
@@ -91,7 +134,7 @@ describe("deleteEvent", () => {
       name: NAME,
       startsOn: "2026-11-14",
       status: "planned",
-      cascaded: { tasks: 2, checklists: 0, duties: 0, permitLinks: 0 },
+      cascaded: { tasks: 2, checklists: 0, duties: 0, permits: 0 },
     });
   });
 
@@ -175,7 +218,7 @@ describe("deleteEvent", () => {
       startsOn: "2026-11-14",
       endsOn: "2026-11-14",
       blockers: { payables: 0, expenses: 0, shifts: 0, documents: 0 },
-      losses: { tasks: 0, permitLinks: 0, duties: 0, checklists: 0, notes: false },
+      losses: { tasks: 0, permitLinks: 0, permits: 0, duties: 0, checklists: 0, notes: false },
     });
   });
 
@@ -189,22 +232,19 @@ describe("deleteEvent", () => {
       dutyRoleId: cat.roles.lead.id,
       staffMemberId: cat.staff.anna.id,
     });
-    const [p] = await db
-      .insert(permit)
-      .values({
-        venueId: cat.venue.id,
-        season: 2026,
-        category: "city",
-        permitType: "market_permit",
-        title: "Marktgenehmigung",
-      })
-      .returning();
-    await db.insert(eventPermit).values({ eventId, permitId: p?.id as string });
+    await db.insert(permit).values({
+      scope: "event",
+      eventId,
+      season: 2026,
+      category: "city",
+      title: "Halteverbot",
+    });
     await db.update(event).set({ notes: "Schlüssel bei Herrn K." }).where(eq(event.id, eventId));
 
     expect((await getEventDeleteInfo(owner, eventId)).losses).toEqual({
       tasks: 3,
-      permitLinks: 1,
+      permitLinks: 0,
+      permits: 1,
       duties: 1,
       checklists: 1,
       notes: true,
@@ -222,5 +262,86 @@ describe("deleteEvent", () => {
     const manager = await createActor("manager");
     await deleteEvent(manager, eventId, NAME);
     expect(await exists(eventId)).toBe(false);
+  });
+});
+
+describe("deleteEvent cascades per-event permits and flags applied season permits (ADR 0026)", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-11-26T10:00:00+01:00"));
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  async function blueprints() {
+    await db.insert(marketPermitBlueprint).values([
+      {
+        presetId: cat.presets.flea.id,
+        category: "city",
+        title: "Standrohr",
+        scope: "per_season",
+        leadTimeDays: 120,
+      },
+      {
+        presetId: cat.presets.flea.id,
+        category: "city",
+        title: "Halteverbot",
+        scope: "per_event",
+        leadTimeDays: 21,
+      },
+    ]);
+  }
+  async function dates(...days: string[]) {
+    const made = await createEventsFromPreset(owner, cat.presets.flea.id, days);
+    return made.map((m) => m.id);
+  }
+  const eventName = async (id: string) =>
+    (await db.select({ name: event.name }).from(event).where(eq(event.id, id)))[0]?.name as string;
+
+  it("cascades per-event permits and flags an applied season permit with datesChangedAt", async () => {
+    await blueprints();
+    const [first] = (await dates("2031-05-18", "2031-06-15")) as [string, string];
+    const [seasonPermit] = await db.select().from(permit).where(eq(permit.scope, "market_season"));
+    expect(seasonPermit?.title).toBe("Standrohr");
+    await setPermitStatus(owner, seasonPermit?.id as string, "applied");
+
+    expect((await getEventDeleteInfo(owner, first)).losses.permits).toBe(1);
+    await deleteEvent(owner, first, await eventName(first));
+
+    // Per-event permit for `first` was deleted; second date's Halteverbot remains.
+    expect(await db.select().from(permit).where(eq(permit.eventId, first))).toHaveLength(0);
+    // Applied season permit is flagged for follow-up notification.
+    const [reloaded] = await db
+      .select()
+      .from(permit)
+      .where(eq(permit.id, seasonPermit?.id as string));
+    expect(reloaded?.datesChangedAt).not.toBeNull();
+  });
+
+  it("removes the notifications about the date's own permits it deletes; the season permit's stay (AU44)", async () => {
+    await blueprints();
+    const [first] = (await dates("2031-05-18", "2031-06-15")) as [string, string];
+    const [own] = await db.select().from(permit).where(eq(permit.eventId, first));
+    const [season] = await db.select().from(permit).where(eq(permit.scope, "market_season"));
+    const about = (subjectId: string, key: string) => ({
+      recipientStaffMemberId: cat.staff.anna.id,
+      reason: "permit_apply_by" as const,
+      subjectType: "permit",
+      subjectId,
+      title: "Frist",
+      dedupeKey: key,
+    });
+    await db
+      .insert(notification)
+      .values([about(own?.id as string, "p:own"), about(season?.id as string, "p:season")]);
+
+    await deleteEvent(owner, first, await eventName(first));
+
+    const left = await db
+      .select()
+      .from(notification)
+      .where(inArray(notification.dedupeKey, ["p:own", "p:season"]));
+    expect(left.map((n) => n.dedupeKey)).toEqual(["p:season"]);
   });
 });

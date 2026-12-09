@@ -1,9 +1,10 @@
+import { businessDate } from "@marktwerk/core";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { EventStatusBadge } from "@/components/events/event-status";
 import { AddressLink } from "@/components/ui/phone";
 import { Facts, Vorschau } from "@/components/ui/vorschau";
-import { formatDateRange, formatLength, todayIn } from "@/lib/format";
+import { formatDateRange, formatLength } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { getVenue, listVenueEvents } from "@/server/queries/venues";
 import { VenueKindBadge } from "./kinds";
@@ -15,7 +16,7 @@ export async function VenueVorschau({ id, closeHref }: { id: string; closeHref: 
   if (!venue) return null;
   const t = await getTranslations("venues");
   const locale = await getLocale();
-  const events = await listVenueEvents(actor, id, todayIn());
+  const events = await listVenueEvents(actor, id, businessDate());
   const next = events.upcoming.filter((e) => e.status !== "cancelled").slice(0, 3);
   return (
     <Vorschau

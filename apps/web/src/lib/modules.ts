@@ -20,36 +20,22 @@ export const HIDDEN_MODULES = {
   finance: true,
   /** Time estimates on tasks and templates (hours per card, column and event). Data stays; needed again with team allocation. */
   estimates: true,
-  /**
-   * The bell and Benachrichtigungen. Back with the company-wide notification center (decision
-   * 2026-10-22): owner and manager see every important item once, no team set-up needed.
-   */
-  notifications: false,
-  /**
-   * Only the bell in the top bar (user test 2026-11: "I don't even need the notification"). The
-   * Benachrichtigungen page stays reachable via Strg+K and the Übersicht's link.
-   */
-  notificationBell: true,
   /** The Aufgaben layer of the Kalender (user test 2026-11): the Kalender shows markets and deadlines only. */
   calendarTasks: true,
   /**
    * Kernaufgaben (user test 2026-11: reduce complexity, add back once needed): the star, the event's
-   * Kernaufgaben panel, the Board Matrix, the toggles in task and template drawers, and their head start
+   * Kernaufgaben panel, the toggles in task and template drawers, and their head start
    * in the due ranking. The `is_key` data stays.
    */
   keyTasks: true,
-  /**
-   * The global Board's sidebar entry (handwritten notes 2026-11: it adds nothing the Übersicht, the
-   * Veranstaltungen list and each event's Checkliste don't show). Nothing links to `/board` any more ("+ Neu
-   * → Aufgabe" and Strg+K open the new-task dialog on the Übersicht); the route still answers by URL.
-   */
-  globalBoard: true,
   /** Vendor booking (Buchung menu, "Buchung geschlossen" chip): Phase 2. */
   booking: true,
   /** PROTOTYPE on branch exp/stand-allocation: Postfach + Standplan (data in the browser only). */
   standplanPrototype: false,
-  /** Wissen's sidebar entry (cleanup 2026-11-10): the page is still a placeholder; the route answers by URL. */
+  /** Wissen's sidebar entry (cleanup 2026-11-10): the route shows "noch nicht freigeschaltet" (UX-D7). */
   knowledgeBase: true,
+  /** Task Mail/WhatsApp reminder settings: hidden until outbound delivery is wired. */
+  notifications: true,
 } as const;
 
 export type HiddenModule = keyof typeof HIDDEN_MODULES;
@@ -77,4 +63,53 @@ export function maskHealth(
     team: hide.staffPlanning ? null : health.team,
     money: hide.finance ? null : health.money,
   };
+}
+
+/**
+ * The routes of hidden modules (decision UX-D7, 2026-12-01). While its module is hidden, each route and every
+ * sub-route shows the one "noch nicht freigeschaltet" page (`/nicht-freigeschaltet/<area>`, rewritten in
+ * `next.config.ts`, so the address stays as typed). Flipping the module's flag above brings the route back.
+ */
+export const LOCKED_AREAS = {
+  finanzen: { module: "finance", path: "/finanzen" },
+  team: { module: "staffPlanning", path: "/team" },
+  wissen: { module: "knowledgeBase", path: "/wissen" },
+  rechtliches: { module: "staffPlanning", path: "/einstellungen/rechtliches" },
+} as const satisfies Record<string, { module: HiddenModule; path: string }>;
+
+export type LockedArea = keyof typeof LOCKED_AREAS;
+
+/** True for an area whose module is hidden right now. */
+export function isLockedArea(area: string, hide: ModuleHide = HIDDEN_MODULES): area is LockedArea {
+  return (
+    Object.hasOwn(LOCKED_AREAS, area) && hide[LOCKED_AREAS[area as LockedArea].module] === true
+  );
+}
+
+/** Rewrites for `next.config.ts`: every hidden area, with and without sub-routes, to its locked page. */
+export function lockedAreaRewrites(hide: ModuleHide = HIDDEN_MODULES) {
+  const topLevel = (Object.keys(LOCKED_AREAS) as LockedArea[])
+    .filter((area) => isLockedArea(area, hide))
+    .flatMap((area) => {
+      const { path } = LOCKED_AREAS[area];
+      const destination = `/nicht-freigeschaltet/${area}`;
+      return [
+        { source: path, destination },
+        { source: `${path}/:path*`, destination },
+      ];
+    });
+  const eventSubRoutes: { source: string; destination: string }[] = [];
+  if (hide.staffPlanning) {
+    eventSubRoutes.push({
+      source: "/veranstaltungen/:id/team",
+      destination: "/nicht-freigeschaltet/team",
+    });
+  }
+  if (hide.finance) {
+    eventSubRoutes.push({
+      source: "/veranstaltungen/:id/geld",
+      destination: "/nicht-freigeschaltet/finanzen",
+    });
+  }
+  return [...topLevel, ...eventSubRoutes];
 }

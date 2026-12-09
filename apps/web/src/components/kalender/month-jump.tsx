@@ -178,16 +178,6 @@ export function MonthJump({
                 );
               })}
             </ul>
-            <div className="mt-2 flex justify-end border-border-subtle border-t pt-2">
-              <Link
-                href={hrefWith("/kalender", sp, { monat: undefined, ab: undefined }) as never}
-                scroll={false}
-                onClick={() => setOpen(false)}
-                className="inline-flex min-h-8 items-center rounded-lg px-3 font-medium text-accent-soft-foreground hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
-              >
-                {t("today")}
-              </Link>
-            </div>
           </Popover.Popup>
         </Popover.Positioner>
       </Popover.Portal>

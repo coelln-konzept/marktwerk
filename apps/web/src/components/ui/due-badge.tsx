@@ -72,20 +72,18 @@ export function useDueText() {
 
 /**
  * The due badge. Overdue, today and waiting are pills; a future date is quiet text with the calendar
- * icon. `compact` ("3 T") is for matrix cells; the full words stay in the tooltip.
+ * icon.
  */
 export function DueBadge({
   dueOn,
   today,
   waiting = false,
-  compact = false,
   withDate = false,
   className,
 }: {
   dueOn: string;
   today: string;
   waiting?: boolean;
-  compact?: boolean;
   withDate?: boolean;
   className?: string;
 }) {
@@ -97,11 +95,7 @@ export function DueBadge({
   const words = text(dueOn, today, { waiting });
   // Beyond two weeks a date says more than "In 5 Wochen".
   const far = state === "future" && dueOn > addDays(today, DISTANCE_DAYS_MAX);
-  const label = compact
-    ? text(dueOn, today, { waiting, compact: true })
-    : far
-      ? formatDateShortYear(dueOn, locale, today)
-      : words;
+  const label = far ? formatDateShortYear(dueOn, locale, today) : words;
   const shown =
     withDate && !far
       ? t("withDate", { date: formatDateShortYear(dueOn, locale, today), relative: label })

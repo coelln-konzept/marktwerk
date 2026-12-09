@@ -9,9 +9,9 @@ import {
 import { CircleAlert, Info } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { type Ref, useId } from "react";
-import { SELECT_CLASS } from "@/components/settings/select-class";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { NO_NOTIFY, type NotifyFormValue, RELATIVE_TIMINGS } from "./notify-form";
 
 /**

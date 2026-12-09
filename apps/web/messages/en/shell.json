@@ -10,7 +10,8 @@
     "permits": "Permits",
     "permitsBadge": "permits to apply for now (application overdue or due soon)",
     "masterData": "Master data",
-    "duties": "Duties",
+    "duties": "Fleet & duties",
+    "marketsTemplates": "Markets & templates",
     "team": "Team",
     "finance": "Finance",
     "vendors": "Vendors",
@@ -55,15 +56,27 @@
     "failedTitle": "Something went wrong",
     "failedHint": "The page could not be loaded or a change did not go through. Please try again.",
     "retry": "Try again",
-    "network": "No connection to the server. Please try again."
+    "network": "No connection to the server. Please try again.",
+    "server": "That didn't work. Nothing was saved. Please try again.",
+    "networkKept": "Not saved: no connection. Your input is still here, please try again in a moment.",
+    "serverKept": "That didn't work, nothing was saved. Your input is still here, please try again.",
+    "offlineTitle": "No connection",
+    "offlineHint": "The page loads as soon as the connection is back.",
+    "offlinePage": "No connection: this page can't be loaded right now."
   },
   "states": {
-    "loading": "Loading …"
+    "loading": "Loading …",
+    "saving": "Saving …",
+    "offline": "No connection. You can keep reading; saving and changing pages work again once the connection is back.",
+    "online": "Connection is back"
   },
   "toasts": {
     "region": "Notices",
     "close": "Close notice",
-    "undoKey": "Ctrl Z"
+    "undoKey": "Ctrl Z",
+    "action": "{action}: {what}",
+    "undone": "Undone: {what}",
+    "nothingToUndo": "Nothing to undo"
   },
   "language": {
     "label": "Language",
@@ -77,14 +90,9 @@
       "light": "Light",
       "dark": "Dark"
     },
-    "density": "Density",
-    "densities": {
-      "standard": "Standard",
-      "compact": "Compact"
-    },
     "signOut": "Sign out",
-    "settings": "Settings",
-    "shortcuts": "Keyboard shortcuts"
+    "shortcuts": "Keyboard shortcuts",
+    "singleKeys": "Single-key shortcuts"
   },
   "topbar": {
     "menu": "Open navigation",
@@ -148,6 +156,7 @@
     },
     "actions": {
       "generate": "Plan a market (add dates for a market)",
+      "planSeason": "Plan season (dates of every market for a new season)",
       "calendar": "Open calendar",
       "events": "All events",
       "vendors": "Open vendors",
@@ -160,7 +169,6 @@
       "appointment": "Create meeting",
       "issue": "Report defect",
       "settings": "Open settings",
-      "notifications": "Open notifications",
       "pages": {
         "permits": "Open permits",
         "permitsKeywords": "Permission application",
@@ -170,9 +178,9 @@
         "contactsKeywords": "People phone",
         "archive": "Open archive",
         "archiveKeywords": "Past archived",
-        "duties": "Open obligations",
+        "duties": "Open fleet & duties",
         "dutiesKeywords": "Company vehicles defects",
-        "library": "Open templates",
+        "library": "Open markets & templates",
         "libraryKeywords": "Library markets"
       }
     }
@@ -203,7 +211,9 @@
       "today": "Jump to today",
       "month": "Month view",
       "list": "List view"
-    }
+    },
+    "singleKeys": "Single-key shortcuts",
+    "singleKeysHint": "Off: J, K, E, C, T and the other single keys do nothing. Ctrl K and Ctrl Z keep working."
   },
   "vorschau": {
     "label": "Preview",
@@ -214,6 +224,12 @@
   "comingSoon": {
     "title": "Coming later",
     "knowledgeBase": "The knowledge base follows after the core modules."
+  },
+  "notUnlocked": {
+    "title": "{area} – not unlocked yet",
+    "heading": "Not unlocked yet",
+    "hint": "{area} is not unlocked in marktwerk yet. Once this area is added, you will find it here.",
+    "back": "To the overview"
   },
   "status": {
     "event": {

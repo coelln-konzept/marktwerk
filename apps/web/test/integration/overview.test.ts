@@ -1,4 +1,5 @@
-import { eventPermit, obligation, permit, shift, vehicle } from "@marktwerk/db/schema";
+import { event, obligation, permit, shift, vehicle } from "@marktwerk/db/schema";
+import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
@@ -8,7 +9,7 @@ import type { EventRow } from "@/server/queries/events";
 import { getOverview, listDueItems } from "@/server/queries/overview";
 import { createPayable } from "@/server/services/payables";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
-import { asStaff, dueOn, insertEvent, insertSeason, insertTask, TODAY } from "../helpers/tasks";
+import { asStaff, dueOn, insertEvent, insertTask, TODAY } from "../helpers/tasks";
 
 /**
  * Übersicht aggregation ("Zwei Fragen"): the due items of all modules in one ranked list, the top of it for
@@ -78,12 +79,12 @@ beforeEach(async () => {
 
   // A permit whose application deadline has passed.
   await db.insert(permit).values({
-    venueId: cat.venue.id,
+    scope: "market_season",
+    presetId: cat.presets.flea.id,
     category: "city",
-    permitType: "water",
     title: "Wassergenehmigung",
     season: 2026,
-    status: "not_started",
+    status: "open",
     applyBy: "2026-10-19",
   });
 
@@ -161,11 +162,11 @@ describe("Heute fällig", () => {
 
   it('"Heute & überfällig" holds every overdue and due-today item, "Nächste Tage" the rest, in ranking order', async () => {
     const { due } = await getOverview(owner, TODAY);
-    expect(due.total).toBe(6);
+    // Permits have their own panel on the Übersicht, so the due list leaves them out.
+    expect(due.total).toBe(5);
     expect(due.items.map((i) => i.title)).toEqual([
       "Toiletten",
       "Überfällige Aufgabe",
-      "Wassergenehmigung",
       "Sicherheitsdienst",
       "Heutige Aufgabe",
       expect.any(String), // the hours deadline
@@ -211,43 +212,6 @@ describe("Heute fällig", () => {
       "task:Überfällige Aufgabe",
       "task:Heutige Aufgabe",
     ]);
-  });
-
-  it("season tasks are in the main panel like event tasks, with their market and season (R13)", async () => {
-    const season = await insertSeason(cat);
-    const overdue = await insertTask({
-      title: "Termine planen",
-      seasonId: season.id,
-      isKey: true,
-      assigneeId: cat.staff.anna.id,
-      dueAt: dueOn("2026-10-19"),
-    });
-    const soon = await insertTask({
-      title: "Genehmigung beantragen",
-      seasonId: season.id,
-      assigneeId: cat.staff.ben.id,
-      dueAt: dueOn("2026-10-26"),
-    });
-    const { due } = await getOverview(owner, TODAY);
-    const label = {
-      id: season.id,
-      year: 2027,
-      presetId: cat.presets.flea.id,
-      name: "Testflohmarkt",
-      href: `/vorlagen/${cat.presets.flea.id}`,
-    };
-    expect(due.items.find((i) => i.id === overdue.id)).toMatchObject({
-      urgency: "overdue",
-      eventColor: "petrol",
-      season: label,
-    });
-    expect(due.later.find((i) => i.id === soon.id)).toMatchObject({
-      urgency: "soon",
-      season: label,
-    });
-    // Field users only get the season tasks assigned to them.
-    const field = (await listDueItems(fieldActor, TODAY)).filter((i) => i.season);
-    expect(field.map((i) => i.id)).toEqual([overdue.id]);
   });
 });
 
@@ -344,11 +308,16 @@ describe("Pflichten reminders (research 10)", () => {
     expect(all).not.toContain("Archiviert");
   });
 
-  it("they rank after the other items of their group", async () => {
+  it("they rank after the other items of their group, but in Überfällig the oldest goes first (UX-006)", async () => {
     const { due } = await getOverview(owner, TODAY);
     const kinds = due.items.filter((i) => i.urgency === "today").map((i) => i.kind);
     expect(kinds.slice(-2)).toEqual(["obligation", "obligation"]);
-    expect(due.items.filter((i) => i.urgency === "overdue").at(-1)?.title).toBe("KSK-Meldung");
+    // Both without a market: the Pflicht three weeks late before the permit two days late.
+    expect(
+      (await listDueItems(owner, TODAY))
+        .filter((i) => i.urgency === "overdue" && !i.eventStartsOn)
+        .map((i) => `${i.kind}:${i.title}`),
+    ).toEqual(["obligation:KSK-Meldung", "permit:Wassergenehmigung"]);
   });
 
   it('the reminder starts on the day of "Erinnerung ab", not the day before', async () => {
@@ -373,17 +342,140 @@ describe("Pflichten reminders (research 10)", () => {
   });
 });
 
+describe('"Wartet" tasks (UX-064)', () => {
+  it("every row of a waiting task says what it waits for, also before its date", async () => {
+    const today = await insertTask({
+      title: "Wartet heute",
+      eventId: weekendEvent,
+      status: "waiting_external",
+      waitingReason: "  Rückmeldung Ordnungsamt ",
+      dueAt: dueOn(TODAY),
+    });
+    const past = await insertTask({
+      title: "Wartet seit Montag",
+      eventId: weekendEvent,
+      status: "waiting_external",
+      waitingReason: "",
+      dueAt: dueOn("2026-10-19"),
+    });
+    const { due } = await getOverview(owner, TODAY);
+    expect(due.items.find((i) => i.id === today.id)).toMatchObject({
+      urgency: "today",
+      waiting: { reason: "Rückmeldung Ordnungsamt" },
+    });
+    // An empty reason is no reason; past its date the task is in "Wartet auf Rückmeldung".
+    expect(due.later.find((i) => i.id === past.id)).toMatchObject({
+      urgency: "waiting",
+      waiting: { reason: null },
+    });
+    // Tasks that do not wait carry nothing.
+    expect(due.items.find((i) => i.title === "Heutige Aufgabe")?.waiting).toBeUndefined();
+  });
+});
+
+describe('"Weitere Aufgaben" (UX-013)', () => {
+  it("lists open tasks without a market that no due group shows: undated or due later", async () => {
+    const { anna } = cat.staff;
+    const undated = await insertTask({ title: "Lager aufräumen", assigneeId: anna.id });
+    const later = await insertTask({ title: "Steuerberater", dueAt: dueOn("2026-11-30") });
+    const waiting = await insertTask({
+      title: "Angebot Zeltverleih",
+      status: "waiting_external",
+      waitingReason: "Angebot",
+    });
+    // Left out: shown in a due group, snoozed, finished, a subtask, an event task.
+    await insertTask({ title: "Diese Woche", dueAt: dueOn("2026-10-23") });
+    await insertTask({ title: "Zurückgestellt", snoozedUntil: "2026-10-30" });
+    await insertTask({ title: "Fertig", status: "done", completedAt: new Date() });
+    await insertTask({ title: "Unteraufgabe", parentTaskId: undated.id });
+
+    const { otherTasks, due } = await getOverview(owner, TODAY);
+    // The dated one first, then the undated ones, newest first.
+    expect(otherTasks.map((t) => t.title)).toEqual([
+      "Steuerberater",
+      "Angebot Zeltverleih",
+      "Lager aufräumen",
+    ]);
+    expect(otherTasks.find((t) => t.id === later.id)?.dueOn).toBe("2026-11-30");
+    expect(otherTasks.find((t) => t.id === undated.id)).toMatchObject({
+      dueOn: null,
+      assigneeName: anna.displayName,
+      waiting: null,
+      // Its open subtask: a quick "Erledigt" opens the drawer instead (R29).
+      openSubtasks: 1,
+    });
+    expect(otherTasks.find((t) => t.id === later.id)?.openSubtasks).toBe(0);
+    expect(otherTasks.find((t) => t.id === waiting.id)?.waiting).toEqual({ reason: "Angebot" });
+    // Never twice: what a due group shows stays out.
+    const shown = new Set([...due.items, ...due.later].map((i) => i.id));
+    expect(otherTasks.some((t) => shown.has(t.id))).toBe(false);
+    expect([...due.items, ...due.later].some((i) => i.title === "Diese Woche")).toBe(true);
+
+    // A snoozed task comes back on its day.
+    vi.setSystemTime(new Date("2026-10-30T10:00:00+01:00"));
+    const back = await getOverview(owner, "2026-10-30");
+    expect(back.otherTasks.map((t) => t.title)).toContain("Zurückgestellt");
+  });
+
+  it("leaves out a task with an overdue subtask: Überfällig shows it, whatever its own date", async () => {
+    const undated = await insertTask({ title: "Inventur" });
+    const far = await insertTask({ title: "Jahresplanung", dueAt: dueOn("2026-12-15") });
+    for (const parent of [undated, far])
+      await insertTask({
+        title: `Teil von ${parent.title}`,
+        parentTaskId: parent.id,
+        dueAt: dueOn("2026-10-19"),
+      });
+    // A done or snoozed overdue subtask does not count: its parent stays in "Weitere Aufgaben".
+    const calm = await insertTask({ title: "Ruhig" });
+    await insertTask({
+      title: "Erledigt",
+      parentTaskId: calm.id,
+      dueAt: dueOn("2026-10-19"),
+      status: "done",
+      completedAt: new Date(),
+    });
+    await insertTask({
+      title: "Später dran",
+      parentTaskId: calm.id,
+      dueAt: dueOn("2026-10-19"),
+      snoozedUntil: "2026-10-30",
+    });
+
+    const { otherTasks, due } = await getOverview(owner, TODAY);
+    for (const parent of [undated, far]) {
+      expect(due.items.find((i) => i.id === parent.id)?.urgency).toBe("overdue");
+      expect(otherTasks.some((t) => t.id === parent.id)).toBe(false);
+    }
+    expect(otherTasks.find((t) => t.id === calm.id)?.openSubtasks).toBe(1);
+    const shown = new Set([...due.items, ...due.later].map((i) => i.id));
+    expect(otherTasks.some((t) => shown.has(t.id))).toBe(false);
+  });
+
+  it("staff and field users only see their own", async () => {
+    await insertTask({ title: "Annas Notiz", assigneeId: cat.staff.anna.id });
+    await insertTask({ title: "Bens Notiz", assigneeId: cat.staff.ben.id });
+    await insertTask({ title: "Niemandes Notiz" });
+    for (const actor of [staffActor, fieldActor]) {
+      expect((await getOverview(actor, TODAY)).otherTasks.map((t) => t.title)).toEqual([
+        "Annas Notiz",
+      ]);
+    }
+  });
+});
+
 describe("Heute & überfällig counts", () => {
   it("counts what is overdue and what is due today, from the same list", async () => {
     const { due } = await getOverview(owner, TODAY);
-    expect(due.overdue).toBe(3);
+    // The overdue permit is left out: it is in the Übersicht's own permit panel.
+    expect(due.overdue).toBe(2);
     // Today: the rate "Sicherheitsdienst", the task "Heutige Aufgabe" and the shift without times.
     expect(due.dueToday).toBe(3);
   });
 
   it("staff count only their own items", async () => {
     const { due } = await getOverview(staffActor, TODAY);
-    expect(due.overdue).toBe(2); // the permit and Anna's overdue task
+    expect(due.overdue).toBe(1); // Anna's overdue task (permits have their own panel)
     expect(due.dueToday).toBe(1);
   });
 });
@@ -414,39 +506,101 @@ describe("Dieses Wochenende", () => {
   it('counts missing permits by the rule of "Was fehlt"', async () => {
     // No permit yet: nothing is missing.
     expect((await getOverview(owner, TODAY)).weekend.markets[0]?.permitsMissing).toBe(0);
-    const link = async (patch: Partial<typeof permit.$inferInsert>, required = true) => {
-      const [row] = await db
-        .insert(permit)
-        .values({
-          venueId: cat.venue.id,
-          category: "city",
-          permitType: "water",
-          title: "Wasser",
-          season: 2026,
-          ...patch,
-        })
-        .returning();
-      await db
-        .insert(eventPermit)
-        .values({ eventId: weekendEvent, permitId: row?.id as string, required });
+    const link = async (patch: Partial<typeof permit.$inferInsert>) => {
+      await db.insert(permit).values({
+        scope: "event",
+        eventId: weekendEvent,
+        category: "city",
+        title: "Wasser",
+        season: 2026,
+        ...patch,
+      });
     };
     // Missing: not filed; granted but ending before the market; filed but not granted three days before
     // the market (within 14 days of it, a filed permit counts too).
-    await link({ title: "Offen", status: "not_started" });
+    await link({ title: "Offen", status: "open" });
     await link({ title: "Zu kurz", status: "granted", validUntil: "2026-10-23" });
     await link({ title: "Beantragt", status: "applied", applyBy: "2026-10-30" });
-    // Not missing: granted, optional, not required, superseded, archived.
+    // Not missing: granted, not required, archived.
     await link({ title: "Erteilt", status: "granted" });
-    await link({ title: "Optional", status: "not_started" }, false);
     await link({ title: "Nicht nötig", status: "not_required" });
-    await link({ title: "Abgelöst", status: "superseded" });
-    await link({ title: "Archiviert", status: "not_started", archivedAt: new Date() });
+    await link({ title: "Archiviert", status: "open", archivedAt: new Date() });
 
     const [market] = (await getOverview(owner, TODAY)).weekend.markets;
     expect(market?.permitsMissing).toBe(3);
     // The same permits the event's Zusammenfassung lists under "Was fehlt".
     const { permits } = await getEventOverview(owner, market?.row as EventRow, TODAY);
     expect(permits?.missing.map((p) => p.title).sort()).toEqual(["Beantragt", "Offen", "Zu kurz"]);
+  });
+
+  it("says where the permits stand: not settled, missing, ending early, complete (UX-064)", async () => {
+    const status = async (actor: Actor = owner) =>
+      (await getOverview(actor, TODAY)).weekend.markets[0]?.permitStatus;
+    // No permit linked yet: "noch nicht geklärt", never "keine nötig".
+    expect(await status()).toBe("open");
+    await db.insert(permit).values({
+      scope: "event",
+      eventId: weekendEvent,
+      category: "city",
+      title: "Wasser",
+      season: 2026,
+      status: "open",
+    });
+    expect(await status()).toBe("missing");
+    await db.update(permit).set({ status: "granted" });
+    expect(await status()).toBe("ok");
+    // A two-day market whose permit ends after the first day: it ends early.
+    await db.update(event).set({ endsOn: "2026-10-25" }).where(eq(event.id, weekendEvent));
+    await db.update(permit).set({ validUntil: "2026-10-24" });
+    expect(await status()).toBe("ending");
+    await db.update(permit).set({ validUntil: "2026-10-25" });
+    expect(await status()).toBe("ok");
+    // Field users may not read permits: no line.
+    expect(await status(fieldActor)).toBeNull();
+    // A finished event gets no line.
+    await db.update(event).set({ status: "completed" }).where(eq(event.id, weekendEvent));
+    expect(await status()).toBeNull();
+  });
+
+  it("an event weeks ahead with a permit only applied for is not complete (UX-064)", async () => {
+    // The weekend has no event left: the box shows the Novembermarkt (14 Nov, 24 days ahead) instead.
+    await db.update(event).set({ status: "cancelled" }).where(eq(event.id, weekendEvent));
+    const link = async (patch: Partial<typeof permit.$inferInsert>) => {
+      const [row] = await db
+        .insert(permit)
+        .values({
+          scope: "event",
+          eventId: laterEvent,
+          category: "city",
+          title: "Sondernutzung",
+          season: 2026,
+          ...patch,
+        })
+        .returning();
+      return row?.id as string;
+    };
+    const status = async () => {
+      const { nextEvents } = await getOverview(owner, TODAY);
+      const market = nextEvents.find((m) => m.row.id === laterEvent);
+      return { line: market?.permitStatus, missing: market?.permitsMissing };
+    };
+    await link({ title: "Erteilt", status: "granted" });
+    // Filed, the decision is expected later: not missing ("Was fehlt"), but not "vollständig" either.
+    const applied = await link({
+      title: "Beantragt",
+      status: "applied",
+      expectedDecisionOn: "2026-11-05",
+    });
+    expect(await status()).toEqual({ line: "pending", missing: 0 });
+    // Not filed, apply-by beyond the permit horizon: the same.
+    await db
+      .update(permit)
+      .set({ status: "open", applyBy: "2026-12-31", expectedDecisionOn: null })
+      .where(eq(permit.id, applied));
+    expect(await status()).toEqual({ line: "pending", missing: 0 });
+    // Granted as well: now complete.
+    await db.update(permit).set({ status: "granted", applyBy: null }).where(eq(permit.id, applied));
+    expect(await status()).toEqual({ line: "ok", missing: 0 });
   });
 
   it("is the Saturday and Sunday of the current week from Monday to Sunday, also on Sunday evening", async () => {

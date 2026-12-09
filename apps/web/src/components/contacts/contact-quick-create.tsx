@@ -3,9 +3,9 @@
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, useTransition } from "react";
 import { createContactAction, similarContactsAction } from "@/app/(app)/kontakte/actions";
-import { SELECT_CLASS } from "@/components/settings/select-class";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { QuickCreateDialog } from "@/components/ui/quick-create-dialog";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { SimilarHint, useSimilar } from "./similar-hint";

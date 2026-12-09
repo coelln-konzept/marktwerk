@@ -20,7 +20,6 @@ import { app } from "./_schema";
 import { eventType } from "./catalogue";
 import { eventPreset } from "./events";
 import { dutyRole, staffMember } from "./people";
-import { permitType } from "./permit-type";
 
 /* ------------------------------------------------------------------------------------------------
  * Enums shared by templates and tasks (a template item and the task made from it use the same values)
@@ -48,15 +47,15 @@ export const taskPriority = app.enum("task_priority", ["low", "normal", "high"])
 /** `calendar` counts every day, `business` skips weekends and NRW holidays (packages/core dates). */
 export const dayMode = app.enum("day_mode", ["calendar", "business"]);
 
+/**
+ * Who a template item's task is about (Fahrplan R24, gap G7): "Behörde" (the authority of the Ort's permit) or
+ * "Eigentümer" (the Ort's owner). Resolved to a contact when the task is made (core `contactForRole`).
+ */
+export const taskContactRole = app.enum("task_contact_role", ["authority", "landowner"]);
+
 /* ------------------------------------------------------------------------------------------------
  * Templates
  * --------------------------------------------------------------------------------------------- */
-
-/**
- * What a template item belongs to (research 13 §6.1): `event` items become tasks of every event of the market,
- * `season` items tasks of the market's Saison record (once per season), due relative to the season anchors.
- */
-export const templateItemScope = app.enum("template_item_scope", ["event", "season"]);
 
 /** What a template instantiates into: an event timeline, or the preparation checklist of one permit. */
 export const templateKind = app.enum("template_kind", ["event", "permit"]);
@@ -79,8 +78,24 @@ export const checklistTemplate = app.table(
      * new market starts with. Edited in Einstellungen → Bibliothek; at most one row has it set.
      */
     isMaster: boolean().notNull().default(false),
-    /** A market's own copy (made from the master when the market was created); null for library templates. */
+    /**
+     * A market's own copy ("Markt-Vorlage", made from its type's Typvorlage or the master when the market was
+     * created); null for library templates.
+     */
     ownerPresetId: uuid().references((): AnyPgColumn => eventPreset.id, { onDelete: "set null" }),
+    /**
+     * "Typvorlage" of this event type (ADR 0025): the optional middle level of the copy chain Grundvorlage →
+     * Typvorlage → Markt-Vorlage. At most one non-archived Typvorlage per type.
+     */
+    typeTemplateForId: uuid().references(() => eventType.id, { onDelete: "restrict" }),
+    /**
+     * The source version this template was copied from or last synced to ("An Märkte weitergeben…", ADR 0025): a
+     * Grundvorlage version for a Typvorlage, a Typvorlage or Grundvorlage version for a Markt-Vorlage. The base of
+     * the three-way merge; null = unknown (every differing item counts as changed here).
+     */
+    syncedFromVersionId: uuid().references((): AnyPgColumn => templateVersion.id, {
+      onDelete: "set null",
+    }),
     ...timestamps,
     archivedAt: archivedAt(),
   },
@@ -88,7 +103,16 @@ export const checklistTemplate = app.table(
     index().on(t.eventTypeId),
     index().on(t.kind),
     index().on(t.ownerPresetId),
+    index().on(t.syncedFromVersionId),
     uniqueIndex("checklist_template_one_master").on(t.isMaster).where(sql`${t.isMaster}`),
+    uniqueIndex("checklist_template_one_type_template")
+      .on(t.typeTemplateForId)
+      .where(sql`${t.typeTemplateForId} is not null and ${t.archivedAt} is null`),
+    // A template is at most one of: the master, a Typvorlage, a market's own copy.
+    check(
+      "checklist_template_one_level",
+      sql`(${t.isMaster})::int + (${t.typeTemplateForId} is not null)::int + (${t.ownerPresetId} is not null)::int <= 1`,
+    ),
   ],
 );
 
@@ -168,11 +192,10 @@ export const templateItem = app.table(
     /** "Kernaufgabe": a task every market needs; copied to the event's task (decision 2026-10-22). */
     isKey: boolean().notNull().default(false),
     /**
-     * The permit this item applies for (e.g. "Marktgenehmigung beantragen" → market_permit). Its task is
-     * linked to the event's permit of that type and counts as done once the permit is applied for or
-     * granted (UX pass 2026-10-22: no false "overdue" for permits that are already in).
+     * Default contact of the item's task (Fahrplan R24): the instantiation looks up the Behörde or the Eigentümer of
+     * the event's Ort and sets `task.contact_id`; null = none. Propagation leaves existing tasks' contacts alone.
      */
-    permitType: permitType(),
+    contactRole: taskContactRole(),
     /** Duty role whose holder has to approve before the task counts as done. */
     approverDutyRoleId: uuid().references(() => dutyRole.id, { onDelete: "set null" }),
     /**
@@ -185,11 +208,6 @@ export const templateItem = app.table(
      * without its own duty role (`duty_role_id` null) takes the parent's.
      */
     ownDue: boolean().notNull().default(false),
-    /**
-     * `event` (default) or `season`: a season item is instantiated on the Saison record only and hangs on a season
-     * anchor (`season_start`, `season_end`). A child item belongs to its parent's scope.
-     */
-    scope: templateItemScope().notNull().default("event"),
     /** Only instantiate for matching events; null = always. */
     condition: jsonb().$type<TemplateItemCondition>(),
     ...timestamps,

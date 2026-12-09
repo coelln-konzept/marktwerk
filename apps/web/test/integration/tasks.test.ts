@@ -1,27 +1,19 @@
-import { auditLog, notification, task, taskComment } from "@marktwerk/db/schema";
+import { auditLog, notification, task } from "@marktwerk/db/schema";
 import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
-import {
-  assignTask,
-  createTask,
-  moveTask,
-  setEffortFeedback,
-  setTaskStatus,
-  snoozeTask,
-  TaskInputError,
-  undoTaskChange,
-  unsnoozeTask,
-  updateTask,
-} from "@/server/services/tasks";
+import { assignTask, snoozeTask, unsnoozeTask } from "@/server/services/task-board";
+import { createTask, setEffortFeedback, updateTask } from "@/server/services/task-edit";
+import { setTaskStatus } from "@/server/services/task-status";
+import { undoTaskChange } from "@/server/services/task-undo";
+import { TaskInputError } from "@/server/services/tasks";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import {
   asStaff,
   dueOn,
   getTask,
   insertEvent,
-  insertSeason,
   insertStaff,
   insertTask,
   TODAY,
@@ -69,138 +61,6 @@ const notifications = (reason?: "assigned" | "mentioned") =>
     .from(notification)
     .where(reason ? eq(notification.reason, reason) : undefined);
 
-/** Titles of the open cards of a column in the order `moveTask` sees them (via sort values). */
-async function order(ids: string[]) {
-  const rows = await Promise.all(ids.map((id) => getTask(id)));
-  return rows
-    .sort(
-      (a, b) => a.boardSort - b.boardSort || (a.dueAt?.getTime() ?? 0) - (b.dueAt?.getTime() ?? 0),
-    )
-    .map((r) => r.title);
-}
-
-describe("moveTask", () => {
-  it("sets a manual column when it differs from the due date's column, and audits the move", async () => {
-    const t = await insertTask({ title: "Schilder", eventId, dueAt: dueOn("2026-11-10") });
-    const result = await moveTask(owner, t.id, "today", { after: null }, { eventId }, clock);
-    expect(result.changed).toBe(true);
-    const row = await getTask(t.id);
-    expect(row.boardColumn).toBe("today");
-    const [entry] = await audits("task.move");
-    expect(entry).toMatchObject({ actorId: owner.id, entityType: "task", entityId: t.id });
-    expect(entry?.diff).toMatchObject({
-      column: "today",
-      before: { boardColumn: null },
-      after: { boardColumn: "today" },
-    });
-  });
-
-  it("clears the override when the target is the column the due date gives anyway", async () => {
-    const t = await insertTask({
-      title: "A",
-      eventId,
-      dueAt: dueOn("2026-10-22"),
-      boardColumn: "today",
-    });
-    await moveTask(owner, t.id, "this_week", { index: 0 }, { eventId }, clock);
-    expect((await getTask(t.id)).boardColumn).toBeNull();
-  });
-
-  it("puts a card between two neighbours with one write", async () => {
-    const a = await insertTask({ title: "A", eventId, dueAt: dueOn("2026-10-22"), boardSort: 10 });
-    const b = await insertTask({ title: "B", eventId, dueAt: dueOn("2026-10-23"), boardSort: 20 });
-    const c = await insertTask({ title: "C", eventId, dueAt: dueOn("2026-10-24"), boardSort: 0 });
-    await moveTask(owner, c.id, "this_week", { index: 1 }, { eventId }, clock);
-    expect((await getTask(c.id)).boardSort).toBe(15);
-    expect((await getTask(a.id)).boardSort).toBe(10);
-    expect((await getTask(b.id)).boardSort).toBe(20);
-    expect(await order([a.id, b.id, c.id])).toEqual(["A", "C", "B"]);
-  });
-
-  it("supports 'after <card>' and the top of the column", async () => {
-    const a = await insertTask({ title: "A", eventId, dueAt: dueOn("2026-10-22"), boardSort: 10 });
-    const b = await insertTask({ title: "B", eventId, dueAt: dueOn("2026-10-23"), boardSort: 20 });
-    const c = await insertTask({ title: "C", eventId, dueAt: dueOn("2026-10-24"), boardSort: 30 });
-    await moveTask(owner, c.id, "this_week", { after: a.id }, { eventId }, clock);
-    expect(await order([a.id, b.id, c.id])).toEqual(["A", "C", "B"]);
-    await moveTask(owner, c.id, "this_week", { after: null }, { eventId }, clock);
-    expect(await order([a.id, b.id, c.id])).toEqual(["C", "A", "B"]);
-    // a card that vanished: goes to the end
-    await moveTask(
-      owner,
-      c.id,
-      "this_week",
-      { after: "00000000-0000-4000-8000-000000000000" },
-      { eventId },
-      clock,
-    );
-    expect(await order([a.id, b.id, c.id])).toEqual(["A", "B", "C"]);
-  });
-
-  it("renumbers the column when the neighbours leave no room", async () => {
-    // fresh tasks all have board_sort 0
-    const a = await insertTask({ title: "A", eventId, dueAt: dueOn("2026-10-22") });
-    const b = await insertTask({ title: "B", eventId, dueAt: dueOn("2026-10-23") });
-    const c = await insertTask({ title: "C", eventId, dueAt: dueOn("2026-10-24") });
-    await moveTask(owner, c.id, "this_week", { index: 1 }, { eventId }, clock);
-    const sorts = await Promise.all([a, c, b].map(async (t) => (await getTask(t.id)).boardSort));
-    expect(sorts[0]).toBeLessThan(sorts[1] as number);
-    expect(sorts[1]).toBeLessThan(sorts[2] as number);
-  });
-
-  it("completes the task when it lands in Erledigt and reopens it when it leaves", async () => {
-    const t = await insertTask({ title: "A", eventId, dueAt: dueOn("2026-10-21") });
-    const staffOffice = office;
-    await moveTask(staffOffice, t.id, "done", { index: 0 }, { eventId }, clock);
-    let row = await getTask(t.id);
-    expect(row).toMatchObject({
-      status: "done",
-      completedByStaffMemberId: cat.staff.anna.id,
-      boardColumn: null,
-    });
-    expect(row.completedAt?.toISOString()).toBe("2026-10-21T10:00:00.000Z");
-
-    await moveTask(staffOffice, t.id, "today", { index: 0 }, { eventId }, clock);
-    row = await getTask(t.id);
-    expect(row).toMatchObject({
-      status: "todo",
-      completedAt: null,
-      completedByStaffMemberId: null,
-    });
-  });
-
-  it("refuses to complete through a move while required evidence is missing", async () => {
-    const t = await insertTask({
-      title: "A",
-      eventId,
-      dueAt: dueOn("2026-10-21"),
-      requiresPhoto: true,
-    });
-    expect(await code(moveTask(owner, t.id, "done", { index: 0 }, { eventId }, clock))).toBe(
-      "evidence_missing",
-    );
-    expect((await getTask(t.id)).status).toBe("todo");
-  });
-
-  it("validates input and does nothing when nothing changes", async () => {
-    const t = await insertTask({ title: "A", eventId, dueAt: dueOn("2026-10-21") });
-    expect(await code(moveTask(owner, t.id, "nope" as never, { index: 0 }, {}, clock))).toBe(
-      "invalid_column",
-    );
-    expect(await code(moveTask(owner, t.id, "today", { index: -1 }, {}, clock))).toBe(
-      "invalid_input",
-    );
-    expect(await code(moveTask(owner, "not-a-uuid", "today", { index: 0 }, {}, clock))).toBe(
-      "not_found",
-    );
-    // already in Heute by its due date, alone in the column: nothing to change
-    const result = await moveTask(owner, t.id, "today", { index: 0 }, { eventId }, clock);
-    expect(result.changed).toBe(false);
-    expect(result.auditId).toBeNull();
-    expect(await audits("task.move")).toHaveLength(0);
-  });
-});
-
 describe("assignTask", () => {
   it("assigns by hand, remembers that, and notifies the new assignee", async () => {
     const t = await insertTask({ title: "Schilder", eventId, assigneeId: cat.staff.anna.id });
@@ -222,29 +82,6 @@ describe("assignTask", () => {
     expect(note?.dedupeKey).toBe(`task:${t.id}:assigned:${result.auditId}`);
     const [entry] = await audits("task.assign");
     expect(entry?.diff).toMatchObject({ fromName: "Anna Test", toName: "Ben Test" });
-  });
-
-  it("names the market and season of a season task in the notification (R13)", async () => {
-    const season = await insertSeason(cat);
-    const t = await insertTask({ title: "Termine planen", seasonId: season.id });
-    await assignTask(owner, t.id, cat.staff.ben.id);
-    const [note] = await notifications("assigned");
-    expect(note).toMatchObject({
-      recipientStaffMemberId: cat.staff.ben.id,
-      body: "Test owner hat dir die Aufgabe zugewiesen (Testflohmarkt · Saison 2027).",
-      link: `/?aufgabe=${t.id}`,
-    });
-  });
-
-  it("a subtask added under a season task belongs to the same Saison (R13)", async () => {
-    const season = await insertSeason(cat);
-    const parent = await insertTask({ title: "Termine planen", seasonId: season.id });
-    const { id } = await createTask(owner, { title: "Rhythmus festlegen", parentId: parent.id });
-    expect(await getTask(id)).toMatchObject({
-      seasonId: season.id,
-      eventId: null,
-      parentTaskId: parent.id,
-    });
   });
 
   it("unassigns (and still marks the assignment as done by hand) without notifying", async () => {
@@ -302,14 +139,12 @@ describe("setTaskStatus", () => {
     const t = await insertTask({
       title: "A",
       eventId,
-      boardColumn: "today",
       dueAt: dueOn("2026-11-30"),
     });
     await setTaskStatus(office, t.id, "done", {}, clock);
     expect(await getTask(t.id)).toMatchObject({
       status: "done",
       completedByStaffMemberId: cat.staff.anna.id,
-      boardColumn: null,
     });
     await setTaskStatus(office, t.id, "todo", {}, clock);
     expect(await getTask(t.id)).toMatchObject({
@@ -317,6 +152,20 @@ describe("setTaskStatus", () => {
       completedAt: null,
       completedByStaffMemberId: null,
     });
+  });
+
+  it("marking a done task done again changes nothing: who and when stay (AU18)", async () => {
+    const t = await insertTask({ title: "A", eventId });
+    await setTaskStatus(office, t.id, "done", {}, clock);
+    const done = await getTask(t.id);
+    const entries = (await audits("task.status")).length;
+    const later = { ...clock, now: new Date("2026-10-21T15:00:00Z") };
+    const again = await setTaskStatus(owner, t.id, "done", { note: "nochmal" }, later);
+    expect(again).toMatchObject({ changed: false, auditId: null, from: "done" });
+    const row = await getTask(t.id);
+    expect(row.completedAt).toEqual(done.completedAt);
+    expect(row.completedByStaffMemberId).toBe(cat.staff.anna.id);
+    expect((await audits("task.status")).length).toBe(entries);
   });
 
   it("an owner without a staff record completes with no 'completed by'", async () => {
@@ -338,14 +187,6 @@ describe("setTaskStatus", () => {
     const u = await insertTask({ title: "B", eventId, requiresNote: true });
     await setTaskStatus(owner, u.id, "done", { note: "  " }, clock);
     expect((await getTask(u.id)).status).toBe("done");
-    const moved = await insertTask({
-      title: "C",
-      eventId,
-      dueAt: dueOn("2026-10-21"),
-      requiresNote: true,
-    });
-    await moveTask(owner, moved.id, "done", { index: 0 }, { eventId }, clock);
-    expect((await getTask(moved.id)).status).toBe("done");
   });
 
   it("keeps an optional completion note in the audit entry, not as a comment", async () => {
@@ -361,7 +202,6 @@ describe("setTaskStatus", () => {
       after: { status: "done" },
       note: "Schilder stehen, Foto im Chat",
     });
-    expect(await db.select().from(taskComment).where(eq(taskComment.taskId, t.id))).toHaveLength(0);
     expect(await notifications("mentioned")).toHaveLength(0);
   });
 
@@ -486,21 +326,25 @@ describe("updateTask", () => {
     expect(before).toMatchObject({ dueOverridden: false, customized: false });
     await updateTask(owner, t.id, { dueOn: "2026-10-30" });
     expect(await getTask(t.id)).toMatchObject({ dueOverridden: true, customized: true });
-    await updateTask(owner, t.id, {
-      dueOn: "2026-10-27",
-      restoreFlags: { dueOverridden: false, customized: false },
-    });
+    await updateTask(owner, t.id, { dueOn: "2026-10-27", restoreFlags: true });
     const row = await getTask(t.id);
     expect(row).toMatchObject({ dueOverridden: false, customized: false });
     expect(row.dueAt?.toISOString()).toBe("2026-10-27T13:30:00.000Z");
-    expect(
-      await code(
-        updateTask(owner, t.id, {
-          dueOn: "2026-10-31",
-          restoreFlags: { dueOverridden: "no" as never, customized: false },
-        }),
-      ),
-    ).toBe("invalid_input");
+  });
+
+  it("an undo of a due-date edit takes the flags from the audit entry, not the client (AU11)", async () => {
+    const t = await insertTask({ title: "A", eventId, dueAt: new Date("2026-10-27T13:30:00Z") });
+    // A date that is not the reverse of the newest due-date edit: an ordinary edit, the date stays pinned.
+    await updateTask(owner, t.id, { dueOn: "2026-10-31", restoreFlags: true });
+    expect(await getTask(t.id)).toMatchObject({ dueOverridden: true, customized: true });
+    // Its undo goes back to what that edit found: pinned by nobody, not hand-edited.
+    await updateTask(owner, t.id, { dueOn: "2026-10-27", restoreFlags: true });
+    expect(await getTask(t.id)).toMatchObject({ dueOverridden: false, customized: false });
+    // A pinned, hand-edited task cannot be "unpinned" by sending made-up flags with a later date.
+    await updateTask(owner, t.id, { dueOn: "2026-10-29" });
+    await updateTask(owner, t.id, { title: "B" });
+    await updateTask(owner, t.id, { dueOn: "2026-11-02", restoreFlags: true });
+    expect(await getTask(t.id)).toMatchObject({ dueOverridden: true, customized: true });
   });
 
   it("validates and ignores no-op edits", async () => {
@@ -669,13 +513,19 @@ describe("snoozeTask", () => {
 });
 
 describe("undoTaskChange", () => {
-  it("undoes a move while nobody changed the task since", async () => {
+  it("no longer undoes an old Kanban move (task.move, board retired 2026-12-08)", async () => {
     const t = await insertTask({ title: "A", eventId, dueAt: dueOn("2026-11-10") });
-    const moved = await moveTask(owner, t.id, "today", { index: 0 }, { eventId }, clock);
-    await undoTaskChange(owner, moved.auditId as string);
-    expect(await getTask(t.id)).toMatchObject({ boardColumn: null, boardSort: 0 });
-    const [undo] = await audits("task.undo");
-    expect(undo?.diff).toMatchObject({ of: moved.auditId, ofAction: "task.move" });
+    const [old] = await db
+      .insert(auditLog)
+      .values({
+        actorId: owner.id,
+        action: "task.move",
+        entityType: "task",
+        entityId: t.id,
+        diff: { column: "today", before: { boardColumn: null }, after: { boardColumn: "today" } },
+      })
+      .returning({ id: auditLog.id });
+    expect(await code(undoTaskChange(owner, old?.id as string))).toBe("not_undoable");
   });
 
   it("undoes marking done, including who/when", async () => {
@@ -758,7 +608,7 @@ describe("permissions and field scoping", () => {
     await setTaskStatus(field, mine, "in_progress", {}, clock);
     expect((await getTask(mine)).status).toBe("in_progress");
     expect(await code(setTaskStatus(field, theirs, "in_progress", {}, clock))).toBe("not_found");
-    expect(await code(moveTask(field, theirs, "today", { index: 0 }, {}, clock))).toBe("not_found");
+    expect(await code(snoozeTask(field, theirs, "2026-10-26", clock))).toBe("not_found");
     expect((await getTask(theirs)).status).toBe("todo");
   });
 
@@ -796,7 +646,7 @@ describe("permissions and field scoping", () => {
 describe("audit trail", () => {
   it("never leaves a mutation without an audit entry", async () => {
     const t = await insertTask({ title: "A", eventId, dueAt: dueOn("2026-11-10") });
-    await moveTask(owner, t.id, "today", { index: 0 }, { eventId }, clock);
+    await snoozeTask(owner, t.id, "2026-10-26", clock);
     await assignTask(owner, t.id, cat.staff.ben.id);
     await setTaskStatus(owner, t.id, "in_progress", {}, clock);
     await updateTask(owner, t.id, { title: "B" });
@@ -806,7 +656,7 @@ describe("audit trail", () => {
       .where(and(eq(auditLog.entityType, "task"), eq(auditLog.entityId, t.id)));
     expect(all.map((a) => a.action).sort()).toEqual([
       "task.assign",
-      "task.move",
+      "task.snooze",
       "task.status",
       "task.update",
     ]);

@@ -3,7 +3,7 @@
 **Status:** accepted (2026-10-21, product owner, session 2). Supersedes [ADR 0018](0018-workspace-architecture.md).
 
 ## Context
-Two UI directions were designed in Claude Design from the same research ([research 09](../../research/09-ui-ux-workspace.md))
+Two UI directions were designed in Claude Design from the same research ([research 09](../../archive/research/09-ui-ux-workspace.md))
 and the same client input ([research 05](../../research/05-client-meeting-2026-10.md)):
 
 | Direction | What it is |
@@ -33,7 +33,7 @@ The research-based improvements don't depend on docking and are kept in full.
      showing counts/health.
 4. **No** dockview, **no** `workspace` table, **no** workspace tabs, saved/named workspaces, team workspace templates or
    "folgt" linking. **No Next.js parallel routes.** No fixed master-detail screen (the optional Fiori variant is dropped).
-5. **`user_preference` stays:** theme, density, `sidebar_collapsed` (dropped 2026-11-10, never used; the sidebar's
+5. **`user_preference` stays:** theme, density (dropped 2026-12-02, UXF2: everyone on Standard), `sidebar_collapsed` (dropped 2026-11-10, never used; the sidebar's
    hidden state is a cookie), and per-user saved list filters and calendar layers
    (`saved_views` jsonb). Writes are preferences: server action with `requireUser()`, no `audit_log`.
 6. **Linkable overlays (proposal, implementation detail):** Vorschau and drawers are addressed by search params on the

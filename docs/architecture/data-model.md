@@ -1,11 +1,18 @@
 # Data model
 
-Status: **v0.6 (2026-11-10), current through migration `0013_drop_unused_watcher_sidebar`** (the 2026-11-10
-cleanup), which drops the table `task_watcher` and the column `user_preference.sidebar_collapsed` (both
-unused). `task_comment` stays, read-only, for old data: no UI or service writes comments any more. Change in v0.5: the Phase 1 schema for M2–M6 exists (migration
+Status: **v0.7, current through migration `0034_permit_redesign`** (2026-12-08: 0034 replaces the venue-based permit
+logbook with market-owned permits and season bundles, [ADR 0026](adr/0026-market-owned-permits-and-season-bundles.md);
+0033 dropped `user_preference.density`. 2026-12-01: 0029 Typvorlagen, 0030–0032 permit changes superseded by 0034;
+0028 = AU43: unused schema dropped, missing indexes added, one live checklist per event and template). Migration `0013_drop_unused_watcher_sidebar` (the 2026-11-10 cleanup) dropped the
+table `task_watcher` and the column `user_preference.sidebar_collapsed` (both unused). Migration
+`0028_drop_unused_schema` (AU43) dropped what nothing read or wrote: the table `task_comment` (read-only since
+2026-11-10), `task.approval_status` with its enum, `settings.reminder_policy`, `event.health_override` +
+`health_override_reason`, `event.target_revenue_cents` and `custom_fields` on `event` and `venue`. Change in v0.5: the Phase 1 schema for M2–M6 exists (migration
 `0002_phase1_modules`); where it deliberately differs from this text the line is marked "(implemented 0002: …)".
-Table list by file in `packages/db/src/schema/`: `templates.ts`, `tasks.ts`, `permits.ts`, `notifications.ts`,
-`staff.ts`, `money.ts`, `company.ts`, `documents.ts`. Change in v0.4: `workspace` removed; `user_preference` keeps theme, density,
+Table list by file in `packages/db/src/schema/`: `auth.ts`, `people.ts`, `catalogue.ts`, `events.ts`,
+`templates.ts`, `tasks.ts`, `permits.ts`, `appointments.ts`, `notes.ts`, `notifications.ts`,
+`staff.ts`, `money.ts`, `company.ts`, `documents.ts`, `vendors.ts`, `legal.ts`, `settings.ts`, `preferences.ts`,
+`audit.ts`. Change in v0.4: `workspace` removed; `user_preference` keeps theme,
 sidebar and `saved_views` (ADR 0019, classic screens). v0.3 was revised after the client meeting (research 05) and
 follow-up research 06–08. Changes from v0.2: **`event` replaces `market`** (ADR 0010), **event presets** (the old website's
 "presets") replace market series, **staff members** separate from login users (ADR 0012), time estimates,
@@ -15,7 +22,7 @@ truth and this document is kept in sync with it.
 
 ## Principles
 1. **Blueprint → instance.** Event types, presets, locations and templates are blueprints. Events, checklists,
-   tasks, permits-per-event, shifts and requirements are instances that record their blueprint and version.
+   tasks, permits, shifts and requirements are instances that record their blueprint and version.
 2. **Relative dates are stored as rules and as results** (anchor + signed offset + computed `due_at`). Open,
    non-overridden tasks follow anchor changes; done tasks never move.
 3. **Several named anchors per event** (event day, setup day, booking cut-off, permit decision, custom).
@@ -66,9 +73,12 @@ erDiagram
     CHECKLIST ||--o{ TASK : contains
     TEMPLATE_ITEM ||--o{ TASK : origin
     STAFF_MEMBER ||--o{ TASK : assignee
-    PERMIT_REQUIREMENT ||--o{ PERMIT : instantiates
-    EVENT }o--o{ PERMIT : "covered by"
-    PERMIT ||--o{ TASK : "prep & Auflagen"
+    EVENT_PRESET ||--o{ MARKET_PERMIT_BLUEPRINT : "Genehmigungen"
+    MARKET_PERMIT_BLUEPRINT ||--o{ PERMIT : instantiates
+    EVENT_PRESET ||--o{ PERMIT : "per season"
+    EVENT ||--o{ PERMIT : "per Termin"
+    EVENT_PRESET }o--o{ PERMIT : "season bundle (permit_market)"
+    SEASON_BUNDLE_TEMPLATE ||--o{ PERMIT : instantiates
     PERMIT ||--o{ PAYABLE : "fee"
     EVENT ||--o{ PAYABLE : "event costs"
     PAYABLE ||--o{ INSTALLMENT : "rates"
@@ -84,8 +94,8 @@ erDiagram
 
 ### Access & people
 - **user / session / account / verification**: Better Auth *(exists)*. `user.role` = permission role.
-- **settings** *(exists)*: company data, IBAN, time zone, Bundesland (`NW`), default due time, reminder policy, `email_enabled` (master switch for outgoing email, default `false`: while off the jobs queue no email and `send-emails` delivers none, in-app notifications are unaffected) and `daily_digest_enabled` (the 07:00 digest additionally needs this on) and `permit_horizon_days` (integer 7–180, default 30, check constraint: how many days before the apply-by date, or the expected decision once filed, permits appear in the Übersicht; beyond 7 days they form the group "Genehmigungen demnächst"; tasks and other due items keep 7 days).
-  Also **`default_monthly_hour_budget`** (numeric(5,2), not null, default 40, check 0–200, migration 0025): the monthly planning budget in hours of everyone whose contract sets no `monthly_hour_budget` of its own.
+- **settings** *(exists)*: company data, IBAN, time zone, Bundesland (`NW`), default due time, `email_enabled` (master switch for outgoing email, default `false`: while off the jobs queue no email and `send-emails` delivers none, in-app notifications are unaffected) and `daily_digest_enabled` (the 07:00 digest additionally needs this on) and `permit_horizon_days` (integer 7–180, default 30, check constraint: how many days before the apply-by date, or the expected decision once filed, permits appear in the Übersicht; beyond 7 days they form the group "Demnächst" of the section "Genehmigungen"; tasks and other due items keep 7 days).
+  Also **`default_monthly_hour_budget`** (numeric(5,2), not null, default 40, check 0–200, migration 0036): the monthly planning budget in hours of everyone whose contract sets no `monthly_hour_budget` of its own.
 - **staff_member**: `display_name`, `first_name`, `last_name`, `phone_e164`, `email?`, `user_id?` (unique),
   `preferred_duty_role_ids`, `active`, notes. (The synthetic dataset marks future login users with
   `permissionRole`; the seed creates their Better Auth users.) Phase 2 (M7) adds `whatsapp_opt_in_at`, `whatsapp_opt_in_method`,
@@ -99,7 +109,7 @@ erDiagram
   (1500), `default_booking_fee_cents` (250).
 - **venue** (location): name (optional in the form; empty → "Stadt – Straße"), address, lat/lng, city,
   `kind` (`municipal` | `private`, "Städtisch" / "Privat", UT2-03), `bundesland`, capacity, access info,
-  `landowner_contact_id?`, `custom_fields`, archived_at.
+  `landowner_contact_id?`, archived_at. *(`custom_fields` dropped in 0028, AU43: never used.)*
 - **zone / row**: zones with rows (`length_cm`, `depth_cm`, `car_allowed`, `car_slots`, `power`, `water`).
   Phase 1 needs zones + capacity; rows matter from M8.
 - **event_preset** ("Vorlage", the old website's preset): `event_type_id`, `venue_id`, `name`,
@@ -108,7 +118,7 @@ erDiagram
   day: before|first|each|last, from, to}` ("HH:mm", Berlin), not null, checked with core `validateSchedule` for
   the preset's length; new markets start with core `DEFAULT_SCHEDULE`, migration 0017 converted the old
   `default_times` with the rules of core `scheduleFromTimes`, 0018 dropped `default_times`), `rrule?`, `default_duties` (duty_role → staff_member),
-  `checklist_template_ids`, `permit_requirement_ids` (via venue + type), `equipment_requirements` (M11), active,
+  `checklist_template_ids`, permit blueprints (`market_permit_blueprint`, ADR 0026), `equipment_requirements` (M12), active,
   **`color`** (Marktfarbe: a key of the palette in `packages/core/src/events/market-colors.ts`, shown as a thin
   bar next to the market's name; assigned as the least used one when a market is created, editable in the
   market editor; null = fall back to the event type's colour), **`short_code`** (Kürzel, Fahrplan R15, migration
@@ -123,7 +133,7 @@ erDiagram
   rules later doesn't touch them. The event page shows the preset's rules; events without a preset show
   their type's rules read-only. A preset is a real market ("Flohmarkt Nippes") with its venue built in
   (decision 2026-10-22).
-- **event_preset.`staffing`** (Personalbedarf, shift allocator, migration 0025): jsonb list of rows
+- **event_preset.`staffing`** (Personalbedarf, shift allocator, migration 0036): jsonb list of rows
   `{dutyRoleKey, count, scheduleKind: setup|open|teardown}`, not null, default `[]` (shape `StaffingRow` in
   `@marktwerk/core`). "How many people of which role this market needs per Zeitplan part"; edited on the Vorlage
   under "Personalbedarf". It is a blueprint: events get their needs from it (see `shift_need`).
@@ -137,58 +147,37 @@ erDiagram
   audited as `event.update` with `changes.schedule`); `times` was converted by 0017 and dropped in 0018),
   **`status`** (`draft | planned | confirmed | live | completed | closed | cancelled`)
   where *planned* = announced/public but permit not confirmed (not bookable). **New events start as `planned`**
-  (they go online before permits are in); `draft` is only reached by a manual change. A planned event becomes
-  `confirmed` **automatically** once it has at least one required permit and all of them are granted
-  (`shouldAutoConfirm`, evaluated by `autoConfirmEvents` after a permit is granted, linked or marked "not
-  needed", and at the end of the logbook fill; audit `event.status` with `auto: true`, notification reason
-  `event_confirmed`). **Cancelling an event cancels its open tasks** (`todo | in_progress | waiting_external |
+  (they go online before permits are in); `draft` is only reached by a manual change. `planned` → `confirmed` is
+  **always a manual change** (ADR 0026: no auto-confirmation from permits). **Cancelling an event cancels its open tasks** (`todo | in_progress | waiting_external |
   blocked` → `cancelled`, same transaction, `changeEventStatus` is the only path; done/skipped stay): audit
   `event.status` carries `cancelledTasks: [{id, from}]`. Leaving `cancelled` (undo toast, or → draft) reopens exactly
   the tasks of the latest audit entry with `cancelledTasks` (each to its `from`, only if still `cancelled`; diff
   `reopenedTaskIds`). Migration 0012 backfilled existing cancelled events (entry `backfill: true`, no actor).
   **Deleting an event** (`deleteEvent`, owner/manager, name typed): `payable`, `expense`, `shift` and `document` reference it
   with `on delete restrict` (documents also through `document.task_id` on the event's tasks), so any of them, archived
-  ones included, blocks the deletion (`blocked` with counts). Everything else cascades: tasks (with their subtasks and
-  old comments), checklists, duties, anchors, budget lines, income and permit links; the permit stays.
-  Audit `event.delete` (written first; `entity_id` is no foreign key) keeps a snapshot incl. the cascaded counts.
-  No required permit → stays planned (manual confirmation). Never moves back,
-  the permit health keeps showing a withdrawn permit,
+  ones included, blocks the deletion (`blocked` with counts). Everything else cascades: tasks (with their
+  subtasks), checklists, duties, anchors, budget lines, income and the date's own permits (scope `event`); the
+  Markt's season permits and season bundles stay and get the "Termine geändert" flag (`flagPermitsOnDateChange`,
+  ADR 0026). Audit `event.delete` (written first; `entity_id` is no foreign key) keeps a snapshot incl. the
+  cascaded counts.
   **booking flags**: `booking_open` (bool), `fully_booked` (bool), `car_spaces_full` (bool);
-  `price_per_m_cents` (copied from preset, overridable), `booking_fee_cents`, `target_revenue_cents?`,
-  `health_override?` + reason, `custom_fields`, notes, `cancelled_reason?`.
+  `price_per_m_cents` (copied from preset, overridable), `booking_fee_cents`, notes, `cancelled_reason?`. Indexed on
+  `season` (0028). *(0028, AU43, dropped the unused `target_revenue_cents`, `health_override` + reason and
+  `custom_fields`: the event health is always derived.)*
 - **event_anchor**: `(event_id, key)` → `date`. Keys: `event_day` (= starts_on), `setup_day`, `teardown_day`,
   `booking_cutoff` (default: **Monday before** the event), `permit_decision`, custom. Missing anchor → task has no due date yet.
-- **event_season** ("Saison", research 13 §6, migration `0022_saison`): one record per market and calendar year for the
-  work done **once per market and season** (Termine planen, Genehmigung beantragen …), existing before any date of that
-  season does. `preset_id` → `event_preset` (`on delete restrict`), `season` (integer year, same meaning as
-  `event.season`, check 1900–9999), unique `(preset_id, season)`; `expected_start` (`date`: the first date expected
-  before any event exists = last season's first non-cancelled date moved to the same weekday and ISO week, core
-  `expectedStartFromLastSeason`; **1 January** without history, decision 2026-11-13); `status` (enum
-  `event_season_status`: `planning | dates_set | closed`; a new record starts `planning` without dates, `dates_set`
-  with dates and `closed` when its last date has already passed (`initialSeasonStatus`); later changes are manual
-  only (`canChangeSeasonStatus`, `suggestedSeasonStatus` says what the UI offers; no automatic switch)); `notes?`,
-  `archived_at?`, timestamps. **One path creates records**: `ensureEventSeasonTx` (`packages/jobs/src/seasons.ts`;
-  web wrapper `ensureEventSeason` with the `event:write` check), idempotent (an existing record is never changed),
-  audit `season.create` (`diff`: preset, season, expected start, status, anchors, `source` `job | markt_planen |
-  agreement | event_move | manual`, tasks). Called by the nightly job `event-seasons` (current and next Berlin year for
-  every active, not archived market; actor null), by "Markt planen" / agreement dates for every season they create
-  dates in, and when an event is moved into another year. A record created `closed` gets no season tasks (nothing
-  left to prepare; its overdue tasks would only be noise).
-- **event_season_anchor**: `(season_id, key)` → `date`, the same shape as `event_anchor` (`season_id` →
-  `event_season`, `on delete cascade`). Keys (core `SEASON_ANCHOR_KEYS`): **`season_start`** = first day of the
-  season's earliest non-cancelled, not archived event, else `expected_start`; **`season_end`** = last day of its latest
-  non-cancelled event, **no row** while the season has no date (a task on it then has no due date, or keeps its
-  date). Recomputed by `syncSeasonsTx` (`apps/web/src/server/services/seasons.ts`) whenever an event of the season is
-  created, moved (also its length), cancelled or reopened, deleted, or archived by the generation undo; open, not
-  overridden season tasks follow through the event shift path (`planTaskShift` / `shiftTasks` with a season owner;
-  done tasks never move). Audit `season.anchors` (`{from, to}` per key, `cause`, `tasksShifted`); `event.move` /
-  `event.update` add `seasonTasksShifted`. The Verschieben preview lists the season tasks that would move
-  (`seasonShifting`, not shown in the UI yet).
+- *(Removed, [ADR 0024](adr/0024-recurring-work-three-levels.md), migration `0025_remove_saison`: the Saison record
+  `event_season` / `event_season_anchor` of research 13 §6 (migration 0022). Recurring work lives on three levels:
+  per date (the event and its template), per Ort and season (the Genehmigungen logbook; since ADR 0026 per Markt
+  and season), company per year
+  (Pflichten, `obligation`). The migration deleted season tasks, season checklists and season-scoped template items,
+  moved files attached to a season task to its permit (else the market's Ort), gave every open permit covering
+  several dates its own "… beantragen" task and dropped the tables, `task/checklist/permit.season_id`,
+  `template_item.scope` and their enums.)*
 - **next_time_note** ("Fürs nächste Mal", Fahrplan R25, research 13 G9, migration `0024_next_time_note`): a short note
   against a **market**, written during or after one of its dates and shown when the next date is prepared. `preset_id`
   → `event_preset` (`on delete cascade`), `event_id?` → `event` (`on delete set null`: the date it was written at; null
-  = written on the market page), `task_id?` → `task` (`on delete set null`: written from the task drawer; a Saison
-  task gives the market and no date), `body` (check: 1–500 characters, trimmed, core `nextTimeNoteProblem`),
+  = written on the market page), `task_id?` → `task` (`on delete set null`: written from the task drawer), `body` (check: 1–500 characters, trimmed, core `nextTimeNoteProblem`),
   `created_by_id?` / `done_by_id?` → `user` (`on delete set null`), `done_at?` (null = open), timestamps; index
   `(preset_id, done_at)`. `event.notes` stays the free text of one date; this is the market's list that carries over.
   **Next date** (core `nextDateToPrepare`): the market's first not cancelled, not archived date that starts after
@@ -202,46 +191,38 @@ erDiagram
   `listNextTimeNotes`, `listOpenNextTimeNotes`, `getEventNextTimeNotes`.
 - **event_duty**: `(event_id, duty_role_id)` → `staff_member_id`. Reassigning reassigns open, not individually
   reassigned tasks of that duty role.
-- **appointment** (Termin, CF9-1): a dated appointment of the business that is not a task and not an event.
+- **appointment** (Besprechung in the UI, CF9-1; "Termin" stays an event date): a dated appointment of the business that is not a task and not an event.
   `title`, `on_date` (date), `starts_at?`/`ends_at?` (`time`; all-day when empty; no overnight, the end is after the
   start), `venue_id?` **or** `location_text?` (never both), `notes?`, who to reach out to: `contact_id?` (a saved
   contact) **or** inline `contact_name?`/`contact_phone_e164?`/`contact_email?` (a typed contact can be saved as a
   `contact` of kind `other` on creation, then only `contact_id` is set), `archived_at?`. Rules in `checkAppointment`
   (`packages/core/src/appointments`), CHECK constraints mirror them. Service audit: `appointment.create|update|archive|restore`. Gated by the own `appointment` permission resource (read/write/delete; field has none).
 
-- **event.`staffing`** (Personalbedarf of this event, migration 0025): jsonb, same shape as `event_preset.staffing`,
+- **event.`staffing`** (Personalbedarf of this event, migration 0036): jsonb, same shape as `event_preset.staffing`,
   not null, default `[]`. Copied from the preset when the event is created and editable per event; "Personalbedarf
   aus Vorlage übernehmen" rebuilds the event's `shift_need` rows from it. A length change rebuilds the needs for
   the new length: needs that still fit keep their people, the rest become "Weitere Schichten" (shifts without a
   need).
 
-### Templates, tasks, kanban
+### Templates, tasks
 - **checklist_template**, **template_version** (`draft | published | retired`, immutable when published),
   **template_item** (`stable_key`, title, description, `phase`, `category` (`general | permits | logistics |
   communication | finance | staff`), `anchor_key`, `offset_days`, `day_mode` (`calendar | business`), `due_time?`,
   `duty_role_id?`, `priority`, **`estimate_minutes`**, evidence (`requires_photo`, `requires_note`,
   `requires_attachment`), `is_key` (Kernaufgabe, manual flag, copied to the task by
   instantiation and propagation), `requires_approval_by?`, `condition` (on event
-  type/venue attributes), sort), `permit_type?` (0008: the item applies for a permit of that type, e.g.
-  "Marktgenehmigung beantragen" → `market_permit`; its tasks get `task.permit_id` = the event's permit of that type
-  via `linkPermitTasks` and complete automatically once that permit is applied for or granted). A permit that
-  covers several events (cadence `per_season | per_year | multi_year | standing`) gets **one** apply task. Since
-  Fahrplan R11 that is the **season task**: a `season` item with a `permit_type` ("Genehmigung beantragen") links
-  through `linkPermitTasks` to the permit of its Saison record (`permit.season_id`; else a multi-year / standing
-  permit of the same market that the season's events are linked to), the fill adds no own "beantragen" task for it,
-  and once the permit's own season has that task every other untouched apply task of the permit (event template
-  tasks, its own task, a later season's task under a multi-year permit) is deleted (`cancelled`, audited
-  `task.delete`, restorable), see core `seasonApplyDuplicates`. Fallback for permits without a record and markets
-  without season items (the interim rule of Fahrplan 18): the first covered event carries it, the untouched
-  duplicates of the other events are deleted the same way, see `splitApplyTasks`. Worked-on and finished tasks are
-  never removed. The permit drawer lists the season task as "<Markt> · Saison 2027". **Main permit** (Fahrplan R30,
-  no migration): an item naming `market_permit` applies for the Ort's main permit, so where the event or season has
-  no Marktgenehmigung but an owner's OK (`landowner_ok`, private ground) it links to that one (core
-  `itemPermitType`; the logbook fill, the Markt planen preview and the seed count the same way). Where an Ort needs
-  both, the Marktgenehmigung keeps the item and the OK gets its own "beantragen" task.
+  type/venue attributes), sort), `contact_role?`
+  (0026, enum `task_contact_role`: `authority | landowner`, "Behörde" / "Eigentümer des Orts", Fahrplan R24:
+  the one instantiation path resolves it per event with core `contactForRole` and sets `task.contact_id`
+  on **new** tasks: Eigentümer = the Ort's owner; Behörde = the one Behörde the Markt's permit blueprints name, else
+  the Ort's owner if that is a Behörde; never a guess between two. No match = no contact (the drawer then suggests
+  one from the same role once it exists). Propagation adds it to tasks it creates but leaves existing tasks' contacts
+  alone; an update without the field keeps it). *(`template_item.permit_type` (0008) was dropped in 0034, ADR 0026:
+  template tasks no longer link to permits; the Grundvorlage carries a plain item "Genehmigungen & Buchungen
+  prüfen" instead.)*
   *(implemented 0002: `task_category` also has `office` (the synthetic Büro tasks); `phase` is `pre | live | post`;
-  `priority` is `low | normal | high`; `checklist_template.kind` (`event | permit`, a permit-prep template has
-  kind `permit`) and `event_type_id?`; `template_version` has `published_at`, `published_by_id`, `change_note`, a
+  `priority` is `low | normal | high`; `checklist_template.kind` (`event | permit`; nothing creates `permit`
+  templates since ADR 0026) and `event_type_id?`; `template_version` has `published_at`, `published_by_id`, `change_note`, a
   partial unique index allows **one draft** per template; `requires_approval_by` is `approver_duty_role_id` (a
   role, not a person, principle 4); the preset → templates link is the table **`event_preset_template`**
   `(preset_id, template_id, sort)` that stands for "`checklist_template_ids`".)*
@@ -261,34 +242,40 @@ erDiagram
   child without `duty_role_id` takes the parent's role (`inheritedItem`). A child applies only together with its parent
   (`parentsFirst`). Migration: each `check_items` entry became a child item `<parent key>__teil_<n>` with the parent's
   phase, category, priority and schedule, placed right below the parent.)*
-  *(0022, research 13 §6.1: **`scope`** (enum `template_item_scope`: `event | season`, default `event`). `event` items
-  become tasks of every event of the market, `season` items tasks of its Saison record once per season; one template
-  (the Grundvorlage, a market's own copy) holds both kinds. A season item hangs only on a season anchor
-  (`season_start`, `season_end`), an event item never on one (core `anchorFitsScope`, checked by `checkTemplateItem`
-  once the scope is known). A child item always has its parent's scope (the template service sets it like the phase;
-  changing a parent's scope moves its children and is refused when a child's own date no longer fits). An update
-  without a scope keeps the stored one. Event instantiation, propagation and the generation preview skip season
-  items.)*
-- **checklist**: `event_id?`, `permit_id?`, `template_version_id?`, name. *(implemented 0002: + `template_id?`, `sort`,
-  `archived_at`; a check forbids both `event_id` and `permit_id`.)* *(0022: + `season_id?` → `event_season`
-  (`on delete cascade`); check `checklist_one_owner` is now **exactly one** of event, permit or season
-  (`num_nonnulls(...) = 1`; the migration stops with a readable message if a checklist without owner exists). A
-  season checklist is made only for templates that have season items for that market.)*
-- **task**: origin (`event_id?`, `checklist_id?`, `template_item_id?`, `template_stable_key?`, `permit_id?`,
-  `payable_id?`, `parent_task_id?`, `source` (`template | manual | permit | permit_condition | obligation |
-  rental | email | system`)), title, description, `phase?`, `category`, `priority`, labels;
+  *(0022 added `scope` (`event | season`) for Saison items; removed again by 0025, ADR 0024.)*
+  *(0029, [ADR 0025](adr/0025-template-chain-and-carry-forward.md): **copy chain** Grundvorlage → Typvorlage →
+  Markt-Vorlage. **`checklist_template.type_template_for_id?`** → `event_type` (`on delete restrict`) marks a
+  type's **Typvorlage**; partial unique index `checklist_template_one_type_template` allows one non-archived
+  Typvorlage per type; check `checklist_template_one_level`: a template is at most one of master (`is_master`),
+  Typvorlage, market-owned (`owner_preset_id`). **`checklist_template.synced_from_version_id?`** →
+  `template_version` (`on delete set null`, indexed): the source version a Typvorlage or Markt-Vorlage was copied
+  from or last synced to, the base of the three-way push (null = unknown origin). `createTypeTemplate` copies the
+  Grundvorlage's published version into "<Typ> – Aufgaben" (v1 published, base = that master version);
+  `promoteTypeTemplate` ("Als Typvorlage verwenden") sets `type_template_for_id` on an older per-type template (base
+  stays null). `createMarket` → `copyTemplateForMarket` copies the type's published Typvorlage, else the
+  Grundvorlage, and records the copied version as base. The migration backfilled the base of existing market copies
+  with the master version published (`published_at`) at or before the copy's `created_at`, unless its
+  `template.create` audit entry names another source (Archiv copies); the seed sets it for the synthetic copies of
+  the Grundvorlage. Library lists of "other" templates also exclude Typvorlagen.)*
+- **checklist**: `event_id?`, `template_version_id?`, name. *(implemented 0002: + `template_id?`, `sort`,
+  `archived_at`. `permit_id` and the check `checklist_one_owner` were dropped in 0034, ADR 0026: permits no longer
+  own checklists.)*
+  *(0028, audit AU22/AU43: partial unique index **`checklist_event_template`** on `(event_id, template_id)` where
+  `archived_at` is null: one live checklist per event and template (archived and hand-made ones, `template_id` null,
+  aside). `ensureChecklist` inserts with `on conflict do nothing` and selects again, so parallel instantiation and
+  propagation runs share one checklist. The migration first merged existing duplicates: the oldest stays, the others'
+  tasks move to it (a twin task keeps everything but its `template_stable_key`), the emptied duplicates are deleted.
+  Also indexed on `template_id`.)*
+- **task**: origin (`event_id?`, `checklist_id?`, `template_item_id?`, `template_stable_key?`,
+  `payable_id?`, `parent_task_id?`, `source` (`template | manual | obligation | rental | email | system`; the permit
+  sources `permit` / `permit_condition` were dropped in 0035 after 0034 deleted those tasks)), title, description, `phase?`, `category`, `priority`, labels;
   assignment (`duty_role_id?`, `assignee_id → staff_member`, `assignee_overridden`); timing (`anchor_key?`,
-  `offset_days?`, `day_mode`, `due_at?`, `due_overridden`); `is_key` (Kernaufgabe: editable on the task, ranks first in the Übersicht due list); **effort** (`estimate_minutes`, `effort_feedback`
+  `offset_days?`, `day_mode`, `due_at?`, `due_overridden`); `is_key` (Kernaufgabe: editable on the task, ranks first in the Übersicht due list; hidden for now (`HIDDEN_MODULES.keyTasks`), so the ranking is neutral and the data stays); **effort** (`estimate_minutes`, `effort_feedback`
   `as_planned | longer | shorter`); state (`status` `todo | in_progress | waiting_external | blocked | done |
-  skipped | cancelled`, `waiting_reason?`, `completed_at?`, `completed_by?`, `approval_status?`);
-  **kanban** (`board_column?` override, `board_sort`); **carry-over** (`rollover_count`, `last_rolled_at`);
+  skipped | cancelled`, `waiting_reason?`, `completed_at?`, `completed_by?`);
+  **order** (`board_sort`: the manual order within an event's list, used for subtasks and imported tasks; the
+  Kanban override `board_column` was dropped in 0035 with the retired Board); **carry-over** (`rollover_count`, `last_rolled_at`);
   template tracking (`customized`, `removed_from_template`).
-  *(0022: **`season_id?`** → `event_season` (`on delete cascade`, index `(season_id, status)`): a task of a Saison
-  record (`event_id` null), made by the season instantiation from `season` items, assigned through the market's
-  `default_duties`, due relative to the season anchors. Since R13 every task list carries the Saison (market name,
-  colour, year; `seasonContext()` in `apps/web/src/server/queries/season-context.ts`, `seasonContext(db)` in
-  `packages/jobs/src/shared.ts`) and labels it "<Markt> · Saison 2027" (UI key `tasks.seasonContext`, stored
-  German texts `seasonContextName`); the market-page panel is Fahrplan R12.)*
   *(0019, [ADR 0021](adr/0021-subtasks.md): **subtasks** use `parent_task_id` (`on delete set null`). One level: the
   trigger `task_one_level_subtasks` refuses a parent that is itself a subtask and a task with subtasks becoming one
   (check `task_not_own_parent` refuses itself); the services check first (`nestingProblem`: same event, parent not
@@ -302,9 +289,9 @@ erDiagram
   **Lists** (shared SQL in `packages/db/src/task-tree.ts`): every list and count works on top-level tasks
   (`isTopLevel`) and carries `subtasksTotal` (not cancelled), `subtasksDone` (done/skipped), `subtasksOverdue` (open,
   due before today, not waiting, not snoozed); an overdue subtask makes its parent overdue (`isOverdueWithSubtasks`,
-  counted once). A person's own list (their Übersicht/Kalender, "Nur meine", digest, people rail, workload) holds
+  counted once). A person's own list (their Übersicht/Kalender, "Nur meine", digest, workload) holds
   **work items** (`isOwnWorkItem`): top-level tasks plus subtasks assigned to somebody other than the parent's assignee.
-  **Jobs**: the deadline sweep, digest and company notifications use the parent with `flaggedDueAt` (the earliest
+  **Jobs**: the deadline sweep and digest use the parent with `flaggedDueAt` (the earliest
   overdue open subtask flags it); a subtask of somebody else's task reminds its own assignee; escalations only through
   the top-level task; the carry-over rolls subtasks of open parents but only own work items notify. Assignment
   notifications go to the subtask's assignee. Template instantiation and propagation create subtasks from child items
@@ -316,67 +303,82 @@ erDiagram
   *(implemented 0004: **`snoozed_until date?`**, a Berlin calendar date. A task is snoozed while it is after today and is
   back on the date itself (no job); the due date is untouched. Snoozed tasks are left out of the Übersicht due list and
   KPIs, the weekend blockers, the Kalender "Aufgaben" layer, the deadline sweep (reminders, escalation) and the daily
-  digest; they stay on the board with a "Zurückgestellt bis …" badge. Set and cleared through `snoozeTask` /
+  digest; they stay in the event's Checkliste with a "Zurückgestellt bis …" badge. Set and cleared through `snoozeTask` /
   `unsnoozeTask` (audit `task.snooze` / `task.unsnooze`, undoable).)*
+  *(implemented 0026 (Fahrplan R24, gap G7): **`contact_id?`** → `contact` (`on delete set null`, indexed): the
+  contact the task is about ("Ordnungsamt anrufen", "Eigentümer fragen"), one at most. Set, changed and removed through
+  `updateTask(actor, id, { contactId })` (needs `contact` read on top of `task` write, so field users can't; a new
+  contact must be live, else `invalid_contact`; audit `task.update` with `before/after.contactId` and `contactName`;
+  undo = the previous id). A contact-only change does not mark the task `customized`, and propagation never touches
+  the contact. The drawer's **suggestion** for a task without one is computed on read, never saved
+  (`queries/task-contact.ts` → core `suggestTaskContact`): the template item's default role, else for a task of
+  category Genehmigungen the Behörde (as for the role), else the Ort's owner; for a Logistik task the Ort's owner;
+  otherwise none. Archived contacts are never suggested. The contacts come from `loadContactContexts` (jobs): the
+  Ort's owner (`venue.landowner_contact_id`, live) and the live Behörden named by the Markt's permit blueprints.)*
   *(implemented 0009 (CF9-3): **notify setting** "Benachrichtigung senden an": `notify_channels text[]` (subset of
   `email | whatsapp`, default empty), `notify_timing?` (enum `task_notify_timing`: `on_create | due_day | before_1d |
   before_3d | before_7d | custom`) and `notify_at?` (instant, only for `custom`). Checks: channels are a subset of the
-  two values; `notify_timing = 'custom'` iff `notify_at` is set; no timing without a channel. The send instant is the pure
-  rule `notifyMoment` in `packages/core` (08:00 Berlin on the due day, or 1/3/7 days earlier). Saved only; nothing is sent
-  until mail/WhatsApp are connected.)*
+  two values; `notify_timing = 'custom'` iff `notify_at` is set; no timing without a channel. The send instant will be
+  08:00 Berlin on the due day, or 1/3/7 days earlier (the unused core rule `notifyMoment` was removed 2026-12-02, AU28;
+  sending brings its own). Saved only; nothing is sent until mail/WhatsApp are connected.)*
   *(implemented 0011 (CF9-3b): `notify_user_id?` (text → `user`, `on delete set null`): who set the notification and,
   while the Team module is hidden, its recipient. Set by the service from the actor whenever channels are saved; check
   `task_notify_user_empty`: no user without a channel.)*
   *(implemented 0002: task also has `obligation_id?` (source `obligation`), `skipped_reason`, the copied evidence
-  flags `requires_photo/note/attachment`, `approver_staff_member_id?`, `completed_by_staff_member_id`; `board_column`
-  is the enum `preparation | this_week | today | done`; `board_sort` is a double (fractional ordering);
+  flags `requires_photo/note/attachment`, `approver_staff_member_id?`, `completed_by_staff_member_id`; `board_sort` is a double (fractional ordering);
   `labels` is `text[]`. Constraints: `status = done` needs `completed_at`; a partial unique index
-  `(checklist_id, template_stable_key)` makes instantiation idempotent. `event_id` is nullable (company/permit tasks).)*
-- **task_comment** (read-only, old data). *(`task_check_item` and `task_dependency` were replaced by subtasks and
-  dropped in 0020, ADR 0021.)*
+  `(checklist_id, template_stable_key)` makes instantiation idempotent. `event_id` is nullable (company tasks).)*
+  *(0028: indexed on `duty_role_id`; `approval_status` and its enum dropped, never used.)*
+  *(0032 added `task.permit_type` and `task.permit_id` linked tasks to permits; both were dropped in 0034, ADR 0026.)*
+- *(**task_comment** was dropped in 0028, AU43. `task_check_item` and `task_dependency` were replaced by
+  subtasks and dropped in 0020, ADR 0021.)*
   *(`task_watcher` was dropped in the 2026-11-10 cleanup: it was never used.)*
   *(implemented 0002: a comment has `author_staff_member_id?` and `author_user_id?` (an office login may have no staff
   record), `mentioned_staff_member_ids`, `edited_at`, `archived_at`. **No UI offers comments any more** (client decision
-  2026-10-22, single user): the table and its data stay, nothing in the drawer shows or creates comments, the task-comment
-  service was removed on 2026-11-10, and
+  2026-10-22, single user): nothing in the drawer showed or created comments, the task-comment
+  service was removed on 2026-11-10 and the table with its old rows dropped in 0028 (product owner, 2026-12-01), and
   comment/mention notifications are no longer produced from the UI. `requires_note` no longer blocks completion; when
   marking a task done an optional note is kept in the `task.status` / `task.move` audit entry (`diff.note`) and shown
   in the drawer ("Notiz") and the activity.)*
 
-### Permits & logbook
-- **permit_requirement** (blueprint per venue, optionally narrowed by event type; set in one go by the dialog "Was
-  braucht dieser Ort?" when an Ort is created or switched Städtisch ↔ Privat, Fahrplan R30: `setVenueNeeds`, core
-  `VENUE_NEED_TYPES` / `VENUE_NEED_DEFAULTS` / `planVenueNeeds`, audited with `source: "venue_needs"`): `category` (`city | external`),
-  `permit_type` (`market_permit | water | signage | no_parking | toilets | landowner_ok | gema | safety_concept |
-  traffic_order | catering | insurance | other`), title, `authority_contact_id?`, `cadence` (`per_event |
-  per_season | per_year | multi_year | standing`), `lead_time_days`, `submission_window_start_md?` /
-  `submission_window_end_md?` (month-day, e.g. collected until autumn), `expected_decision_md?` (e.g. January),
-  `typical_fee_cents?`, `deliverables` (e.g. `{ stickers: true }`), `prep_template_id?`, notes.
-- **permit** (instance): requirement link, `category`, `permit_type`, title, authority, `reference_no`,
-  `status` (`not_started | preparing | applied | granted | rejected | not_required | superseded`), `apply_by`,
-  `applied_at?`, `expected_decision_on?`, `granted_at?`, `valid_from?`, `valid_until?`, `conditions`,
-  `deliverables_received` (e.g. stickers: 100), `responsible_staff_member_id?`, `supersedes_id?`, notes.
-  Fees → `payable` (with instalments). Derived flags: `expiring`, `expired`.
-  *(implemented 0002: `permit` also has `venue_id?` and `season?` (denormalised from the requirement so the logbook
-  groups by location without a join and ad-hoc permits work); all dates are `date`; `apply_by`, `status` default
-  `not_started`; `conditions` is `text[]`; `permit_requirement.event_type_id?`, `archived_at`; month-days are text
-  `MM-DD` with a check; `permit_type` has the full list of the data model, the synthetic data uses six.)*
-  *(0022: `season_id?` → `event_season` (`on delete set null`, indexed), next to `venue_id` / `season`: the Saison
-  record a season permit belongs to.)* *(Fahrplan R11/R27, no migration: the logbook fill sets `season_id` on every
-  permit it makes for a requirement covering several events (`per_season | per_year | multi_year | standing`) for an
-  event of a market: the record of that market and the event's year, made through `ensureEventSeasonTx` (audit
-  source `logbook_fill`) if it is missing. A permit with a record covers **only its own market's** events, a
-  season or year permit only those of the record's year, a multi-year / standing one also later years within its
-  validity (core `permitServesMarket`, part of `permitCovers`; the Markt planen preview counts the same way). So at a
-  place with several markets (Rodenkirchen ×3, Kerpen ×4, Stadion + P6, Altstadt + Altstadt Lifestyle) a new date
-  never attaches to another market's season permit; each market gets its own, titled "<requirement> – <market>"
-  where the place holds more than one (not archived) market (core `permitInstanceTitle`; single-event permits
-  "<requirement> – <market> – <date>"). A permit of the market's own record is preferred over one without. Permits
-  **without** a record (older data, events without a market, permits made by hand) keep the `venue_id` / `season`
-  rule. The permit drawer offers only the record's market's dates for linking; linking by hand stays possible.)*
-- **event_permit**: `(event_id, permit_id, required)`. *(implemented 0002: primary key `(event_id, permit_id)`.)*
-- **Logbook** = a view over permits + agreements + (M11) equipment + documents, grouped by location and category,
-  showing *held / pending / missing* for upcoming events.
+### Permits & season bookings ([ADR 0026](adr/0026-market-owned-permits-and-season-bundles.md), migration 0034)
+Permits belong to a **Markt** (`event_preset`), not to an Ort. Enums: `permit_category` (`city | external`),
+`permit_blueprint_scope` (`per_season | per_event`), `permit_scope` (`market_season | event | season_bundle`),
+`permit_status` (`open | applied | granted | not_required`), `permit_starter_default` (`all | municipal | private |
+none`). Month-days (`apply_by_md`) are text `MM-DD` with a check; lead times and fees are checked `>= 0`.
+- **permit_starter_item** (Einstellungen → Genehmigungen, "Standard-Genehmigungen"): title, `category`, `scope`,
+  `default_for_venue_kind` (which new Markt gets it pre-selected by the Ort's `kind`, core `starterItemPreselected`),
+  `lead_time_days` (default 180), `apply_by_md?`, `sort`, `archived_at`. Creating a Markt (`createMarket`) copies
+  the live items pre-selected for its Ort's kind into its blueprints (`seedMarketBlueprintsTx`); there is no picking
+  step yet. Nothing seeds the list (migration and synthetic data leave it empty).
+- **market_permit_blueprint**: `preset_id` (`on delete cascade`), free-text `title`, `category`, `scope`,
+  `authority_contact_id?`, `lead_time_days` (default 180), `apply_by_md?` (fixed calendar deadline, e.g. `11-30`),
+  `typical_fee_cents?`, notes, `sort`, `archived_at`. Edited on the Markt (`permit-blueprints.ts`).
+- **season_bundle_template** (+ **season_bundle_template_market** `(template_id, preset_id)`): a reusable
+  cross-market seasonal booking (e.g. Toiletten): title, `category` (default `external`), `authority_contact_id?`,
+  `lead_time_days` (default 60), `apply_by_md?`, `typical_fee_cents?`, notes, `sort`, `archived_at`, and its default
+  Märkte.
+- **permit** (instance): `scope` with its owner (check `permit_scope_owner`): `market_season` = `preset_id` +
+  `season` (covers every non-cancelled Termin of that Markt in that season, no join table), `event` = `event_id`
+  (one Termin, `on delete cascade`), `season_bundle` = `season`, no preset or event, its Märkte in
+  **permit_market** `(permit_id, preset_id)`. Further: `blueprint_id?` / `bundle_template_id?` (`on delete set null`),
+  title, `category`, `authority_contact_id?`, `status` (default `open`), `apply_by?`, `applied_at?`,
+  `expected_decision_on?`, `granted_at?`, `valid_from?`, `valid_until?` (check: not before `valid_from`),
+  `reference_no?`, **`dates_changed_at?`**, notes, `archived_at`. Fees → `payable.permit_id`, files →
+  `document.permit_id` (unchanged). UI wording: Offen · Beantragt · Erteilt (category `external`: Bestellt ·
+  Bestätigt) + Nicht nötig; transitions in core `PERMIT_TRANSITIONS`.
+- **"Termine geändert"**: adding, moving, cancelling or deleting a Termin sets `dates_changed_at` on every
+  `applied` / `granted` `market_season` permit and `season_bundle` covering that Markt and season
+  (`flagPermitsOnDateChange`, `ensurePermitsForNewEvents`). "Als nachgemeldet markieren" clears it
+  (`markPermitDatesNotified`, audit `permit.dates_notified`). Apply-by dates are not recomputed for those.
+- No permit tasks and no auto-confirm: permits create no `task` rows, and Termine are confirmed by hand.
+  Archiving a permit: `archivePermit` (audit `permit.archive`); `restorePermit` (`permit.restore`) is the undo of
+  the archive toast. The Archiv's "Alte Genehmigungen" lists live permits that are `not_required` or granted and
+  run out, not archived ones.
+- *(Dropped by 0034: `permit_requirement`, `event_permit`, the enums `permit_type` and `permit_cadence`, the
+  permit columns `requirement_id`, `venue_id`, `permit_type`, `apply_by_overridden`, `rejected_on`, `conditions`,
+  `deliverables_received`, `responsible_staff_member_id`, `supersedes_id`, and the old statuses. The migration
+  deleted the existing (synthetic) permits, their documents and permit tasks.)*
 
 ### Staff hours & Minijob (M4; times entered by the office in Phase 1, by staff via magic link from M7)
 - **legal_parameter**: `key` (`minimum_wage_cents_per_hour`, `minijob_limit_cents_per_month`,
@@ -389,20 +391,20 @@ erDiagram
   `actual_start/end?`, `break_minutes`, `status` (`requested | confirmed | declined | worked | no_show |
   cancelled`), `recorded_by`, `recorded_at`, `approved_by?`, `approved_at?`, `version` (changes versioned with
   reason in `shift_revision`). Non-event work (office hours) = shift without event.
-- **employment_contract.`monthly_hour_budget`** (shift allocator, migration 0025): numeric(5,2), nullable,
+- **employment_contract.`monthly_hour_budget`** (shift allocator, migration 0036): numeric(5,2), nullable,
   check ≥ 0. The person's planning budget in hours per month; null = `settings.default_monthly_hour_budget`.
   Hours planned (requested, confirmed) and worked count against it; going over warns and asks, never blocks.
-- **shift_need** (Bedarf, shift allocator, migration 0025): what one event day needs for one role and Zeitplan
+- **shift_need** (Bedarf, shift allocator, migration 0036): what one event day needs for one role and Zeitplan
   part. `event_id` (cascade), `work_date`, `duty_role_id` (restrict), **`schedule_kind`** (enum `schedule_kind`:
   `setup | open | teardown`, so the same role can be needed for Aufbau and for Abbau), `headcount` (check 0–30;
   0 = not needed that day), `planned_start/end` (`time`, nullable, both or neither, check `shift_need_times`).
   **Unique `(event_id, work_date, duty_role_id, schedule_kind)`**, index on `work_date`. Times come from the
   team row of that kind that day, or else from any row of that kind that day (default Zeitplans have no team
   rows). Gaps are computed (headcount minus requested/confirmed shifts), never stored.
-- **shift.`need_id`** (migration 0025): nullable uuid → `shift_need`, `on delete set null`. The need a shift
+- **shift.`need_id`** (migration 0036): nullable uuid → `shift_need`, `on delete set null`. The need a shift
   fills; null = entered without one (office hours, an extra helper, "Weitere Schichten"). Time recording
   (`actual_*`, `EventShifts`, §17 MiLoG, payroll) is unchanged.
-- **staff_unavailability** (Nicht verfügbar, shift allocator, migration 0025): `staff_member_id` (cascade),
+- **staff_unavailability** (Nicht verfügbar, shift allocator, migration 0036): `staff_member_id` (cascade),
   `date`, `note?`, `created_by_staff_member_id?`, timestamps. Unique `(staff_member_id, date)`, index on `date`;
   a from–to entry writes one row per day. Entered by the office (from WhatsApp); the planner warns and asks
   "Trotzdem einplanen?", it never blocks.
@@ -462,7 +464,10 @@ erDiagram
   `next_due_on?`, `next_due_km?`, `lead_days`, `responsible_staff_member_id`, `creates_payable` (bool),
   `last_done_on?`. Completing records date/cost/document and rolls forward. Seeds: HU, UVV (DGUV 70) yearly,
   service, tyres, insurances, vehicle tax, licence check (6-monthly practice; store date + checker only), KSK
-  report 31 March.
+  report 31 March. **Pflicht (Ganze Firma)** (`scope = company`, ADR 0024 level 3, Fahrplan SAI5): the company's
+  work per year, seeded as "Termine für die neue Saison planen" (1 August, before the season's applications),
+  "Versicherung für alle Märkte erneuern" (1 January, creates a payable), "Toiletten für die Saison buchen",
+  "Stromvertrag prüfen und verlängern" and "Marketing: Saisonwerbung" (every 4 months).
 - **vehicle_issue**: vehicle, reported_by, photo, severity, status.
   *(implemented 0002: `vehicle` has `name`, `make`, `model`, `odometer_recorded_on`, unique `plate` and `vin`;
   `obligation` has `kind` (`hu | uvv | service | tyres | insurance | vehicle_tax | licence_check | report | other`),
@@ -483,7 +488,7 @@ erDiagram
   `escalation_log`) from the second overdue day; dedupe key `obligation:<id>:<soon|overdue|escalated>:<due date>|<due km>`.)*
 
 ### Notifications & messaging
-- **notification**: `recipient_staff_member_id`, reason (`assigned | mentioned | due_soon | overdue |
+- **notification**: `recipient_staff_member_id` (not null since 0035), reason (`assigned | mentioned | due_soon | overdue |
   rolled_over | dates_shifted | permit_apply_by | permit_decision_due | installment_due | rental_return_due |
   obligation_due | shift_request | hours_missing | payroll_close | escalated`), subject, title, body, link,
   severity, `dedupe_key`, state (`unread | read | done | saved`), `snoozed_until?`.
@@ -497,25 +502,23 @@ erDiagram
   `escalation_log` = `(subject_type, subject_id, level, escalated_to_staff_member_id, reason, dedupe_key unique,
   escalated_at)`; `notification_preference` = one row per `(staff_member_id, reason, channel)` with `enabled`, no row =
   default on.)*
-- **Company-wide notifications** *(0008, decision 2026-10-22)*: `recipient_staff_member_id` is **nullable**; `null` = company-wide,
-  the content of the notification center of owner and manager (every important item once, one shared state). Deduped by the
-  partial unique index `notification_company_dedupe` on `dedupe_key` where the recipient is null. The deadline sweep
-  (`packages/jobs/src/company-notifications.ts`) creates them for overdue and due-soon tasks and for permit deadlines, never with
-  email. Key: `company:<task|permit>:<subject id>:<kind>:<due date>` with kind `task_overdue | task_due_soon | permit_apply_by |
-  permit_decision | permit_expiry` (`companyDedupeKey` in @marktwerk/core), so a moved due date is a new item. State: `unread | read`
-  = open, `done`; `snoozed_until` snoozes. A notification whose subject is resolved is `done` (sweep) and treated as done at query
-  time. Changes by owner/manager go through `services/notifications-company.ts` (permission `notification:manage`, audit
-  `notification.done | reopen | read | snooze | restore | read_all`).
+- **Company-wide notifications** *(0008, decision 2026-10-22; retired 2026-12-08, dropped in 0035)*: they were rows
+  with a null `recipient_staff_member_id`, deduped by the partial unique index `notification_company_dedupe`. The bell
+  and the notification center are gone, `/benachrichtigungen` redirects to `/` (the Übersicht is the single list).
+  Migration 0035 deleted the remaining company-wide rows, dropped that index and made the recipient `not null`; the
+  `notification` permission resource went with them. Personal notifications and the `dailyDigest` job stay for e-mail
+  later.
 
 ### UI preferences (ADR 0019)
-- **user_preference**: `user_id`, `theme` (`system | light | dark`), `density` (`standard | compact`),
+- **user_preference**: `user_id`, `theme` (`system | light | dark`),
   `saved_views` (jsonb: per-user saved list filters and calendar layer selections, keyed by
   view). `sidebar_collapsed` was dropped on 2026-11-10 (never used; hiding the sidebar is the per-browser cookie
-  `mw_nav_hidden`). Writes are preferences (server action with `requireUser()`, no `audit_log`). There is no `workspace` table
+  `mw_nav_hidden`); `density` and its enum `density_preference` were dropped on 2026-12-02 (UXF2, everyone on Standard). Writes are preferences (server action with `requireUser()`, no `audit_log`). There is no `workspace` table
   (classic screens, ADR 0019).
 
 ### Files, KB, audit
-**file / file_link** (as before), **kb_article** (+ revisions), **audit_log** *(exists)*.
+Files are **`document`** rows (see *Payables, receipts, event P&L*), **audit_log** *(exists)*. The knowledge base
+(Wissen) has no table yet: its page is a placeholder and hidden from the sidebar (`HIDDEN_MODULES.knowledgeBase`).
 
 ## Key algorithms (Phase 1)
 
@@ -524,61 +527,71 @@ erDiagram
 createEvent(preset | agreement, date [, durationDays]):
   ("Markt planen" may merge consecutive dates first: core groupConsecutiveDates → one event per run,
    length = max(run, preset length), at most 14 days; the run's length overrides the preset's)
+  ("Saison planen", UX-D16: planSeason calls this per market inside ONE transaction for all markets; the dates come
+   from core proposeSeasonDates: source season → same weekday and KW of the target season, each keeping its own
+   length; a date whose ISO week already holds a date of the market is skipped, also at creation; audit source
+   "season")
   tx: insert event (copy price/Zeitplan/type), anchors (event_day, booking_cutoff = previous Monday, …)
       duties ← preset.default_duties
       for template in preset.templates (current published version): checklist + tasks
           (due_at from anchor/offset/day_mode; assignee from duty; estimate from item)
-      status = planned
-      Saison (R8/R10): ensureEventSeasonTx for every (preset, year) with a new date, then syncSeasonsTx
-          (existing records recompute season_start/season_end; open season tasks follow); before the
-          logbook fill, so a season permit gets its record (R11)
-      logbook fill: for each permit requirement of venue/type:
-          valid covering permit exists → link (ticked, with document link); a permit with a Saison record
-              covers only its own market (and, per season/year, its year: permitServesMarket, R27)
-          else → new permit (apply_by = event_day − lead_time, or window end; season_id = the market's
-              record when the cadence covers several events; title names the market at shared places)
-              + its "beantragen" task unless a template task or the season task applies for it
-          linkPermitTasks: template and season tasks with a permit_type → that permit (market_permit →
-              the owner's OK where the Ort has no Marktgenehmigung, R30); one apply task
-              per season permit (the season task, else the first covered event)
-      auto-confirm: all required permits already granted → planned → confirmed (audit auto, same tx)
+      status = planned (confirmed only by hand, ADR 0026)
+      ensurePermitsForNewEvents (ADR 0026), see "Permits from planned dates" below
       (undo "Rückgängig" after a run: audit-based, an event qualifies while its audit trail holds only
-       event.create (+ that automatic confirmation); status is not looked at)
-      (M11) equipment requirements ← preset
+       event.create; status is not looked at; archiveUntouchedRunPermits archives the permits the run made
+       that nobody touched and no other date needs)
+      (M12) equipment requirements ← preset
       audit; grouped "assigned" notifications (debounced)
 ```
 
-### Saison records (research 13 §6; nightly 00:20, idempotent)
+### Permits from planned dates (ADR 0026, `permit-sync.ts`)
 ```
-event-seasons (packages/jobs/src/seasons.ts, cron 20 0 * * * Europe/Berlin):
-  for each active, not archived preset, for season in [current Berlin year, next year]:
-    ensureEventSeasonTx(preset, season)   -- one transaction per market; existing records untouched
-      expected_start = expectedStartFromLastSeason(first non-cancelled date of season − 1) or 1 January
-      anchors from the season's events; status = initialSeasonStatus
-      unless closed: instantiate the season items of the preset's templates
-          (the event path in packages/jobs/src/task-instantiation.ts with a season context)
-      audit season.create (actor null)
+ensurePermitsForNewEvents(eventIds), same transaction as the dates (Märkte locked first, AU22):
+  per (Markt, season) touched, for each per_season blueprint of the Markt:
+      a market_season permit of that blueprint covers the season (marketSeasonPermitCovers: same season, or
+          granted with valid_until reaching the season's last date) → nothing
+      else → permit (open, scope market_season, title/category/Behörde from the blueprint,
+                     apply_by = core computeApplyBy(earliest date, lead_time_days, apply_by_md))
+  per new date, for each per_event blueprint of its Markt → permit (open, scope event, apply_by likewise)
+  per season_bundle_template linked to a touched Markt, per season → one season_bundle permit with
+      permit_market = the template's Märkte, unless that template already has one for the season
+  applied/granted market_season permits and season bundles of the touched Märkte and seasons → dates_changed_at
+moveEvent: open per-date permits from a blueprint get a new apply_by (updateEventPermitsOnMove);
+  season permits and bundles of old and new season are flagged (flagPermitsOnDateChange)
+cancel / delete a date: flagPermitsOnDateChange
+no nightly job: a Markt without dates in a season gets no permit for it
 ```
 
-### Kanban columns (derived, overridable)
-`Erledigt` if done; `Heute` if due today or overdue (rolled over); `Diese Woche` if due ≤ 7 days;
-else `Vorbereitung`. A manual move sets `board_column` until the due date passes.
-*(implemented M2b, `boardColumnFor` in `@marktwerk/core`: "this week" is the ISO week (Mon–Sun, Europe/Berlin), not 7 days;
-a task without a due date is `Vorbereitung`; `skipped` shows in `Erledigt` too, `cancelled` is not shown; `Erledigt` lists the
-last 14 days; moving a card into `Erledigt` marks it done, moving a finished card out reopens it; the override is stored only
-when it differs from the derived column and the nightly job clears it once the due date has passed.)*
+### Kanban columns (retired)
+*(The global Board, its derived columns (`boardColumnFor`), the manual move (`moveTask`, audit `task.move`) and the
+override `task.board_column` were removed on 2026-12-08 (migration 0035). The event's Checkliste orders by `board_sort`,
+then due date. Old `task.move` entries still render in a task's Verlauf with the column names (`board.columns.*`) but
+can no longer be undone.)*
 
 ### Carry-over (nightly, 00:05)
 Open tasks with `due_at < today` → `rollover_count += 1`; included in tomorrow's digest; at 3 → notify manager.
-*(implemented M2b, `packages/jobs/src/task-rollover.ts`, cron `5 0 * * *` Europe/Berlin: "open" = todo, in progress, waiting,
-blocked; counted at most once per Berlin day (idempotent); sets `last_rolled_at`, clears the manual column override, notifies the
-assignee (`rolled_over`, dedupe `task:<id>:rolled-over:<n>`); exactly when the count reaches 3 the managers (login role
-`manager`) get `escalated` (dedupe `task:<id>:escalated:3`) and an `escalation_log` row; tasks of cancelled/archived events are skipped.)*
+*(implemented M2b, `packages/jobs/src/task-rollover.ts`, cron `5 0 * * *` Europe/Berlin: carried over are todo, in progress and
+blocked tasks (`ROLLOVER_STATUSES`; a task waiting for somebody else, `waiting_external`, is not counted); counted at most once
+per Berlin day (idempotent); sets `last_rolled_at`;
+tasks of cancelled/archived events are skipped.)*
+*Notices (decision 2026-12-01, Fahrplan AU16): no nightly repeats. The assignee is told **once**, on the first carry-over
+(`rolled_over` when the count becomes 1, dedupe `task:<id>:rolled-over:1`); the managers (login role `manager`) are told
+**once**, exactly when the count reaches 3 (`escalated`, dedupe `task:<id>:escalated:3`, plus an `escalation_log` row). Both use
+the deadline sweep's filters (core `isRolloverNoticeSuppressed`): no notice while the task is snoozed, for leftovers of a market
+that is over (`isPastMarketLeftover`), or once the task is more than 30 days overdue (`BACKLOG_AFTER_DAYS`). Such a task is still
+counted; a notice it missed is not sent later. The daily overdue reminders come from the deadline sweep.*
 
 ### Deadline sweep & escalation (every 15 min, idempotent)
 Reminders by `dedupe_key` (incl. due date). Overdue → assignee; +1 day → **manager** (decision 2026-10-21;
-duty-role-specific escalation later). Covers tasks, permit apply-by/decision dates, instalments, rentals,
-obligations, missing time records (day 5 → staff + manager, day 7 = legal deadline).
+duty-role-specific escalation later). Permit reminders (apply-by of `open`, expected decision of `applied`, expiry
+of `granted` permits) go to the managers (owners when there is no manager), as permits have no responsible person
+since ADR 0026. Only personal notifications are created. Covers tasks, permit apply-by/decision dates, instalments, rentals,
+obligations, missing time records (day 5 → staff + manager, day 7 = legal deadline). "Overdue" goes by the Berlin
+calendar day like the lists (AU17): from the day after the due day on, never for a task that waits for somebody
+else (`waiting_external`; it neither reminds as overdue nor escalates, the digest leaves it out of "Überfällig").
+The 07:00 daily digest also lists Pflichten (SAI9) by the Übersicht's rule (from "Erinnerung ab" on, overdue ones too,
+with vehicle/Ort or "Ganze Firma") to the responsible person, or to the managers (owners without a manager) when the
+responsible person gets no digest.
 
 ### Minijob allowance (pure function in `@marktwerk/core`)
 ```
@@ -591,15 +604,105 @@ remaining_hours = max(0, limit − earned_month) / rate
 ### Template propagation (deliberate)
 Publishing creates version n+1 and changes nothing else. "Apply to events…" opens a picker with **no events
 pre-selected**, a per-event preview and the merge rules (add / update non-customized open tasks / cancel
-untouched removed tasks; done tasks, comments, evidence never touched). *(Fahrplan R14, research 13 §6.2: the same
-path brings **Saison records** to the new version: `applyTemplateVersion(actor, templateId, eventIds, seasonIds)`.
-Targets are open records (`event_season` not archived, status not `closed`, season ≥ the current year) with an older
-checklist of the template or linked to it through their market; a record without a checklist only when the version
-has season items for it, like instantiation. A season takes the `season` items (due from its anchors, assigned through
-the market's default duties), an event the `event` items; the merge rules are the same. Audit `template.apply` on
-`event_season`. Season permits are not linked here yet (R11).)*
+untouched removed tasks; done tasks and evidence never touched).
 
-## Phase 2 sketch: bookings (M7–M10)
+**One level down: "An Märkte weitergeben…"** ([ADR 0025](adr/0025-template-chain-and-carry-forward.md)): the
+Grundvorlage or a Typvorlage hands its published version to the templates copied from it (those whose
+`synced_from_version_id` is one of its versions: from the Grundvorlage the Typvorlagen and the markets copied
+directly, from a Typvorlage its markets). Nothing pre-selected. Per target a three-way merge by `stable_key`
+(core `diffTemplateItems`: base = `synced_from_version_id`, source = the new published version, target = the
+target's published version): new in the source → add; changed in the source only → update; changed in both, or
+removed in the target → kept ("Im Markt geändert, bleibt"); removed from the source and untouched in the target →
+offered for removal (unticked); a null base counts every differing item as changed by the target. Applying
+(`pushTemplate`, one transaction) publishes a new version of each picked target (change note "Aus Typvorlage
+Flohmarkt v4 übernommen", `applyItemDiff`), moves its `synced_from_version_id` to the source version and audits
+`template.push` + `template.publish`. A target with an open draft is refused (publish or discard it first). With
+"auch auf kommende Termine anwenden" (off) each picked market's upcoming dates take over its new version through
+the same date propagation (`applyTemplateToUpcomingEvents` → `applyTemplateVersionTx`). No cascade: a Typvorlage's
+markets need a second push.
+
+### Carry-forward from a date (ADR 0025, Fahrplan TV10–TV12)
+"Auch für künftige Termine von <Markt>" writes one change made on a market's date upwards, through the one service
+path `carryTaskChangeForward(actor, taskId, "upsert" | "remove")` (`template-carry-forward.ts`, `template:write`), in
+one transaction. No schema change: it uses `template_version`, `template_item`, `task.template_item_id` /
+`template_stable_key` and the audit log.
+- **Template:** the market's template (the template of the task's checklist when it is linked to the market, else the
+  market's own copy `owner_preset_id`, else its first linked event template) gets a new **published version** made
+  from the published one with the item written in (`upsert`), or removed with its child items (`remove`, only for a
+  deleted task whose key is in the template). Change note "Vom Termin 14.03. übernommen: <Titel>" (a removal adds
+  "(entfernt)"). The new version takes the number after the newest non-draft version; an open **draft** moves one
+  number up, stays the newest, and gets the same item change. Nothing changes in the template when the item is
+  already like that.
+- **Task → item** (core `taskToTemplateItem`, `subtaskToChildItem`): title, description, category, phase (a manual
+  task's phase from its date: before the event day `pre`, up to the teardown day `live`, after it `post`), duty
+  role, priority, estimate, evidence flags, Kernaufgabe; contact role, approver, condition and time
+  from the item the task came from. **Due:** the task's own anchor + offset while they decide its date; a hand-set
+  date (`due_overridden`, or a manual task's date) becomes `event_day` + the offset in **calendar days** between the
+  two Berlin dates (DST-proof), unless it is exactly the date its own anchor rule gives (business days and holidays
+  included); no date at all keeps the item's schedule, else `event_day` + 0. Subtasks (not cancelled) become child
+  items (ADR 0021): own schedule only when it differs from the parent's (`own_due`), no own role when it is the
+  parent's; a child item whose subtask was deleted on the date is removed. Never carried: assignee, status,
+  comments, files, the specific contact, snooze.
+- **The task itself:** a manual task gets a new `stable_key` (from its title, unique against the template's
+  versions and the date's tasks); the task and its subtasks are linked (`template_item_id`, `template_stable_key`),
+  moved into the date's checklist of that template and marked not customised, so later edits and the catch-up list
+  match them.
+- **Later dates:** the market's dates that start after this one and are not completed, closed, cancelled or
+  archived get that one item (with its child items) through the propagation merge rules (`planPropagation`, the
+  update columns shared with `applyTemplateVersion` via `taskUpdateFor`): a missing task is added, an open
+  untouched task takes over the fields (hand-set due dates and assignees stay), a removed item **cancels** its open
+  untouched tasks and their open subtasks. Done, skipped, cancelled and customised tasks are never touched. Their
+  checklists keep their version (only this item was applied).
+- **Audit** `template.carry_forward` (entity: the task) with kind, key, the changed fields, version from/to, the
+  draft's affected rows before, the source task's link fields before and per later date the ids of created,
+  updated (with their previous values) and cancelled tasks. **Undo** (`undoCarryForward`, the toast's
+  "Rückgängig", audit `template.carry_forward_undo`): only while that version is still the published one and not
+  undone yet; publishes a copy of the previous version as a new version (change note "Rückgängig: …"), puts the
+  draft's rows back, unlinks the source task, deletes created tasks still untouched (`todo`, not customised, not
+  assigned by hand), restores updated tasks that are still open and not customised, reopens cancelled ones.
+- **Catch-up** (core `dateDivergences`, service `previousDateChanges`): for "Markt planen" step 3 the
+  **previous date** is the market's latest date before the first planned one that is not cancelled (completed
+  dates count). Its changes not in the template, by `stable_key`: **added** = top-level manual tasks (open or done,
+  not deleted) whose key is no item, with their subtasks; **edited** = customised top-level tasks whose converted
+  fields differ from the item, or that got subtasks by hand; **removed** = items whose task on that date was
+  deleted (a `task.delete` entry, not cancelled with the event or a deleted parent). Ticked rows are carried
+  (`carryInTx`, one by one) in the same transaction as `createEventsFromPreset`, before the dates are created. No
+  stored state: an unticked change shows again while that date stays the previous one.
+
+### Einzeltermin "Starten mit" and "Aufgaben importieren…" (ADR 0025, Fahrplan TV13–TV14)
+Both reuse the instantiation helpers (`task-instantiation.ts`). *(`task.permit_type` (0032, TV15), which made copies
+and imports apply for a permit once, was dropped in 0034 with permit tasks, ADR 0026.)*
+- **Einzeltermin "Starten mit"** (`createManualEvent(…, startWith)`, `task-sources.ts`): `market` (its Markt-Vorlage,
+  else its first linked template with a published version), `type` (the chosen type's Typvorlage), `master` or
+  `empty` (the default when the field is left out). The event keeps `preset_id = null` (no Kürzel, not in the market's
+  season, no carry-forward or catch-up). Its tasks come from the one instantiation path: `instantiateEvents` passes
+  `startFromTemplateId` on to `instantiateTemplatesForEvents(…, { sourceTemplateId })`, which makes a one-off
+  **unlinked** copy of that template's published version: one checklist named like the template with
+  `template_id` / `template_version_id` null, tasks with `template_item_id` null but their `template_stable_key`
+  (so "Aufgaben importieren…" recognises them). "Auf Veranstaltungen anwenden…" never lists such a date (it finds
+  dates by `checklist.template_id` or the market's link). Audit: `event.create` gets
+  `startedFrom: {templateId, versionId}`, the checklist's `checklist.create` gets `unlinked: true`.
+- **"Aufgaben importieren…"** (`task-import.ts`, `task:write` + `template:read`): sources are the Grundvorlage, a
+  Typvorlage, a market's template (published version) or another date (visible, not archived, with tasks).
+  `previewTaskImport` lists the source's top-level rows with their subtasks, each with its due date worked out from
+  **this** date's anchors (`desiredTask`), and marks a row **present** when this date has a non-cancelled task with
+  the same `template_stable_key`. `importTasks(actor, eventId, source, keys)` (one transaction, event row locked)
+  refuses present rows (`already_present`); subtasks come along with their parent.
+  - From a **template**: tasks linked to the item (`template_item_id`, `stable_key`, `source = template`) in this
+    date's checklist of that template (`ensureChecklist`, made when missing), via `insertTemplateTaskRows`; a task of
+    the item that was deleted in that checklist is brought back (status `todo`, item values) instead of a second one
+    (the unique index allows one per item and checklist).
+  - From **another date**: `source = manual`, no checklist, no `template_item_id`, keeping the source task's
+    `template_stable_key` (if any). Fields and due date through core `taskToTemplateItem` / `subtaskToChildItem` (as
+    in carry-forward: own anchor + offset, a hand-set date becomes `event_day` + calendar days); a task without any
+    date stays undated. Only `template` and `manual` tasks of that date are offered (not the ones its permits,
+    payables or obligations made), never cancelled ones. Not copied: assignee (the duty role's holder on this date
+    is assigned, as for template tasks), status, comments, files, the specific contact, snooze.
+  - Audit `task.import` (entity: the event) with the source (template + version, or the date), the keys, titles and
+    the task ids. **Undo** (`undoTaskImport(auditId)`, the toast's "Rückgängig", audit `task.import_undo`): cancels
+    the imported tasks that are still `todo` and have no task audit entry after the import.
+
+## Phase 2 sketch: bookings (M8–M10)
 - **vendor**: kind (private/commercial), name, contact, categories (antique, design, handmade, food…), default
   length, car + car length, documents, `is_regular`, notes incl. vendor talks, `legacy_id`, newsletter consent
   (`consent_basis`: `soft_opt_in | double_opt_in`, `unsubscribed_at`).
@@ -612,9 +715,9 @@ the market's default duties), an event the `event` items; the merge rules are th
 - **stall_ticket** (Platzkarte PDF), **invoice / invoice_line / invoice_recipient / number_sequence**,
   **payment_check_session** + `bank_line` (imported CSV/CAMT) + `payment_match`.
 - **reminder** (manual, logged: who/when/template).
-- **mailbox / email_thread / email_message / thread_link / reply_template** (M10).
+- **mailbox / email_thread / email_message / thread_link / reply_template** (M11).
 
-## Phase 2–3 sketch: inventory (M11), field, maps, communication
+## Phase 2–3 sketch: inventory (M12), field, maps, communication
 - **item_type** (bulk; `tracking` column reserved), **preset_requirement / event_requirement** (qty),
   availability = owned − out_of_service − overlapping requirements (setup→teardown window) + active rentals;
   **rental** (supplier, item, qty, events, pickup, `due_return_on`, returned_at, deposit, late fee terms,

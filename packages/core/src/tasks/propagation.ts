@@ -13,6 +13,8 @@
  *  - customised tasks                 → never touched
  */
 
+import { isCaughtUpDue } from "./due";
+
 export const CLOSED_TASK_STATUSES = ["done", "skipped", "cancelled"] as const;
 
 /** Open = still has to be done: anything that is not done, skipped or cancelled. */
@@ -33,8 +35,6 @@ export type PropagatedFields = {
   requiresAttachment: boolean;
   /** Kernaufgabe: a task every market needs (manual flag). */
   isKey: boolean;
-  /** The permit type the item applies for (links the task to the event's permit), null = none. */
-  permitType: string | null;
   dutyRoleId: string | null;
   /** Due instant in ms since epoch, null = no due date (anchor missing). */
   dueAt: number | null;
@@ -58,6 +58,11 @@ export type PlanTask = PropagatedFields & {
   parentTaskId?: string | null;
   /** Subtask: the template stable key of its parent task (null when the parent is not from the template). */
   parentKey?: string | null;
+  /**
+   * The day the task was created (company time zone). With it, a task created due today because its item's date
+   * had passed (UX-D17, `catchUpDue`) counts as matching its item's schedule, so a later merge leaves it due.
+   */
+  createdOn?: string | null;
 };
 
 export type PropagationChange =
@@ -69,7 +74,6 @@ export type PropagationChange =
   | "estimate"
   | "evidence"
   | "key"
-  | "permit"
   | "duty"
   | "due"
   | "parent"
@@ -109,9 +113,13 @@ export function propagationChanges(item: PlanItem, task: PlanTask): PropagationC
   )
     changes.push("evidence");
   if (task.isKey !== item.isKey) changes.push("key");
-  if ((task.permitType ?? null) !== (item.permitType ?? null)) changes.push("permit");
   if (task.dutyRoleId !== item.dutyRoleId) changes.push("duty");
-  if (!task.dueOverridden && task.dueAt !== item.dueAt) changes.push("due");
+  if (
+    !task.dueOverridden &&
+    task.dueAt !== item.dueAt &&
+    !(task.createdOn && isCaughtUpDue(task.dueAt, task.createdOn, item.dueAt))
+  )
+    changes.push("due");
   if ((task.parentKey ?? null) !== (item.parentKey ?? null)) changes.push("parent");
   return changes;
 }

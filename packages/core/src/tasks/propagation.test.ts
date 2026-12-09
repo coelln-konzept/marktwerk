@@ -18,7 +18,6 @@ const base = {
   requiresNote: false,
   requiresAttachment: false,
   isKey: false,
-  permitType: null,
   dutyRoleId: null,
   dueAt: 1_000,
 };
@@ -40,23 +39,6 @@ const task = (stableKey: string, patch: Partial<PlanTask> = {}): PlanTask => ({
   removedFromTemplate: false,
   dueOverridden: false,
   ...patch,
-});
-
-describe("permit type", () => {
-  it("is a change when the item starts to name a permit (or stops)", () => {
-    expect(propagationChanges(item("a", { permitType: "market_permit" }), task("a"))).toEqual([
-      "permit",
-    ]);
-    expect(propagationChanges(item("a"), task("a", { permitType: "market_permit" }))).toEqual([
-      "permit",
-    ]);
-    expect(
-      propagationChanges(
-        item("a", { permitType: "market_permit" }),
-        task("a", { permitType: "market_permit" }),
-      ),
-    ).toEqual([]);
-  });
 });
 
 describe("isOpenTask", () => {
@@ -198,5 +180,48 @@ describe("planPropagation", () => {
       planPropagation([item("b"), item("c", { parentKey: "b" })], [sub]).update[0]?.changes,
     ).toEqual(["parent"]);
     expect(planPropagation([item("c")], [sub]).update[0]?.changes).toEqual(["parent"]);
+  });
+});
+
+describe("tasks created due today (UX-D17)", () => {
+  // Item due 20.11.2026 09:00 Berlin; the task was created on 02.12.2026, due that day at 09:00.
+  const itemDue = Date.parse("2026-11-20T08:00:00Z");
+  const caughtUp = Date.parse("2026-12-02T08:00:00Z");
+
+  it("keeps a caught-up due date: not a schedule change", () => {
+    expect(
+      propagationChanges(
+        item("a", { dueAt: itemDue }),
+        task("a", { dueAt: caughtUp, createdOn: "2026-12-02" }),
+      ),
+    ).toEqual([]);
+  });
+
+  it("is a change when the item's schedule moved to a day that has not passed, or to another time", () => {
+    expect(
+      propagationChanges(
+        item("a", { dueAt: Date.parse("2026-11-21T09:00:00Z") }),
+        task("a", { dueAt: caughtUp, createdOn: "2026-12-02" }),
+      ),
+    ).toEqual(["due"]);
+    const moved = Date.parse("2026-12-10T08:00:00Z");
+    expect(
+      propagationChanges(
+        item("a", { dueAt: moved }),
+        task("a", { dueAt: caughtUp, createdOn: "2026-12-02" }),
+      ),
+    ).toEqual(["due"]);
+  });
+
+  it("is a change for a task due on another day than the one it was created on", () => {
+    expect(
+      propagationChanges(
+        item("a", { dueAt: itemDue }),
+        task("a", { dueAt: caughtUp, createdOn: "2026-12-01" }),
+      ),
+    ).toEqual(["due"]);
+    expect(
+      propagationChanges(item("a", { dueAt: itemDue }), task("a", { dueAt: caughtUp })),
+    ).toEqual(["due"]);
   });
 });

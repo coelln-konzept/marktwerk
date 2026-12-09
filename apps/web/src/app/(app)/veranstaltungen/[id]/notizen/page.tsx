@@ -1,10 +1,9 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { NotesForm } from "@/components/event-detail/notes-form";
 import { NextTimeNotesSection } from "@/components/next-time-notes/next-time-note-panels";
 import { Panel, PanelBody } from "@/components/ui/panel";
-import { todayIn } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { getEvent } from "@/server/queries/events";
 import { getEventNextTimeNotes } from "@/server/queries/next-time-notes";
@@ -24,7 +23,7 @@ export default async function EventNotesPage({
   if (!event) notFound();
   const t = await getTranslations("eventDetail.notes");
   const canWrite = can(actor.role, "event", "write");
-  const nextTime = await getEventNextTimeNotes(actor, event, todayIn());
+  const nextTime = await getEventNextTimeNotes(actor, event, businessDate());
   return (
     <div className="flex flex-col gap-6">
       {can(actor.role, "nextTimeNote", "read") && (

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { type DigestItem, digestUrgency, renderDigest, renderImmediate } from "./digest";
+import { obligationStatus } from "../company/obligations";
+import {
+  type DigestItem,
+  digestUrgency,
+  obligationDigestUrgency,
+  renderDigest,
+  renderImmediate,
+} from "./digest";
 
 describe("digestUrgency", () => {
   it("splits overdue, today and the coming week; later is not in the digest", () => {
@@ -98,6 +105,55 @@ describe("renderImmediate", () => {
     expect(mail.subject).toBe("marktwerk · Eskaliert: Wasser 2027");
     expect(mail.text).toBe(
       "Eskaliert: Wasser 2027\n\nSeit 3 Tagen überfällig\n\nhttp://localhost:3000/logbuch?genehmigung=2",
+    );
+  });
+});
+
+describe("obligationDigestUrgency (SAI9)", () => {
+  const today = "2026-10-21";
+  const at = (nextDueOn: string, leadDays: number) =>
+    obligationDigestUrgency(obligationStatus({ nextDueOn, nextDueKm: null, leadDays, today }));
+
+  it("follows the Übersicht: overdue, from the 'Erinnerung ab' day on under today, else this week", () => {
+    expect(at("2026-10-20", 30)).toBe("overdue");
+    expect(at("2026-10-21", 0)).toBe("today");
+    // reminder runs from 30 days before 20.11. (21.10. = today)
+    expect(at("2026-11-20", 30)).toBe("today");
+    // one day before the reminder starts: nothing yet
+    expect(at("2026-11-21", 30)).toBeNull();
+    // a short lead: due within the week still shows
+    expect(at("2026-10-26", 2)).toBe("soon");
+    expect(at("2026-10-29", 2)).toBeNull();
+  });
+
+  it("km targets: near the target counts as today, past it as overdue", () => {
+    const km = (currentKm: number) =>
+      obligationDigestUrgency(
+        obligationStatus({ nextDueOn: null, nextDueKm: 50_000, leadDays: 14, today, currentKm }),
+      );
+    expect(km(51_000)).toBe("overdue");
+    expect(km(49_500)).toBe("today");
+    expect(km(40_000)).toBeNull();
+  });
+
+  it("is listed as a Pflicht", () => {
+    const mail = renderDigest({
+      firstName: "Anna",
+      today,
+      items: [
+        {
+          kind: "obligation",
+          title: "Betriebshaftpflicht",
+          dueOn: "2026-11-20",
+          urgency: "today",
+          href: "/firma/pflichten/1",
+          context: "Ganze Firma",
+        },
+      ],
+      baseUrl: "http://localhost:3000",
+    });
+    expect(mail?.text).toContain(
+      "- Pflicht: Betriebshaftpflicht · Ganze Firma (fällig 20.11.2026)",
     );
   });
 });

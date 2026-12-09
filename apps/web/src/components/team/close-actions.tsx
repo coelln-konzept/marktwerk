@@ -13,6 +13,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { useConfirm } from "@/components/ui/confirm";
 import { Input } from "@/components/ui/input";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 
 type Status = "open" | "locked" | "approved" | "exported";
 
@@ -46,6 +47,7 @@ export function CloseActions({
 }) {
   const t = useTranslations("hours.close");
   const tErr = useTranslations("hours.errors");
+  const tErrors = useTranslations("errors");
   const { showToast } = useShell();
   const { confirm, dialog } = useConfirm();
   const [pending, startTransition] = useTransition();
@@ -54,12 +56,16 @@ export function CloseActions({
   const [reason, setReason] = useState("");
 
   const errorText = (code: string) =>
-    tErr.has(code as never) ? tErr(code as never) : tErr("generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : tErr.has(code as never)
+        ? tErr(code as never)
+        : tErr("generic");
 
   function run(action: () => Promise<{ ok: boolean; error?: string }>, done: string) {
     setError(null);
     startTransition(async () => {
-      const result = await action();
+      const result = await callAction(action);
       if (!result.ok) {
         setError(result.error ?? "generic");
         return;
@@ -81,7 +87,7 @@ export function CloseActions({
   function exportCsv() {
     setError(null);
     startTransition(async () => {
-      const result = await exportPeriodAction(month);
+      const result = await callAction(() => exportPeriodAction(month));
       if (!result.ok) {
         setError(result.error);
         return;

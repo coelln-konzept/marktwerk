@@ -8,10 +8,10 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
 import type { CompanySettings } from "@/server/queries/settings";
 import type { CompanyField, SettingsFieldError } from "@/server/services/settings";
-import { SELECT_CLASS } from "./select-class";
 import { UnsavedBar, useUnsavedGuard } from "./unsaved-guard";
 
 type Values = Pick<CompanySettings, CompanyField>;
@@ -49,7 +49,7 @@ export type CompanyFormOptions = { bundeslaender: string[]; locales: string[] };
  */
 export function CompanyForm({
   initial,
-  timeZone,
+  timeZone: _timeZone,
   options,
   created,
 }: {
@@ -181,11 +181,8 @@ export function CompanyForm({
       <Panel title={t("sections.identity")} titleId={`${formId}-identity`}>
         <PanelBody className={grid}>
           {text("companyName", { className: "sm:col-span-2" })}
-        </PanelBody>
-      </Panel>
-
-      <Panel title={t("sections.address")} titleId={`${formId}-address`}>
-        <PanelBody className={grid}>
+          {text("email", { type: "email", inputMode: "email", optional: true })}
+          {text("phone", { type: "tel", inputMode: "tel", optional: true })}
           {text("addressLine1", { autoComplete: "address-line1", optional: true })}
           {text("addressLine2", { autoComplete: "address-line2", optional: true })}
           {text("postalCode", {
@@ -195,13 +192,6 @@ export function CompanyForm({
           })}
           {text("city", { autoComplete: "address-level2", optional: true })}
           {text("country", { autoComplete: "country" })}
-        </PanelBody>
-      </Panel>
-
-      <Panel title={t("sections.contact")} titleId={`${formId}-contact`}>
-        <PanelBody className={grid}>
-          {text("email", { type: "email", inputMode: "email", optional: true })}
-          {text("phone", { type: "tel", inputMode: "tel", optional: true })}
         </PanelBody>
       </Panel>
 
@@ -230,19 +220,6 @@ export function CompanyForm({
 
       <Panel title={t("sections.operations")} titleId={`${formId}-operations`}>
         <PanelBody className={grid}>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-timeZone`}>{t("fields.timeZone")}</Label>
-            <Input
-              id={`${formId}-timeZone`}
-              value={timeZone}
-              readOnly
-              aria-describedby={`${formId}-timeZone-hint`}
-            />
-            <p id={`${formId}-timeZone-hint`} className="text-muted-foreground text-tiny">
-              {t("hints.timeZone")}
-            </p>
-          </div>
-
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${formId}-bundesland`}>{t("fields.bundesland")}</Label>
             <select

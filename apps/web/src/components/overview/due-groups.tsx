@@ -1,12 +1,14 @@
+import { daysBetween, splitByRows } from "@marktwerk/core";
 import {
   ArrowRight,
+  BellRing,
   CalendarDays,
   ChevronRight,
   CircleCheck,
+  ClipboardCheck,
   Clock,
   type LucideIcon,
   ShieldCheck,
-  Truck,
   Wallet,
   Wrench,
 } from "lucide-react";
@@ -15,10 +17,12 @@ import { useTranslations } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import type { ReactNode } from "react";
 import { TaskDoneButton } from "@/components/task/done-button";
+import { justDoneTitle } from "@/components/task/just-done-style";
 import { SnoozeMenu } from "@/components/task/snooze";
 import { DueBadge, dueLook } from "@/components/ui/due-badge";
 import { KeyTaskMark } from "@/components/ui/key-task-mark";
 import { MarketMarker } from "@/components/ui/market-marker";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { rowFocus } from "@/components/ui/table";
 import { formatDateShortYear } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
@@ -26,6 +30,7 @@ import { cn } from "@/lib/utils";
 import type { DueItem, DueKind, DueUrgency } from "@/server/queries/due";
 import { itemHref, itemPeek } from "./links";
 import { PeekLink } from "./peek-link";
+import { PhoneCollapse } from "./phone-collapse";
 
 const KIND_ICONS: Record<DueKind, LucideIcon> = {
   permit: ShieldCheck,
@@ -33,11 +38,11 @@ const KIND_ICONS: Record<DueKind, LucideIcon> = {
   task: CircleCheck,
   hours: Clock,
   issue: Wrench,
-  obligation: Truck,
+  obligation: ClipboardCheck,
 };
 
 /** Each urgency group opens with a band in its status colour (colour + icon + text). */
-const BAND: Record<DueUrgency, { icon: LucideIcon; className: string }> = {
+export const BAND: Record<DueUrgency, { icon: LucideIcon; className: string }> = {
   overdue: {
     icon: dueLook("overdue").icon,
     className: "border-status-critical-dot/30 bg-status-critical-bg text-status-critical",
@@ -56,18 +61,22 @@ const BAND: Record<DueUrgency, { icon: LucideIcon; className: string }> = {
 
 /** Items shown per market before "+ N weitere bei …", which opens the rest in place. */
 export const DUE_PER_MARKET = 3;
-/** Markets (and single items) shown per group before "+ N weitere Märkte", which opens the rest in place. */
-export const DUE_PREVIEW_CLUSTERS = 10;
+/**
+ * Rows a group shows before "+ N weitere", which opens the rest in place (UX-006, default of UX audit round 1:
+ * "about 5"). Markets are never split: a group shows whole markets (each with up to {@link DUE_PER_MARKET}
+ * rows) until this many rows are on screen.
+ */
+export const GROUP_ROWS = 5;
 
 type Cluster = {
-  /** The market bar: an event, or a Saison ("<Markt> · Saison <Jahr>", research 13 §6.3). */
+  /** The market bar: the event. */
   event: {
-    /** The cluster's key: the event id, or `season:<id>`. */
+    /** The cluster's key: the event id. */
     key: string;
-    /** The event (its Vorschau eye); null for a Saison, which has no Vorschau. */
+    /** The event (its Vorschau eye). */
     eventId: string | null;
     name: string;
-    /** The event's Überblick or the market page; null when the actor may not open the market page. */
+    /** The event's Überblick. */
     href: string | null;
     typeKey: string | null;
     color: string | null;
@@ -78,10 +87,9 @@ type Cluster = {
 
 /**
  * Items of one urgency group, bundled by market in ranking order (a market appears where its first item
- * ranks); season tasks are bundled per Saison the same way; items without either stay single rows.
- * `seasonName` gives a Saison its label.
+ * ranks); items without an event stay single rows.
  */
-function clusters(rows: DueItem[], seasonName: (item: DueItem) => string): Cluster[] {
+function clusters(rows: DueItem[]): Cluster[] {
   const out: Cluster[] = [];
   const byKey = new Map<string, Cluster>();
   for (const item of rows) {
@@ -97,17 +105,7 @@ function clusters(rows: DueItem[], seasonName: (item: DueItem) => string): Clust
             color: item.eventColor ?? null,
             startsOn: item.eventStartsOn ?? null,
           }
-        : item.season
-          ? {
-              key: `season:${item.season.id}`,
-              eventId: null,
-              name: seasonName(item),
-              href: item.season.href,
-              typeKey: item.eventTypeKey ?? null,
-              color: item.eventColor ?? null,
-              startsOn: null,
-            }
-          : null;
+        : null;
     if (!head) {
       out.push({ event: null, items: [item] });
       continue;
@@ -145,7 +143,12 @@ function DueRow({
   const href = itemHref(item);
   const Icon = KIND_ICONS[item.kind];
   const editable = item.kind === "task" && canSnooze;
-  const meta = nested ? null : item.meta;
+  // A permit names its step first ("Antrag · Messeplatz"); a company-wide Pflicht has no vehicle or Ort to
+  // name: "Ganze Firma" instead.
+  const named = item.permitStep
+    ? [t(`permitStep.${item.permitStep}`), item.meta].filter(Boolean).join(" · ")
+    : item.meta;
+  const meta = nested ? null : (named ?? (item.companyWide ? t("companyWide") : undefined));
   // A Pflicht or a Mangel has no market around it, so the row names its kind in words (research 10).
   const kindLabel =
     item.kind === "obligation" || item.kind === "issue" ? t(`kind.${item.kind}`) : null;
@@ -153,17 +156,24 @@ function DueRow({
     item.assigneeName && isModuleVisible("team")
       ? t("assignee", { name: item.assigneeName })
       : null;
+  // What a "Wartet" task waits for (UX-064); the badge says since when.
+  const waitingFor = item.waiting?.reason ? t("waitingFor", { reason: item.waiting.reason }) : null;
+  // A Pflicht from its "Erinnerung ab" day on sits under Heute with its real (later) due date: say so.
+  const reminderDays =
+    item.kind === "obligation" && item.urgency === "today" && item.dueOn > today
+      ? daysBetween(today, item.dueOn)
+      : null;
   return (
     <li
       data-row
       data-href={href}
       data-peek={itemPeek(item)}
-      // Quick done opens the drawer instead of asking when subtasks are still open (R29); e2e reads it.
+      // Quick done opens the drawer instead of ticking when subtasks are still open (R29); e2e reads it.
       data-open-subtasks={(item.subtasks?.open ?? 0) > 0 ? item.subtasks?.open : undefined}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: rows are focusable for J/K/Enter/Space (KeyboardRows)
       tabIndex={0}
       className={cn(
-        "grid cursor-pointer grid-cols-[1.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1 py-1.5 pr-4 hover:bg-hover @md:flex @md:items-center",
+        "group/row grid cursor-pointer grid-cols-[1.75rem_minmax(0,1fr)] items-start gap-x-3 gap-y-1 py-1.5 pr-4 hover:bg-hover @md:flex @md:items-center",
         rowFocus,
         nested ? "pl-8" : "border-border-subtle border-b py-2 pl-4 last:border-b-0",
       )}
@@ -197,12 +207,12 @@ function DueRow({
             href={href as never}
             scroll={item.kind !== "task"}
             aria-label={t("openItem", { title: item.title })}
-            className="min-w-0 break-words font-medium hover:underline"
+            className={cn("min-w-0 break-words font-medium hover:underline", justDoneTitle)}
           >
             {item.title}
           </Link>
         </div>
-        {(kindLabel || meta || assignee) && (
+        {(kindLabel || meta || assignee || waitingFor) && (
           <span
             className={cn(
               "block break-words text-muted-foreground text-small",
@@ -228,10 +238,27 @@ function DueRow({
                 {assignee}
               </>
             )}
+            {waitingFor && (
+              <>
+                {(meta || assignee) && " · "}
+                <span className="font-medium text-foreground-2">{waitingFor}</span>
+              </>
+            )}
           </span>
         )}
       </div>
-      <div className="col-start-2 flex items-center gap-2 @md:col-auto @md:shrink-0">
+      <div className="col-start-2 flex flex-wrap items-center gap-2 @md:col-auto @md:shrink-0">
+        {reminderDays !== null && (
+          <StatusBadge tone="info" icon={BellRing}>
+            <span className="tabular">{t("reminder", { count: reminderDays })}</span>
+          </StatusBadge>
+        )}
+        {/* Waiting before its date: the task is still marked as waiting right away. */}
+        {item.waiting && item.urgency !== "waiting" && (
+          <StatusBadge tone="waiting" icon={dueLook("waiting").icon}>
+            {t("waiting")}
+          </StatusBadge>
+        )}
         <DueBadge
           dueOn={item.dueOn}
           today={today}
@@ -259,9 +286,20 @@ const MORE =
 export const MORE_IN_PLACE_MAX = 10;
 
 /**
+ * The label inside the button: trimmed to the capitals and the baseline, so "+ 2 weitere" (no descenders) sits
+ * in the middle of the box like the chevron instead of a pixel high (UXF1; browsers without `text-box` keep
+ * the plain line box).
+ */
+const MORE_LABEL = "[text-box:trim-both_cap_alphabetic]";
+
+/**
  * "+ N weitere …": a native disclosure, so the rest opens in place (no navigation, works without JS). With
  * `link` (the caller passes it when more than {@link MORE_IN_PLACE_MAX} rows are hidden) it is a link to the
  * full list instead, styled the same.
+ *
+ * The space around the button is its own (`--more-gap`, 6 px; a caller sets a smaller one in its
+ * `className`): the same above the button and below it, also once it is open and the rows follow (UXF1:
+ * the opened list used to start right under the button).
  */
 export function MoreDisclosure({
   label,
@@ -276,18 +314,20 @@ export function MoreDisclosure({
 }) {
   if (link)
     return (
-      <div className={cn("py-0.5", className)}>
+      <div className={cn("py-(--more-gap) [--more-gap:--spacing(1.5)]", className)}>
         <Link href={link.href as never} className={MORE}>
-          {link.label}
+          <span className={MORE_LABEL}>{link.label}</span>
           <ArrowRight aria-hidden className="size-3.5" />
         </Link>
       </div>
     );
   return (
-    <details className={cn("group py-0.5", className)}>
-      <summary className={MORE}>
+    <details
+      className={cn("group group/more py-(--more-gap) [--more-gap:--spacing(1.5)]", className)}
+    >
+      <summary className={cn(MORE, "group-open/more:mb-(--more-gap)")}>
         <ChevronRight aria-hidden className="size-3.5 transition-transform group-open:rotate-90" />
-        {label}
+        <span className={MORE_LABEL}>{label}</span>
       </summary>
       {children}
     </details>
@@ -344,7 +384,7 @@ function MarketCluster({
         {items.length > DUE_PER_MARKET && (
           <li className="list-none">
             <MoreDisclosure
-              className="pl-7"
+              className="pl-7 [--more-gap:--spacing(0.5)]"
               label={t("moreAtMarket", { count: items.length - DUE_PER_MARKET, name: event.name })}
               link={
                 items.length - DUE_PER_MARKET > MORE_IN_PLACE_MAX && event.href
@@ -379,30 +419,27 @@ async function MarketDate({ date, today }: { date: string; today: string }) {
 }
 
 /**
- * Due items by urgency group (Überfällig · Heute · Nächste Tage · Genehmigungen demnächst · Wartet), each
- * group bundled per market in ranking order. A market shows its first three items and a group its first
- * ten markets; "+ N weitere" opens the rest in place. `bandless` groups skip their band (the section heading
- * already names them).
+ * Due items by urgency group (Überfällig · Heute · Nächste Tage · Demnächst · Wartet), each
+ * group bundled per market in ranking order. A market shows its first three items and a group about
+ * {@link GROUP_ROWS} rows; "+ N weitere" opens the rest in place. On phones (below 768 px) `phoneFirst` moves to the top and the
+ * `phoneCollapsed` groups shrink to one line with their count (UX-006).
  */
 export async function DueGroups({
   items,
   groups,
   today,
   canSnooze,
-  bandless = [],
+  phoneFirst,
+  phoneCollapsed = [],
 }: {
   items: DueItem[];
   groups: DueUrgency[];
   today: string;
   canSnooze: boolean;
-  bandless?: DueUrgency[];
+  phoneFirst?: DueUrgency;
+  phoneCollapsed?: DueUrgency[];
 }) {
   const t = await getTranslations("overview.due");
-  const tTasks = await getTranslations("tasks");
-  const seasonName = (item: DueItem) =>
-    item.season
-      ? tTasks("seasonContext", { name: item.season.name, year: String(item.season.year) })
-      : "";
   const reserveStar = isModuleVisible("keyTasks") && items.some((i) => i.isKey);
   const render = (cluster: Cluster) =>
     cluster.event ? (
@@ -430,40 +467,39 @@ export async function DueGroups({
       {groups.map((urgency) => {
         const rows = items.filter((i) => i.urgency === urgency);
         if (rows.length === 0) return null;
-        const all = clusters(rows, seasonName);
-        const shown = all.slice(0, DUE_PREVIEW_CLUSTERS);
-        const hidden = all.slice(DUE_PREVIEW_CLUSTERS);
+        const [shown, hidden] = splitByRows(
+          clusters(rows),
+          (c) => (c.event ? Math.min(c.items.length, DUE_PER_MARKET) : c.items.length),
+          GROUP_ROWS,
+        );
+        const hiddenCount = hidden.reduce((sum, c) => sum + c.items.length, 0);
         const Band = BAND[urgency].icon;
-        return (
-          // A group without its own band is named by the panel around it (no second landmark of that name).
+        const collapsed = phoneCollapsed.includes(urgency);
+        const section = (
           <section
             key={urgency}
-            aria-label={bandless.includes(urgency) ? undefined : t(`groups.${urgency}`)}
+            aria-label={t(`groups.${urgency}`)}
+            className={cn(!collapsed && phoneFirst === urgency && "max-md:order-first")}
           >
-            {!bandless.includes(urgency) && (
-              <h3
-                className={cn(
-                  "m-0 flex items-center gap-2 border-y px-4 py-2 font-semibold text-body",
-                  BAND[urgency].className,
-                )}
-              >
-                <Band aria-hidden className="size-4 shrink-0" />
-                {t(`groups.${urgency}`)}
-                <span className="tabular inline-grid h-5 min-w-6 place-items-center rounded-full bg-card/80 px-1.5 font-semibold text-tiny">
-                  {rows.length}
-                </span>
-              </h3>
-            )}
+            <h3
+              className={cn(
+                "m-0 flex items-center gap-2 border-y px-4 py-2 font-semibold text-body",
+                BAND[urgency].className,
+                // On phones the one-line button of PhoneCollapse stands in for the band.
+                collapsed && "max-md:hidden",
+              )}
+            >
+              <Band aria-hidden className="size-4 shrink-0" />
+              {t(`groups.${urgency}`)}
+              <span className="tabular inline-grid h-5 min-w-6 place-items-center rounded-full bg-card/80 px-1.5 font-semibold text-tiny">
+                {rows.length}
+              </span>
+            </h3>
             <ul className="m-0 flex list-none flex-col p-0">
               {shown.map(render)}
               {hidden.length > 0 && (
-                <li className="list-none border-border-subtle border-t px-3 py-1">
-                  <MoreDisclosure
-                    // Rows without a market (Pflichten, permits no market needs) are not "Märkte".
-                    label={t(hidden.every((c) => c.event) ? "moreMarkets" : "moreEntries", {
-                      count: hidden.length,
-                    })}
-                  >
+                <li className="list-none border-border-subtle border-t px-3">
+                  <MoreDisclosure label={t("moreItems", { count: hiddenCount })}>
                     <ul className="m-0 -mx-3 flex list-none flex-col border-border-subtle border-t p-0">
                       {hidden.map(render)}
                     </ul>
@@ -472,6 +508,20 @@ export async function DueGroups({
               )}
             </ul>
           </section>
+        );
+        if (!collapsed) return section;
+        return (
+          <PhoneCollapse
+            key={urgency}
+            label={t(`groups.${urgency}`)}
+            count={rows.length}
+            icon={<Band aria-hidden className="size-4 shrink-0" />}
+            bandClassName={BAND[urgency].className}
+            showLabel={t("phoneShow")}
+            hideLabel={t("phoneHide")}
+          >
+            {section}
+          </PhoneCollapse>
         );
       })}
     </div>

@@ -1,39 +1,46 @@
 "use server";
 
-import type { BoardColumn, TaskStatusKey } from "@marktwerk/core";
+import { can, type TaskStatusKey } from "@marktwerk/core";
 import { refresh } from "next/cache";
 import { getActor } from "@/server/actor";
+import { listContactOptions } from "@/server/queries/contacts";
+import { assignTask, snoozeTask, unsnoozeTask } from "@/server/services/task-board";
 import {
-  assignTask,
   createTask,
-  deleteTask,
   type EffortFeedback,
-  type MovePosition,
-  type MoveScope,
-  moveTask,
   type NewTask,
-  restoreTask,
   setEffortFeedback,
-  setTaskParent,
-  setTaskStatus,
-  snoozeTask,
-  TaskInputError,
   type TaskPatch,
-  undoTaskChange,
-  unsnoozeTask,
   updateTask,
-} from "@/server/services/tasks";
+} from "@/server/services/task-edit";
+import { setTaskStatus } from "@/server/services/task-status";
+import { setTaskParent } from "@/server/services/task-subtasks";
+import { deleteTask, restoreTask, undoTaskChange } from "@/server/services/task-undo";
+import { TaskInputError } from "@/server/services/tasks";
 import { requirePermission } from "@/server/session";
 
 export type ActionResult<T> =
   | { ok: true; data: T }
   | { ok: false; error: string; detail?: string[]; count?: number };
 
-/** Runs a service call, turns its input errors into results and refreshes the page data afterwards. */
-async function run<T>(call: () => Promise<T>): Promise<ActionResult<T>> {
+/**
+ * How a list the task leaves once done (Übersicht, Was fehlt, Benachrichtigungen) calls a status change:
+ * `refresh: false` keeps the page as it is, so the ticked row stays visible, crossed out with an inline
+ * "Rückgängig" (UX-D1); the list refreshes itself once that window has passed (`JustDoneProvider`).
+ */
+export type PageRefresh = { refresh?: boolean };
+
+/**
+ * Runs a service call, turns its input errors into results and refreshes the page data afterwards (unless
+ * `refresh: false`, see {@link PageRefresh}).
+ */
+async function run<T>(
+  call: () => Promise<T>,
+  { refresh: refreshPage = true }: PageRefresh = {},
+): Promise<ActionResult<T>> {
   try {
     const data = await call();
-    refresh();
+    if (refreshPage) refresh();
     return { ok: true, data };
   } catch (error) {
     if (error instanceof TaskInputError) {
@@ -50,18 +57,6 @@ async function run<T>(call: () => Promise<T>): Promise<ActionResult<T>> {
   }
 }
 
-/** Card menu "Verschieben nach…", keyboard drop, later drag and drop: one path. */
-export async function moveCard(
-  taskId: string,
-  column: BoardColumn,
-  position: MovePosition,
-  scope: MoveScope,
-) {
-  await requirePermission("task", "write");
-  const actor = await getActor();
-  return run(() => moveTask(actor, taskId, column, position, scope));
-}
-
 /** Card menu "Zuweisen an…" (null = niemand). */
 export async function assignCard(taskId: string, staffMemberId: string | null) {
   await requirePermission("task", "assign");
@@ -73,10 +68,11 @@ export async function setStatus(
   taskId: string,
   status: TaskStatusKey,
   input: { reason?: string | null; note?: string | null } = {},
+  options: PageRefresh = {},
 ) {
   await requirePermission("task", "write");
   const actor = await getActor();
-  return run(() => setTaskStatus(actor, taskId, status, input));
+  return run(() => setTaskStatus(actor, taskId, status, input), options);
 }
 
 /** "Löschen" in the task drawer and the card menu (UT2-13); the toast offers undo. */
@@ -93,11 +89,11 @@ export async function restoreCard(taskId: string) {
   return run(() => restoreTask(actor, taskId));
 }
 
-/** Undo toast of a move, assignment or status change. */
-export async function undoChange(auditId: string) {
+/** Undo toast of an assignment, status change, snooze or nesting. */
+export async function undoChange(auditId: string, options: PageRefresh = {}) {
   await requirePermission("task", "write");
   const actor = await getActor();
-  return run(() => undoTaskChange(actor, auditId));
+  return run(() => undoTaskChange(actor, auditId), options);
 }
 
 export async function editTask(taskId: string, patch: TaskPatch) {
@@ -145,4 +141,20 @@ export async function makeTask(input: NewTask) {
   await requirePermission("task", "write");
   const actor = await getActor();
   return run(() => createTask(actor, input));
+}
+
+/**
+ * The contacts the task drawer's picker offers (Fahrplan R24), loaded when "Kontakt wählen" / "Ändern" opens it:
+ * live contacts only, plus whether the picker may create one in place (`contact:write`).
+ */
+export async function loadTaskContactOptions() {
+  const user = await requirePermission("contact", "read");
+  const contacts = await listContactOptions();
+  return {
+    ok: true as const,
+    data: {
+      options: contacts.map((c) => ({ id: c.id, name: c.name, kind: c.kind, city: c.city })),
+      canCreate: can(user.role, "contact", "write"),
+    },
+  };
 }

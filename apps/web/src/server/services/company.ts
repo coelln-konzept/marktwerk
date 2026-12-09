@@ -1,5 +1,6 @@
 import "server-only";
 import {
+  businessDate,
   can,
   isIsoDate,
   MAX_COST_CENTS,
@@ -7,7 +8,9 @@ import {
   type ObligationKind,
   rollForward,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
+  auditLog,
   document,
   obligation,
   obligationCompletion,
@@ -18,7 +21,6 @@ import {
 } from "@marktwerk/db/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
@@ -66,8 +68,6 @@ export class CompanyInputError extends Error {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
 export const MAX_NAME_LENGTH = 120;
 export const MAX_TEXT_LENGTH = 2000;
 export const MAX_KM = 5_000_000;
@@ -101,7 +101,7 @@ const intOrNull = (value: number | null | undefined, max: number, code: CompanyE
   return value;
 };
 const uuidOrThrow = (value: string | null | undefined, code: CompanyErrorCode) => {
-  if (!value || !UUID.test(value)) throw new CompanyInputError(code);
+  if (!value || !isUuid(value)) throw new CompanyInputError(code);
   return value;
 };
 
@@ -245,7 +245,7 @@ function rethrowUnique(error: unknown): never {
 }
 
 async function lockVehicle(tx: Tx, id: string, { archived = false } = {}) {
-  if (!UUID.test(id)) throw new CompanyInputError("not_found");
+  if (!isUuid(id)) throw new CompanyInputError("not_found");
   const [row] = await tx
     .select()
     .from(vehicle)
@@ -258,7 +258,7 @@ async function lockVehicle(tx: Tx, id: string, { archived = false } = {}) {
 /** "Fahrzeug anlegen". Audited as "vehicle.create". */
 export async function createVehicle(actor: Actor, input: VehicleInput): Promise<{ id: string }> {
   if (!can(actor.role, "company", "write")) forbidden();
-  const values = cleanVehicle(input, todayIn());
+  const values = cleanVehicle(input, businessDate());
   try {
     return await db.transaction(async (tx) => {
       await checkVehicleUnique(tx, values);
@@ -281,7 +281,7 @@ export async function updateVehicle(
   input: VehicleInput,
 ): Promise<{ changed: boolean }> {
   if (!can(actor.role, "company", "write")) forbidden();
-  const today = todayIn();
+  const today = businessDate();
   const next = cleanVehicle(input, today);
   try {
     return await db.transaction(async (tx) => {
@@ -324,7 +324,7 @@ export async function recordOdometer(
 ): Promise<{ previous: OdometerSnapshot; next: OdometerSnapshot }> {
   if (!can(actor.role, "company", "write")) forbidden();
   if (!isInt(km, 0, MAX_KM)) throw new CompanyInputError("invalid_odometer");
-  const today = todayIn();
+  const today = businessDate();
   const on = dateOrNull(recordedOn) ?? today;
   if (on > today) throw new CompanyInputError("future_date");
   return db.transaction(async (tx) => {
@@ -549,7 +549,7 @@ async function checkObligationRefs(
 }
 
 async function lockObligation(tx: Tx, id: string, { archived = false } = {}) {
-  if (!UUID.test(id)) throw new CompanyInputError("not_found");
+  if (!isUuid(id)) throw new CompanyInputError("not_found");
   const [row] = await tx
     .select()
     .from(obligation)
@@ -703,7 +703,7 @@ export async function completeObligation(
   input: CompletionInput,
 ): Promise<CompletionResult> {
   if (!can(actor.role, "company", "write")) forbidden();
-  const today = todayIn();
+  const today = businessDate();
   const doneOn = dateOrNull(input.doneOn);
   if (!doneOn) throw new CompanyInputError("invalid_date");
   if (doneOn > today) throw new CompanyInputError("future_date");
@@ -850,23 +850,14 @@ export async function completeObligation(
  * Applies only while nothing changed since (the obligation still has the schedule the completion produced),
  * otherwise `conflict`. Audited as "obligation.complete_undo".
  *
- * The payable that `completeObligation` created (`payableId`) is removed in the same transaction, as long as
- * nothing was paid on it and no document hangs on it; otherwise `conflict` and nothing is undone.
+ * What goes back (schedule, odometer, the payable) is read from the completion's "obligation.complete" audit entry
+ * (AU11: the client names only the completion). The payable that `completeObligation` created is removed in the
+ * same transaction, as long as nothing was paid on it and no document hangs on it; otherwise `conflict` and nothing
+ * is undone.
  */
-export async function undoObligationCompletion(
-  actor: Actor,
-  completionId: string,
-  previous: ObligationSchedule,
-  odometer: CompletionResult["odometer"],
-  payableId: string | null = null,
-): Promise<void> {
+export async function undoObligationCompletion(actor: Actor, completionId: string): Promise<void> {
   if (!can(actor.role, "company", "write")) forbidden();
-  if (!UUID.test(completionId)) throw new CompanyInputError("not_found");
-  const prev: ObligationSchedule = {
-    lastDoneOn: dateOrNull(previous?.lastDoneOn),
-    nextDueOn: dateOrNull(previous?.nextDueOn),
-    nextDueKm: intOrNull(previous?.nextDueKm, MAX_KM, "invalid_due"),
-  };
+  if (!isUuid(completionId)) throw new CompanyInputError("not_found");
   await db.transaction(async (tx) => {
     const [completion] = await tx
       .select()
@@ -874,6 +865,31 @@ export async function undoObligationCompletion(
       .where(eq(obligationCompletion.id, completionId));
     if (!completion) throw new CompanyInputError("not_found");
     const current = await lockObligation(tx, completion.obligationId);
+    const [entry] = await tx
+      .select({ diff: auditLog.diff })
+      .from(auditLog)
+      .where(
+        and(
+          eq(auditLog.action, "obligation.complete"),
+          eq(auditLog.entityType, "obligation"),
+          eq(auditLog.entityId, current.id),
+          sql`${auditLog.diff} ->> 'completionId' = ${completionId}`,
+        ),
+      )
+      .limit(1);
+    const recorded = entry?.diff as {
+      from?: Partial<ObligationSchedule>;
+      odometer?: CompletionResult["odometer"];
+      payableId?: unknown;
+    } | null;
+    if (!recorded?.from) throw new CompanyInputError("conflict");
+    const prev: ObligationSchedule = {
+      lastDoneOn: dateOrNull(recorded.from.lastDoneOn),
+      nextDueOn: dateOrNull(recorded.from.nextDueOn),
+      nextDueKm: intOrNull(recorded.from.nextDueKm, MAX_KM, "invalid_due"),
+    };
+    const odometer = recorded.odometer ?? null;
+    const payableId = typeof recorded.payableId === "string" ? recorded.payableId : null;
     // Only the newest completion owns the live schedule; undoing it needs that schedule untouched since.
     const isNewest = current.lastDoneOn === completion.doneOn;
     if (
@@ -972,7 +988,7 @@ export async function reportVehicleIssue(actor: Actor, input: IssueInput): Promi
       throw error instanceof CompanyInputError ? new CompanyInputError("invalid_vehicle") : error;
     }
     if (reporter) {
-      if (!UUID.test(reporter)) throw new CompanyInputError("invalid_staff");
+      if (!isUuid(reporter)) throw new CompanyInputError("invalid_staff");
       const [person] = await tx
         .select({ id: staffMember.id })
         .from(staffMember)
@@ -1010,7 +1026,7 @@ export async function reportVehicleIssue(actor: Actor, input: IssueInput): Promi
  */
 export async function withdrawVehicleIssue(actor: Actor, issueId: string): Promise<void> {
   if (!can(actor.role, "company", "write")) forbidden();
-  if (!UUID.test(issueId)) throw new CompanyInputError("not_found");
+  if (!isUuid(issueId)) throw new CompanyInputError("not_found");
   await db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -1058,7 +1074,7 @@ export async function setVehicleIssueStatus(
     throw new CompanyInputError("invalid_status");
   const to = status as IssueStatus;
   const note = longText(options.resolutionNote);
-  if (!UUID.test(issueId)) throw new CompanyInputError("not_found");
+  if (!isUuid(issueId)) throw new CompanyInputError("not_found");
   return db.transaction(async (tx) => {
     const [current] = await tx
       .select()

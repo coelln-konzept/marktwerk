@@ -11,7 +11,9 @@ import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
 import { getTaskDetail } from "@/server/queries/tasks";
 import { changeEventStatus } from "@/server/services/event-lifecycle";
-import { deleteTask, restoreTask, TaskInputError, updateTask } from "@/server/services/tasks";
+import { updateTask } from "@/server/services/task-edit";
+import { deleteTask, restoreTask } from "@/server/services/task-undo";
+import { TaskInputError } from "@/server/services/tasks";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { getTask, insertEvent, insertTask } from "../helpers/tasks";
 
@@ -128,15 +130,12 @@ describe("task drawer services", () => {
       eventId,
       dueAt: new Date("2026-11-10T09:00:00Z"),
     });
-    const before = await getTask(t.id);
+    expect(await getTask(t.id)).toMatchObject({ dueOverridden: false, customized: false });
     // What the drawer sends when the field is cleared …
     expect((await updateTask(owner, t.id, { dueOn: null })).changed).toBe(true);
     expect((await getTask(t.id)).dueAt).toBeNull();
-    // … and what its undo toast sends.
-    await updateTask(owner, t.id, {
-      dueOn: "2026-11-10",
-      restoreFlags: { dueOverridden: before.dueOverridden, customized: before.customized },
-    });
+    // … and what its undo toast sends (the flags come from the audit entry of the clear).
+    await updateTask(owner, t.id, { dueOn: "2026-11-10", restoreFlags: true });
     const row = await getTask(t.id);
     // The day comes back (the time of day of a cleared date is gone; due dates are days).
     expect(row.dueAt?.toISOString().slice(0, 10)).toBe("2026-11-10");

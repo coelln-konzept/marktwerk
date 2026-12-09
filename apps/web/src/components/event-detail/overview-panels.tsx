@@ -1,8 +1,8 @@
 import {
+  businessDate,
   daysBetween,
   isHappening,
   type OverviewPermit,
-  permitStateForEvent,
   splitTimeline,
 } from "@marktwerk/core";
 import {
@@ -19,7 +19,6 @@ import Link from "next/link";
 import { useTranslations } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { PermitStateBadge } from "@/components/permits/permit-state-badge";
-import { formatPermitTitle } from "@/components/permits/permit-title";
 import { formatVisitorHours } from "@/components/schedule/schedule-format";
 import { ScheduleView } from "@/components/schedule/schedule-view";
 import { useDueText } from "@/components/ui/due-badge";
@@ -28,13 +27,7 @@ import { KeyTaskMark } from "@/components/ui/key-task-mark";
 import { Panel, PanelBody, panelActionLink } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { rowFocus } from "@/components/ui/table";
-import {
-  formatDateShort,
-  formatDateWithWeekday,
-  formatMoney,
-  formatNumber,
-  todayIn,
-} from "@/lib/format";
+import { formatDateShort, formatDateWithWeekday, formatMoney, formatNumber } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import type { EventOverview } from "@/server/queries/event-overview";
@@ -44,7 +37,9 @@ import { KeyTaskItem, MissingTaskRow } from "./overview-rows";
 import { roleName } from "./role-name";
 import { RulesDialog } from "./rules-dialog";
 
-const ANCHOR_ORDER = ["event_day", "setup_day", "teardown_day", "booking_cutoff"] as const;
+const ANCHOR_ORDER = isModuleVisible("booking")
+  ? (["event_day", "setup_day", "teardown_day", "booking_cutoff"] as const)
+  : (["event_day", "setup_day", "teardown_day"] as const);
 
 // ---------------------------------------------------------------------------------------------
 // 1. Status line
@@ -220,9 +215,9 @@ export async function MissingPanel({
                 >
                   <ShieldCheck aria-hidden className="size-4 shrink-0 text-muted-foreground" />
                   <span className="sr-only">{t("permitKind")}: </span>
-                  {formatPermitTitle(p.title, locale)}
+                  {p.title}
                 </Link>
-                <PermitStateBadge state={permitStateForEvent(p, event, today)} />
+                <PermitStateBadge status={p.status} />
                 {p.applyBy && (
                   <span className="tabular text-muted-foreground text-small">
                     {t("permitApplyBy", { date: formatDateShort(p.applyBy, locale) })}
@@ -491,7 +486,7 @@ export async function FactsPanel({ event, canWrite }: { event: EventDetail; canW
             <FactsDialog
               eventId={event.id}
               durationDays={daysBetween(event.startsOn, event.endsOn) + 1}
-              happening={isHappening(event, todayIn())}
+              happening={isHappening(event, businessDate())}
               facts={{
                 schedule: event.schedule,
                 pricePerMCents: event.pricePerMCents,
@@ -513,7 +508,7 @@ export async function FactsPanel({ event, canWrite }: { event: EventDetail; canW
           <Fact label={t("preset")}>
             {event.preset ? (
               <Link
-                href={`/einstellungen/bibliothek?vorschau=${event.preset.id}` as never}
+                href={`/vorlagen/${event.preset.id}` as never}
                 className="font-medium underline-offset-2 hover:underline"
               >
                 {event.preset.name}

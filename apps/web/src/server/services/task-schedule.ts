@@ -12,6 +12,7 @@ import { and, asc, count, eq, inArray, isNotNull, notInArray, sql } from "drizzl
 import { formatDate } from "../../lib/format";
 import type { Actor } from "../actor";
 import type { db } from "../db";
+import { auditTaskEffects } from "./task-effects";
 import { holidaysForAnchors, loadDueDefaults } from "./task-instantiation";
 
 type Executor = Pick<typeof db, "select" | "update">;
@@ -24,16 +25,15 @@ export type ShiftedTask = {
   to: Date;
 };
 
-/** Whose tasks follow the anchors: an event's, or a Saison record's (research 13 §6.2). */
-export type ShiftOwner = { eventId: string } | { seasonId: string };
+/** Whose tasks follow the anchors: an event's. */
+export type ShiftOwner = { eventId: string };
 
 /**
- * Anchor changes → tasks follow (data model principle 2): which open tasks of an event or a season get a new
+ * Anchor changes → tasks follow (data model principle 2): which open tasks of an event get a new
  * due date when the named dates become `anchors`. Open = not done/skipped/cancelled; tasks whose date was
  * edited by hand (`due_overridden`) and tasks without an anchor rule stay, and so does a task whose anchor is
  * missing from `anchors`. With `changed`, only tasks on one of those anchors are recomputed: a task on an anchor
- * that kept its date keeps its due date too (a season task set to today when its record was made late stays
- * there until its own anchor moves, UX-009). A task keeps its time of day. Nothing is written.
+ * that kept its date keeps its due date too. A task keeps its time of day. Nothing is written.
  */
 export async function planTaskShift(
   x: Executor,
@@ -56,7 +56,7 @@ export async function planTaskShift(
     .from(task)
     .where(
       and(
-        "eventId" in owner ? eq(task.eventId, owner.eventId) : eq(task.seasonId, owner.seasonId),
+        eq(task.eventId, owner.eventId),
         eq(task.dueOverridden, false),
         changed ? inArray(task.anchorKey, [...changed]) : isNotNull(task.anchorKey),
         isNotNull(task.offsetDays),
@@ -188,14 +188,29 @@ export async function notifyDatesShifted(
   );
 }
 
-/** Plans the shift and writes it (inside the caller's transaction). Returns the tasks that moved. */
+/**
+ * Plans the shift and writes it (inside the caller's transaction). Returns the tasks that moved. Each moved task gets
+ * a "task.effect" entry with the actor whose change moved it (AU27).
+ */
 export async function shiftTasks(
-  tx: Executor,
+  tx: Executor & Pick<typeof db, "insert">,
   owner: ShiftOwner,
   anchors: ReadonlyMap<string, string>,
+  actorId: string | null,
   changed?: ReadonlySet<string>,
 ): Promise<ShiftedTask[]> {
   const shifted = await planTaskShift(tx, owner, anchors, changed);
   for (const s of shifted) await tx.update(task).set({ dueAt: s.to }).where(eq(task.id, s.id));
+  await auditTaskEffects(
+    tx,
+    actorId,
+    "anchor_shift",
+    shifted.map((s) => ({
+      taskId: s.id,
+      before: { dueAt: s.from?.toISOString() ?? null },
+      after: { dueAt: s.to.toISOString() },
+    })),
+    owner,
+  );
   return shifted;
 }

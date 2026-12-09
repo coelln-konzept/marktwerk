@@ -25,7 +25,6 @@
       "type": "Type",
       "venue": "Venue",
       "status": "Status",
-      "effort": "Effort",
       "actions": "Actions"
     },
     "preview": "Preview: {name}",

@@ -1,7 +1,7 @@
+import { businessDate } from "@marktwerk/core";
 import { getLocale, getTranslations } from "next-intl/server";
 import { loadShiftScreen } from "@/components/team/shift-env";
 import { toShiftView } from "@/components/team/shift-types";
-import { todayIn } from "@/lib/format";
 import type { Actor } from "@/server/actor";
 import type { EventDetail } from "@/server/queries/events";
 import { getEventPlanning } from "@/server/queries/planning";
@@ -28,10 +28,16 @@ export async function EventPlanning({
   ]);
   let editing: ShiftEditing | null = null;
   if (canManage) {
-    const { list, env } = await loadShiftScreen(actor, { eventId: event.id }, todayIn(), locale, {
-      months: [event.startsOn, event.endsOn],
-      range: { from: event.startsOn, to: event.endsOn },
-    });
+    const { list, env } = await loadShiftScreen(
+      actor,
+      { eventId: event.id },
+      businessDate(),
+      locale,
+      {
+        months: [event.startsOn, event.endsOn],
+        range: { from: event.startsOn, to: event.endsOn },
+      },
+    );
     editing = {
       env,
       shifts: Object.fromEntries(list.rows.map((r) => [r.id, toShiftView(r, locale)])),

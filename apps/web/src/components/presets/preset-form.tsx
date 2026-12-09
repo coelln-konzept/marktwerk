@@ -3,10 +3,11 @@
 import {
   checkPresetFields,
   MAX_HEADCOUNT,
+  MAX_PRICE_CENTS,
   MAX_STAFFING_ROWS,
   marketShortCodes,
   normalizeMarketShortCode,
-  parseEuroCents,
+  parseMoneyCents,
   type ScheduleKind,
   type StaffingRow,
 } from "@marktwerk/core";
@@ -28,14 +29,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MarketColorPicker } from "@/components/ui/market-color-picker";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody } from "@/components/ui/panel";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import type { PresetFormOptions } from "@/server/queries/presets";
 import type { PresetInput } from "@/server/services/presets";
 import { NO_RHYTHM, type Rhythm, rhythmFromRule, rhythmToRule } from "./rhythm";
 import { RhythmBuilder } from "./rhythm-builder";
-
-const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 aria-invalid:border-destructive";
 
 /** 1250 → "12,50" (de) / "12.50" (en), the way it's typed back in. */
 function centsToInput(cents: number, locale: string) {
@@ -106,6 +106,7 @@ export function PresetForm({
   otherMarkets?: { id: string; name: string; shortCode: string | null; active: boolean }[];
 }) {
   const t = useTranslations("templates.form");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
   const { showToast } = useShell();
@@ -150,7 +151,11 @@ export function PresetForm({
     ]).get(selfId) ?? "";
 
   const message = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
 
   function chooseType(id: string) {
     setTypeId(id);
@@ -166,9 +171,9 @@ export function PresetForm({
   /** Form state → service input, or the errors that keep it from being one. */
   function build(): { input: PresetInput } | { errors: Errors } {
     const found: Errors = {};
-    const pricePerMCents = parseEuroCents(price);
+    const pricePerMCents = parseMoneyCents(price, MAX_PRICE_CENTS);
     if (pricePerMCents === null) found.price = "invalid_price";
-    const bookingFeeCents = parseEuroCents(fee);
+    const bookingFeeCents = parseMoneyCents(fee, MAX_PRICE_CENTS);
     if (bookingFeeCents === null) found.fee = "invalid_fee";
     const durationDays = /^\d{1,2}$/.test(duration.trim()) ? Number(duration) : Number.NaN;
     if (!Number.isInteger(durationDays)) found.duration = "invalid_duration";
@@ -260,15 +265,15 @@ export function PresetForm({
     startTransition(async () => {
       const expected = (overwrite ? latestUpdatedAt.current : loadedUpdatedAt.current) ?? "";
       const result = edit
-        ? await updatePresetAction(edit.id, built.input, expected)
-        : await createPresetAction(built.input);
+        ? await callAction(() => updatePresetAction(edit.id, built.input, expected))
+        : await callAction(() => createPresetAction(built.input));
       if (!result.ok) {
         if (result.error === "conflict") {
           setConflict(true);
           return;
         }
         setConflict(false);
-        if (result.field && result.field !== "form") {
+        if ("field" in result && result.field && result.field !== "form") {
           setErrors({ [result.field]: result.error });
           focusFirst([result.field]);
         } else {

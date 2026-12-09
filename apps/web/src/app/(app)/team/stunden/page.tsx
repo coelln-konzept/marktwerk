@@ -1,4 +1,4 @@
-import { can, monthEnd } from "@marktwerk/core";
+import { businessDate, can, monthEnd } from "@marktwerk/core";
 import { Clock, Lock, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -10,7 +10,7 @@ import { PeriodBadge } from "@/components/team/month-status";
 import { PersonMonthVorschau } from "@/components/team/person-month-vorschau";
 import { MonthNav, monthParam, TeamTabs } from "@/components/team/team-nav";
 import { buttonVariants } from "@/components/ui/button";
-import { formatDateShort, formatMinutesAsHours, todayIn } from "@/lib/format";
+import { formatDateShort, formatMinutesAsHours } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { getMonthFigures, listShiftRows } from "@/server/queries/hours";
@@ -34,7 +34,7 @@ export default async function HoursPage({ searchParams }: PageProps<"/team/stund
     getTranslations("team"),
     getLocale(),
   ]);
-  const today = todayIn();
+  const today = businessDate();
   const current = `${today.slice(0, 7)}-01`;
   const month = monthParam(param(sp.month), today);
   const figures = await getMonthFigures(month, today);

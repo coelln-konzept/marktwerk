@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
-import type { EventPermitInput } from "../permits/status";
-import { berlinDay } from "../tasks/board";
+import { businessDate } from "../dates/business-date";
+import type { EventPermitHealthInput } from "../permits/status";
 import {
   eventCountdown,
+  eventPermitLine,
   keyTaskState,
   keyTasks,
   missingPermits,
@@ -80,11 +81,10 @@ describe("taskProgress", () => {
 });
 
 describe("permits", () => {
-  const permit = (partial: Partial<EventPermitInput>): EventPermitInput => ({
+  const permit = (partial: Partial<EventPermitHealthInput>): EventPermitHealthInput => ({
     status: "granted",
     applyBy: null,
     validUntil: null,
-    required: true,
     ...partial,
   });
 
@@ -100,15 +100,9 @@ describe("permits", () => {
     expect(permitCoversEvent(permit({ status: "applied" }), "2026-11-14", TODAY)).toBe(false);
   });
 
-  it("ignores optional, not-needed and replaced permits in a/b", () => {
+  it("ignores not-needed permits in a/b", () => {
     const p = permitProgress(
-      [
-        permit({}),
-        permit({ status: "applied" }),
-        permit({ required: false, status: "not_started" }),
-        permit({ status: "not_required" }),
-        permit({ status: "superseded" }),
-      ],
+      [permit({}), permit({ status: "applied" }), permit({ status: "not_required" })],
       "2026-11-14",
       TODAY,
     );
@@ -117,19 +111,16 @@ describe("permits", () => {
 
   it("lists the missing permits, earliest apply-by first, without date last", () => {
     const rows: OverviewPermit[] = [
-      { id: "z", title: "Zebra", ...permit({ status: "not_started" }) },
-      { id: "a", title: "Alpha", ...permit({ status: "preparing", applyBy: "2026-11-01" }) },
-      // filed and waiting: not missing; once the expected decision has passed: missing
+      { id: "z", title: "Zebra", ...permit({ status: "open" }) },
+      { id: "a", title: "Alpha", ...permit({ status: "open", applyBy: "2026-11-01" }) },
       { id: "w", title: "Wartet", ...permit({ status: "applied", applyBy: "2026-10-01" }) },
       {
         id: "b",
         title: "Beta",
         ...permit({ status: "applied", applyBy: "2026-10-01", expectedDecisionOn: "2026-10-20" }),
       },
-      // unfiled but not due yet (apply-by beyond the 30-day horizon): not missing
-      { id: "l", title: "Später", ...permit({ status: "preparing", applyBy: "2026-12-30" }) },
+      { id: "l", title: "Später", ...permit({ status: "open", applyBy: "2026-12-30" }) },
       { id: "ok", title: "Fertig", ...permit({}) },
-      { id: "no", title: "Optional", ...permit({ required: false, status: "not_started" }) },
       { id: "x", title: "Abgelaufen", ...permit({ validUntil: "2026-10-01" }) },
     ];
     expect(missingPermits(rows, "2026-11-14", TODAY).map((p) => p.id)).toEqual([
@@ -138,6 +129,65 @@ describe("permits", () => {
       "x",
       "z",
     ]);
+  });
+});
+
+describe("eventPermitLine", () => {
+  const permit = (id: string, partial: Partial<EventPermitHealthInput>): OverviewPermit => ({
+    id,
+    title: id,
+    status: "granted",
+    applyBy: null,
+    validUntil: null,
+    ...partial,
+  });
+  const line = (permits: OverviewPermit[], startsOn = "2026-11-28", endsOn = "2026-11-29") =>
+    eventPermitLine(permits, startsOn, TODAY, endsOn);
+
+  it("is open while no permit is linked", () => {
+    expect(line([])).toEqual({ line: "open", missing: 0 });
+  });
+
+  it("is ok only when every needed permit covers the whole event", () => {
+    expect(line([permit("a", {}), permit("b", { validUntil: "2026-11-29" })])).toEqual({
+      line: "ok",
+      missing: 0,
+    });
+    expect(line([permit("a", {}), permit("n", { status: "not_required" })]).line).toBe("ok");
+    expect(line([permit("n", { status: "not_required" })]).line).toBe("ok");
+  });
+
+  it("is pending, never ok, while a permit is filed and waiting or not due yet", () => {
+    const applied = permit("w", { status: "applied", expectedDecisionOn: "2026-11-10" });
+    expect(line([permit("a", {}), applied])).toEqual({ line: "pending", missing: 0 });
+    expect(
+      line([permit("a", {}), permit("l", { status: "open", applyBy: "2026-12-30" })]).line,
+    ).toBe("pending");
+    expect(line([permit("x", { validUntil: "2026-11-27" })]).line).toBe("missing");
+  });
+
+  it("is missing when the office has to act, with the count", () => {
+    expect(
+      line([
+        permit("a", { status: "open" }),
+        permit("b", { status: "applied", expectedDecisionOn: "2026-10-20" }),
+        permit("w", { status: "applied" }),
+      ]),
+    ).toEqual({ line: "missing", missing: 2 });
+    expect(line([permit("w", { status: "applied" })], "2026-10-31", "2026-11-01")).toEqual({
+      line: "missing",
+      missing: 1,
+    });
+  });
+
+  it("is ending when all are held but one ends before the last day", () => {
+    expect(line([permit("a", {}), permit("e", { validUntil: "2026-11-28" })])).toEqual({
+      line: "ending",
+      missing: 0,
+    });
+    expect(
+      line([permit("e", { validUntil: "2026-11-28" }), permit("w", { status: "applied" })]).line,
+    ).toBe("pending");
   });
 });
 
@@ -171,10 +221,10 @@ describe("missingReason", () => {
 
   it("uses Berlin days of due instants, also around daylight saving time", () => {
     // 25 Oct 2026, 02:00 CEST -> 02:00 CET: 00:30 CEST on the 25th is still the 25th
-    const lateOn24th = berlinDay(new Date("2026-10-24T21:59:00Z")); // 23:59 CEST on the 24th
-    const earlyOn25th = berlinDay(new Date("2026-10-24T22:30:00Z")); // 00:30 CEST on the 25th
-    const lateOn25th = berlinDay(new Date("2026-10-25T22:59:00Z")); // 23:59 CET on the 25th
-    const earlyOn26th = berlinDay(new Date("2026-10-25T23:30:00Z")); // 00:30 CET on the 26th
+    const lateOn24th = businessDate(new Date("2026-10-24T21:59:00Z")); // 23:59 CEST on the 24th
+    const earlyOn25th = businessDate(new Date("2026-10-24T22:30:00Z")); // 00:30 CEST on the 25th
+    const lateOn25th = businessDate(new Date("2026-10-25T22:59:00Z")); // 23:59 CET on the 25th
+    const earlyOn26th = businessDate(new Date("2026-10-25T23:30:00Z")); // 00:30 CET on the 26th
     expect([lateOn24th, earlyOn25th, lateOn25th, earlyOn26th]).toEqual([
       "2026-10-24",
       "2026-10-25",

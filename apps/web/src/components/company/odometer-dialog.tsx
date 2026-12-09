@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { callAction } from "@/lib/call-action";
 import { formatNumber } from "@/lib/format";
 import { useErrorText } from "./shared";
 
@@ -50,7 +51,7 @@ export function OdometerButton({
     if (currentKm !== null && value < currentKm) return setError(errorText("odometer_lower"));
     setError(null);
     startTransition(async () => {
-      const result = await recordOdometerAction(vehicleId, value, on || null);
+      const result = await callAction(() => recordOdometerAction(vehicleId, value, on || null));
       if (!result.ok) return setError(errorText(result.error));
       setOpen(false);
       const { previous, next } = result.data;
@@ -58,7 +59,7 @@ export function OdometerButton({
         message: to("saved", { km: formatNumber(value, locale, 0) }),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoOdometerAction(vehicleId, previous, next);
+          const undone = await callAction(() => undoOdometerAction(vehicleId, previous, next));
           if (undone.ok) showToast({ message: to("reverted") });
           else showError(errorText(undone.error));
         },

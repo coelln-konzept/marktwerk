@@ -1,4 +1,4 @@
-import { type Role, scheduleFromTimes } from "@marktwerk/core";
+import { type Role, type Schedule, sortSchedule } from "@marktwerk/core";
 import { dutyRole, eventPreset, eventType, staffMember, user, venue } from "@marktwerk/db/schema";
 import { sql } from "drizzle-orm";
 import type { Actor } from "@/server/actor";
@@ -6,6 +6,20 @@ import { db } from "@/server/db";
 import { assertTestDatabase, TEST_DATABASE_URL } from "./test-db-url";
 
 /** Empties every table in the `app` schema. Only ever runs against a database named *_test. */
+/** A market day's Zeitplan: vendors set up setup–open, visitors open–close, vendors tear down close–teardown. */
+export function marketSchedule(
+  setup: string,
+  open: string,
+  close: string,
+  teardown: string,
+): Schedule {
+  return sortSchedule([
+    { audience: "vendors", kind: "setup", day: "first", from: setup, to: open },
+    { audience: "visitors", kind: "open", day: "each", from: open, to: close },
+    { audience: "vendors", kind: "teardown", day: "last", from: close, to: teardown },
+  ]);
+}
+
 export async function resetDatabase() {
   assertTestDatabase(TEST_DATABASE_URL);
   const { rows } = await db.$client.query<{ tablename: string }>(
@@ -74,12 +88,7 @@ export async function seedCatalogue() {
   if (!type || !place || !anna || !ben || !lead || !setup) throw new Error("seed failed");
 
   // Market Zeitplan: vendors set up 05:00–08:00, visitors 08:00–16:00, vendors tear down 16:00–18:00.
-  const schedule = scheduleFromTimes({
-    setup: "05:00",
-    open: "08:00",
-    close: "16:00",
-    teardown: "18:00",
-  });
+  const schedule = marketSchedule("05:00", "08:00", "16:00", "18:00");
   const [flea, festival] = await db
     .insert(eventPreset)
     .values([

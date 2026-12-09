@@ -1,9 +1,8 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { notFound } from "next/navigation";
 import { EventShifts } from "@/components/event-detail/event-shifts";
 import { TeamTable } from "@/components/event-detail/team-table";
 import { EventPlanning } from "@/components/planning/event-planning";
-import { todayIn } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import { getEvent } from "@/server/queries/events";
 import { listAssignableStaff } from "@/server/queries/team";
@@ -35,7 +34,7 @@ export default async function EventTeamPage({ params }: PageProps<"/veranstaltun
             canManage={can(actor.role, "team", "manage")}
           />
           {/* Time recording stays here once the event has started (spec correction 3). */}
-          {todayIn() >= event.startsOn && <EventShifts event={event} actor={actor} />}
+          {businessDate() >= event.startsOn && <EventShifts event={event} actor={actor} />}
         </>
       )}
     </>

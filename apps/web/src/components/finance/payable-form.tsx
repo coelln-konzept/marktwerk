@@ -19,10 +19,12 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody, PanelHeader, PanelTitle } from "@/components/ui/panel";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateShort, formatMoney } from "@/lib/format";
 import type { FinanceOptions } from "@/server/queries/finance";
-import { SELECT_CLASS, TEXTAREA_CLASS } from "./form-classes";
+import { TEXTAREA_CLASS } from "./form-classes";
 import { FinanceStatusBadge } from "./status";
 
 const SCOPES = ["event", "company", "vehicle", "venue_season"] as const;
@@ -143,6 +145,7 @@ export function PayableForm({
   const tScopes = useTranslations("finance.scopes");
   const tCategories = useTranslations("finance.categories");
   const tErrors = useTranslations("finance.errors");
+  const tConnection = useTranslations("errors");
   const tToast = useTranslations("finance.toast");
   const locale = useLocale();
   const router = useRouter();
@@ -184,7 +187,11 @@ export function PayableForm({
   const set = <K extends keyof PayableFormValues>(field: K, value: PayableFormValues[K]) =>
     setValues((prev) => ({ ...prev, [field]: value }));
   const errorText = (code: string) =>
-    tErrors.has(code as never) ? tErrors(code as never) : tErrors("generic");
+    code === NETWORK_ERROR
+      ? tConnection("network")
+      : tErrors.has(code as never)
+        ? tErrors(code as never)
+        : tErrors("generic");
   const invalid = (field: FieldName) =>
     error?.field === field
       ? { "aria-invalid": true as const, "aria-describedby": id("error") }
@@ -283,12 +290,14 @@ export function PayableForm({
     }));
     startTransition(async () => {
       if (edit) {
-        const result = await updatePayableAction(edit.id, input, plan, edit.updatedAt);
+        const result = await callAction(() =>
+          updatePayableAction(edit.id, input, plan, edit.updatedAt),
+        );
         if (!result.ok) return fail(result.error);
         showToast({ message: result.data.changed ? tToast("saved") : tToast("unchanged") });
         router.push(`/finanzen/posten/${edit.id}` as never);
       } else {
-        const result = await createPayableAction(input, plan);
+        const result = await callAction(() => createPayableAction(input, plan));
         if (!result.ok) return fail(result.error);
         showToast({ message: tToast("created") });
         router.push(`/finanzen/posten/${result.data.id}` as never);

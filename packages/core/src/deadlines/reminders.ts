@@ -4,6 +4,8 @@
  * repeatedly and idempotently.
  */
 
+import { businessDate } from "../dates/business-date";
+
 export type Priority = "low" | "normal" | "high" | "critical";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -38,12 +40,39 @@ export type DueState =
  * Which reminder (if any) applies right now. Returns the *closest* threshold
  * already crossed, so a task created 2 days before its deadline gets the
  * "3 days" reminder immediately rather than nothing.
+ *
+ * "Overdue" goes by the Berlin calendar day, like the lists (AU17): an item is overdue from the day after its
+ * due day on, so a task due today 09:00 is still "due today" at 09:07 (it keeps the closest "due soon" stage).
+ * A task that waits for somebody else (`waiting`, status `waiting_external`) is never overdue: past its due day
+ * it gets no reminder at all (the lists show "wartet seit …").
  */
-export function dueState(dueAt: Date, now: Date, reminderDays: readonly number[]): DueState {
+export function dueState(
+  dueAt: Date,
+  now: Date,
+  reminderDays: readonly number[],
+  options: { waiting?: boolean } = {},
+): DueState {
   const msLeft = dueAt.getTime() - now.getTime();
-  if (msLeft < 0) return { kind: "overdue" };
-  const crossed = [...reminderDays].sort((a, b) => a - b).find((days) => msLeft <= days * DAY_MS);
+  const sorted = [...reminderDays].sort((a, b) => a - b);
+  if (msLeft < 0) {
+    if (businessDate(dueAt) < businessDate(now))
+      return options.waiting ? { kind: "none" } : { kind: "overdue" };
+    // Past the due time, but still the due day: the closest "due soon" stage.
+    return sorted.length > 0
+      ? { kind: "due_soon", daysBefore: sorted[0] as number }
+      : { kind: "none" };
+  }
+  const crossed = sorted.find((days) => msLeft <= days * DAY_MS);
   return crossed === undefined ? { kind: "none" } : { kind: "due_soon", daysBefore: crossed };
+}
+
+/**
+ * Whether an overdue critical item reaches the manager now: overdue by the Berlin calendar day (AU17) and at
+ * least `ESCALATION_AFTER_DAYS` past its due instant. Waiting tasks never escalate (callers leave them out).
+ */
+export function isEscalationDue(dueAt: Date, now: Date): boolean {
+  if (businessDate(dueAt) >= businessDate(now)) return false;
+  return now.getTime() - dueAt.getTime() >= ESCALATION_AFTER_DAYS * DAY_MS;
 }
 
 /**

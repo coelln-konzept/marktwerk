@@ -1,4 +1,5 @@
-import { isIsoDate, monthEnd } from "@marktwerk/core";
+import { businessDate, isIsoDate, monthEnd } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { X } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,7 +9,7 @@ import { loadShiftScreen } from "@/components/team/shift-env";
 import { type ShiftView, toShiftView } from "@/components/team/shift-types";
 import { ShiftsPanel } from "@/components/team/shifts-panel";
 import { MonthNav, monthParam, TeamTabs } from "@/components/team/team-nav";
-import { formatDateRange, formatDateShort, todayIn } from "@/lib/format";
+import { formatDateRange, formatDateShort } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { requirePermission } from "@/server/session";
@@ -30,7 +31,7 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/team/schi
     getTranslations("team"),
     getLocale(),
   ]);
-  const today = todayIn();
+  const today = businessDate();
   const current = `${today.slice(0, 7)}-01`;
   const month = monthParam(param(sp.month), today);
   const dayParam = param(sp.day);
@@ -38,7 +39,9 @@ export default async function ShiftsPage({ searchParams }: PageProps<"/team/schi
     dayParam && isIsoDate(dayParam) && dayParam.startsWith(month.slice(0, 7))
       ? dayParam
       : undefined;
-  const personId = param(sp.person);
+  const personParam = param(sp.person);
+  // An id that is not a UUID behaves like no filter (the query would otherwise fail on it).
+  const personId = isUuid(personParam) ? personParam : undefined;
   const range = { from: day ?? month, to: day ?? monthEnd(month) };
 
   const { list, env } = await loadShiftScreen(

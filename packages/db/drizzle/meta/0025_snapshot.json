@@ -1,5 +1,5 @@
 {
-  "id": "b1af2d0c-df22-4bcc-83fb-2b8d61f6bf0f",
+  "id": "f1d11c0a-5c28-4010-8540-1f4f8f6e4f94",
   "prevId": "20ae92d4-34e5-4b73-83d5-db7f0d47296d",
   "version": "7",
   "dialect": "postgresql",
@@ -2704,13 +2704,6 @@
           "primaryKey": false,
           "notNull": true
         },
-        "staffing": {
-          "name": "staffing",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "status": {
           "name": "status",
           "type": "event_status",
@@ -3218,13 +3211,6 @@
           "notNull": true,
           "default": "'{}'::jsonb"
         },
-        "staffing": {
-          "name": "staffing",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'[]'::jsonb"
-        },
         "active": {
           "name": "active",
           "type": "boolean",
@@ -3370,197 +3356,6 @@
           "value": "\"app\".\"event_preset\".\"short_code\" ~ '^[A-Z0-9ÄÖÜ]{1,4}$'"
         }
       },
-      "isRLSEnabled": false
-    },
-    "app.event_season": {
-      "name": "event_season",
-      "schema": "app",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "preset_id": {
-          "name": "preset_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "season": {
-          "name": "season",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expected_start": {
-          "name": "expected_start",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "status": {
-          "name": "status",
-          "type": "event_season_status",
-          "typeSchema": "app",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'planning'"
-        },
-        "notes": {
-          "name": "notes",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "archived_at": {
-          "name": "archived_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": false
-        }
-      },
-      "indexes": {
-        "event_season_season_index": {
-          "name": "event_season_season_index",
-          "columns": [
-            {
-              "expression": "season",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "event_season_preset_id_event_preset_id_fk": {
-          "name": "event_season_preset_id_event_preset_id_fk",
-          "tableFrom": "event_season",
-          "tableTo": "event_preset",
-          "schemaTo": "app",
-          "columnsFrom": [
-            "preset_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "event_season_presetId_season_unique": {
-          "name": "event_season_presetId_season_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "preset_id",
-            "season"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "event_season_year": {
-          "name": "event_season_year",
-          "value": "\"app\".\"event_season\".\"season\" between 1900 and 9999"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "app.event_season_anchor": {
-      "name": "event_season_anchor",
-      "schema": "app",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "season_id": {
-          "name": "season_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "key": {
-          "name": "key",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "date": {
-          "name": "date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "event_season_anchor_season_id_event_season_id_fk": {
-          "name": "event_season_anchor_season_id_event_season_id_fk",
-          "tableFrom": "event_season_anchor",
-          "tableTo": "event_season",
-          "schemaTo": "app",
-          "columnsFrom": [
-            "season_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "event_season_anchor_seasonId_key_unique": {
-          "name": "event_season_anchor_seasonId_key_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "season_id",
-            "key"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "app.legal_parameter": {
@@ -5653,12 +5448,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "season_id": {
-          "name": "season_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "category": {
           "name": "category",
           "type": "permit_category",
@@ -5810,21 +5599,6 @@
           "method": "btree",
           "with": {}
         },
-        "permit_season_id_index": {
-          "name": "permit_season_id_index",
-          "columns": [
-            {
-              "expression": "season_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "permit_requirement_id_index": {
           "name": "permit_requirement_id_index",
           "columns": [
@@ -5919,20 +5693,6 @@
             "id"
           ],
           "onDelete": "restrict",
-          "onUpdate": "no action"
-        },
-        "permit_season_id_event_season_id_fk": {
-          "name": "permit_season_id_event_season_id_fk",
-          "tableFrom": "permit",
-          "tableTo": "event_season",
-          "schemaTo": "app",
-          "columnsFrom": [
-            "season_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
           "onUpdate": "no action"
         },
         "permit_authority_contact_id_contact_id_fk": {
@@ -6450,13 +6210,6 @@
           "notNull": true,
           "default": 30
         },
-        "default_monthly_hour_budget": {
-          "name": "default_monthly_hour_budget",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": true,
-          "default": 40
-        },
         "created_at": {
           "name": "created_at",
           "type": "timestamp with time zone",
@@ -6485,10 +6238,6 @@
         "settings_permit_horizon_range": {
           "name": "settings_permit_horizon_range",
           "value": "\"app\".\"settings\".\"permit_horizon_days\" between 7 and 180"
-        },
-        "settings_hour_budget_range": {
-          "name": "settings_hour_budget_range",
-          "value": "\"app\".\"settings\".\"default_monthly_hour_budget\" between 0 and 200"
         }
       },
       "isRLSEnabled": false
@@ -6524,12 +6273,6 @@
         },
         "contracted_hours_per_week": {
           "name": "contracted_hours_per_week",
-          "type": "numeric(5, 2)",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "monthly_hour_budget": {
-          "name": "monthly_hour_budget",
           "type": "numeric(5, 2)",
           "primaryKey": false,
           "notNull": false
@@ -6623,7 +6366,7 @@
         },
         "employment_contract_amounts": {
           "name": "employment_contract_amounts",
-          "value": "(\"app\".\"employment_contract\".\"hourly_rate_cents\" is null or \"app\".\"employment_contract\".\"hourly_rate_cents\" > 0)\n        and (\"app\".\"employment_contract\".\"fixed_monthly_pay_cents\" is null or \"app\".\"employment_contract\".\"fixed_monthly_pay_cents\" >= 0)\n        and (\"app\".\"employment_contract\".\"contracted_hours_per_week\" is null or \"app\".\"employment_contract\".\"contracted_hours_per_week\" >= 0)\n        and (\"app\".\"employment_contract\".\"monthly_hour_budget\" is null or \"app\".\"employment_contract\".\"monthly_hour_budget\" >= 0)"
+          "value": "(\"app\".\"employment_contract\".\"hourly_rate_cents\" is null or \"app\".\"employment_contract\".\"hourly_rate_cents\" > 0)\n        and (\"app\".\"employment_contract\".\"fixed_monthly_pay_cents\" is null or \"app\".\"employment_contract\".\"fixed_monthly_pay_cents\" >= 0)\n        and (\"app\".\"employment_contract\".\"contracted_hours_per_week\" is null or \"app\".\"employment_contract\".\"contracted_hours_per_week\" >= 0)"
         }
       },
       "isRLSEnabled": false
@@ -6879,12 +6622,6 @@
           "primaryKey": false,
           "notNull": false
         },
-        "need_id": {
-          "name": "need_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
         "work_date": {
           "name": "work_date",
           "type": "date",
@@ -7019,21 +6756,6 @@
           "method": "btree",
           "with": {}
         },
-        "shift_need_id_index": {
-          "name": "shift_need_id_index",
-          "columns": [
-            {
-              "expression": "need_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "shift_work_date_status_index": {
           "name": "shift_work_date_status_index",
           "columns": [
@@ -7099,20 +6821,6 @@
           "onDelete": "set null",
           "onUpdate": "no action"
         },
-        "shift_need_id_shift_need_id_fk": {
-          "name": "shift_need_id_shift_need_id_fk",
-          "tableFrom": "shift",
-          "tableTo": "shift_need",
-          "schemaTo": "app",
-          "columnsFrom": [
-            "need_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
         "shift_recorded_by_staff_member_id_staff_member_id_fk": {
           "name": "shift_recorded_by_staff_member_id_staff_member_id_fk",
           "tableFrom": "shift",
@@ -7153,147 +6861,6 @@
         "shift_version": {
           "name": "shift_version",
           "value": "\"app\".\"shift\".\"version\" >= 1"
-        }
-      },
-      "isRLSEnabled": false
-    },
-    "app.shift_need": {
-      "name": "shift_need",
-      "schema": "app",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "event_id": {
-          "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "work_date": {
-          "name": "work_date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "duty_role_id": {
-          "name": "duty_role_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "schedule_kind": {
-          "name": "schedule_kind",
-          "type": "schedule_kind",
-          "typeSchema": "app",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "headcount": {
-          "name": "headcount",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "planned_start": {
-          "name": "planned_start",
-          "type": "time",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "planned_end": {
-          "name": "planned_end",
-          "type": "time",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "shift_need_work_date_index": {
-          "name": "shift_need_work_date_index",
-          "columns": [
-            {
-              "expression": "work_date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "shift_need_event_id_event_id_fk": {
-          "name": "shift_need_event_id_event_id_fk",
-          "tableFrom": "shift_need",
-          "tableTo": "event",
-          "schemaTo": "app",
-          "columnsFrom": [
-            "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "shift_need_duty_role_id_duty_role_id_fk": {
-          "name": "shift_need_duty_role_id_duty_role_id_fk",
-          "tableFrom": "shift_need",
-          "tableTo": "duty_role",
-          "schemaTo": "app",
-          "columnsFrom": [
-            "duty_role_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "restrict",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "shift_need_eventId_workDate_dutyRoleId_scheduleKind_unique": {
-          "name": "shift_need_eventId_workDate_dutyRoleId_scheduleKind_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "event_id",
-            "work_date",
-            "duty_role_id",
-            "schedule_kind"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {
-        "shift_need_headcount": {
-          "name": "shift_need_headcount",
-          "value": "\"app\".\"shift_need\".\"headcount\" between 0 and 30"
-        },
-        "shift_need_times": {
-          "name": "shift_need_times",
-          "value": "(\"app\".\"shift_need\".\"planned_start\" is null) = (\"app\".\"shift_need\".\"planned_end\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -7392,117 +6959,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "app.staff_unavailability": {
-      "name": "staff_unavailability",
-      "schema": "app",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "staff_member_id": {
-          "name": "staff_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "date": {
-          "name": "date",
-          "type": "date",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_by_staff_member_id": {
-          "name": "created_by_staff_member_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "created_at": {
-          "name": "created_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        },
-        "updated_at": {
-          "name": "updated_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {
-        "staff_unavailability_date_index": {
-          "name": "staff_unavailability_date_index",
-          "columns": [
-            {
-              "expression": "date",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
-      "foreignKeys": {
-        "staff_unavailability_staff_member_id_staff_member_id_fk": {
-          "name": "staff_unavailability_staff_member_id_staff_member_id_fk",
-          "tableFrom": "staff_unavailability",
-          "tableTo": "staff_member",
-          "schemaTo": "app",
-          "columnsFrom": [
-            "staff_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "staff_unavailability_created_by_staff_member_id_staff_member_id_fk": {
-          "name": "staff_unavailability_created_by_staff_member_id_staff_member_id_fk",
-          "tableFrom": "staff_unavailability",
-          "tableTo": "staff_member",
-          "schemaTo": "app",
-          "columnsFrom": [
-            "created_by_staff_member_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {
-        "staff_unavailability_staffMemberId_date_unique": {
-          "name": "staff_unavailability_staffMemberId_date_unique",
-          "nullsNotDistinct": false,
-          "columns": [
-            "staff_member_id",
-            "date"
-          ]
-        }
-      },
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "app.checklist": {
       "name": "checklist",
       "schema": "app",
@@ -7521,12 +6977,6 @@
         },
         "permit_id": {
           "name": "permit_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "season_id": {
-          "name": "season_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -7608,21 +7058,6 @@
           "method": "btree",
           "with": {}
         },
-        "checklist_season_id_index": {
-          "name": "checklist_season_id_index",
-          "columns": [
-            {
-              "expression": "season_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "checklist_template_version_id_index": {
           "name": "checklist_template_version_id_index",
           "columns": [
@@ -7668,20 +7103,6 @@
           "onDelete": "cascade",
           "onUpdate": "no action"
         },
-        "checklist_season_id_event_season_id_fk": {
-          "name": "checklist_season_id_event_season_id_fk",
-          "tableFrom": "checklist",
-          "tableTo": "event_season",
-          "schemaTo": "app",
-          "columnsFrom": [
-            "season_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
         "checklist_template_id_checklist_template_id_fk": {
           "name": "checklist_template_id_checklist_template_id_fk",
           "tableFrom": "checklist",
@@ -7717,7 +7138,7 @@
       "checkConstraints": {
         "checklist_one_owner": {
           "name": "checklist_one_owner",
-          "value": "num_nonnulls(\"app\".\"checklist\".\"event_id\", \"app\".\"checklist\".\"permit_id\", \"app\".\"checklist\".\"season_id\") = 1"
+          "value": "not (\"app\".\"checklist\".\"event_id\" is not null and \"app\".\"checklist\".\"permit_id\" is not null)"
         }
       },
       "isRLSEnabled": false
@@ -7734,12 +7155,6 @@
         },
         "event_id": {
           "name": "event_id",
-          "type": "uuid",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "season_id": {
-          "name": "season_id",
           "type": "uuid",
           "primaryKey": false,
           "notNull": false
@@ -8085,27 +7500,6 @@
           "method": "btree",
           "with": {}
         },
-        "task_season_id_status_index": {
-          "name": "task_season_id_status_index",
-          "columns": [
-            {
-              "expression": "season_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "status",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "task_assignee_id_status_due_at_index": {
           "name": "task_assignee_id_status_due_at_index",
           "columns": [
@@ -8275,20 +7669,6 @@
           "schemaTo": "app",
           "columnsFrom": [
             "event_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "cascade",
-          "onUpdate": "no action"
-        },
-        "task_season_id_event_season_id_fk": {
-          "name": "task_season_id_event_season_id_fk",
-          "tableFrom": "task",
-          "tableTo": "event_season",
-          "schemaTo": "app",
-          "columnsFrom": [
-            "season_id"
           ],
           "columnsTo": [
             "id"
@@ -9059,14 +8439,6 @@
           "notNull": true,
           "default": false
         },
-        "scope": {
-          "name": "scope",
-          "type": "template_item_scope",
-          "typeSchema": "app",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "'event'"
-        },
         "condition": {
           "name": "condition",
           "type": "jsonb",
@@ -9645,15 +9017,6 @@
         "other"
       ]
     },
-    "app.event_season_status": {
-      "name": "event_season_status",
-      "schema": "app",
-      "values": [
-        "planning",
-        "dates_set",
-        "closed"
-      ]
-    },
     "app.event_status": {
       "name": "event_status",
       "schema": "app",
@@ -9872,15 +9235,6 @@
         "exported"
       ]
     },
-    "app.schedule_kind": {
-      "name": "schedule_kind",
-      "schema": "app",
-      "values": [
-        "setup",
-        "open",
-        "teardown"
-      ]
-    },
     "app.shift_status": {
       "name": "shift_status",
       "schema": "app",
@@ -9997,14 +9351,6 @@
         "low",
         "normal",
         "high"
-      ]
-    },
-    "app.template_item_scope": {
-      "name": "template_item_scope",
-      "schema": "app",
-      "values": [
-        "event",
-        "season"
       ]
     },
     "app.template_kind": {

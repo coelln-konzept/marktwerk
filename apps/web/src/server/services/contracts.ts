@@ -8,6 +8,7 @@ import {
   findOverlappingContract,
   monthStart,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { employmentContract, payrollPeriod, shift, staffMember } from "@marktwerk/db/schema";
 import { and, eq, gte, lte, ne, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -38,8 +39,6 @@ export class ContractInputError extends Error {
     super(code);
   }
 }
-
-const UUID = /^[0-9a-f-]{36}$/i;
 
 export type ContractInput = {
   type: EmploymentType;
@@ -93,8 +92,8 @@ export async function saveContract(
   opts: { endPrevious?: boolean } = {},
 ): Promise<{ id: string }> {
   if (!can(actor.role, "team", "manage")) forbidden();
-  if (!UUID.test(staffMemberId)) throw new ContractInputError("invalid_person");
-  if (contractId !== undefined && !UUID.test(contractId)) throw new ContractInputError("not_found");
+  if (!isUuid(staffMemberId)) throw new ContractInputError("invalid_person");
+  if (contractId !== undefined && !isUuid(contractId)) throw new ContractInputError("not_found");
 
   const terms: ContractTerms = {
     type: input.type,

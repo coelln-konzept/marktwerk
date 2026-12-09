@@ -1,5 +1,13 @@
 import "server-only";
-import { can, isClockTime, isIsoDate, type ShiftStatus, shiftLength } from "@marktwerk/core";
+import {
+  businessDate,
+  can,
+  isClockTime,
+  isIsoDate,
+  type ShiftStatus,
+  shiftLength,
+} from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import {
   dutyRole,
   event,
@@ -40,8 +48,6 @@ export class ShiftInputError extends Error {
   }
 }
 
-const UUID = /^[0-9a-f-]{36}$/i;
-
 /** All times "HH:mm" (Europe/Berlin wall clock); a pair is both set or both empty. */
 export type ShiftInput = {
   eventId: string | null;
@@ -65,9 +71,6 @@ type Fields = Omit<ShiftInput, "status"> & { status: ShiftStatus };
 /** Longest shift accepted (typo guard: 08:00-07:00 is not a 23 hour shift). */
 const MAX_SHIFT_MINUTES = 16 * 60;
 const MAX_BREAK_MINUTES = 12 * 60;
-
-const berlinToday = () =>
-  new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Berlin" }).format(new Date());
 
 function derivedStatus(f: Pick<ShiftInput, "actualStart" | "actualEnd">): ShiftStatus {
   return f.actualStart && f.actualEnd ? "worked" : "confirmed";
@@ -152,13 +155,12 @@ async function checkReferences(tx: Tx, fields: Fields) {
 }
 
 function checkIds(fields: Fields) {
-  if (!UUID.test(fields.staffMemberId)) throw new ShiftInputError("invalid_person");
-  if (fields.eventId !== null && !UUID.test(fields.eventId))
+  if (!isUuid(fields.staffMemberId)) throw new ShiftInputError("invalid_person");
+  if (fields.eventId !== null && !isUuid(fields.eventId))
     throw new ShiftInputError("invalid_event");
-  if (fields.dutyRoleId !== null && !UUID.test(fields.dutyRoleId))
+  if (fields.dutyRoleId !== null && !isUuid(fields.dutyRoleId))
     throw new ShiftInputError("invalid_role");
-  if (fields.needId != null && !UUID.test(fields.needId))
-    throw new ShiftInputError("invalid_event");
+  if (fields.needId != null && !isUuid(fields.needId)) throw new ShiftInputError("invalid_event");
 }
 
 /** Wraps `period_locked` from the payroll service in the shift error type. */
@@ -235,7 +237,7 @@ export async function createShift(
     status: input.status ?? derivedStatus(input),
   };
   checkIds(fields);
-  validate(fields, opts.today ?? berlinToday());
+  validate(fields, opts.today ?? businessDate());
 
   return db.transaction(async (tx) => {
     await inOpenMonth(tx, fields.workDate);
@@ -302,10 +304,10 @@ export async function updateShift(
   opts: { today?: string } = {},
 ): Promise<{ id: string; version: number; changed: boolean }> {
   assertManage(actor);
-  if (!UUID.test(shiftId)) throw new ShiftInputError("not_found");
+  if (!isUuid(shiftId)) throw new ShiftInputError("not_found");
   const why = reason.trim();
   if (why.length < 3) throw new ShiftInputError("reason_required");
-  const today = opts.today ?? berlinToday();
+  const today = opts.today ?? businessDate();
 
   return db.transaction(async (tx) => {
     const current = await loadForUpdate(tx, shiftId, expectedVersion);
@@ -392,8 +394,8 @@ export async function recordShiftTimes(
   opts: { today?: string } = {},
 ): Promise<{ id: string; version: number; changed: boolean }> {
   assertManage(actor);
-  if (!UUID.test(shiftId)) throw new ShiftInputError("not_found");
-  const today = opts.today ?? berlinToday();
+  if (!isUuid(shiftId)) throw new ShiftInputError("not_found");
+  const today = opts.today ?? businessDate();
 
   const first = await db.transaction(async (tx) => {
     const current = await loadForUpdate(tx, shiftId, expectedVersion);

@@ -1,4 +1,4 @@
-import { event } from "@marktwerk/db/schema";
+import { event, permit } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/actor";
@@ -124,6 +124,34 @@ describe("listEvents", () => {
     const health = await healthOf(field);
     expect(Object.keys(health)).toEqual([busy]);
     expect(health[busy]).toMatchObject({ tasks: "critical", money: null });
+  });
+
+  it("AU13: field users get neutral permit health and no missing-permit count (no permit:read)", async () => {
+    // Busy (Anna's event) needs a permit nobody applied for, its deadline passed: critical for the office.
+    const [p] = await db
+      .insert(permit)
+      .values({
+        scope: "event",
+        eventId: busy,
+        category: "city",
+        title: "Wasser",
+        season: 2026,
+        status: "open",
+        applyBy: "2026-10-10",
+      })
+      .returning();
+    if (!p) throw new Error("no permit");
+
+    const office = (await listEvents(owner, {})).find((r) => r.id === busy);
+    expect(office?.health.permits).toBe("critical");
+    expect(office?.reasons.permitsMissing).toBe(1);
+
+    const listed = (await listEvents(field, {})).find((r) => r.id === busy);
+    expect(listed?.health.permits).toBeNull();
+    expect(listed?.reasons.permitsMissing).toBe(0);
+    const one = await getEvent(field, busy);
+    expect(one?.health.permits).toBeNull();
+    expect(one?.reasons.permitsMissing).toBe(0);
   });
 
   it("drops permits, tasks and team for finished events but keeps the money, and everything for cancelled ones", async () => {

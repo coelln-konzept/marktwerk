@@ -1,6 +1,7 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
+import { UUID_PATTERN } from "@marktwerk/core/text/uuid";
 import {
   CalendarClock,
   CalendarPlus,
@@ -15,7 +16,6 @@ import {
   Plus,
   Search,
   ShieldCheck,
-  TriangleAlert,
   Undo2,
   Wallet,
 } from "lucide-react";
@@ -27,7 +27,7 @@ import { APPOINTMENT_PARAM } from "@/components/appointments/appointment-params"
 import { Kbd } from "@/components/ui/kbd";
 import type { Creatable } from "@/lib/creatable";
 import { hrefWith } from "@/lib/url";
-import { BackButton, useVisitedPages } from "./back-button";
+import { useVisitedPages } from "./back-button";
 import { useShell } from "./shell-context";
 
 export type Crumb = { label: string; href?: string };
@@ -40,16 +40,16 @@ export type Crumb = { label: string; href?: string };
 function UndoButton() {
   const t = useTranslations("topbar");
   const { lastUndo, undoLast } = useShell();
-  const label = lastUndo ? t("undoWhat", { what: lastUndo.message }) : t("undoNone");
+  if (!lastUndo) return null;
+  const label = t("undoWhat", { what: lastUndo.message });
   return (
     <button
       type="button"
-      disabled={!lastUndo}
       onClick={() => void undoLast()}
       title={label}
       aria-label={label}
       aria-keyshortcuts="Control+Z Meta+Z"
-      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-input bg-card px-2.5 font-medium text-small hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:text-faint-foreground disabled:hover:bg-card"
+      className="inline-flex min-h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-input bg-card px-2.5 font-medium text-small hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
     >
       <Undo2 aria-hidden className="size-4" />
       <span className="max-md:sr-only">{t("undo")}</span>
@@ -59,10 +59,10 @@ function UndoButton() {
 
 const MENU_ITEM =
   "flex min-h-9 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-small outline-hidden data-[highlighted]:bg-hover";
-const VENUE_PAGE = /^\/orte\/([0-9a-f-]{36})(?:\/|$)/i;
-const EVENT_PAGE = /^\/veranstaltungen\/([0-9a-f-]{36})(?:\/|$)/i;
+const VENUE_PAGE = new RegExp(`^/orte/(${UUID_PATTERN})(?:/|$)`, "i");
+const EVENT_PAGE = new RegExp(`^/veranstaltungen/(${UUID_PATTERN})(?:/|$)`, "i");
 /** The boards (all events or one event) bring their own "C = Aufgabe anlegen". */
-const BOARD_PAGE = /^(?:\/veranstaltungen\/[0-9a-f-]{36})?\/board(?:\/|$)/i;
+const BOARD_PAGE = new RegExp(`^(?:/veranstaltungen/${UUID_PATTERN})?/board(?:/|$)`, "i");
 
 /** What "+ Neu" offers first on this page: the thing people most likely came here to add. */
 function leadFor(pathname: string, eventId: string | undefined): "event" | Creatable {
@@ -87,7 +87,7 @@ function NewMenu() {
   const t = useTranslations("topbar");
   const pathname = usePathname();
   const search = useSearchParams();
-  const { creatable } = useShell();
+  const { creatable, singleKeys } = useShell();
   const [open, setOpen] = useState(false);
   const venueId = VENUE_PAGE.exec(pathname)?.[1];
   const eventId = EVENT_PAGE.exec(pathname)?.[1];
@@ -153,13 +153,6 @@ function NewMenu() {
       label: t("newShift"),
       icon: Clock,
     },
-    {
-      id: "issue",
-      group: "issue",
-      href: "/firma/maengel?neu=1",
-      label: t("newIssue"),
-      icon: TriangleAlert,
-    },
   ];
   const lead = leadFor(pathname, eventId);
   const shown = entries
@@ -190,7 +183,7 @@ function NewMenu() {
   return (
     <Menu.Root open={open} onOpenChange={setOpen}>
       <Menu.Trigger
-        aria-keyshortcuts="C"
+        aria-keyshortcuts={singleKeys ? "C" : undefined}
         className="inline-flex min-h-8 cursor-pointer items-center gap-2 rounded-lg border border-input bg-card px-3 font-medium hover:bg-hover data-[popup-open]:bg-hover"
       >
         <Plus aria-hidden className="size-4" />
@@ -209,9 +202,11 @@ function NewMenu() {
                 {entry.label}
               </Menu.LinkItem>
             ))}
-            <p className="mt-1 flex items-center gap-1.5 border-border-subtle border-t px-2 pt-2 pb-1 text-muted-foreground text-tiny touch:hidden">
-              <Kbd>C</Kbd> {t("newKey")}
-            </p>
+            {singleKeys && (
+              <p className="mt-1 flex items-center gap-1.5 border-border-subtle border-t px-2 pt-2 pb-1 text-muted-foreground text-tiny touch:hidden">
+                <Kbd>C</Kbd> {t("newKey")}
+              </p>
+            )}
           </Menu.Popup>
         </Menu.Positioner>
       </Menu.Portal>
@@ -233,7 +228,6 @@ export function Topbar({ crumbs, bell }: { crumbs: Crumb[]; bell?: React.ReactNo
     .slice(0, -1)
     .reverse()
     .find((crumb) => crumb.href);
-  const parentHref = parent?.href;
   const current = crumbs.at(-1);
   return (
     <header className="sticky top-0 z-20 flex min-h-14 flex-wrap items-center gap-3 border-b bg-card px-4 py-2 lg:px-7 print:hidden">
@@ -265,11 +259,6 @@ export function Topbar({ crumbs, bell }: { crumbs: Crumb[]; bell?: React.ReactNo
       )}
       {crumbs.length > 1 ? (
         <nav aria-label={t("breadcrumb")} className="flex min-w-0 flex-1 items-center gap-1.5">
-          {parentHref && (
-            <span className="max-sm:hidden">
-              <BackButton parentHref={parentHref} />
-            </span>
-          )}
           {/* Phone: the way up and where you are, nothing squeezed in between. */}
           <div className="flex min-w-0 items-center gap-1.5 text-muted-foreground sm:hidden">
             {parent?.href && (

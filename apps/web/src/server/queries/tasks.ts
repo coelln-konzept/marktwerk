@@ -1,10 +1,9 @@
 import "server-only";
 import {
   addDays,
-  type BoardColumn,
-  berlinDay,
-  boardColumnFor,
+  businessDate,
   type CapacityContract,
+  can,
   compareCards,
   DEFAULT_WEEKLY_CAPACITY_HOURS,
   doneVisibleSince,
@@ -31,6 +30,7 @@ import {
   weeklyCapacityHours,
   weekStarts,
 } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { isOverdueWithSubtasks, isOwnWorkItem, isTopLevel, subtaskAggregates } from "@marktwerk/db";
 import {
   auditLog,
@@ -40,6 +40,7 @@ import {
   eventDuty,
   eventPreset,
   eventType,
+  type permit,
   staffMember,
   task,
   user,
@@ -64,10 +65,9 @@ import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { deadlineScope, notOfPastEvent, visibleTasks } from "../task-scope";
 import { type DocumentRow, listLinkedDocuments } from "./documents";
-import type { CalendarItem, DueItem, TaskSeason } from "./due";
-import { seasonContext, toTaskSeason } from "./season-context";
+import type { CalendarItem, DueItem } from "./due";
+import { type TaskContactInfo, taskContactInfo } from "./task-contact";
 
-const UUID = /^[0-9a-f-]{36}$/i;
 const OPEN = [...OPEN_STATUSES];
 
 /** Not snoozed on `today`: no snooze date, or the date has come (a snoozed task is back on its date). */
@@ -90,12 +90,9 @@ export type BoardTask = {
   /** Event type key (`flea`, …), for the colour marker. */
   eventTypeKey: string | null;
   /**
-   * The market colour of the event's preset (`MARKET_COLORS` key), null = fall back to the type. A season task
-   * carries its market's colour (and type in `eventTypeKey`) here.
+   * The market colour of the event's preset (`MARKET_COLORS` key), null = fall back to the type.
    */
   eventColor: string | null;
-  /** Season tasks (research 13 §6.3): their market and season, shown where an event task names its event. */
-  season: TaskSeason | null;
   /** Kernaufgabe: a task every market needs. */
   isKey: boolean;
   /** The parent task when this is a subtask (ADR 0021; only in `BoardData.subtasks`), else null. */
@@ -105,10 +102,7 @@ export type BoardTask = {
   assigneeId: string | null;
   assigneeName: string | null;
   waitingReason: string | null;
-  boardColumn: BoardColumn | null;
   boardSort: number;
-  /** The column the card shows in (override or derived). */
-  column: BoardColumn;
   rolloverCount: number;
   /** Subtasks (ADR 0021): not deleted ones, finished ones, open overdue ones (an overdue one flags the card). */
   subtasksTotal: number;
@@ -156,8 +150,8 @@ export type BoardData = {
   truncated: boolean;
 };
 
-/** The columns of a board card (the `task` row joined with its event, type, preset, Saison and assignee). */
-function boardFields(today: string, sc: ReturnType<typeof seasonContext>) {
+/** The columns of a board card (the `task` row joined with its event, type, preset and assignee). */
+function boardFields(today: string) {
   const sub = subtaskAggregates(today, resolveRelativeDue(today, 0, "00:00"));
   return {
     id: task.id,
@@ -170,12 +164,6 @@ function boardFields(today: string, sc: ReturnType<typeof seasonContext>) {
     eventName: event.name,
     eventTypeKey: eventType.key,
     eventColor: eventPreset.color,
-    seasonId: sc.seasonId,
-    seasonYear: sc.seasonYear,
-    seasonPresetId: sc.seasonPresetId,
-    seasonName: sc.seasonName,
-    seasonColor: sc.seasonColor,
-    seasonTypeKey: sc.seasonTypeKey,
     isKey: task.isKey,
     parentId: task.parentTaskId,
     dueAt: task.dueAt,
@@ -183,7 +171,6 @@ function boardFields(today: string, sc: ReturnType<typeof seasonContext>) {
     assigneeId: task.assigneeId,
     assigneeName: staffMember.displayName,
     waitingReason: task.waitingReason,
-    boardColumn: task.boardColumn,
     boardSort: task.boardSort,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
@@ -202,20 +189,18 @@ function boardFields(today: string, sc: ReturnType<typeof seasonContext>) {
 }
 
 function selectBoardRows(today: string) {
-  const sc = seasonContext();
   return db
-    .select(boardFields(today, sc))
+    .select(boardFields(today))
     .from(task)
     .leftJoin(event, eq(event.id, task.eventId))
     .leftJoin(eventType, eq(eventType.id, event.eventTypeId))
     .leftJoin(eventPreset, eq(eventPreset.id, event.presetId))
-    .leftJoin(sc, eq(sc.seasonId, task.seasonId))
     .leftJoin(staffMember, eq(staffMember.id, task.assigneeId));
 }
 
 type BoardRow = Awaited<ReturnType<typeof selectBoardRows>>[number];
 
-function toBoardTask(r: BoardRow, today: string, actor: Actor): BoardTask {
+function toBoardTask(r: BoardRow, today: string): BoardTask {
   return {
     id: r.id,
     title: r.title,
@@ -225,25 +210,22 @@ function toBoardTask(r: BoardRow, today: string, actor: Actor): BoardTask {
     source: r.source,
     eventId: r.eventId,
     eventName: r.eventName,
-    eventTypeKey: r.eventTypeKey ?? r.seasonTypeKey,
-    eventColor: r.eventColor ?? r.seasonColor,
-    season: toTaskSeason(actor, r),
+    eventTypeKey: r.eventTypeKey,
+    eventColor: r.eventColor,
     isKey: r.isKey,
     parentId: r.parentId,
-    dueOn: r.dueAt ? berlinDay(r.dueAt) : null,
+    dueOn: r.dueAt ? businessDate(r.dueAt) : null,
     estimateMinutes: r.estimateMinutes,
     assigneeId: r.assigneeId,
     assigneeName: r.assigneeName,
     waitingReason: r.waitingReason,
-    boardColumn: r.boardColumn,
     boardSort: r.boardSort,
-    column: boardColumnFor(r, today),
     rolloverCount: r.rolloverCount,
     subtasksTotal: r.subtasksTotal,
     subtasksDone: r.subtasksDone,
     subtasksOverdue: r.subtasksOverdue,
     openSubtasks: r.subtasksOpen,
-    completedOn: r.completedAt ? berlinDay(r.completedAt) : null,
+    completedOn: r.completedAt ? businessDate(r.completedAt) : null,
     requiresNote: r.requiresNote,
     requiresPhoto: r.requiresPhoto,
     requiresAttachment: r.requiresAttachment,
@@ -257,15 +239,14 @@ function toBoardTask(r: BoardRow, today: string, actor: Actor): BoardTask {
  * Top-level tasks only, each with its subtask progress (ADR 0021); one event's board also gets the subtasks of
  * those tasks (one more query for all of them, see `BoardData.subtasks`).
  * One event's board is its Checkliste (user test 2026-11), so there every finished task counts.
- * Within a column they are in display order (`board_sort`, then due date).
+ * In display order (`board_sort`, then due date).
  */
 export async function listBoardTasks(
   actor: Actor,
   scope: BoardScope,
   today: string,
 ): Promise<BoardData> {
-  if (scope.eventId && !UUID.test(scope.eventId))
-    return { tasks: [], subtasks: [], truncated: false };
+  if (scope.eventId && !isUuid(scope.eventId)) return { tasks: [], subtasks: [], truncated: false };
   const since = resolveRelativeDue(doneVisibleSince(today), 0, "00:00");
   const horizonDays = scope.horizonDays ?? null;
   // Event-less tasks have no market to measure against, so their due date is cut at the horizon.
@@ -306,7 +287,7 @@ export async function listBoardTasks(
   const truncated = rows.length > BOARD_LIMIT;
   const kept = rows.slice(0, BOARD_LIMIT);
   kept.sort(compareCards);
-  const tasks = kept.map((r) => toBoardTask(r, today, actor));
+  const tasks = kept.map((r) => toBoardTask(r, today));
 
   const subtasks =
     scope.eventId && tasks.length > 0
@@ -328,7 +309,7 @@ export async function listBoardTasks(
               asc(task.createdAt),
               asc(task.id),
             )
-        ).map((r) => toBoardTask(r, today, actor))
+        ).map((r) => toBoardTask(r, today))
       : [];
   return { tasks, subtasks, truncated };
 }
@@ -456,7 +437,7 @@ export async function getPeopleRail(
           // Per person: their top-level tasks and the subtasks they have of somebody else's task (ADR 0021).
           isOwnWorkItem(),
           inArray(task.status, OPEN),
-          scope.eventId && UUID.test(scope.eventId)
+          scope.eventId && isUuid(scope.eventId)
             ? eq(task.eventId, scope.eventId)
             : notOfPastEvent(today),
         ),
@@ -480,7 +461,7 @@ export async function getPeopleRail(
         ),
       )
       .groupBy(task.assigneeId),
-    scope.eventId && UUID.test(scope.eventId)
+    scope.eventId && isUuid(scope.eventId)
       ? db
           .select({
             staffMemberId: eventDuty.staffMemberId,
@@ -606,7 +587,7 @@ export async function getWorkload(actor: Actor, today: string, count = 8): Promi
     return list;
   };
   for (const t of tasks) {
-    const week = loadWeekStart(t.dueAt ? berlinDay(t.dueAt) : null, today);
+    const week = loadWeekStart(t.dueAt ? businessDate(t.dueAt) : null, today);
     const at = week ? weeks.indexOf(week) : -1;
     if (at >= 0) (slot(t.assigneeId)[at] as number) += t.minutes;
   }
@@ -730,7 +711,7 @@ export async function eventTaskSummary(
   today: string,
 ): Promise<EventTaskSummary> {
   const none: EventTaskSummary = { open: 0, overdue: 0, blocked: 0, maxRollover: 0, health: null };
-  if (!UUID.test(eventId)) return none;
+  if (!isUuid(eventId)) return none;
   const todayStart = resolveRelativeDue(today, 0, "00:00");
   const [row] = await db
     .select({
@@ -850,10 +831,14 @@ export type TaskDetail = {
   eventName: string | null;
   /** Its event is cancelled ("abgesagt"): a `cancelled` task then went with the event, not by "Löschen". */
   eventCancelled: boolean;
-  /** Season tasks: the drawer's header names "<Markt> · Saison <Jahr>" and links to the market page instead. */
-  season: TaskSeason | null;
-  /** The market of its date or Saison ("Fürs nächste Mal notieren", Fahrplan R25); null for an Einzeltermin. */
+  /** The market of its date ("Fürs nächste Mal notieren", Fahrplan R25); null for an Einzeltermin. */
   market: { presetId: string; name: string } | null;
+  /**
+   * "Auch für künftige Termine von <Markt>" (ADR 0025): set for a top-level task of a market's date (made by hand or
+   * from the template) when the person may change templates (`template:write`); `linked` = it has a template key, so
+   * a delete can also be carried forward. Null: the drawer shows nothing of it (field users never see it).
+   */
+  carryForward: { market: string; linked: boolean } | null;
   isKey: boolean;
   dueOn: string | null;
   dueOverridden: boolean;
@@ -892,8 +877,25 @@ export type TaskDetail = {
   removedFromTemplate: boolean;
   /** The optional note given when the task was marked done (from the audit entry), else null. */
   completionNote: string | null;
+  /** The contact the task is about and the suggestion while it has none (Fahrplan R24). */
+  contact: TaskContactInfo;
+  /**
+   * The permit the task applies for ("… beantragen", or a template task linked to one), with its Ort: the drawer
+   * links to it, above all for a season permit's own task, which has no event (Fahrplan SAI8). Null without one
+   * or without `permit:read`.
+   */
+  permit: TaskPermit | null;
   activity: { id: string; action: string; at: string; actorName: string | null; diff: unknown }[];
   link: string;
+};
+
+/** The permit a task applies for, as the task drawer names it. */
+export type TaskPermit = {
+  id: string;
+  title: string;
+  venueName: string | null;
+  season: number | null;
+  status: (typeof permit.status.enumValues)[number];
 };
 
 /** One subtask as the task drawer lists it (tick, title, assignee, due). */
@@ -911,13 +913,27 @@ export type SubtaskRow = {
   customized: boolean;
 };
 
+/**
+ * The market of a date when "+ Aufgabe" may offer "Auch für künftige Termine von <Markt>" (ADR 0025): the date belongs
+ * to a market and the person may change templates. Null otherwise.
+ */
+export async function carryForwardMarketOf(actor: Actor, eventId: string): Promise<string | null> {
+  if (!isUuid(eventId) || !can(actor.role, "template", "write")) return null;
+  const [row] = await db
+    .select({ name: eventPreset.name })
+    .from(event)
+    .innerJoin(eventPreset, eq(eventPreset.id, event.presetId))
+    .where(and(eq(event.id, eventId), visibleEvents(actor)));
+  return row?.name ?? null;
+}
+
 /** One task with its subtasks and activity (its audit entries), or null if the actor may not see it. */
 export async function getTaskDetail(
   actor: Actor,
   taskId: string,
-  today: string = berlinDay(new Date()),
+  today: string = businessDate(new Date()),
 ): Promise<TaskDetail | null> {
-  if (!UUID.test(taskId)) return null;
+  if (!isUuid(taskId)) return null;
   const assignee = db
     .select({
       id: staffMember.id,
@@ -929,7 +945,6 @@ export async function getTaskDetail(
     })
     .from(staffMember)
     .as("assignee");
-  const sc = seasonContext();
   const [row] = await db
     .select({
       t: task,
@@ -937,10 +952,6 @@ export async function getTaskDetail(
       eventStatus: event.status,
       eventPresetId: eventPreset.id,
       eventPresetName: eventPreset.name,
-      seasonId: sc.seasonId,
-      seasonYear: sc.seasonYear,
-      seasonPresetId: sc.seasonPresetId,
-      seasonName: sc.seasonName,
       assigneeName: assignee.name,
       assigneeHasEmail: assignee.hasEmail,
       assigneeHasPhone: assignee.hasPhone,
@@ -951,7 +962,6 @@ export async function getTaskDetail(
     .from(task)
     .leftJoin(event, eq(event.id, task.eventId))
     .leftJoin(eventPreset, eq(eventPreset.id, event.presetId))
-    .leftJoin(sc, eq(sc.seasonId, task.seasonId))
     .leftJoin(assignee, eq(assignee.id, task.assigneeId))
     .leftJoin(user, eq(user.id, task.notifyUserId))
     .leftJoin(dutyRole, eq(dutyRole.id, task.dutyRoleId))
@@ -960,7 +970,7 @@ export async function getTaskDetail(
   const notifySelf = await getNotifySelf(actor);
   const t = row.t;
 
-  const [subtasks, parent, activity, completedBy, documents] = await Promise.all([
+  const [subtasks, parent, activity, completedBy, documents, contactInfo] = await Promise.all([
     listSubtasks(taskId, today),
     t.parentTaskId
       ? db
@@ -988,6 +998,7 @@ export async function getTaskDetail(
           .where(eq(staffMember.id, t.completedByStaffMemberId))
       : Promise.resolve([]),
     listLinkedDocuments(actor, "taskId", [taskId]),
+    taskContactInfo(actor, t),
   ]);
   const files = documents.get(taskId) ?? [];
   const evidence = fileEvidenceOf(files.map((f) => f.kind));
@@ -1013,15 +1024,19 @@ export async function getTaskDetail(
     eventId: t.eventId,
     eventName: row.eventName,
     eventCancelled: row.eventStatus === "cancelled",
-    season: toTaskSeason(actor, row),
     market:
       row.eventPresetId && row.eventPresetName
         ? { presetId: row.eventPresetId, name: row.eventPresetName }
-        : row.seasonPresetId && row.seasonName
-          ? { presetId: row.seasonPresetId, name: row.seasonName }
-          : null,
+        : null,
+    carryForward:
+      row.eventPresetName &&
+      can(actor.role, "template", "write") &&
+      t.parentTaskId === null &&
+      (t.source === "manual" || t.source === "template")
+        ? { market: row.eventPresetName, linked: t.templateStableKey !== null }
+        : null,
     isKey: t.isKey,
-    dueOn: t.dueAt ? berlinDay(t.dueAt) : null,
+    dueOn: t.dueAt ? businessDate(t.dueAt) : null,
     dueOverridden: t.dueOverridden,
     customized: t.customized,
     estimateMinutes: t.estimateMinutes,
@@ -1052,6 +1067,8 @@ export async function getTaskDetail(
     snoozedUntil: t.snoozedUntil && t.snoozedUntil > today ? t.snoozedUntil : null,
     removedFromTemplate: t.removedFromTemplate,
     completionNote: typeof completionNote === "string" ? completionNote : null,
+    contact: contactInfo,
+    permit: null,
     activity: activity.map((a) => ({ ...a, at: a.at.toISOString() })),
     link: taskLink(t.id, t.eventId),
   };
@@ -1059,7 +1076,7 @@ export async function getTaskDetail(
 
 /** The subtasks of a task (not deleted ones): board order, then due date and creation. */
 export async function listSubtasks(parentId: string, today: string): Promise<SubtaskRow[]> {
-  if (!UUID.test(parentId)) return [];
+  if (!isUuid(parentId)) return [];
   const rows = await db
     .select({
       id: task.id,
@@ -1082,7 +1099,7 @@ export async function listSubtasks(parentId: string, today: string): Promise<Sub
       asc(task.id),
     );
   return rows.map((r) => {
-    const dueOn = r.dueAt ? berlinDay(r.dueAt) : null;
+    const dueOn = r.dueAt ? businessDate(r.dueAt) : null;
     return {
       id: r.id,
       title: r.title,
@@ -1175,23 +1192,6 @@ export async function pastEventCleanup(
   return { events, total: events.reduce((sum, e) => sum + e.openTasks, 0) };
 }
 
-/** Estimated minutes of the open tasks per event (column "Aufwand" of the weekend table). */
-export async function openEffortByEvent(
-  actor: Actor,
-  eventIds: string[],
-): Promise<Map<string, number>> {
-  if (eventIds.length === 0) return new Map();
-  const rows = await db
-    .select({
-      eventId: task.eventId,
-      minutes: sql<number>`coalesce(sum(${task.estimateMinutes}), 0)::int`,
-    })
-    .from(task)
-    .where(and(visibleTasks(actor), inArray(task.eventId, eventIds), inArray(task.status, OPEN)))
-    .groupBy(task.eventId);
-  return new Map(rows.flatMap((r) => (r.eventId ? [[r.eventId, r.minutes] as const] : [])));
-}
-
 /**
  * Open tasks that are overdue, due today or within the next 7 days (Übersicht "Heute fällig"), plus tasks with
  * an overdue subtask (flagged as overdue through their parent, ADR 0021; an undated one shows that subtask's
@@ -1204,7 +1204,6 @@ export async function dueItems(actor: Actor, today: string): Promise<DueItem[]> 
   const firstOverdueSubtask = sql<Date | null>`(select min(st."due_at") from "app"."task" st
     where st."parent_task_id" = ${task.id} and st."status" in ('todo', 'in_progress', 'blocked')
       and st."due_at" < ${todayStart} and (st."snoozed_until" is null or st."snoozed_until" <= ${today}))`;
-  const sc = seasonContext();
   const rows = await db
     .select({
       id: task.id,
@@ -1215,12 +1214,6 @@ export async function dueItems(actor: Actor, today: string): Promise<DueItem[]> 
       eventTypeKey: eventType.key,
       eventColor: eventPreset.color,
       eventStartsOn: event.startsOn,
-      seasonId: sc.seasonId,
-      seasonYear: sc.seasonYear,
-      seasonPresetId: sc.seasonPresetId,
-      seasonName: sc.seasonName,
-      seasonColor: sc.seasonColor,
-      seasonTypeKey: sc.seasonTypeKey,
       isKey: task.isKey,
       status: task.status,
       assigneeName: staffMember.displayName,
@@ -1234,7 +1227,6 @@ export async function dueItems(actor: Actor, today: string): Promise<DueItem[]> 
     .leftJoin(event, eq(event.id, task.eventId))
     .leftJoin(eventType, eq(eventType.id, event.eventTypeId))
     .leftJoin(eventPreset, eq(eventPreset.id, event.presetId))
-    .leftJoin(sc, eq(sc.seasonId, task.seasonId))
     .leftJoin(staffMember, eq(staffMember.id, task.assigneeId))
     .where(
       and(
@@ -1249,7 +1241,9 @@ export async function dueItems(actor: Actor, today: string): Promise<DueItem[]> 
     .limit(DUE_LIMIT);
   return rows.map((r) => {
     const overdueSubtask = r.subtasksOverdue > 0;
-    const dueOn = berlinDay((r.dueAt ?? new Date(r.firstOverdueSubtask as Date | string)) as Date);
+    const dueOn = businessDate(
+      (r.dueAt ?? new Date(r.firstOverdueSubtask as Date | string)) as Date,
+    );
     return {
       kind: "task" as const,
       id: r.id,
@@ -1268,11 +1262,9 @@ export async function dueItems(actor: Actor, today: string): Promise<DueItem[]> 
       meta: r.eventName ?? undefined,
       metaHref: r.eventId ? `/veranstaltungen/${r.eventId}` : undefined,
       eventId: r.eventId,
-      eventTypeKey: r.eventTypeKey ?? r.seasonTypeKey,
-      eventColor: r.eventColor ?? r.seasonColor,
+      eventTypeKey: r.eventTypeKey,
+      eventColor: r.eventColor,
       eventStartsOn: r.eventStartsOn,
-      // The label ("<Markt> · Saison <Jahr>") is the UI's: the row carries the parts (`tasks.seasonContext`).
-      season: toTaskSeason(actor, r),
       isKey: r.isKey,
       assigneeName: r.assigneeName,
       ...(r.subtasksTotal > 0
@@ -1296,14 +1288,13 @@ export async function calendarItems(
   actor: Actor,
   from: string,
   to: string,
-  today: string = berlinDay(new Date()),
+  today: string = businessDate(new Date()),
   /** "Nur meine Zuständigkeit": only the actor's own tasks, even for owners and managers. */
   mineOnly = false,
 ): Promise<CalendarItem[]> {
   const start = resolveRelativeDue(from, 0, "00:00");
   const end = resolveRelativeDue(addDays(to, 1), 0, "00:00");
   const sub = subtaskAggregates(today, resolveRelativeDue(today, 0, "00:00"));
-  const sc = seasonContext();
   const rows = await db
     .select({
       id: task.id,
@@ -1312,13 +1303,8 @@ export async function calendarItems(
       eventId: task.eventId,
       status: task.status,
       subtasksOverdue: sub.subtasksOverdue,
-      seasonId: sc.seasonId,
-      seasonYear: sc.seasonYear,
-      seasonPresetId: sc.seasonPresetId,
-      seasonName: sc.seasonName,
     })
     .from(task)
-    .leftJoin(sc, eq(sc.seasonId, task.seasonId))
     .where(
       and(
         deadlineScope(actor, mineOnly),
@@ -1333,14 +1319,13 @@ export async function calendarItems(
     .orderBy(asc(task.dueAt), asc(task.title))
     .limit(CALENDAR_LIMIT);
   return rows.map((r) => {
-    const date = berlinDay(r.dueAt as Date);
+    const date = businessDate(r.dueAt as Date);
     return {
       layer: "tasks" as const,
       id: r.id,
       date,
       title: r.title,
       href: taskLink(r.id, r.eventId),
-      season: toTaskSeason(actor, r),
       // An overdue subtask flags its parent (ADR 0021).
       tone:
         r.subtasksOverdue > 0

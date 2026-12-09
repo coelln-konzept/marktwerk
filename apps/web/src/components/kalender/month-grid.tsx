@@ -14,6 +14,9 @@ export type CalendarEntry = {
   marker?: React.ReactNode;
 };
 
+/** Entries a day cell shows before "+ N weitere". */
+const MAX_PER_DAY = 4;
+
 /** Dots a phone day cell shows before it says "+N". */
 const PHONE_MARKERS = 3;
 
@@ -46,7 +49,6 @@ export function MonthGrid({
   addLabel,
   addText,
   emptyDayLabel,
-  maxPerDay = 4,
 }: {
   /** "YYYY-MM" */
   month: string;
@@ -77,7 +79,6 @@ export function MonthGrid({
   addText?: string;
   /** "Nichts eingetragen", in the phone popover of an empty day. */
   emptyDayLabel: string;
-  maxPerDay?: number;
 }) {
   const [y, m] = month.split("-").map(Number) as [number, number];
   const first = isoDate(y, m, 1);
@@ -248,14 +249,14 @@ export function MonthGrid({
                         )}
                       </div>
                       <ul className="m-0 flex list-none flex-col gap-0.5 p-0 max-md:hidden">
-                        {items.slice(0, maxPerDay).map((item) => (
+                        {items.slice(0, MAX_PER_DAY).map((item) => (
                           <li key={item.key}>{item.node}</li>
                         ))}
-                        {items.length > maxPerDay && (
+                        {items.length > MAX_PER_DAY && (
                           <li>
                             <DayMore
-                              label={moreLabel(items.length - maxPerDay)}
-                              aria={moreAria(items.length - maxPerDay, day)}
+                              label={moreLabel(items.length - MAX_PER_DAY)}
+                              aria={moreAria(items.length - MAX_PER_DAY, day)}
                               title={dayTitle(day)}
                               listHref={moreHref(day)}
                               listLabel={moreListLabel}

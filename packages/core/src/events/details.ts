@@ -1,12 +1,5 @@
-import { isIsoDate } from "../dates/calendar";
 import { isInEventDateRange } from "./date-range";
 import type { EventStatus } from "./lifecycle";
-
-/**
- * The old four times of an event day ("HH:mm", Europe/Berlin), replaced by the Zeitplan (ADR 0022).
- * Only the conversion `scheduleFromTimes` (synthetic data, migration check) still takes them.
- */
-export type EventTimesInput = { setup: string; open: string; close: string; teardown: string };
 
 const CLOCK = /^([01]\d|2[0-3]):[0-5]\d$/;
 
@@ -30,22 +23,6 @@ export function normalizeClockTime(input: string): string | null {
 
 /** Upper bound for prices and fees typed in the office (10.000 €). */
 export const MAX_PRICE_CENTS = 1_000_000;
-
-/**
- * Euro amount as typed ("12", "12,5", "12,50 €", "1.234,50", "12.50") → integer cents; null if it isn't
- * an amount, negative or above MAX_PRICE_CENTS. A single dot followed by exactly three digits is a
- * thousands separator ("1.500" = 1500 €), otherwise a decimal point.
- */
-export function parseEuroCents(input: string): number | null {
-  let s = input.replace(/\s|€/g, "");
-  if (s === "") return null;
-  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
-  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
-  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
-  const [whole = "0", fraction = ""] = s.split(".");
-  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-  return Number.isSafeInteger(cents) && cents <= MAX_PRICE_CENTS ? cents : null;
-}
 
 /** An event can be moved to another date until it runs (decided 2026-10-21). */
 export function canMoveEvent(status: EventStatus): boolean {

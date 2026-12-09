@@ -1,20 +1,15 @@
-import {
-  defaultSchedule,
-  type ScheduleRow,
-  scheduleFromTimes,
-  suggestPlanRule,
-} from "@marktwerk/core";
+import { defaultSchedule, type ScheduleRow, suggestPlanRule } from "@marktwerk/core";
 import {
   auditLog,
   event,
   eventPreset,
   eventType,
-  permitRequirement,
+  marketPermitBlueprint,
   staffMember,
   venue,
 } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
-import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "@/server/db";
 import { previewGeneration } from "@/server/queries/generation-preview";
 import { getMarketShortCodes } from "@/server/queries/market-short-codes";
@@ -26,7 +21,7 @@ import {
   PresetInputError,
   updatePreset,
 } from "@/server/services/presets";
-import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
+import { createActor, marketSchedule, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 
 let cat: Awaited<ReturnType<typeof seedCatalogue>>;
 let owner: Awaited<ReturnType<typeof createActor>>;
@@ -472,12 +467,7 @@ describe("updatePreset", () => {
         pricePerMCents: before.pricePerMCents,
         bookingFeeCents: before.bookingFeeCents,
         defaultDuties: { market_lead: cat.staff.ben.id, setup: cat.staff.anna.id },
-        schedule: scheduleFromTimes({
-          setup: "07:30",
-          open: "10:00",
-          close: "22:00",
-          teardown: "23:30",
-        }),
+        schedule: marketSchedule("07:30", "10:00", "22:00", "23:30"),
         active: false,
       }),
       before.updatedAt,
@@ -638,12 +628,7 @@ describe("existing events", () => {
         durationDays: 5,
         pricePerMCents: 9900,
         bookingFeeCents: 900,
-        schedule: scheduleFromTimes({
-          setup: "04:00",
-          open: "09:00",
-          close: "20:00",
-          teardown: "22:00",
-        }),
+        schedule: marketSchedule("04:00", "09:00", "20:00", "22:00"),
         defaultDuties: {},
       }),
       preset.updatedAt,
@@ -662,7 +647,10 @@ describe("existing events", () => {
 describe("listPresetsForGeneration: past dates for the Markt planen rule (UX-015)", () => {
   it("lists the market's held dates of the last two years, without cancelled and future ones", async () => {
     const festival = cat.presets.festival;
-    // A Fr–So market (3 days) on the first Friday of the month.
+    // A Fr–So market (3 days) on the first Friday of the month. Planned in 2025, so 2024 was still plannable
+    // (last year to five years ahead, AU22).
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2025-06-01T10:00:00+02:00"));
     const created = await createEventsFromPreset(owner, festival.id, [
       "2024-05-03",
       "2026-04-03",
@@ -670,7 +658,7 @@ describe("listPresetsForGeneration: past dates for the Markt planen rule (UX-015
       "2026-06-05",
       "2026-07-03",
       "2027-04-02",
-    ]);
+    ]).finally(() => vi.useRealTimers());
     const cancelled = created.find((c) => c.startsOn === "2026-07-03");
     if (!cancelled) throw new Error("not created");
     await db.update(event).set({ status: "cancelled" }).where(eq(event.id, cancelled.id));
@@ -700,12 +688,11 @@ describe("previewGeneration: an Ort without requirements (UX-011)", () => {
     const before = await previewGeneration(cat.presets.flea.id, ["2027-04-04"]);
     expect(before.noRequirements).toBe(true);
 
-    await db.insert(permitRequirement).values({
-      venueId: cat.venue.id,
+    await db.insert(marketPermitBlueprint).values({
+      presetId: cat.presets.flea.id,
       category: "city",
-      permitType: "market_permit",
       title: "Marktgenehmigung",
-      cadence: "per_season",
+      scope: "per_season",
       leadTimeDays: 120,
     });
     const after = await previewGeneration(cat.presets.flea.id, ["2027-04-04"]);

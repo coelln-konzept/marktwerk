@@ -1,12 +1,14 @@
 /*
- * THE instantiation path (CLAUDE.md: one service path): templates → checklists → tasks, for events and for Saison
- * records (research 13 §6). Lives in @marktwerk/jobs so the web services ("Markt planen", propagation) and the
- * nightly `event-seasons` job share it; `apps/web/src/server/services/task-instantiation.ts` re-exports it.
+ * THE instantiation path (CLAUDE.md: one service path): templates → checklists → tasks for events. Lives in
+ * @marktwerk/jobs so web services ("Markt planen", propagation) and jobs can share it;
+ * `apps/web/src/server/services/task-instantiation.ts` re-exports it.
  */
 import {
   applicableItems,
   type ConditionFacts,
+  type ContactContext,
   clockTime,
+  contactForRole,
   DEFAULT_TIME_ZONE,
   holidaysBetween,
   holidayWindow,
@@ -19,23 +21,21 @@ import {
 import {
   checklist,
   checklistTemplate,
+  contact,
   type Database,
-  dutyRole,
   event,
   eventAnchor,
   eventDuty,
-  eventPreset,
   eventPresetTemplate,
-  eventSeason,
-  eventSeasonAnchor,
   eventType,
+  marketPermitBlueprint,
   settings,
   task,
   templateItem,
   templateVersion,
   venue,
 } from "@marktwerk/db";
-import { and, asc, eq, inArray, isNotNull, isNull } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { audit, type ServiceActor, type Tx } from "./audit";
 
 /** Rows are written in chunks so a season of events does not build one gigantic statement. */
@@ -80,30 +80,92 @@ export function holidaysForAnchors(
 }
 
 // ---------------------------------------------------------------------------------------------
-// Contexts: what a checklist is made for (an event, or a Saison record), with anchors, duties, condition facts
+// Context: the event a checklist is made for, with anchors, duties and condition facts
 
-/** What every context has: the anchors items are due relative to, the duty holders and the condition facts. */
-type ContextBase = {
+/** An event: the anchors items are due relative to, the duty holders and the condition facts. */
+export type EventContext = {
   id: string;
   name: string;
   presetId: string | null;
+  startsOn: string;
+  endsOn: string;
   facts: ConditionFacts;
   anchors: Map<string, string>;
   /** duty_role.id → staff_member.id */
   duties: Map<string, string>;
+  /**
+   * The Ort's contacts (owner, the Behörden of its permit requirements) for items with a default contact role
+   * (Fahrplan R24). Absent (previews) = no contact is looked up.
+   */
+  contacts?: ContactContext;
 };
 
-/** An event: gets the template items with `scope = 'event'`. */
-export type EventContext = ContextBase & {
-  scope: "event";
-  startsOn: string;
-  endsOn: string;
-};
+/** Key of {@link loadContactContexts}: one Ort (and optional Markt). */
+export const contactContextKey = (venueId: string, presetId: string | null = null) =>
+  `${venueId}|${presetId ?? ""}`;
 
-/** A Saison record (research 13 §6): gets the items with `scope = 'season'`, due relative to the season anchors. */
-export type SeasonContext = ContextBase & { scope: "season"; season: number };
+/**
+ * What the Ort & Markt say about contacts (Fahrplan R24): the venue's owner and the distinct live
+ * authority contacts from the market's permit blueprints.
+ */
+export async function loadContactContexts(
+  tx: Pick<Database, "select">,
+  pairs: readonly { venueId: string; presetId?: string | null }[],
+): Promise<Map<string, ContactContext>> {
+  const result = new Map<string, ContactContext>();
+  const venueIds = [...new Set(pairs.map((p) => p.venueId))];
+  const presetIds = [...new Set(pairs.flatMap((p) => (p.presetId ? [p.presetId] : [])))];
+  if (venueIds.length === 0) return result;
+  const owners = await tx
+    .select({ venueId: venue.id, id: contact.id, kind: contact.kind })
+    .from(venue)
+    .innerJoin(contact, and(eq(contact.id, venue.landownerContactId), isNull(contact.archivedAt)))
+    .where(inArray(venue.id, venueIds));
+  const blueprints =
+    presetIds.length > 0
+      ? await tx
+          .select({
+            presetId: marketPermitBlueprint.presetId,
+            authorityId: contact.id,
+          })
+          .from(marketPermitBlueprint)
+          .innerJoin(
+            contact,
+            and(
+              eq(contact.id, marketPermitBlueprint.authorityContactId),
+              isNull(contact.archivedAt),
+            ),
+          )
+          .where(
+            and(
+              inArray(marketPermitBlueprint.presetId, presetIds),
+              isNull(marketPermitBlueprint.archivedAt),
+            ),
+          )
+      : [];
+  const ownerOf = new Map(owners.map((o) => [o.venueId, { id: o.id, kind: o.kind }]));
+  for (const { venueId, presetId } of pairs) {
+    result.set(contactContextKey(venueId, presetId ?? null), {
+      venueOwner: ownerOf.get(venueId) ?? null,
+      authorityIds: presetId
+        ? blueprints.filter((b) => b.presetId === presetId).map((b) => b.authorityId)
+        : [],
+    });
+  }
+  return result;
+}
 
-export type InstantiationContext = EventContext | SeasonContext;
+/** Adds the Ort's/Markt's contacts to contexts (one lookup for all of them). */
+async function withContacts<C extends EventContext>(tx: Tx, contexts: C[]): Promise<C[]> {
+  const map = await loadContactContexts(
+    tx,
+    contexts.map((c) => ({ venueId: c.facts.venueId, presetId: c.presetId ?? null })),
+  );
+  return contexts.map((c) => ({
+    ...c,
+    contacts: map.get(contactContextKey(c.facts.venueId, c.presetId ?? null)),
+  }));
+}
 
 /** Everything instantiation needs to know about events, in the order of `ids`. */
 export async function loadEventContexts(tx: Tx, ids: string[]): Promise<EventContext[]> {
@@ -149,12 +211,11 @@ export async function loadEventContexts(tx: Tx, ids: string[]): Promise<EventCon
     dutiesOf.set(d.eventId, map);
   }
   const byId = new Map(events.map((e) => [e.id, e]));
-  return ids.flatMap((id) => {
+  const contexts = ids.flatMap((id) => {
     const e = byId.get(id);
     if (!e) return [];
     return [
       {
-        scope: "event" as const,
         id: e.id,
         name: e.name,
         startsOn: e.startsOn,
@@ -166,70 +227,7 @@ export async function loadEventContexts(tx: Tx, ids: string[]): Promise<EventCon
       },
     ];
   });
-}
-
-/**
- * Everything instantiation needs to know about Saison records, in the order of `ids`: the market's type and venue
- * as condition facts, the season anchors, and the market's default duties (`event_preset.default_duties`, the
- * same people a new event of the market gets).
- */
-export async function loadSeasonContexts(tx: Tx, ids: string[]): Promise<SeasonContext[]> {
-  if (ids.length === 0) return [];
-  const seasons = await tx
-    .select({
-      id: eventSeason.id,
-      season: eventSeason.season,
-      presetId: eventSeason.presetId,
-      name: eventPreset.name,
-      defaultDuties: eventPreset.defaultDuties,
-      venueId: eventPreset.venueId,
-      venueKind: venue.kind,
-      eventTypeKey: eventType.key,
-    })
-    .from(eventSeason)
-    .innerJoin(eventPreset, eq(eventPreset.id, eventSeason.presetId))
-    .innerJoin(venue, eq(venue.id, eventPreset.venueId))
-    .innerJoin(eventType, eq(eventType.id, eventPreset.eventTypeId))
-    .where(inArray(eventSeason.id, ids));
-  const anchors = await tx
-    .select({
-      seasonId: eventSeasonAnchor.seasonId,
-      key: eventSeasonAnchor.key,
-      date: eventSeasonAnchor.date,
-    })
-    .from(eventSeasonAnchor)
-    .where(inArray(eventSeasonAnchor.seasonId, ids));
-  const roleKeys = [...new Set(seasons.flatMap((s) => Object.keys(s.defaultDuties)))];
-  const roles =
-    roleKeys.length > 0
-      ? await tx
-          .select({ id: dutyRole.id, key: dutyRole.key })
-          .from(dutyRole)
-          .where(inArray(dutyRole.key, roleKeys))
-      : [];
-  const roleIdByKey = new Map(roles.map((r) => [r.key, r.id]));
-  const byId = new Map(seasons.map((s) => [s.id, s]));
-  return ids.flatMap((id) => {
-    const s = byId.get(id);
-    if (!s) return [];
-    const duties = new Map<string, string>();
-    for (const [key, staffMemberId] of Object.entries(s.defaultDuties)) {
-      const roleId = roleIdByKey.get(key);
-      if (roleId) duties.set(roleId, staffMemberId);
-    }
-    return [
-      {
-        scope: "season" as const,
-        id: s.id,
-        name: s.name,
-        season: s.season,
-        presetId: s.presetId,
-        facts: { eventTypeKey: s.eventTypeKey, venueId: s.venueId, venueKind: s.venueKind },
-        anchors: new Map(anchors.filter((a) => a.seasonId === id).map((a) => [a.key, a.date])),
-        duties,
-      },
-    ];
-  });
+  return withContacts(tx, contexts);
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -286,9 +284,9 @@ export async function loadPublishedVersions(
 }
 
 // ---------------------------------------------------------------------------------------------
-// One item for one event or season
+// One item for one event
 
-/** What a template item turns into for one event or season (due date and assignee worked out). */
+/** What a template item turns into for one event (due date and assignee worked out). */
 export type DesiredTask = PlanItem & {
   itemId: string;
   /** Child item (ADR 0021): the parent item's stable key; its task becomes a subtask of the parent's task. */
@@ -298,6 +296,8 @@ export type DesiredTask = PlanItem & {
   dayMode: "calendar" | "business";
   assigneeId: string | null;
   approverStaffMemberId: string | null;
+  /** The contact the item's default role points to at the Ort (Fahrplan R24), null = none. Set on new tasks only. */
+  contactId: string | null;
   sort: number;
 };
 
@@ -305,7 +305,7 @@ export type DesiredContext = { defaults: DueDefaults; holidays: ReadonlyMap<stri
 
 /** The holiday table a context's items need (empty unless an item counts business days). */
 export function holidaysFor(
-  context: InstantiationContext,
+  context: EventContext,
   items: readonly Pick<TemplateItemRow, "dayMode" | "offsetDays">[],
 ): Map<string, unknown> {
   const business = items.filter((i) => i.dayMode === "business");
@@ -319,7 +319,7 @@ export function holidaysFor(
 /** The one place that turns an item into task values: used by creation, propagation and previews. */
 export function desiredTask(
   item: TemplateItemRow,
-  ev: InstantiationContext,
+  ev: EventContext,
   context: DesiredContext,
 ): DesiredTask {
   const dueAt = taskDueInstant(
@@ -345,7 +345,6 @@ export function desiredTask(
     requiresNote: item.requiresNote,
     requiresAttachment: item.requiresAttachment,
     isKey: item.isKey,
-    permitType: item.permitType,
     dutyRoleId: item.dutyRoleId,
     dueAt: dueAt ? dueAt.getTime() : null,
     anchorKey: item.anchorKey,
@@ -355,27 +354,25 @@ export function desiredTask(
     approverStaffMemberId: item.approverDutyRoleId
       ? (ev.duties.get(item.approverDutyRoleId) ?? null)
       : null,
+    contactId:
+      item.contactRole && ev.contacts ? contactForRole(item.contactRole, ev.contacts) : null,
     sort: item.sort,
     parentKey: item.parentKey,
   };
 }
 
 /**
- * Items of a version that apply to the event or season, as the tasks they would become: only items of the
- * context's scope (an event never gets `season` items and a season never gets `event` items; a child item belongs
- * to its parent's scope), parents first, then child items (ADR 0021), which apply only together with their parent
- * and take its schedule and duty role unless they have their own (`inheritedItem`). The returned items carry those
- * resolved values.
+ * Items of a version that apply to the event, as the tasks they would become: parents first, then child items
+ * (ADR 0021), which apply only together with their parent and take its schedule and duty role unless they have
+ * their own (`inheritedItem`). The returned items carry those resolved values.
  */
 export function desiredTasks(
   version: TemplateVersionContent,
-  ev: InstantiationContext,
+  ev: EventContext,
   defaults: DueDefaults,
 ): { desired: DesiredTask[]; items: TemplateItemRow[] } {
   const applicable = applicableItems(
-    version.items
-      .filter((i) => i.parentKey !== null || i.scope === ev.scope)
-      .map((i) => ({ ...i, condition: i.condition as ItemCondition | null })),
+    version.items.map((i) => ({ ...i, condition: i.condition as ItemCondition | null })),
     ev.facts,
   );
   const byKey = new Map(version.items.map((i) => [i.stableKey, i]));
@@ -389,13 +386,16 @@ export function desiredTasks(
 // ---------------------------------------------------------------------------------------------
 // Writing tasks
 
-/** The task values of a desired item for one event's or season's checklist. */
-function taskValues(ev: InstantiationContext, checklistId: string, d: DesiredTask) {
+/**
+ * The task values of a desired item for one event's checklist. `linked: false` (an Einzeltermin started from a
+ * template, spec B1) leaves `template_item_id` empty but keeps the stable key, so duplicates are still recognised,
+ * and keeps the item's permit type on the task, so it applies for the date's permit like a linked one (TV15).
+ */
+function taskValues(ev: EventContext, checklistId: string, d: DesiredTask, linked = true) {
   return {
-    eventId: ev.scope === "event" ? ev.id : null,
-    seasonId: ev.scope === "season" ? ev.id : null,
+    eventId: ev.id,
     checklistId,
-    templateItemId: d.itemId,
+    templateItemId: linked ? d.itemId : null,
     templateStableKey: d.stableKey,
     source: "template" as const,
     title: d.title,
@@ -414,6 +414,7 @@ function taskValues(ev: InstantiationContext, checklistId: string, d: DesiredTas
     requiresNote: d.requiresNote,
     requiresAttachment: d.requiresAttachment,
     isKey: d.isKey,
+    contactId: d.contactId,
     approverStaffMemberId: d.approverStaffMemberId,
     // Keeps the template order inside a kanban column until someone moves cards around.
     boardSort: d.sort,
@@ -446,16 +447,19 @@ export async function parentTasksByKey(
 /**
  * Inserts tasks for desired items into a checklist; existing ones (same stable key) are skipped. Top-level items
  * first, then child items as subtasks of their parent item's task (ADR 0021); a child whose parent has no task in
- * the checklist is skipped. Returns how many tasks were created.
+ * the checklist is skipped. Returns the ids of the created tasks. `linked: false` writes them without
+ * `template_item_id` (unlinked copy, spec B1).
  */
-export async function insertTemplateTasks(
+export async function insertTemplateTaskRows(
   tx: Tx,
-  ev: InstantiationContext,
+  ev: EventContext,
   checklistId: string,
   desired: DesiredTask[],
-): Promise<number> {
-  if (desired.length === 0) return 0;
-  let created = 0;
+  options: { linked?: boolean } = {},
+): Promise<string[]> {
+  if (desired.length === 0) return [];
+  const linked = options.linked ?? true;
+  const ids: string[] = [];
   const insert = async (rows: (ReturnType<typeof taskValues> & { parentTaskId?: string })[]) => {
     for (const part of chunks(rows)) {
       const inserted = await tx
@@ -463,10 +467,12 @@ export async function insertTemplateTasks(
         .values(part)
         .onConflictDoNothing()
         .returning({ id: task.id });
-      created += inserted.length;
+      ids.push(...inserted.map((r) => r.id));
     }
   };
-  await insert(desired.filter((d) => !d.parentKey).map((d) => taskValues(ev, checklistId, d)));
+  await insert(
+    desired.filter((d) => !d.parentKey).map((d) => taskValues(ev, checklistId, d, linked)),
+  );
   const children = desired.filter((d) => d.parentKey);
   if (children.length > 0) {
     const parents = await parentTasksByKey(
@@ -477,56 +483,107 @@ export async function insertTemplateTasks(
     await insert(
       children.flatMap((d) => {
         const parentTaskId = parents.get(d.parentKey as string);
-        return parentTaskId ? [{ ...taskValues(ev, checklistId, d), parentTaskId }] : [];
+        return parentTaskId ? [{ ...taskValues(ev, checklistId, d, linked), parentTaskId }] : [];
       }),
     );
   }
-  return created;
+  return ids;
 }
 
-/** The checklist of an event or season for a template (created when missing; idempotent). */
+/** {@link insertTemplateTaskRows}, counting the created tasks. */
+export async function insertTemplateTasks(
+  tx: Tx,
+  ev: EventContext,
+  checklistId: string,
+  desired: DesiredTask[],
+): Promise<number> {
+  return (await insertTemplateTaskRows(tx, ev, checklistId, desired)).length;
+}
+
+/**
+ * The checklist of an event for a template (created when missing; idempotent). The unique index
+ * `checklist_event_template` (one live checklist per event and template, migration 0028) makes it safe against a
+ * parallel run: the insert does nothing on a conflict and the row the other run made is selected again.
+ */
 export async function ensureChecklist(
   tx: Tx,
-  ev: InstantiationContext,
+  ev: EventContext,
   version: TemplateVersionContent,
   sort: number,
 ): Promise<{ id: string; created: boolean }> {
-  const owner = ev.scope === "event" ? eq(checklist.eventId, ev.id) : eq(checklist.seasonId, ev.id);
-  const [existing] = await tx
-    .select({ id: checklist.id })
-    .from(checklist)
-    .where(and(owner, eq(checklist.templateId, version.templateId), isNull(checklist.archivedAt)))
-    .orderBy(asc(checklist.createdAt))
-    .limit(1);
+  const find = async () => {
+    const [row] = await tx
+      .select({ id: checklist.id })
+      .from(checklist)
+      .where(
+        and(
+          eq(checklist.eventId, ev.id),
+          eq(checklist.templateId, version.templateId),
+          isNull(checklist.archivedAt),
+        ),
+      )
+      .limit(1);
+    return row;
+  };
+  const existing = await find();
   if (existing) return { id: existing.id, created: false };
   const [row] = await tx
     .insert(checklist)
     .values({
-      ...(ev.scope === "event" ? { eventId: ev.id } : { seasonId: ev.id }),
+      eventId: ev.id,
       templateId: version.templateId,
       templateVersionId: version.versionId,
       name: version.templateName,
       sort,
     })
+    .onConflictDoNothing({
+      target: [checklist.eventId, checklist.templateId],
+      where: sql`${checklist.archivedAt} is null`,
+    })
     .returning({ id: checklist.id });
-  if (!row) throw new Error("insert failed");
-  return { id: row.id, created: true };
+  if (row) return { id: row.id, created: true };
+  const other = await find();
+  if (!other) throw new Error("checklist insert conflicted but no checklist found");
+  return { id: other.id, created: false };
 }
 
-export type InstantiationSummary = { checklists: number; tasks: number };
+export type InstantiationSummary = {
+  checklists: number;
+  tasks: number;
+  /** The template version an Einzeltermin was started from (spec B1); null otherwise. */
+  startedFrom: { templateId: string; versionId: string } | null;
+};
+
+/** Options of {@link instantiateTemplatesForEvents}. */
+export type InstantiationOptions = {
+  /**
+   * "Starten mit …" of an Einzeltermin (spec B1, ADR 0025): instead of the market's templates, a one-off copy of
+   * this template's published version. The copy is unlinked: its checklist has no `template_id` /
+   * `template_version_id` and its tasks no `template_item_id` (they keep `template_stable_key`), so template
+   * propagation never offers these events.
+   */
+  sourceTemplateId?: string | null;
+};
 
 /**
- * The shared loop: for each context one checklist per template linked to its preset (current published version)
- * with one task per applicable item of the context's scope. An event always gets its checklists (as before); a
- * season gets one only for templates that have season items for it, so markets without season work keep no empty
- * season checklists.
+ * THE one service path that turns timeline templates into work (CLAUDE.md, data model "Generating events"):
+ * for each new event one checklist per template linked to its preset (current published version) and one
+ * task per applicable item, due at anchor + offset, assigned to whoever holds the item's duty role at the
+ * event; child items become subtasks of their parent item's task (ADR 0021). With `sourceTemplateId` the events
+ * get an unlinked copy of that template instead (Einzeltermin "Starten mit …"). Called by `instantiateEvents`
+ * inside its transaction; safe to call again for preset events (nothing is duplicated: the checklist is reused and
+ * the partial unique index skips tasks that exist).
  */
-async function instantiateContexts(
+export async function instantiateTemplatesForEvents(
   tx: Tx,
   actor: ServiceActor,
-  contexts: InstantiationContext[],
+  eventIds: string[],
+  options: InstantiationOptions = {},
 ): Promise<InstantiationSummary> {
-  const summary: InstantiationSummary = { checklists: 0, tasks: 0 };
+  const contexts = await loadEventContexts(tx, eventIds);
+  const summary: InstantiationSummary = { checklists: 0, tasks: 0, startedFrom: null };
+  if (options.sourceTemplateId)
+    return instantiateUnlinkedCopy(tx, actor, contexts, options.sourceTemplateId, summary);
   const withPreset = contexts.filter((c) => c.presetId !== null);
   if (withPreset.length === 0) return summary;
 
@@ -558,7 +615,6 @@ async function instantiateContexts(
       const version = versions.get(link.templateId);
       if (!version) continue;
       const { desired } = desiredTasks(version, ev, defaults);
-      if (ev.scope === "season" && desired.length === 0) continue;
       const list = await ensureChecklist(tx, ev, version, index);
       const count = await insertTemplateTasks(tx, ev, list.id, desired);
       if (list.created) summary.checklists += 1;
@@ -569,7 +625,7 @@ async function instantiateContexts(
           entityType: "checklist",
           entityId: list.id,
           diff: {
-            ...(ev.scope === "event" ? { eventId: ev.id } : { seasonId: ev.id }),
+            eventId: ev.id,
             templateId: version.templateId,
             templateName: version.templateName,
             versionId: version.versionId,
@@ -584,32 +640,51 @@ async function instantiateContexts(
 }
 
 /**
- * THE one service path that turns timeline templates into work (CLAUDE.md, data model "Generating events"):
- * for each new event one checklist per template linked to its preset (current published version) and one
- * task per applicable `event` item, due at anchor + offset, assigned to whoever holds the item's duty role at the
- * event; child items become subtasks of their parent item's task (ADR 0021). `season` items are left out: they
- * belong to the Saison record (`instantiateTemplatesForSeasons`). Called by `instantiateEvents` inside its
- * transaction; safe to call again (nothing is duplicated: the checklist is reused and the partial unique index
- * skips tasks that exist).
+ * The unlinked one-off copy of a template for events without a market (spec B1): one checklist named like the
+ * template but without `template_id` / `template_version_id`, tasks without `template_item_id`. Audited as
+ * `checklist.create` with `startedFrom`.
  */
-export async function instantiateTemplatesForEvents(
+async function instantiateUnlinkedCopy(
   tx: Tx,
   actor: ServiceActor,
-  eventIds: string[],
+  contexts: EventContext[],
+  templateId: string,
+  summary: InstantiationSummary,
 ): Promise<InstantiationSummary> {
-  return instantiateContexts(tx, actor, await loadEventContexts(tx, eventIds));
-}
-
-/**
- * The same path for Saison records (research 13 §6.2): the `season` items of the templates linked to the
- * season's market become tasks of a season checklist (`checklist.season_id`, `task.season_id`), due relative to
- * the season anchors (`season_start`, `season_end`) and assigned through the market's default duties. Called by
- * `ensureEventSeasonTx` when it creates a record; idempotent like the event path.
- */
-export async function instantiateTemplatesForSeasons(
-  tx: Tx,
-  actor: ServiceActor,
-  seasonIds: string[],
-): Promise<InstantiationSummary> {
-  return instantiateContexts(tx, actor, await loadSeasonContexts(tx, seasonIds));
+  const version = (await loadPublishedVersions(tx, [templateId])).get(templateId);
+  if (!version || contexts.length === 0) return summary;
+  summary.startedFrom = { templateId: version.templateId, versionId: version.versionId };
+  const defaults = await loadDueDefaults(tx);
+  const entries: Parameters<typeof audit>[2] = [];
+  for (const ev of contexts) {
+    const { desired } = desiredTasks(version, ev, defaults);
+    const [list] = await tx
+      .insert(checklist)
+      .values({
+        eventId: ev.id,
+        templateId: null,
+        templateVersionId: null,
+        name: version.templateName,
+      })
+      .returning({ id: checklist.id });
+    if (!list) throw new Error("checklist insert failed");
+    const created = await insertTemplateTaskRows(tx, ev, list.id, desired, { linked: false });
+    summary.checklists += 1;
+    summary.tasks += created.length;
+    entries.push({
+      action: "checklist.create",
+      entityType: "checklist",
+      entityId: list.id,
+      diff: {
+        eventId: ev.id,
+        templateName: version.templateName,
+        startedFrom: { templateId: version.templateId, versionId: version.versionId },
+        version: version.version,
+        unlinked: true,
+        tasks: created.length,
+      },
+    });
+  }
+  await audit(tx, actor.id, entries);
+  return summary;
 }

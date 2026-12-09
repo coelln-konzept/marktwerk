@@ -1,6 +1,6 @@
 "use client";
 
-import { parseCostCents, parseWholeNumber, rollForward } from "@marktwerk/core";
+import { MAX_COST_CENTS, parseMoneyCents, parseWholeNumber, rollForward } from "@marktwerk/core";
 import { Check } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
@@ -11,7 +11,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { callAction } from "@/lib/call-action";
 import { formatDate, formatNumber } from "@/lib/format";
+import { isModuleVisible } from "@/lib/modules";
 import { FieldError, FormErrorSummary, useFieldErrors } from "./field-errors";
 import { useErrorText } from "./shared";
 
@@ -93,7 +95,7 @@ export function CompleteButton({
 
   function openDialog() {
     setDoneOn(today);
-    setKm(target.currentKm === null ? "" : formatNumber(target.currentKm, locale, 0));
+    setKm(target.currentKm === null ? "" : String(target.currentKm));
     setCost("");
     setChecker("");
     setNotes("");
@@ -129,21 +131,23 @@ export function CompleteButton({
     }
     if (isCheck && checker.trim() === "") found.checker = errorText("checker_required");
     const costText = cost.trim();
-    const costCents = costText === "" ? null : parseCostCents(costText);
+    const costCents = costText === "" ? null : parseMoneyCents(costText, MAX_COST_CENTS);
     if (costText !== "" && costCents === null) found.cost = errorText("invalid_cost");
     if (Object.keys(found).length > 0) return show(found, ORDER);
 
     startTransition(async () => {
-      const result = await completeObligationAction(target.id, {
-        doneOn,
-        doneKm: target.onVehicle ? doneKm : null,
-        costCents,
-        checkerName: checker || null,
-        notes: notes || null,
-      });
+      const result = await callAction(() =>
+        completeObligationAction(target.id, {
+          doneOn,
+          doneKm: target.onVehicle ? doneKm : null,
+          costCents,
+          checkerName: checker || null,
+          notes: notes || null,
+        }),
+      );
       if (!result.ok) return fail(result.error);
       setOpen(false);
-      const { next, completionId, previous, odometer, payableId } = result.data;
+      const { next, completionId, payableId } = result.data;
       const nextText =
         next.nextDueOn && next.nextDueKm !== null
           ? tc("nextBoth", {
@@ -161,7 +165,7 @@ export function CompleteButton({
           : tc("savedNoNext"),
         actionLabel: t("undo"),
         onAction: async () => {
-          const undone = await undoCompletionAction(completionId, previous, odometer, payableId);
+          const undone = await callAction(() => undoCompletionAction(completionId));
           if (undone.ok) showToast({ message: tc("reverted") });
           else showError(errorText(undone.error));
         },
@@ -283,28 +287,30 @@ export function CompleteButton({
                 <p className="text-faint-foreground text-small">{tc("checkerHint")}</p>
               </div>
             )}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={f("cost")} optional>
-                {tc("cost")}
-              </Label>
-              <div className="relative">
-                <Input
-                  id={f("cost")}
-                  value={cost}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  onChange={(e) => setCost(e.target.value)}
-                  className="tabular pr-8"
-                  {...invalid("cost")}
-                />
-                <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
-                  €
-                </span>
+            {isModuleVisible("finance") && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={f("cost")} optional>
+                  {tc("cost")}
+                </Label>
+                <div className="relative">
+                  <Input
+                    id={f("cost")}
+                    value={cost}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    onChange={(e) => setCost(e.target.value)}
+                    className="tabular pr-8"
+                    {...invalid("cost")}
+                  />
+                  <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
+                    €
+                  </span>
+                </div>
+                <FieldError id={f("cost")} text={errors.cost} />
               </div>
-              <FieldError id={f("cost")} text={errors.cost} />
-            </div>
+            )}
             {target.onVehicle && <p className="text-faint-foreground text-small">{tc("kmHint")}</p>}
-            {target.createsPayable && (
+            {isModuleVisible("finance") && target.createsPayable && (
               <p className="text-faint-foreground text-small">{tc("payableHint")}</p>
             )}
           </div>

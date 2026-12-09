@@ -1,4 +1,5 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { CalendarPlus, History, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -8,7 +9,6 @@ import { EventRows } from "@/components/events/event-rows";
 import { EventVorschau } from "@/components/events/event-vorschau";
 import { FilterToggle } from "@/components/events/filter-toggle";
 import { GenerateSheet } from "@/components/events/generate-sheet";
-import { LiveSearchInput } from "@/components/events/live-search-input";
 import { PagingMore } from "@/components/events/paging-more";
 import { SearchHotkey } from "@/components/events/search-hotkey";
 import { Page, PageHeader } from "@/components/shell/page";
@@ -16,12 +16,12 @@ import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { FilterBar, FilterChip, FilterChips, FilterGroup } from "@/components/ui/filter-bar";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
+import { LiveSearch } from "@/components/ui/live-search";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TH, THead } from "@/components/ui/table";
-import { todayIn } from "@/lib/format";
-import { isModuleHidden, isModuleVisible } from "@/lib/modules";
-import { EVENT_STATUS, EVENT_STATUSES } from "@/lib/status";
+import { isModuleHidden } from "@/lib/modules";
+import { EVENT_STATUSES } from "@/lib/status";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listEventTypeOptions } from "@/server/queries/event-form";
@@ -43,12 +43,10 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PATH = "/veranstaltungen";
-const CancelledIcon = EVENT_STATUS.cancelled.icon;
 
 /** Sortable columns (`?sortierung=`; Datum is the default and the only one with month headers). */
 const SORT_KEYS = ["datum", "name", "art", "ort", "status"] as const;
 type SortKey = (typeof SORT_KEYS)[number];
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /**
  * Rows per page (`?anzahl=` shows more): a season with its row menus made the page 1.8 MB of HTML
  * (UX-069). Counts, chips and month headers still cover every match.
@@ -64,7 +62,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   const tNav = await getTranslations("nav");
   const tStatus = await getTranslations("status.event");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
   const canWriteEvents = can(actor.role, "event", "write");
 
   // The Kalender page covers the month view; old `?ansicht=kalender` links go there.
@@ -95,7 +93,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   const typeKey = param(sp.art);
   // "Ort" chip in a row: only the events at that venue (handwritten notes HN-07).
   const venueParam = param(sp.ort);
-  const venueId = venueParam && UUID.test(venueParam) ? venueParam : undefined;
+  const venueId = venueParam && isUuid(venueParam) ? venueParam : undefined;
   const sortParam = param(sp.sortierung);
   const sortKey: SortKey = (SORT_KEYS as readonly string[]).includes(sortParam ?? "")
     ? (sortParam as SortKey)
@@ -112,7 +110,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   // other filters say. New dates are in the future, so one query from today finds them.
   const createdIds = (param(sp.angelegt) ?? "")
     .split(",")
-    .filter((id) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))
+    .filter((id) => isUuid(id))
     .slice(0, 60);
   const justCreated = createdIds.length > 0;
   // "Aktuell & kommend" and "Alle außer abgesagt" leave cancelled events out; the "N abgesagt" chip
@@ -298,14 +296,14 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
         <label className="sr-only" htmlFor="q">
           {t("search")}
         </label>
-        <LiveSearchInput
+        <LiveSearch
+          submitForm
           id="q"
           name="q"
           defaultValue={q}
           placeholder={t("search")}
           maxLength={100}
           autoComplete="off"
-          aria-keyshortcuts="/"
           className="min-h-(--control-h) w-64 rounded-lg border border-input bg-card px-3 max-sm:w-full"
         />
         <FilterToggle label={t("filter")} summary={filterSummary || null}>
@@ -374,24 +372,6 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
                     active
                   >
                     {venueFilterName ?? t("venueUnknown")}
-                  </FilterChip>
-                </FilterChips>
-              </FilterGroup>
-            )}
-            {(withCancelled || cancelledCount > 0) && (
-              <FilterGroup label={t("cancelled.label")}>
-                <FilterChips>
-                  <FilterChip
-                    href={hrefWith(PATH, sp, {
-                      abgesagte: withCancelled ? undefined : 1,
-                      anzahl: undefined,
-                      vorschau: undefined,
-                    })}
-                    active={withCancelled}
-                    title={withCancelled ? t("cancelled.hide") : t("cancelled.show")}
-                  >
-                    <CancelledIcon aria-hidden className="size-3.5 shrink-0" />
-                    {t("cancelled.chip", { count: cancelledCount })}
                   </FilterChip>
                 </FilterChips>
               </FilterGroup>
@@ -491,9 +471,6 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
                   <TH sort={sortBy("art")}>{t("cols.type")}</TH>
                   <TH sort={sortBy("ort")}>{t("cols.venue")}</TH>
                   <TH sort={sortBy("status")}>{t("cols.status")}</TH>
-                  {isModuleVisible("estimates") && (
-                    <TH className="text-right">{t("cols.effort")}</TH>
-                  )}
                   <TH>
                     <span className="sr-only">{t("cols.actions")}</span>
                   </TH>
@@ -552,9 +529,6 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
       )}
 
       <SearchHotkey inputId="q" />
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-tiny touch:hidden">
-        <span>{t("keys")}</span>
-      </p>
 
       {vorschauId && (
         <EventVorschau id={vorschauId} closeHref={hrefWith(PATH, sp, { vorschau: undefined })} />

@@ -10,10 +10,11 @@ import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { StatusBadge } from "@/components/ui/status-badge";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateShort, formatMinutesAsHours } from "@/lib/format";
 import { cn } from "@/lib/utils";
-import { SELECT_CLASS } from "../settings/select-class";
 import { draftMinutes, type LiveWarning, liveWarnings } from "./live-warnings";
 import type { ShiftEnvironment, ShiftView } from "./shift-types";
 import { WarningList } from "./warning-list";
@@ -49,6 +50,7 @@ export function ShiftRowEditor({
 }) {
   const t = useTranslations("hours.shift");
   const tErr = useTranslations("hours.errors");
+  const tErrors = useTranslations("errors");
   const locale = useLocale();
   const { showToast } = useShell();
   const [pending, startTransition] = useTransition();
@@ -90,7 +92,11 @@ export function ShiftRowEditor({
   const overDay = warnings.some((w) => w.code === "daily_max");
 
   const errorText = (code: string) =>
-    tErr.has(code as never) ? tErr(code as never) : tErr("generic");
+    code === NETWORK_ERROR
+      ? tErrors("network")
+      : tErr.has(code as never)
+        ? tErr(code as never)
+        : tErr("generic");
 
   function normalized() {
     const s = normalizeClockTime(start);
@@ -105,11 +111,8 @@ export function ShiftRowEditor({
     }
     setError(null);
     startTransition(async () => {
-      const result = await recordTimesAction(
-        shift.id,
-        times,
-        shift.version,
-        hasActual ? reason : undefined,
+      const result = await callAction(() =>
+        recordTimesAction(shift.id, times, shift.version, hasActual ? reason : undefined),
       );
       if (!result.ok) {
         setError(result.error);
@@ -138,7 +141,7 @@ export function ShiftRowEditor({
     save({
       actualStart: shift.plannedStart,
       actualEnd: shift.plannedEnd,
-      breakMinutes: shift.breakMinutes,
+      breakMinutes: pause,
     });
   }
 
@@ -158,11 +161,13 @@ export function ShiftRowEditor({
     }
     setError(null);
     startTransition(async () => {
-      const result = await updateShiftAction(
-        shift.id,
-        { status: newStatus as ShiftView["status"] },
-        statusReason,
-        shift.version,
+      const result = await callAction(() =>
+        updateShiftAction(
+          shift.id,
+          { status: newStatus as ShiftView["status"] },
+          statusReason,
+          shift.version,
+        ),
       );
       if (!result.ok) {
         setError(result.error);
@@ -175,7 +180,13 @@ export function ShiftRowEditor({
   }
 
   async function loadHistory() {
-    setHistory(await shiftHistoryAction(shift.id));
+    // A plain read (no `{ ok }`): offline or a 500 shows the error text instead of an unhandled rejection.
+    const result = await callAction(async () => ({
+      ok: true as const,
+      data: await shiftHistoryAction(shift.id),
+    }));
+    if (result.ok) setHistory(result.data);
+    else setError(result.error);
   }
 
   const recording = (() => {

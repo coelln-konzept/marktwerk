@@ -4,13 +4,9 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
 import { listEventHistory } from "@/server/queries/event-detail";
-import {
-  deleteTask,
-  restoreTask,
-  setTaskStatus,
-  TaskInputError,
-  undoTaskChange,
-} from "@/server/services/tasks";
+import { setTaskStatus } from "@/server/services/task-status";
+import { deleteTask, restoreTask, undoTaskChange } from "@/server/services/task-undo";
+import { TaskInputError } from "@/server/services/tasks";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { asStaff, dueOn, getTask, insertEvent, insertTask } from "../helpers/tasks";
 

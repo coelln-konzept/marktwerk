@@ -1,12 +1,12 @@
-import type { CalendarItem, CalendarLayer } from "@/server/queries/due";
+import type { CalendarItem, CalendarLayer, CalendarPermitStep } from "@/server/queries/due";
 
-/** What a permit entry of the Kalender is about, read from the id suffix `permits.calendarItems` sets. */
-export type DeadlineKind = "apply" | "decision" | "expires";
+/** What a permit entry of the Kalender is about (the step `permits.calendarItems` sets). */
+export type DeadlineKind = CalendarPermitStep;
 
-export function deadlineKind(item: Pick<CalendarItem, "layer" | "id">): DeadlineKind | null {
-  if (item.layer !== "permits") return null;
-  const suffix = item.id.split(":")[1];
-  return suffix === "apply" || suffix === "decision" || suffix === "expires" ? suffix : null;
+export function deadlineKind(
+  item: Pick<CalendarItem, "layer" | "permitStep">,
+): DeadlineKind | null {
+  return item.layer === "permits" ? (item.permitStep ?? null) : null;
 }
 
 /** An entry as the Kalender shows it: a single item, or one summary standing for several. */
@@ -75,17 +75,11 @@ export function groupDeadlines(items: CalendarItem[], min = GROUP_MIN): GroupedI
 const ISO_DATE = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
 
 /**
- * Text of a single entry with the object first: permit titles read "Verb: Genehmigung · Ort" and are
- * cut to "Entscheid…" in a chip; here they become "Ort · Genehmigung" (the verb follows separately).
- * ISO dates that crept into titles are written the German way.
+ * Text of a single entry with the object first: a permit reads "Ort · Genehmigung" (the verb, its
+ * `permitKind`, follows separately). ISO dates that crept into titles are written the German way.
  */
 export function deadlineText(item: CalendarItem): string {
-  let text = item.title;
-  if (deadlineKind(item)) {
-    const rest = item.title.replace(/^[^:]+:\s*/, "");
-    const i = rest.lastIndexOf(" · ");
-    text = i > 0 ? `${rest.slice(i + 3)} · ${rest.slice(0, i)}` : rest;
-  }
+  const text = deadlineKind(item) && item.meta ? `${item.meta} · ${item.title}` : item.title;
   return text.replace(ISO_DATE, (_, y, m, d) => `${d}.${m}.${y}`);
 }
 

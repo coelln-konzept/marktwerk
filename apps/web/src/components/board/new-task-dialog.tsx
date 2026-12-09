@@ -6,8 +6,9 @@ import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import { makeTask } from "@/app/(app)/board/actions";
 import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
-import { SELECT_CLASS } from "@/components/settings/select-class";
 import { useShell } from "@/components/shell/shell-context";
+import { useSafeAction } from "@/components/shell/use-safe-action";
+import { CarryForwardCheckbox, useCarryForward } from "@/components/task/carry-forward";
 import { createdTaskHref, DUE_MAX, DUE_MIN, dueProblem } from "@/components/task/drawer-logic";
 import { NotifyFields } from "@/components/task/notify-fields";
 import {
@@ -22,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { Kbd } from "@/components/ui/kbd";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { formatDateShortYear, formatMonth } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { TASK_CATEGORIES } from "@/lib/task-ui";
@@ -42,6 +44,7 @@ type FormError = { text: string; field: "title" | "due" | "hours" | "notify" | n
  */
 export function NewTaskButton({
   eventId,
+  carryMarket = null,
   events,
   staff,
   notifySelf,
@@ -54,6 +57,11 @@ export function NewTaskButton({
 }: {
   /** Fixed event (event board). */
   eventId?: string;
+  /**
+   * The fixed event's market when the person may change templates: the form offers "Auch für künftige Termine von
+   * <Markt>" (ADR 0025, off by default).
+   */
+  carryMarket?: string | null;
   /** Choice of events (board across events). */
   events?: EventOption[];
   staff: StaffOption[];
@@ -74,7 +82,8 @@ export function NewTaskButton({
   const tNotify = useTranslations("board.notify");
   const tDue = useTranslations("tasks.dueField");
   const locale = useLocale();
-  const { showToast } = useShell();
+  const { showToast, singleKeys } = useShell();
+  const safe = useSafeAction();
   const router = useRouter();
   const pathname = usePathname();
   const params = useSearchParams();
@@ -89,6 +98,8 @@ export function NewTaskButton({
   const [assignee, setAssignee] = useState("");
   const [description, setDescription] = useState("");
   const [notify, setNotify] = useState<NotifyFormValue>(NO_NOTIFY);
+  const [carry, setCarry] = useState(false);
+  const carryForward = useCarryForward();
   const titleRef = useRef<HTMLInputElement>(null);
   const dueRef = useRef<HTMLInputElement>(null);
   const hoursRef = useRef<HTMLInputElement>(null);
@@ -163,6 +174,7 @@ export function NewTaskButton({
     setAssignee("");
     setDescription("");
     setNotify(NO_NOTIFY);
+    setCarry(false);
     setError(null);
   }
 
@@ -202,16 +214,20 @@ export function NewTaskButton({
     if (problem) return fail(tNotify(`errors.${problem}`), "notify");
     setError(null);
     startTransition(async () => {
-      const result = await makeTask({
-        title,
-        eventId: forEvent || null,
-        dueOn: due || null,
-        estimateMinutes: minutes,
-        category,
-        description: description || null,
-        assigneeId: canAssign && assignee ? assignee : null,
-        notify: notifyInputOf(notify),
-      });
+      const result = await safe(() =>
+        makeTask({
+          title,
+          eventId: forEvent || null,
+          dueOn: due || null,
+          estimateMinutes: minutes,
+          category,
+          description: description || null,
+          assigneeId: canAssign && assignee ? assignee : null,
+          notify: notifyInputOf(notify),
+        }),
+      );
+      // Offline or a server error: the toast says so, the dialog keeps what was typed (UX-007).
+      if (!result) return;
       if (!result.ok) {
         setError({
           text: t.has(`errors.${result.error}` as never)
@@ -224,6 +240,8 @@ export function NewTaskButton({
       setOpen(false);
       reset();
       showToast({ message: t("created", { title: title.trim() }) });
+      if (carry && carryMarket && eventId)
+        void carryForward({ id: result.data.id, title: title.trim() }, "upsert");
       // The new task opens without the request that opened the dialog (`neu=1`), and a dialog opened by
       // "+ Neu" gives up its history entry: neither reload nor Back opens "Neue Aufgabe" again (UX-004).
       const target =
@@ -244,7 +262,9 @@ export function NewTaskButton({
         <Button variant={shortcut ? "default" : "outline"} onClick={() => openDialog()}>
           <Plus aria-hidden />
           {t("button")}
-          {shortcut && <Kbd className="border-white/40 bg-transparent text-inherit">C</Kbd>}
+          {shortcut && singleKeys && (
+            <Kbd className="border-white/40 bg-transparent text-inherit">C</Kbd>
+          )}
         </Button>
       )}
       <Modal open={open} onOpenChange={changeOpen} title={t("title")} closeLabel={t("cancel")}>
@@ -380,29 +400,31 @@ export function NewTaskButton({
               </div>
             )}
           </div>
-          <NotifyFields
-            value={notify}
-            onChange={(next) => {
-              setNotify(next);
-              if (error?.field === "notify") setError(null);
-            }}
-            recipient={
-              isModuleVisible("team")
-                ? recipient
-                  ? {
-                      kind: "person",
-                      name: recipient.displayName,
-                      hasEmail: recipient.hasEmail,
-                      hasPhone: recipient.hasPhone,
-                    }
-                  : null
-                : { kind: "self", email: notifySelf.email, hasPhone: notifySelf.hasPhone }
-            }
-            hasDue={due !== ""}
-            whenRef={whenRef}
-            invalid={error?.field === "notify"}
-            describedBy={error?.field === "notify" ? `${uid}-error` : undefined}
-          />
+          {isModuleVisible("notifications") && (
+            <NotifyFields
+              value={notify}
+              onChange={(next) => {
+                setNotify(next);
+                if (error?.field === "notify") setError(null);
+              }}
+              recipient={
+                isModuleVisible("team")
+                  ? recipient
+                    ? {
+                        kind: "person",
+                        name: recipient.displayName,
+                        hasEmail: recipient.hasEmail,
+                        hasPhone: recipient.hasPhone,
+                      }
+                    : null
+                  : { kind: "self", email: notifySelf.email, hasPhone: notifySelf.hasPhone }
+              }
+              hasDue={due !== ""}
+              whenRef={whenRef}
+              invalid={error?.field === "notify"}
+              describedBy={error?.field === "notify" ? `${uid}-error` : undefined}
+            />
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${uid}-desc`} optional>
               {t("fields.description")}
@@ -416,6 +438,9 @@ export function NewTaskButton({
               className={TEXTAREA_CLASS}
             />
           </div>
+          {carryMarket && eventId && (
+            <CarryForwardCheckbox market={carryMarket} checked={carry} onChange={setCarry} />
+          )}
           {error && (
             <p id={`${uid}-error`} role="alert" className="text-small text-status-critical">
               {error.text}

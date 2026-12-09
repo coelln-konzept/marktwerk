@@ -1,5 +1,6 @@
 import "server-only";
 import { can, isIsoDate, MAX_MONEY_CENTS } from "@marktwerk/core";
+import { isUuid } from "@marktwerk/core/text/uuid";
 import { event, eventBudgetLine, eventIncome } from "@marktwerk/db/schema";
 import { and, eq, isNull } from "drizzle-orm";
 import { forbidden } from "next/navigation";
@@ -24,10 +25,8 @@ export class EventBudgetInputError extends Error {
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
-const UUID = /^[0-9a-f-]{36}$/i;
-
 async function assertEvent(tx: Tx, eventId: string) {
-  if (!UUID.test(eventId)) throw new EventBudgetInputError("not_found");
+  if (!isUuid(eventId)) throw new EventBudgetInputError("not_found");
   const [row] = await tx.select({ id: event.id }).from(event).where(eq(event.id, eventId));
   if (!row) throw new EventBudgetInputError("not_found");
 }
@@ -145,7 +144,7 @@ export async function archiveEventIncome(
   restore = false,
 ): Promise<{ eventId: string; label: string }> {
   if (!can(actor.role, "finance", "write")) forbidden();
-  if (!UUID.test(incomeId)) throw new EventBudgetInputError("not_found");
+  if (!isUuid(incomeId)) throw new EventBudgetInputError("not_found");
   return db.transaction(async (tx) => {
     const [current] = await tx
       .select()
@@ -155,6 +154,8 @@ export async function archiveEventIncome(
       )
       .for("update");
     if (!current) throw new EventBudgetInputError("not_found");
+    // Restoring a line that is on the list changes nothing and writes nothing (AU27).
+    if (restore && !current.archivedAt) return { eventId: current.eventId, label: current.label };
     await tx
       .update(eventIncome)
       .set({ archivedAt: restore ? null : new Date() })

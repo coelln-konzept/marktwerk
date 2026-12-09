@@ -5,13 +5,11 @@
  * marked assumptions for the others. Each template gets one published `template_version` (id derived from the
  * template id) with its items; child items (`parent_key`, ADR 0021) are inserted after all parents, so the
  * `template_item_parent` foreign key always finds its parent. Every preset is linked to its own template.
- *
- * Season items (Termine planen, Genehmigung; stable key `saison_…`) carry `scope = 'season'` and hang on the season
- * anchor `season_start`: they become tasks of the market's Saison record, never of an event (research 13 §6).
  */
 
 import { schema } from "@marktwerk/db";
 import type { ChecklistTemplate } from "@marktwerk/synthetic";
+import { inArray } from "drizzle-orm";
 import { ANCHOR_KEYS, derivedId, insertAll, type SeedContext, type Tx } from "./shared";
 
 export const templateVersionId = (templateId: string) => derivedId("template_version", templateId);
@@ -52,6 +50,21 @@ export async function seedTemplates(tx: Tx, { data, roleIdByKey }: SeedContext) 
     "template versions",
   );
 
+  // Copies of the Grundvorlage record it as their base (ADR 0025), so "An Märkte weitergeben…" lists them; the
+  // client's own sheets were not copied from it and keep null.
+  const master = data.checklistTemplates.find((t) => t.isMaster);
+  const copies = data.checklistTemplates.filter((t) => t.source === "master_copy");
+  if (master && copies.length > 0)
+    await tx
+      .update(schema.checklistTemplate)
+      .set({ syncedFromVersionId: templateVersionId(master.id) })
+      .where(
+        inArray(
+          schema.checklistTemplate.id,
+          copies.map((t) => t.id),
+        ),
+      );
+
   const items = data.checklistTemplates.flatMap((t) =>
     t.items.map((item) => ({
       id: item.id,
@@ -72,10 +85,8 @@ export async function seedTemplates(tx: Tx, { data, roleIdByKey }: SeedContext) 
       estimateMinutes: item.estimateMinutes,
       requiresPhoto: item.requiresPhoto,
       isKey: item.isKey,
-      permitType: item.permitType,
       parentKey: item.parentKey,
       ownDue: item.ownDue,
-      scope: item.scope,
     })),
   );
   await insertAll(

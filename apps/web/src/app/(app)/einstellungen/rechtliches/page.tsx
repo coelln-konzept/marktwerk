@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { CircleCheck, CircleDashed, Hourglass, Info, Scale } from "lucide-react";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
@@ -10,7 +10,7 @@ import { Panel, PanelBody } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TD, TGroup, TH, THead, TR } from "@/components/ui/table";
-import { formatDate, formatNumber, todayIn } from "@/lib/format";
+import { formatDate, formatNumber } from "@/lib/format";
 import { formatLegalAmount, legalUnit } from "@/lib/legal";
 import { isModuleHidden } from "@/lib/modules";
 import { defaultHourBudget } from "@/server/queries/planning-candidates";
@@ -31,7 +31,10 @@ export default async function LegalSettingsPage() {
     getTranslations("nav"),
     getLocale(),
   ]);
-  const [rows, budget] = await Promise.all([listLegalParameters(todayIn()), defaultHourBudget()]);
+  const [rows, budget] = await Promise.all([
+    listLegalParameters(businessDate()),
+    defaultHourBudget(),
+  ]);
   const canManage = can(user.role, "settings", "manage");
 
   const keyLabel = (key: string) =>

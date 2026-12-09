@@ -1,4 +1,5 @@
-import { itemPermitType } from "@marktwerk/core";
+const PERMIT_COVER_PREFERENCE = ["granted", "applied", "not_started", "not_required"] as const;
+
 import {
   PERMIT_TYPE_BLUEPRINTS,
   type RequirementSpec,
@@ -41,8 +42,8 @@ function authorityKey(spec: RequirementSpec, blueprint: VenueBlueprint): string 
     case "landowner":
       if (!blueprint.landownerKey) throw new Error(`${blueprint.key}: landowner OK without owner`);
       return blueprint.landownerKey;
-    case "supplier":
-      return "dixi";
+    case "music":
+      return "musikrechte";
   }
 }
 
@@ -114,33 +115,36 @@ export interface PermitContext {
   venueBlueprintByName: Map<string, VenueBlueprint>;
   venues: Venue[];
   permitsStaffId: string;
-  /** The market's Saison record, which a season permit (one per market and season) belongs to. */
-  seasonIdOf: (presetId: string, season: number) => string;
   clock: Clock;
 }
 
-/** Typical days the authority needs to decide, per permit type (Marktgenehmigung and Festsetzung: see `decide`). */
+/** Typical days the authority needs to decide, per permit type (the city's season permits: see `decide`). */
 const TURNAROUND_DAYS: Record<PermitType, number> = {
   market_permit: 60,
   market_fixing: 60,
+  catering: 60,
   water: 10,
   signage: 21,
   no_parking: 14,
   traffic_order: 21,
-  toilets: 14,
   landowner_ok: 30,
+  gema: 7,
   other: 14,
 };
 
-/** The office files a few days before the apply-by date (the sheets' deadline) and prepares a month before that. */
+/** The city's season permits, applied for together and decided some weeks before the first date (`decide`). */
+const CITY_SEASON_TYPES: readonly PermitType[] = ["market_permit", "market_fixing", "catering"];
+/** Go in with the Ordnungsbehördliche Erlaubnis of the Ort and come back after it (`decideWithMarketPermit`). */
+const WITH_MARKET_PERMIT: readonly PermitType[] = ["market_fixing", "catering"];
+
+/** The office files a few days before the apply-by date (the sheets' deadline). */
 const FILING_EARLY_DAYS: readonly [number, number] = [3, 14];
-const PREPARING_DAYS = 30;
 /** Deliberately late permits (apply-by passed, not filed): kept as examples of what "Fehlt" looks like. */
 const LATE_EXAMPLES = 2;
 /** Only permits whose apply-by passed this recently may become a late example. */
 const LATE_WINDOW_DAYS = 30;
 /** Late examples come from permits no template task applies for, so no done task contradicts them. */
-const LATE_TYPES: readonly PermitType[] = ["no_parking", "toilets", "traffic_order"];
+const LATE_TYPES: readonly PermitType[] = ["no_parking", "traffic_order"];
 /** Applied permits whose expected decision has passed without an answer: the authority is late. */
 export const DECISION_OVERDUE = 2;
 const DECISION_OVERDUE_TYPES: readonly PermitType[] = [
@@ -157,9 +161,10 @@ interface Decision {
   grantedAt: string | null;
 }
 
-function notFiled(preparing: boolean): Decision {
+/** Not filed yet: Fehlt (`not_started`). The app no longer knows "In Vorbereitung" (2026-12-01). */
+function notFiled(): Decision {
   return {
-    status: preparing ? "preparing" : "not_started",
+    status: "not_started",
     appliedAt: null,
     expectedDecisionOn: null,
     grantedAt: null,
@@ -175,8 +180,8 @@ function filed(today: string, appliedAt: string, decisionOn: string): Decision {
 /**
  * Where a permit stands today. The office prepares from a month before filing and files a few days before the
  * apply-by date (never later than yesterday). The authority decides after its typical turnaround; the city decides
- * a Marktgenehmigung or Festsetzung some weeks before the first date it covers. A decision in the past means granted,
- * and no permit is undecided past the first date it covers. Windowed applications (Altstadt, Stadion) are filed
+ * its season permits (Erlaubnis, Festsetzung, Ausschank) some weeks before the first date they cover. A decision in
+ * the past means granted, and no permit is undecided past the first date it covers. Windowed applications (Altstadt, Stadion) are filed
  * early in the window and decided on the window's decision day.
  */
 function decide(
@@ -192,9 +197,9 @@ function decide(
   const decisionMd = requirement.expectedDecisionMd;
   if (startMd !== null && decisionMd !== null) {
     const windowStart = `${season - 1}-${startMd}`;
-    if (today < windowStart) return notFiled(today >= addDays(windowStart, -PREPARING_DAYS));
+    if (today < windowStart) return notFiled();
     const appliedAt = addDays(windowStart, rng.int(2, 18));
-    if (appliedAt >= today) return notFiled(true);
+    if (appliedAt >= today) return notFiled();
     const decisionMonthDay = `${season - 1}-${decisionMd}`;
     // a December decision is the year before the season, a January one in the season itself
     const decisionOn = decisionMonthDay > appliedAt ? decisionMonthDay : `${season}-${decisionMd}`;
@@ -202,20 +207,19 @@ function decide(
   }
 
   const target = addDays(applyBy, -rng.int(FILING_EARLY_DAYS[0], FILING_EARLY_DAYS[1]));
-  if (today <= target) return notFiled(today >= addDays(target, -PREPARING_DAYS));
+  if (today <= target) return notFiled();
   const appliedAt = earlierOf(target, addDays(today, -rng.int(1, 4)));
-  let decisionOn =
-    requirement.permitType === "market_permit" || requirement.permitType === "market_fixing"
-      ? laterOf(addDays(appliedAt, 30), addDays(eventDate, -rng.int(35, 75)))
-      : addDays(appliedAt, TURNAROUND_DAYS[requirement.permitType] + rng.int(-3, 7));
+  let decisionOn = CITY_SEASON_TYPES.includes(requirement.permitType)
+    ? laterOf(addDays(appliedAt, 30), addDays(eventDate, -rng.int(35, 75)))
+    : addDays(appliedAt, TURNAROUND_DAYS[requirement.permitType] + rng.int(-3, 7));
   const latest = addDays(eventDate, -2);
   if (decisionOn > latest && latest >= appliedAt) decisionOn = latest;
   return filed(today, appliedAt, decisionOn);
 }
 
 /**
- * The Festsetzung goes in with the Marktgenehmigung ("Antrag stellen, Festsetzung") and comes back one to three
- * weeks after it.
+ * The Festsetzung and the Ausschankgenehmigung go in with the Ordnungsbehördliche Erlaubnis ("Antrag stellen,
+ * Festsetzung") and come back one to three weeks after it.
  */
 function decideWithMarketPermit(
   rng: Rng,
@@ -224,19 +228,11 @@ function decideWithMarketPermit(
   eventDate: string,
 ): Decision {
   if (marketPermit.appliedAt === null || marketPermit.expectedDecisionOn === null)
-    return notFiled(marketPermit.status === "preparing");
+    return notFiled();
   let decisionOn = addDays(marketPermit.expectedDecisionOn, rng.int(7, 21));
   const latest = addDays(eventDate, -2);
   if (decisionOn > latest) decisionOn = laterOf(latest, marketPermit.expectedDecisionOn);
   return filed(clock.today, marketPermit.appliedAt, decisionOn);
-}
-
-/** Events grouped by market (preset), in the order of their first date. */
-function byMarket(events: readonly Event[]): Event[][] {
-  const groups = new Map<string, Event[]>();
-  for (const event of [...events].sort((a, b) => a.startsOn.localeCompare(b.startsOn)))
-    groups.set(event.presetId, [...(groups.get(event.presetId) ?? []), event]);
-  return [...groups.values()];
 }
 
 export function buildPermits(rng: Rng, ctx: PermitContext): PermitsBundle {
@@ -248,11 +244,9 @@ export function buildPermits(rng: Rng, ctx: PermitContext): PermitsBundle {
   const lateCandidates: [Permit, string][] = [];
   /** Filed permits whose decision may turn overdue afterwards: [permit, first event date it covers]. */
   const decisionCandidates: [Permit, string][] = [];
-  /** The Marktgenehmigung of each market and season, for its Festsetzung. */
+  /** The Ordnungsbehördliche Erlaubnis of each Ort and season, for its Festsetzung and Ausschank. */
   const marketPermitBy = new Map<string, Permit>();
 
-  const typeKeyById = new Map(ctx.eventTypes.map((type) => [type.id, type.key]));
-  const presetNameById = new Map(ctx.presets.map((preset) => [preset.id, preset.name]));
   const blueprintByVenueId = new Map(
     ctx.venues.map((venue) => [venue.id, ctx.venueBlueprintByName.get(venue.name)]),
   );
@@ -265,10 +259,6 @@ export function buildPermits(rng: Rng, ctx: PermitContext): PermitsBundle {
       const venueEvents = ctx.events.filter(
         (e) => applies(e) && e.season === season && e.status !== "cancelled",
       );
-      // Several markets at one place (Rodenkirchen, Kerpen, Stadion + P6): season permits carry the market's name.
-      const sharedPlace =
-        new Set(ctx.presets.filter((p) => p.venueId === requirement.venueId).map((p) => p.id))
-          .size > 1;
       const window = windowOf(requirement, blueprintByVenueId.get(requirement.venueId));
 
       const makePermit = (
@@ -277,7 +267,6 @@ export function buildPermits(rng: Rng, ctx: PermitContext): PermitsBundle {
         validFrom: string,
         validUntil: string,
         decision: Decision,
-        seasonId: string | null = null,
       ): Permit => {
         const stickers = requirement.deliverables.stickers;
         const received =
@@ -294,7 +283,6 @@ export function buildPermits(rng: Rng, ctx: PermitContext): PermitsBundle {
           requirementId: requirement.id,
           venueId: requirement.venueId,
           season,
-          seasonId,
           category: requirement.category,
           permitType: requirement.permitType,
           title,
@@ -317,47 +305,49 @@ export function buildPermits(rng: Rng, ctx: PermitContext): PermitsBundle {
         return permit;
       };
       const link = (permit: Permit, event: Event) => {
-        const required = !(
-          requirement.permitType === "toilets" && typeKeyById.get(event.eventTypeId) === "food_wine"
-        );
-        eventPermits.push({ id: rng.uuid(), eventId: event.id, permitId: permit.id, required });
+        eventPermits.push({
+          id: rng.uuid(),
+          eventId: event.id,
+          permitId: permit.id,
+          required: true,
+        });
       };
 
       if (requirement.cadence === "per_season") {
-        // One permit per market and season, from the market's first date.
-        for (const marketEvents of byMarket(venueEvents)) {
-          const [first] = marketEvents;
-          if (!first) continue;
-          const applyBy = window
-            ? `${season - 1}-${window.endMd}`
-            : addDays(first.startsOn, -requirement.leadTimeDays);
-          const marketPermit = marketPermitBy.get(`${first.presetId}|${season}`);
-          const decision =
-            requirement.permitType === "market_fixing" && marketPermit
-              ? decideWithMarketPermit(rng, clock, marketPermit, first.startsOn)
-              : decide(rng, clock, requirement, season, applyBy, first.startsOn);
-          const marketName = presetNameById.get(first.presetId) ?? first.name;
-          const title = sharedPlace ? `${requirement.title} – ${marketName}` : requirement.title;
-          const permit = makePermit(
-            title,
-            applyBy,
-            `${season}-01-01`,
-            `${season}-12-31`,
-            decision,
-            ctx.seasonIdOf(first.presetId, season),
-          );
-          if (requirement.permitType === "market_permit")
-            marketPermitBy.set(`${first.presetId}|${season}`, permit);
-          if (!window && LATE_TYPES.includes(requirement.permitType))
-            lateCandidates.push([permit, first.startsOn]);
-          if (!window && DECISION_OVERDUE_TYPES.includes(requirement.permitType))
-            decisionCandidates.push([permit, first.startsOn]);
-          for (const event of marketEvents) link(permit, event);
-        }
+        // One permit per Ort and season (ADR 0024); it covers every market at the Ort. Its apply-by is fixed in the
+        // calendar (lead time before the season starts on 1 March, as the logbook fill sets it, core `fillApplyBy`),
+        // or earlier where a date before 1 March comes first.
+        const [first] = [...venueEvents].sort((a, b) => a.startsOn.localeCompare(b.startsOn));
+        if (!first) continue;
+        const applyBy = window
+          ? `${season - 1}-${window.endMd}`
+          : earlierOf(
+              addDays(`${season}-03-01`, -requirement.leadTimeDays),
+              addDays(first.startsOn, -requirement.leadTimeDays),
+            );
+        const marketPermit = marketPermitBy.get(`${requirement.venueId}|${season}`);
+        const decision =
+          WITH_MARKET_PERMIT.includes(requirement.permitType) && marketPermit
+            ? decideWithMarketPermit(rng, clock, marketPermit, first.startsOn)
+            : decide(rng, clock, requirement, season, applyBy, first.startsOn);
+        const permit = makePermit(
+          requirement.title,
+          applyBy,
+          `${season}-01-01`,
+          `${season}-12-31`,
+          decision,
+        );
+        if (requirement.permitType === "market_permit")
+          marketPermitBy.set(`${requirement.venueId}|${season}`, permit);
+        if (!window && LATE_TYPES.includes(requirement.permitType))
+          lateCandidates.push([permit, first.startsOn]);
+        if (!window && DECISION_OVERDUE_TYPES.includes(requirement.permitType))
+          decisionCandidates.push([permit, first.startsOn]);
+        for (const event of venueEvents) link(permit, event);
         continue;
       }
 
-      // per_event: one permit per date (PVBT, Standrohr, Schaustellerliste).
+      // per_event: one permit per date (Halteverbot, GEMA, Schaustellerliste).
       for (const event of venueEvents) {
         const applyBy = addDays(event.startsOn, -requirement.leadTimeDays);
         const decision = decide(rng, clock, requirement, season, applyBy, event.startsOn);
@@ -376,8 +366,8 @@ export function buildPermits(rng: Rng, ctx: PermitContext): PermitsBundle {
 }
 
 /**
- * Turns up to `LATE_EXAMPLES` permits whose apply-by passed a few days ago back into "not filed": the first
- * stays `not_started` (shows as Fehlt), the second `preparing`. They are the deliberate exceptions in an
+ * Turns up to `LATE_EXAMPLES` permits whose apply-by passed a few days ago back into "not filed" (`not_started`,
+ * shows as Fehlt). They are the deliberate exceptions in an
  * otherwise well-run office; only permits of markets still ahead qualify.
  */
 function markLateExamples(rng: Rng, clock: Clock, candidates: [Permit, string][]): void {
@@ -389,8 +379,8 @@ function markLateExamples(rng: Rng, clock: Clock, candidates: [Permit, string][]
       eventDate > addDays(clock.today, 14),
   );
   const picked = rng.shuffle(eligible).slice(0, LATE_EXAMPLES);
-  picked.forEach(([permit], index) => {
-    permit.status = index === 0 ? "not_started" : "preparing";
+  picked.forEach(([permit]) => {
+    permit.status = "not_started";
     permit.appliedAt = null;
     permit.expectedDecisionOn = null;
     permit.grantedAt = null;
@@ -431,19 +421,11 @@ function germanDate(date: string): string {
 }
 
 /** Order of preference when several permits of one type cover an event (as `linkPermitTasks` in the app). */
-const LINK_STATUS_ORDER: readonly PermitStatus[] = [
-  "granted",
-  "applied",
-  "preparing",
-  "not_started",
-  "rejected",
-  "not_required",
-];
+const LINK_STATUS_ORDER: readonly PermitStatus[] = PERMIT_COVER_PREFERENCE;
 
 /**
  * The permit a template task of `permitType` is linked to on its event: the seed's and the app's
- * `linkPermitTasks` rule (required links first, then the permit that is furthest along). A "Genehmigung" item
- * (market_permit) applies for the owner's OK on private ground (Fahrplan R30, core `itemPermitType`).
+ * `linkPermitTasks` rule (required links first, then the permit that is furthest along).
  */
 export function linkedPermit(
   candidates: readonly { permit: Permit; required: boolean }[],
@@ -452,12 +434,8 @@ export function linkedPermit(
   const rank = ({ permit, required }: { permit: Permit; required: boolean }) =>
     (required && permit.status !== "not_required" ? 0 : 100) +
     LINK_STATUS_ORDER.indexOf(permit.status);
-  const type = itemPermitType(
-    permitType,
-    candidates.map((c) => c.permit.permitType),
-  );
   return [...candidates]
-    .filter((c) => c.permit.permitType === type)
+    .filter((c) => c.permit.permitType === permitType)
     .sort((a, b) => rank(a) - rank(b))[0]?.permit;
 }
 

@@ -2,20 +2,14 @@
 
 import { Dialog } from "@base-ui/react/dialog";
 import {
-  anchorFitsScope,
   checkTemplateItem,
   defaultAnchors,
   dueDateForNrw,
   type ItemCondition,
   insertPoint,
-  isSeasonAnchorKey,
   normalizeCondition,
-  PERMIT_TYPES,
-  SEASON_ANCHOR_KEYS,
   STANDARD_ANCHOR_KEYS,
-  TEMPLATE_ITEM_SCOPES,
   type TemplateItemFields,
-  type TemplateItemScope,
 } from "@marktwerk/core";
 import { ArrowDown, ArrowUp, CornerLeftUp, Plus, Trash2, X } from "lucide-react";
 import Link from "next/link";
@@ -33,16 +27,15 @@ import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label, OptionalMark } from "@/components/ui/label";
+import { Label } from "@/components/ui/label";
+import { SELECT_CLASS } from "@/components/ui/native-select";
+import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateWithWeekday } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
-import { PHASES, VENUE_KINDS } from "./labels";
+import { PHASES } from "./labels";
 import { useOffsetText } from "./offset-text";
 import type { ItemView, RoleChoice, TypeChoice } from "./types";
-
-const SELECT_CLASS =
-  "flex min-h-(--control-h) w-full rounded-lg border border-input bg-card px-3 py-1 text-foreground focus-visible:border-ring focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-1 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-destructive";
 
 const CATEGORIES = [
   "general",
@@ -71,13 +64,12 @@ type Form = {
   requiresNote: boolean;
   requiresAttachment: boolean;
   isKey: boolean;
-  permitType: string;
+  /** Default contact of the task (Fahrplan R24): "" = none, else "authority" | "landowner". */
+  contactRole: string;
   /** Child item (ADR 0021): the key of its parent item; null = top-level. */
   parentKey: string | null;
   /** Child item: own anchor/offset/day mode/time instead of the parent's. */
   ownDue: boolean;
-  /** "Gilt für" (research 13 §6.1): every date of the market, or once per season. A child item takes its parent's. */
-  scope: TemplateItemScope;
   eventTypeKeys: string[];
   venueKinds: string[];
   venueIds: string[];
@@ -89,24 +81,14 @@ const DEFAULT_OFFSET: Record<TemplateItemFields["phase"], string> = {
   post: "1",
 };
 
-/** The anchor a row gets when it switches to a scope its current anchor does not fit. */
-const SCOPE_ANCHOR: Record<TemplateItemScope, string> = {
-  event: "event_day",
-  season: "season_start",
-};
-
-function initialForm(
-  item: ItemView | null,
-  phase: TemplateItemFields["phase"],
-  scope: TemplateItemScope = "event",
-): Form {
+function initialForm(item: ItemView | null, phase: TemplateItemFields["phase"]): Form {
   if (!item)
     return {
       title: "",
       description: "",
       phase,
       category: "general",
-      anchorKey: SCOPE_ANCHOR[scope],
+      anchorKey: "event_day",
       offsetDays: DEFAULT_OFFSET[phase],
       dayMode: "calendar",
       dueTime: "",
@@ -118,10 +100,9 @@ function initialForm(
       requiresNote: false,
       requiresAttachment: false,
       isKey: false,
-      permitType: "",
+      contactRole: "",
       parentKey: null,
       ownDue: false,
-      scope,
       eventTypeKeys: [],
       venueKinds: [],
       venueIds: [],
@@ -143,10 +124,9 @@ function initialForm(
     requiresNote: item.requiresNote,
     requiresAttachment: item.requiresAttachment,
     isKey: item.isKey,
-    permitType: item.permitType ?? "",
+    contactRole: item.contactRole ?? "",
     parentKey: item.parentKey,
     ownDue: item.ownDue,
-    scope: item.scope ?? "event",
     eventTypeKeys: item.condition?.eventTypeKeys ?? [],
     venueKinds: item.condition?.venueKinds ?? [],
     venueIds: item.condition?.venueIds ?? [],
@@ -177,11 +157,10 @@ function toFields(form: Form): TemplateItemFields {
     requiresNote: form.requiresNote,
     requiresAttachment: form.requiresAttachment,
     isKey: form.isKey,
-    permitType: (form.permitType || null) as TemplateItemFields["permitType"],
+    contactRole: (form.contactRole || null) as TemplateItemFields["contactRole"],
     approverDutyRoleId: form.approverDutyRoleId || null,
     parentKey: form.parentKey,
     ownDue: form.ownDue,
-    scope: form.scope,
     condition: normalizeCondition(condition),
   };
 }
@@ -203,7 +182,7 @@ function newChildFields(parent: ItemView, title: string): TemplateItemFields {
     requiresNote: false,
     requiresAttachment: false,
     isKey: false,
-    permitType: null,
+    contactRole: null,
     condition: null,
   };
 }
@@ -214,20 +193,17 @@ function newChildFields(parent: ItemView, title: string): TemplateItemFields {
  * draft; published versions show the same fields read-only. A top-level row lists its child items
  * ("Unteraufgaben", ADR 0021): add by title, open, reorder, remove (with undo). A child item opens in the same
  * drawer and inherits the parent's due date ("Eigene Fälligkeit" off) and role ("Wie Hauptaufgabe").
- * "Gilt für" (research 13 §6.1) makes a top-level row a season row ("Ganze Saison": once per season, due from
- * Saisonbeginn or Saisonende) or a row of every date; child rows take their parent's and show no choice.
  */
 export function ItemDrawer({
   versionId,
   editable,
   item,
   newPhase,
-  newScope = "event",
   items,
   roles,
-  eventTypes,
+  eventTypes: _eventTypes,
   extraAnchors,
-  defaultDueTime,
+  defaultDueTime: _defaultDueTime,
   exampleDay,
   closeHref,
 }: {
@@ -236,8 +212,6 @@ export function ItemDrawer({
   /** null = a new row */
   item: ItemView | null;
   newPhase: TemplateItemFields["phase"];
-  /** Scope of a new row (`?gilt=saison` from the grid's Saison section). */
-  newScope?: TemplateItemScope;
   items: ItemView[];
   roles: RoleChoice[];
   eventTypes: TypeChoice[];
@@ -249,12 +223,12 @@ export function ItemDrawer({
   closeHref: string;
 }) {
   const t = useTranslations("taskTemplates");
-  const tPermitTypes = useTranslations("permitTypes");
+  const tNet = useTranslations("errors");
   const offsetText = useOffsetText();
   const locale = useLocale();
   const router = useRouter();
   const { showToast, showError: showErrorToast } = useShell();
-  const [form, setForm] = useState(() => initialForm(item, newPhase, newScope));
+  const [form, setForm] = useState(() => initialForm(item, newPhase));
   const [error, setError] = useState<{ text: string; field?: string } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -275,22 +249,14 @@ export function ItemDrawer({
   const rowHref = (key: string) => `${closeHref}&zeile=${encodeURIComponent(key)}`;
 
   const errorText = (code: string) =>
-    t.has(`errors.${code}` as never) ? t(`errors.${code}` as never) : t("errors.generic");
+    code === NETWORK_ERROR
+      ? tNet("network")
+      : t.has(`errors.${code}` as never)
+        ? t(`errors.${code}` as never)
+        : t("errors.generic");
   const close = () => router.replace(closeHref as never, { scroll: false });
-  const toggle = (list: string[], value: string) =>
-    list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
-  const season = form.scope === "season";
-  // Season rows hang only on the season anchors, rows of every date never on them (core `anchorFitsScope`).
-  const anchorOptions = season
-    ? [...new Set<string>([...SEASON_ANCHOR_KEYS, form.anchorKey])]
-    : [
-        ...new Set([
-          ...STANDARD_ANCHOR_KEYS,
-          ...extraAnchors.filter((key) => !isSeasonAnchorKey(key)),
-          form.anchorKey,
-        ]),
-      ];
+  const anchorOptions = [...new Set([...STANDARD_ANCHOR_KEYS, ...extraAnchors, form.anchorKey])];
   const anchorName = (key: string) =>
     t.has(`anchors.${key}` as never) ? t(`anchors.${key}` as never) : key;
 
@@ -303,8 +269,7 @@ export function ItemDrawer({
       ? undefined
       : issues.find((i) => i.field === "offsetDays" && i.code === "invalid_offset");
   const dirty =
-    editable &&
-    JSON.stringify(fields) !== JSON.stringify(toFields(initialForm(item, newPhase, newScope)));
+    editable && JSON.stringify(fields) !== JSON.stringify(toFields(initialForm(item, newPhase)));
 
   /** Going to another row (a child, the parent) would drop the typed changes: ask to save first. */
   function guard(event: MouseEvent) {
@@ -321,27 +286,10 @@ export function ItemDrawer({
     dueTime: p.dueTime ?? "",
   });
 
-  /** "Gilt für": an anchor that does not fit the new scope moves to the scope's main anchor. */
-  function chooseScope(scope: TemplateItemScope) {
-    set(
-      anchorFitsScope(scope, form.anchorKey)
-        ? { scope }
-        : { scope, anchorKey: SCOPE_ANCHOR[scope] },
-    );
-  }
-
   function chooseParent(key: string) {
     const next = key ? items.find((i) => i.key === key) : undefined;
-    const nextScope = next?.scope ?? "event";
-    // A child stands in its parent's phase and scope (the service keeps it so as well); an own date that does
-    // not fit the parent's scope starts again from the parent's.
-    if (next)
-      set({
-        parentKey: next.key,
-        phase: next.phase,
-        scope: nextScope,
-        ...(form.ownDue && !anchorFitsScope(nextScope, form.anchorKey) ? parentDue(next) : {}),
-      });
+    // A child stands in its parent's phase (the service keeps it so as well).
+    if (next) set({ parentKey: next.key, phase: next.phase });
     // An inheriting child that becomes standalone keeps what it was due by and assigned to so far.
     else if (parent && !form.ownDue)
       set({
@@ -373,7 +321,7 @@ export function ItemDrawer({
     }
     const afterKey = children.at(-1)?.key ?? item.key;
     startChildTransition(async () => {
-      const result = await addItemAction(versionId, childFields, afterKey);
+      const result = await callAction(() => addItemAction(versionId, childFields, afterKey));
       if (!result.ok) {
         setChildError(errorText(result.error));
         return;
@@ -387,7 +335,7 @@ export function ItemDrawer({
   function moveChild(child: ItemView, direction: "up" | "down") {
     setChildError(null);
     startChildTransition(async () => {
-      const result = await moveItemAction(versionId, child.key, direction);
+      const result = await callAction(() => moveItemAction(versionId, child.key, direction));
       if (!result.ok) setChildError(errorText(result.error));
     });
   }
@@ -402,7 +350,7 @@ export function ItemDrawer({
     const beforeKey = items[index + 1]?.key ?? null;
     const afterKey = items[index - 1]?.key ?? null;
     startChildTransition(async () => {
-      const result = await deleteItemAction(versionId, child.key);
+      const result = await callAction(() => deleteItemAction(versionId, child.key));
       if (!result.ok) {
         setChildError(errorText(result.error));
         return;
@@ -411,7 +359,9 @@ export function ItemDrawer({
         message: t("drawer.children.removed", { title: child.title }),
         actionLabel: t("drawer.children.undo"),
         onAction: async () => {
-          const back = await restoreItemsAction(versionId, [child], afterKey, beforeKey);
+          const back = await callAction(() =>
+            restoreItemsAction(versionId, [child], afterKey, beforeKey),
+          );
           if (!back.ok) showErrorToast(errorText(back.error));
         },
       });
@@ -419,33 +369,20 @@ export function ItemDrawer({
   }
   const showError = error?.field ?? (error ? "form" : undefined);
 
-  // "Beispiel": when this row would be due for a one-day event on the sample day (a season row: for a season
-  // that starts or ends on that day).
-  const anchors = new Map<string, string>(
-    season
-      ? SEASON_ANCHOR_KEYS.map((key) => [key, exampleDay])
-      : Object.entries(defaultAnchors(exampleDay, 1)),
-  );
+  // "Beispiel": when this row would be due for a one-day event on the sample day.
+  const anchors = new Map<string, string>(Object.entries(defaultAnchors(exampleDay, 1)));
   const anchorDay = anchors.get(form.anchorKey);
   const example =
     anchorDay && Number.isInteger(fields.offsetDays)
       ? dueDateForNrw(anchorDay, fields.offsetDays, form.dayMode)
       : null;
 
-  // A new row goes where its due date puts it, so the phase stays in order (A7-05). Season rows stand in one
-  // section of their own, whatever their phase.
-  const offsetDays = Number.isInteger(fields.offsetDays) ? fields.offsetDays : 0;
-  const point = season
-    ? insertPoint(
-        items
-          .filter((i) => i.scope === "season" && i.parentKey === null)
-          .map((i) => ({ ...i, phase: "pre" as const })),
-        { phase: "pre", anchorKey: form.anchorKey, offsetDays },
-      )
-    : insertPoint(
-        items.filter((i) => (i.scope ?? "event") === "event"),
-        { phase: form.phase, anchorKey: form.anchorKey, offsetDays },
-      );
+  // A new row goes where its due date puts it, so the phase stays in order (A7-05).
+  const point = insertPoint(items, {
+    phase: form.phase,
+    anchorKey: form.anchorKey,
+    offsetDays: Number.isInteger(fields.offsetDays) ? fields.offsetDays : 0,
+  });
 
   function submit() {
     setError(null);
@@ -455,10 +392,13 @@ export function ItemDrawer({
     }
     startTransition(async () => {
       const result = item
-        ? await updateItemAction(versionId, item.key, fields)
-        : await addItemAction(versionId, fields, point.afterKey, point.beforeKey);
+        ? await callAction(() => updateItemAction(versionId, item.key, fields))
+        : await callAction(() => addItemAction(versionId, fields, point.afterKey, point.beforeKey));
       if (!result.ok) {
-        setError({ text: errorText(result.error), field: result.field });
+        setError({
+          text: errorText(result.error),
+          field: "field" in result ? result.field : undefined,
+        });
         return;
       }
       close();
@@ -595,49 +535,9 @@ export function ItemDrawer({
                         ))}
                       </select>
                       {fieldError("parentKey")}
-                      <p className="text-muted-foreground text-tiny">
-                        {parent?.scope === "season"
-                          ? t("drawer.parentHintSeason")
-                          : t("drawer.parentHint")}
-                      </p>
+                      <p className="text-muted-foreground text-tiny">{t("drawer.parentHint")}</p>
                     </div>
                   )}
-
-              {isChild ? (
-                parent?.scope === "season" && (
-                  <p className="text-muted-foreground text-tiny">{t("drawer.scopeInherited")}</p>
-                )
-              ) : (
-                <fieldset className="flex flex-col gap-1.5">
-                  <legend className="mb-1.5 font-semibold text-small">{t("drawer.scope")}</legend>
-                  <div className="grid grid-cols-2 gap-2">
-                    {TEMPLATE_ITEM_SCOPES.map((scope) => (
-                      <label
-                        key={scope}
-                        className={cn(
-                          "flex min-h-(--control-h) items-center gap-2 rounded-lg border px-3 py-1.5",
-                          !disabled && "cursor-pointer hover:bg-hover",
-                          form.scope === scope && "border-primary bg-selected",
-                        )}
-                      >
-                        <input
-                          type="radio"
-                          name="item-scope"
-                          value={scope}
-                          className="size-4 accent-(--primary)"
-                          checked={form.scope === scope}
-                          disabled={disabled}
-                          aria-invalid={invalid("scope")}
-                          onChange={() => chooseScope(scope)}
-                        />
-                        <span className="font-medium">{t(`drawer.scopes.${scope}`)}</span>
-                      </label>
-                    ))}
-                  </div>
-                  {fieldError("scope")}
-                  <p className="text-muted-foreground text-tiny">{t("drawer.scopeHint")}</p>
-                </fieldset>
-              )}
 
               {showChildren && (
                 <section
@@ -886,62 +786,18 @@ export function ItemDrawer({
                     </p>
                   )}
                   <p className="text-muted-foreground text-tiny">{t("drawer.offsetHint")}</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="item-daymode">{t("drawer.dayMode")}</Label>
-                      <select
-                        id="item-daymode"
-                        className={SELECT_CLASS}
-                        value={form.dayMode}
-                        disabled={disabled}
-                        onChange={(e) => set({ dayMode: e.target.value as Form["dayMode"] })}
-                      >
-                        <option value="calendar">{t("dayModes.calendar")}</option>
-                        <option value="business">{t("dayModes.business")}</option>
-                      </select>
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="item-time" optional>
-                        {t("drawer.time")}
-                      </Label>
-                      <Input
-                        id="item-time"
-                        type="time"
-                        value={form.dueTime}
-                        disabled={disabled}
-                        className="tabular"
-                        aria-invalid={invalid("dueTime")}
-                        onChange={(e) => set({ dueTime: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                  {fieldError("dueTime")}
-                  <p className="text-muted-foreground text-tiny">
-                    {t("drawer.timeHint", { time: defaultDueTime })}
-                  </p>
                   <p className="rounded-md bg-sunken px-3 py-2 text-small" aria-live="polite">
-                    {!example
-                      ? t("drawer.exampleNone")
-                      : season
-                        ? t("drawer.exampleSeason", {
-                            anchor: anchorName(form.anchorKey),
-                            day: formatDateWithWeekday(exampleDay, locale),
-                            due: formatDateWithWeekday(example, locale),
-                          })
-                        : t("drawer.example", {
-                            day: formatDateWithWeekday(exampleDay, locale),
-                            due: formatDateWithWeekday(example, locale),
-                          })}
+                    {example
+                      ? t("drawer.example", {
+                          day: formatDateWithWeekday(exampleDay, locale),
+                          due: formatDateWithWeekday(example, locale),
+                        })
+                      : t("drawer.exampleNone")}
                   </p>
-                  {form.anchorKey === "season_end" && (
-                    <p className="text-muted-foreground text-tiny">
-                      {t("drawer.exampleSeasonEnd")}
-                    </p>
-                  )}
                 </fieldset>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
+              {isModuleVisible("team") && (
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="item-role" optional>
                     {t("drawer.role")}
@@ -963,161 +819,7 @@ export function ItemDrawer({
                     ))}
                   </select>
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="item-approver" optional>
-                    {t("drawer.approver")}
-                  </Label>
-                  <select
-                    id="item-approver"
-                    className={SELECT_CLASS}
-                    value={form.approverDutyRoleId}
-                    disabled={disabled}
-                    onChange={(e) => set({ approverDutyRoleId: e.target.value })}
-                  >
-                    <option value="">{t("drawer.noApprover")}</option>
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <p className="-mt-2 text-muted-foreground text-tiny">
-                {season ? t("drawer.roleHintSeason") : t("drawer.roleHint")}
-              </p>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="item-permit" optional>
-                  {t("drawer.permitType")}
-                </Label>
-                <select
-                  id="item-permit"
-                  className={SELECT_CLASS}
-                  value={form.permitType}
-                  disabled={disabled}
-                  aria-invalid={invalid("permitType")}
-                  onChange={(e) => set({ permitType: e.target.value })}
-                >
-                  <option value="">{t("drawer.noPermitType")}</option>
-                  {PERMIT_TYPES.map((p) => (
-                    <option key={p} value={p}>
-                      {tPermitTypes(p)}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-muted-foreground text-tiny">{t("drawer.permitTypeHint")}</p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="item-priority">{t("drawer.priority")}</Label>
-                  <select
-                    id="item-priority"
-                    className={SELECT_CLASS}
-                    value={form.priority}
-                    disabled={disabled}
-                    onChange={(e) => set({ priority: e.target.value as Form["priority"] })}
-                  >
-                    {(["low", "normal", "high"] as const).map((p) => (
-                      <option key={p} value={p}>
-                        {t(`priorities.${p}`)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {isModuleVisible("estimates") && (
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="item-estimate">{t("drawer.estimate")}</Label>
-                    <Input
-                      id="item-estimate"
-                      inputMode="numeric"
-                      value={form.estimateMinutes}
-                      disabled={disabled}
-                      className="tabular"
-                      aria-invalid={invalid("estimateMinutes")}
-                      onChange={(e) => set({ estimateMinutes: e.target.value })}
-                    />
-                  </div>
-                )}
-              </div>
-              {isModuleVisible("estimates") && fieldError("estimateMinutes")}
-
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-1 flex gap-2 font-semibold text-small">
-                  {t("drawer.evidence")}
-                  <OptionalMark />
-                </legend>
-                {(
-                  [
-                    ["requiresPhoto", "photo"],
-                    ["requiresNote", "note"],
-                    ["requiresAttachment", "attachment"],
-                  ] as const
-                ).map(([field, label]) => (
-                  <label key={field} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-(--primary)"
-                      checked={form[field]}
-                      disabled={disabled}
-                      onChange={(e) => set({ [field]: e.target.checked })}
-                    />
-                    {t(`evidence.${label}`)}
-                  </label>
-                ))}
-              </fieldset>
-
-              <fieldset className="flex flex-col gap-2 rounded-lg border p-3">
-                <legend className="flex gap-2 px-1 font-semibold text-small">
-                  {t("drawer.conditionLegend")}
-                  <OptionalMark />
-                </legend>
-                <p className="text-muted-foreground text-tiny">
-                  {season ? t("drawer.conditionHintSeason") : t("drawer.conditionHint")}
-                </p>
-                <div className="flex flex-col gap-1">
-                  <span className="font-medium text-small">{t("drawer.conditionTypes")}</span>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    {eventTypes.map((type) => (
-                      <label key={type.key} className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-(--primary)"
-                          checked={form.eventTypeKeys.includes(type.key)}
-                          disabled={disabled}
-                          onChange={() =>
-                            set({ eventTypeKeys: toggle(form.eventTypeKeys, type.key) })
-                          }
-                        />
-                        {type.name}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="font-medium text-small">{t("drawer.conditionVenues")}</span>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    {VENUE_KINDS.map((kind) => (
-                      <label key={kind} className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-(--primary)"
-                          checked={form.venueKinds.includes(kind)}
-                          disabled={disabled}
-                          onChange={() => set({ venueKinds: toggle(form.venueKinds, kind) })}
-                        />
-                        {t(`venueKinds.${kind}`)}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                {form.venueIds.length > 0 && (
-                  <p className="text-muted-foreground text-tiny">
-                    {t("drawer.conditionVenueIds", { count: form.venueIds.length })}
-                  </p>
-                )}
-              </fieldset>
+              )}
 
               {error && !error.field && (
                 <p role="alert" className="text-small text-status-critical">

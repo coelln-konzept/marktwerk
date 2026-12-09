@@ -16,18 +16,3 @@ export function parseWholeNumber(input: string): number | null {
 
 /** Upper bound for what one completion may cost (1.000.000 €), well above the 10.000 € of event prices. */
 export const MAX_COST_CENTS = 100_000_000;
-
-/**
- * A cost in euros as typed ("12", "12,5", "1.234,50 €", "12.50") -> integer cents; null if it isn't an amount.
- * A single dot followed by exactly three digits is a thousands separator ("1.500" = 1500 EUR).
- */
-export function parseCostCents(input: string): number | null {
-  let s = input.replace(/\s|€/g, "");
-  if (s === "") return null;
-  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
-  else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g, "");
-  if (!/^\d+(\.\d{1,2})?$/.test(s)) return null;
-  const [whole = "0", fraction = ""] = s.split(".");
-  const cents = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-  return Number.isSafeInteger(cents) && cents <= MAX_COST_CENTS ? cents : null;
-}

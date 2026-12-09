@@ -1,6 +1,6 @@
 import "server-only";
 import {
-  berlinDay,
+  businessDate,
   CLOSED_TASK_STATUSES,
   can,
   type EventCountdown,
@@ -19,12 +19,12 @@ import {
   taskProgress,
 } from "@marktwerk/core";
 import { isTopLevel, subtaskAggregates } from "@marktwerk/db";
-import { eventPermit, permit, task } from "@marktwerk/db/schema";
-import { and, count, eq, isNull, ne, notInArray } from "drizzle-orm";
+import { task } from "@marktwerk/db/schema";
+import { and, count, eq, ne, notInArray } from "drizzle-orm";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { visibleTasks } from "../task-scope";
-import { getPermitHorizonDays } from "./permits";
+import { permitHorizonDays, permitsForEvents } from "./permits";
 
 export type EventOverview = {
   countdown: EventCountdown;
@@ -61,10 +61,16 @@ export async function countOpenEventTasks(actor: Actor, eventId: string): Promis
  */
 export async function getEventOverview(
   actor: Actor,
-  event: { id: string; startsOn: string; endsOn: string },
+  event: {
+    id: string;
+    presetId?: string | null;
+    season?: number;
+    startsOn: string;
+    endsOn: string;
+  },
   today: string,
 ): Promise<EventOverview> {
-  const [taskRows, permitRows, horizonDays] = await Promise.all([
+  const [taskRows, permitMap, horizonDays] = await Promise.all([
     can(actor.role, "task", "read")
       ? db
           .select({
@@ -88,30 +94,17 @@ export async function getEventOverview(
             ),
           )
       : null,
-    can(actor.role, "permit", "read")
-      ? db
-          .select({
-            id: permit.id,
-            title: permit.title,
-            status: permit.status,
-            applyBy: permit.applyBy,
-            validUntil: permit.validUntil,
-            expectedDecisionOn: permit.expectedDecisionOn,
-            required: eventPermit.required,
-          })
-          .from(eventPermit)
-          .innerJoin(permit, eq(permit.id, eventPermit.permitId))
-          .where(and(eq(eventPermit.eventId, event.id), isNull(permit.archivedAt)))
-      : null,
-    getPermitHorizonDays(),
+    can(actor.role, "permit", "read") ? permitsForEvents([event], today) : null,
+    permitHorizonDays(),
   ]);
+  const permitRows = permitMap ? (permitMap.get(event.id) ?? []) : null;
 
   const tasks: OverviewTask[] | null =
     taskRows?.map((r) => ({
       id: r.id,
       title: r.title,
       status: r.status,
-      dueOn: r.dueAt ? berlinDay(r.dueAt) : null,
+      dueOn: r.dueAt ? businessDate(r.dueAt) : null,
       isKey: r.isKey,
       snoozedUntil: r.snoozedUntil,
       boardSort: r.boardSort,

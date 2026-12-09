@@ -1,4 +1,4 @@
-import { can } from "@marktwerk/core";
+import { businessDate, can } from "@marktwerk/core";
 import { AlertTriangle, CalendarClock, FileWarning, Plus, SearchX, Wallet } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -14,7 +14,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { Panel, PanelBody, PanelHeader, PanelTitle } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
-import { formatDateShort, formatMoney, todayIn } from "@/lib/format";
+import { formatDateShort, formatMoney } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import {
@@ -62,7 +62,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finanzen
   const sp = await searchParams;
   const t = await getTranslations("finance");
   const locale = await getLocale();
-  const today = todayIn();
+  const today = businessDate();
 
   const viewParam = param(sp.ansicht);
   const view: View = (VIEWS as readonly string[]).includes(viewParam ?? "")

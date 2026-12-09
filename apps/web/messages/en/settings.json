@@ -9,7 +9,8 @@
       "legal": "Legal values",
       "library": "Library",
       "mail": "Mail",
-      "bookings": "Bookings"
+      "bookings": "Bookings",
+      "permits": "Permits"
     },
     "noValue": "–",
     "company": {
@@ -120,8 +121,6 @@
       "you": "you",
       "never": "never",
       "noStaff": "Not linked",
-      "chooseStaff": "Choose person …",
-      "unlink": "Remove link",
       "roleFor": "Role for {name}",
       "staffFor": "Linked person for {name}",
       "active": "Active",

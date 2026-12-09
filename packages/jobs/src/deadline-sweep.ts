@@ -1,5 +1,6 @@
 import {
   BACKLOG_AFTER_DAYS,
+  businessDate,
   DEFAULT_PERMIT_APPLY_REMINDER_DAYS,
   DEFAULT_PERMIT_DECISION_REMINDER_DAYS,
   DEFAULT_PERMIT_EXPIRY_REMINDER_DAYS,
@@ -7,8 +8,8 @@ import {
   type DueState,
   daysBetween,
   dueState,
-  ESCALATION_AFTER_DAYS,
   flaggedDueAt,
+  isEscalationDue,
   reminderDedupeKey,
   resolveRelativeDue,
 } from "@marktwerk/core";
@@ -16,7 +17,7 @@ import {
   type Database,
   escalationLog,
   event,
-  eventPermit,
+  eventPreset,
   insertNotifications,
   isOwnWorkItem,
   isTopLevel,
@@ -26,17 +27,13 @@ import {
   staffMember,
   task,
 } from "@marktwerk/db";
-import { and, eq, inArray, isNotNull, isNull, lte, ne, or, sql } from "drizzle-orm";
-import { type CompanySweepResult, companySweep } from "./company-notifications";
+import { and, eq, inArray, isNotNull, isNull, lte, ne, or } from "drizzle-orm";
 import {
-  berlinDate,
   escalationRecipients,
   notOfPastEvent,
   OPEN_TASK_STATUSES,
   openSubtaskDues,
   queueImmediateEmails,
-  seasonContext,
-  taskContextName,
 } from "./shared";
 
 export type SweepResult = {
@@ -46,8 +43,6 @@ export type SweepResult = {
   escalated: number;
   /** Emails queued for immediate delivery. */
   emails: number;
-  /** Company-wide notifications of the notification center (no email, see company-notifications.ts). */
-  company: CompanySweepResult;
 };
 
 /** Clock time at which a date-only deadline ("bis 30.11.") ends. */
@@ -77,7 +72,7 @@ function taskLink(t: { id: string; eventId: string | null }): string {
  * date), so repeated sweeps never notify twice and moving a deadline re-arms its reminders.
  *
  * - Open tasks with a due date and an assignee: "fällig in n Tagen" at the stages of their priority, and
- *   "überfällig". Tasks made for a permit (`source = permit`) are left to the permit's own reminders.
+ *   "überfällig".
  *   Subtasks (ADR 0021): an overdue subtask makes its parent overdue (reminder to the parent's assignee, counted
  *   once); a subtask assigned to somebody other than the parent's assignee also reminds that person (it is on
  *   their own list). Subtasks never escalate on their own, only through their parent.
@@ -90,7 +85,7 @@ function taskLink(t: { id: string; eventId: string | null }): string {
  *   with an immediate email. The assignee is not notified a second time.
  */
 export async function deadlineSweep(db: Database, now: Date = new Date()): Promise<SweepResult> {
-  const today = berlinDate(now);
+  const today = businessDate(now);
   const managers = await escalationRecipients(db);
   const staged: Staged[] = [];
 
@@ -106,32 +101,27 @@ export async function deadlineSweep(db: Database, now: Date = new Date()): Promi
       .map((s) => ({ recipientStaffMemberId: s.recipientStaffMemberId, dedupeKey: s.dedupeKey })),
     now,
   );
-  const company = await companySweep(db, now, today);
-  return { created, escalated, emails, company };
+  return { created, escalated, emails };
 }
 
 // ---------------------------------------------------------------------------------------------
 // Tasks
 
 async function stageTasks(db: Database, now: Date, today: string, out: Staged[]) {
-  const sc = seasonContext(db);
   const rows = await db
     .select({
       id: task.id,
       title: task.title,
+      status: task.status,
       priority: task.priority,
       dueAt: task.dueAt,
       assigneeId: task.assigneeId,
       eventId: task.eventId,
       eventName: event.name,
-      seasonName: sc.seasonName,
-      seasonYear: sc.seasonYear,
       parentTaskId: task.parentTaskId,
     })
     .from(task)
     .leftJoin(event, eq(event.id, task.eventId))
-    // A season task names its market and season instead (research 13 §6.3).
-    .leftJoin(sc, eq(sc.seasonId, task.seasonId))
     .where(
       and(
         inArray(task.status, [...OPEN_TASK_STATUSES]),
@@ -141,7 +131,6 @@ async function stageTasks(db: Database, now: Date, today: string, out: Staged[])
         parentIsOpen(),
         // Snoozed tasks neither remind nor escalate until their snooze date.
         or(isNull(task.snoozedUntil), lte(task.snoozedUntil, today)),
-        ne(task.source, "permit"),
         or(isNull(task.eventId), and(isNull(event.archivedAt), ne(event.status, "cancelled"))),
         // Open tasks of markets that are long over are left to the cleanup on the Übersicht.
         notOfPastEvent(today),
@@ -152,17 +141,22 @@ async function stageTasks(db: Database, now: Date, today: string, out: Staged[])
     rows.filter((t) => t.parentTaskId === null).map((t) => t.id),
     today,
   );
+  // Overdue goes by the Berlin day (AU17): a subtask flags its parent from the day after its due day on.
+  const todayStart = resolveRelativeDue(today, 0, "00:00");
   for (const t of rows) {
     if (!t.assigneeId) continue;
     // An overdue subtask flags its parent: the parent reminds with the subtask's (earlier) date.
-    const flagged = flaggedDueAt(t.dueAt, subDues.get(t.id) ?? [], now);
+    const flagged = flaggedDueAt(t.dueAt, subDues.get(t.id) ?? [], todayStart);
     if (!flagged.dueAt) continue;
     const dueAt = flagged.dueAt;
-    const state = dueState(dueAt, now, DEFAULT_TASK_REMINDER_DAYS[t.priority]);
+    // A task waiting for somebody else is never overdue (it shows "wartet seit …" in the lists).
+    const state = dueState(dueAt, now, DEFAULT_TASK_REMINDER_DAYS[t.priority], {
+      waiting: t.status === "waiting_external",
+    });
     if (state.kind === "none") continue;
-    const dueOn = berlinDate(dueAt);
+    const dueOn = businessDate(dueAt);
     if (state.kind === "overdue" && daysBetween(dueOn, today) > BACKLOG_AFTER_DAYS) continue;
-    const name = taskContextName(t);
+    const name = t.eventName;
     const context = name ? ` · ${name}` : "";
     const overdue = state.kind === "overdue";
     out.push({
@@ -194,18 +188,13 @@ type OpenPermit = {
   applyBy: string | null;
   expectedDecisionOn: string | null;
   validUntil: string | null;
-  responsibleStaffMemberId: string | null;
-  responsibleName: string | null;
+  marketName: string | null;
 };
 
-/**
- * Permits worth reminding about: not archived, and either without events (a one-off) or covering at least
- * one upcoming event that needs them. A permit whose events are all over or cancelled is history.
- */
-async function relevantPermits(db: Database, today: string): Promise<OpenPermit[]> {
-  const upcoming = sql<number>`(select count(*) from ${eventPermit} ep join ${event} e on e.id = ep.event_id
-    where ep.permit_id = ${permit.id} and ep.required and e.archived_at is null and e.status <> 'cancelled' and e.ends_on >= ${today})`;
-  const linked = sql<number>`(select count(*) from ${eventPermit} ep where ep.permit_id = ${permit.id})`;
+const permitName = (p: Pick<OpenPermit, "title" | "marketName">) =>
+  p.marketName ? `${p.title} · ${p.marketName}` : p.title;
+
+async function relevantPermits(db: Database): Promise<OpenPermit[]> {
   return db
     .select({
       id: permit.id,
@@ -214,18 +203,11 @@ async function relevantPermits(db: Database, today: string): Promise<OpenPermit[
       applyBy: permit.applyBy,
       expectedDecisionOn: permit.expectedDecisionOn,
       validUntil: permit.validUntil,
-      responsibleStaffMemberId: permit.responsibleStaffMemberId,
-      responsibleName: staffMember.displayName,
+      marketName: eventPreset.name,
     })
     .from(permit)
-    .leftJoin(staffMember, eq(staffMember.id, permit.responsibleStaffMemberId))
-    .where(
-      and(
-        isNull(permit.archivedAt),
-        inArray(permit.status, ["not_started", "preparing", "applied", "granted"]),
-        sql`(${linked} = 0 or ${upcoming} > 0)`,
-      ),
-    );
+    .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
+    .where(and(isNull(permit.archivedAt), inArray(permit.status, ["open", "applied", "granted"])));
 }
 
 /** Overdue for so long that it is left to the digest. */
@@ -247,14 +229,12 @@ async function stagePermits(
   managers: { id: string }[],
   out: Staged[],
 ) {
-  const permits = await relevantPermits(db, today);
+  const permits = await relevantPermits(db);
+  const recipients = managers.map((m) => m.id);
   for (const p of permits) {
-    const recipients = p.responsibleStaffMemberId
-      ? [p.responsibleStaffMemberId]
-      : managers.map((m) => m.id);
     const link = `/genehmigungen?genehmigung=${p.id}`;
 
-    if ((p.status === "not_started" || p.status === "preparing") && p.applyBy) {
+    if (p.status === "open" && p.applyBy) {
       const dueAt = endOfDay(p.applyBy);
       const state = dueState(dueAt, now, DEFAULT_PERMIT_APPLY_REMINDER_DAYS);
       if (state.kind !== "none" && !isBacklog(state, p.applyBy, today)) {
@@ -267,8 +247,8 @@ async function stagePermits(
             subjectId: p.id,
             title:
               state.kind === "overdue"
-                ? `Antrag überfällig: ${p.title}`
-                : `Antrag stellen bis ${germanDate(p.applyBy)}: ${p.title}`,
+                ? `Antrag überfällig: ${permitName(p)}`
+                : `Antrag stellen bis ${germanDate(p.applyBy)}: ${permitName(p)}`,
             body: `Frist: ${germanDate(p.applyBy)}`,
             link,
             dedupeKey: reminderDedupeKey("permit", p.id, state, dueAt),
@@ -291,8 +271,8 @@ async function stagePermits(
             subjectId: p.id,
             title:
               state.kind === "overdue"
-                ? `Entscheidung ausstehend, nachfragen: ${p.title}`
-                : `Entscheidung erwartet bis ${germanDate(p.expectedDecisionOn)}: ${p.title}`,
+                ? `Entscheidung ausstehend, nachfragen: ${permitName(p)}`
+                : `Entscheidung erwartet bis ${germanDate(p.expectedDecisionOn)}: ${permitName(p)}`,
             body: `Erwartet: ${germanDate(p.expectedDecisionOn)}`,
             link,
             dedupeKey: reminderDedupeKey("permit_decision", p.id, state, dueAt),
@@ -312,7 +292,7 @@ async function stagePermits(
             severity: "warning",
             subjectType: "permit",
             subjectId: p.id,
-            title: `Genehmigung läuft ab (${germanDate(p.validUntil)}): ${p.title}`,
+            title: `Genehmigung läuft ab (${germanDate(p.validUntil)}): ${permitName(p)}`,
             body: "Erneuerung beantragen, falls sie noch gebraucht wird.",
             link,
             dedupeKey: reminderDedupeKey("permit_expiry", p.id, state, dueAt),
@@ -344,7 +324,6 @@ async function escalate(
   };
   const targets: Target[] = [];
 
-  const sc = seasonContext(db);
   const tasks = await db
     .select({
       id: task.id,
@@ -352,22 +331,20 @@ async function escalate(
       dueAt: task.dueAt,
       eventId: task.eventId,
       eventName: event.name,
-      seasonName: sc.seasonName,
-      seasonYear: sc.seasonYear,
       who: staffMember.displayName,
     })
     .from(task)
     .leftJoin(staffMember, eq(staffMember.id, task.assigneeId))
     .leftJoin(event, eq(event.id, task.eventId))
-    .leftJoin(sc, eq(sc.seasonId, task.seasonId))
     .where(
       and(
         inArray(task.status, [...OPEN_TASK_STATUSES]),
         eq(task.priority, "high"),
+        // A task waiting for somebody else is never overdue, so it never escalates (AU17).
+        ne(task.status, "waiting_external"),
         // Escalations go through the top-level task (an overdue subtask flags it).
         isTopLevel(),
         or(isNull(task.snoozedUntil), lte(task.snoozedUntil, today)),
-        ne(task.source, "permit"),
         or(isNull(task.eventId), and(isNull(event.archivedAt), ne(event.status, "cancelled"))),
         // Open tasks of markets that are long over are left to the cleanup on the Übersicht.
         notOfPastEvent(today),
@@ -378,10 +355,11 @@ async function escalate(
     tasks.map((t) => t.id),
     today,
   );
+  const todayStart = resolveRelativeDue(today, 0, "00:00");
   for (const t of tasks) {
-    const { dueAt } = flaggedDueAt(t.dueAt, escalationSubDues.get(t.id) ?? [], now);
-    // The event or "<Markt> · Saison <Jahr>" tells the many "Termine planen" apart.
-    const name = taskContextName(t);
+    const { dueAt } = flaggedDueAt(t.dueAt, escalationSubDues.get(t.id) ?? [], todayStart);
+    // The event's name tells same-titled tasks of different markets apart.
+    const name = t.eventName;
     if (dueAt)
       targets.push({
         type: "task",
@@ -392,23 +370,23 @@ async function escalate(
         link: taskLink(t),
       });
   }
-  for (const p of await relevantPermits(db, today)) {
-    if ((p.status === "not_started" || p.status === "preparing") && p.applyBy)
+  for (const p of await relevantPermits(db)) {
+    if (p.status === "open" && p.applyBy)
       targets.push({
         type: "permit",
         id: p.id,
-        title: p.title,
+        title: permitName(p),
         dueAt: endOfDay(p.applyBy),
-        who: p.responsibleName,
+        who: null,
         link: `/genehmigungen?genehmigung=${p.id}`,
       });
   }
 
   let escalated = 0;
   for (const target of targets) {
-    const overdueMs = now.getTime() - target.dueAt.getTime();
-    if (overdueMs < ESCALATION_AFTER_DAYS * 24 * 60 * 60 * 1000) continue;
-    const days = daysBetween(berlinDate(target.dueAt), today);
+    // Overdue by the Berlin day and a day past the deadline (AU17).
+    if (!isEscalationDue(target.dueAt, now)) continue;
+    const days = daysBetween(businessDate(target.dueAt), today);
     if (days > BACKLOG_AFTER_DAYS) continue;
     for (const manager of managers) {
       const key = `escalation:${target.type}:${target.id}:${target.dueAt.toISOString()}`;
@@ -433,7 +411,7 @@ async function escalate(
         subjectType: target.type,
         subjectId: target.id,
         title: `Eskaliert: ${target.title} ist seit ${days} ${days === 1 ? "Tag" : "Tagen"} überfällig`,
-        body: `Frist war ${germanDate(berlinDate(target.dueAt))}${target.who ? `, zuständig: ${target.who}` : ", niemand zuständig"}.`,
+        body: `Frist war ${germanDate(businessDate(target.dueAt))}${target.who ? `, zuständig: ${target.who}` : ", niemand zuständig"}.`,
         link: target.link,
         dedupeKey: key,
         immediate: true,
