@@ -11,6 +11,7 @@ import {
   CircleDot,
   FileCheck2,
   Hourglass,
+  type LucideIcon,
   Settings2,
   TriangleAlert,
 } from "lucide-react";
@@ -29,7 +30,7 @@ import { FilterChip } from "@/components/ui/chip";
 import { DueBadge } from "@/components/ui/due-badge";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
-import { StatusBadge } from "@/components/ui/status-badge";
+import { StatusBadge, type Tone } from "@/components/ui/status-badge";
 import { formatDateShortYear } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
 import { cn } from "@/lib/utils";
@@ -153,15 +154,13 @@ function PermitRow({
   );
 }
 
-function MarketHealthBadge({
-  items,
-  today,
-  tHub,
-}: {
-  items: PermitListItem[];
-  today: string;
-  tHub: Awaited<ReturnType<typeof getTranslations<"logbook">>>;
-}) {
+type HubT = Awaited<ReturnType<typeof getTranslations<"logbook">>>;
+
+function marketHealth(
+  items: PermitListItem[],
+  today: string,
+  tHub: HubT,
+): { tone: Tone; icon: LucideIcon; label: string } {
   const relevant = items.filter((p) => {
     const isPastEvent = p.scope === "event" && p.eventStartsOn !== null && p.eventStartsOn < today;
     return !(isPastEvent && (p.status === "granted" || p.status === "not_required"));
@@ -169,44 +168,82 @@ function MarketHealthBadge({
 
   const datesChanged = relevant.filter((p) => p.datesChangedAt !== null).length;
   if (datesChanged > 0) {
-    return (
-      <StatusBadge tone="warn" icon={TriangleAlert}>
-        {tHub("healthDatesChanged")}
-      </StatusBadge>
-    );
+    return { tone: "warn", icon: TriangleAlert, label: tHub("healthDatesChanged") };
   }
 
   const overdue = relevant.filter((p) => p.overdue || p.expired || p.answerOverdue).length;
   if (overdue > 0) {
-    return (
-      <StatusBadge tone="critical" icon={CircleAlert}>
-        {tHub("healthOverdue", { count: overdue })}
-      </StatusBadge>
-    );
+    return {
+      tone: "critical",
+      icon: CircleAlert,
+      label: tHub("healthOverdue", { count: overdue }),
+    };
   }
 
   const open = relevant.filter((p) => p.status === "open").length;
   if (open > 0) {
-    return (
-      <StatusBadge tone="neutral" icon={CircleDot}>
-        {tHub("healthOpen", { count: open })}
-      </StatusBadge>
-    );
+    return { tone: "neutral", icon: CircleDot, label: tHub("healthOpen", { count: open }) };
   }
 
   const applied = relevant.filter((p) => p.status === "applied").length;
   if (applied > 0) {
-    return (
-      <StatusBadge tone="waiting" icon={Hourglass}>
-        {tHub("healthApplied", { count: applied })}
-      </StatusBadge>
-    );
+    return {
+      tone: "waiting",
+      icon: Hourglass,
+      label: tHub("healthApplied", { count: applied }),
+    };
   }
 
+  return { tone: "ok", icon: Check, label: tHub("healthComplete") };
+}
+
+function MarketHealthBadge({
+  items,
+  today,
+  tHub,
+}: {
+  items: PermitListItem[];
+  today: string;
+  tHub: HubT;
+}) {
+  const { tone, icon, label } = marketHealth(items, today, tHub);
   return (
-    <StatusBadge tone="ok" icon={Check}>
-      {tHub("healthComplete")}
+    <StatusBadge tone={tone} icon={icon}>
+      {label}
     </StatusBadge>
+  );
+}
+
+const INLINE_TONE_TEXT: Record<Tone, string> = {
+  ok: "text-status-ok",
+  warn: "text-status-warn",
+  critical: "text-status-critical",
+  neutral: "text-status-neutral",
+  info: "text-status-info",
+  waiting: "text-status-waiting",
+};
+
+/** Compact health for the market rail's meta line: colour + icon + text, no pill. */
+function MarketHealthInline({
+  items,
+  today,
+  tHub,
+}: {
+  items: PermitListItem[];
+  today: string;
+  tHub: HubT;
+}) {
+  const { tone, icon: Icon, label } = marketHealth(items, today, tHub);
+  return (
+    <span
+      className={cn(
+        "inline-flex items-center gap-1 whitespace-nowrap font-medium",
+        INLINE_TONE_TEXT[tone],
+      )}
+    >
+      <Icon aria-hidden className="size-3 shrink-0" strokeWidth={2.25} />
+      {label}
+    </span>
   );
 }
 
@@ -475,37 +512,39 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
                         <Link
                           href={hrefWith(PATH, sp, { markt: group.presetId }) as never}
                           aria-current={active ? "page" : undefined}
+                          title={group.presetName}
                           className={cn(
-                            "flex items-center justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover",
+                            "flex items-start gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover",
                             active && "bg-accent-soft/65",
                           )}
                         >
-                          <div className="flex min-w-0 items-center gap-2">
-                            <span
-                              className="size-2.5 shrink-0 rounded-full"
-                              style={{
-                                backgroundColor: group.presetColor ?? "var(--muted-foreground)",
-                              }}
-                              aria-hidden
-                            />
-                            <div className="min-w-0">
-                              <div
-                                className={cn(
-                                  "truncate text-small",
-                                  active ? "font-semibold text-foreground" : "font-medium",
-                                )}
-                              >
-                                {group.presetName}
-                              </div>
-                              {group.coveredEventCount > 0 && (
-                                <div className="tabular text-muted-foreground text-tiny">
-                                  {t("datesCount", { count: group.coveredEventCount })}
-                                </div>
+                          <span
+                            className="mt-1.5 size-2.5 shrink-0 rounded-full"
+                            style={{
+                              backgroundColor: group.presetColor ?? "var(--muted-foreground)",
+                            }}
+                            aria-hidden
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div
+                              className={cn(
+                                "line-clamp-2 break-words text-small leading-snug",
+                                active ? "font-semibold text-foreground" : "font-medium",
                               )}
+                            >
+                              {group.presetName}
                             </div>
-                          </div>
-                          <div className="shrink-0">
-                            <MarketHealthBadge items={allItems} today={today} tHub={t} />
+                            <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-tiny">
+                              {group.coveredEventCount > 0 && (
+                                <>
+                                  <span className="tabular">
+                                    {t("datesCount", { count: group.coveredEventCount })}
+                                  </span>
+                                  <span aria-hidden>·</span>
+                                </>
+                              )}
+                              <MarketHealthInline items={allItems} today={today} tHub={t} />
+                            </div>
                           </div>
                         </Link>
                       </li>
@@ -518,26 +557,28 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
                         href={hrefWith(PATH, sp, { markt: OTHER_KEY }) as never}
                         aria-current={selectedKey === OTHER_KEY ? "page" : undefined}
                         className={cn(
-                          "flex items-center justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover",
+                          "flex items-start gap-2 py-2.5 pr-3.5 pl-8 transition-colors hover:bg-hover",
                           selectedKey === OTHER_KEY && "bg-accent-soft/65",
                         )}
                       >
-                        <span
-                          className={cn(
-                            "truncate text-small",
-                            selectedKey === OTHER_KEY
-                              ? "font-semibold text-foreground"
-                              : "font-medium",
-                          )}
-                        >
-                          {t("otherEventsTitle")}
-                        </span>
-                        <div className="shrink-0">
-                          <MarketHealthBadge
-                            items={hub.unassignedEventPermits}
-                            today={today}
-                            tHub={t}
-                          />
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={cn(
+                              "line-clamp-2 break-words text-small leading-snug",
+                              selectedKey === OTHER_KEY
+                                ? "font-semibold text-foreground"
+                                : "font-medium",
+                            )}
+                          >
+                            {t("otherEventsTitle")}
+                          </div>
+                          <div className="mt-0.5 text-tiny">
+                            <MarketHealthInline
+                              items={hub.unassignedEventPermits}
+                              today={today}
+                              tHub={t}
+                            />
+                          </div>
                         </div>
                       </Link>
                     </li>
