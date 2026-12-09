@@ -1,4 +1,5 @@
 import { businessDate, can } from "@marktwerk/core";
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getTranslations } from "next-intl/server";
 import { NotesForm } from "@/components/event-detail/notes-form";
@@ -16,7 +17,7 @@ import { PermitDrawer } from "@/components/permits/permit-drawer";
 import { TaskDrawer } from "@/components/task/task-drawer";
 import { Drawer } from "@/components/ui/drawer";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
-import { Panel, PanelBody } from "@/components/ui/panel";
+import { Panel, PanelBody, panelActionLink } from "@/components/ui/panel";
 import { isModuleVisible } from "@/lib/modules";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
@@ -76,10 +77,10 @@ export default async function EventOverviewPage({
         task={detail}
         staff={await listStaffOptions()}
         canWrite={canWriteTasks}
-        canAssign={false}
+        canAssign={isModuleVisible("team") && canWriteTasks}
         canDelete={can(actor.role, "task", "delete")}
         today={today}
-        closeHref={closeHref}
+        closeHref={hrefWith(closeHref, sp, { aufgabe: undefined })}
       />
     ) : (
       <Drawer kind={t("drawer.label")} title={t("drawer.notFound")} closeHref={closeHref}>
@@ -91,9 +92,22 @@ export default async function EventOverviewPage({
   return (
     <KeyboardRows className="flex flex-col gap-6">
       <StatusLine event={event} overview={overview} />
+      <NextTimeOverviewPanel
+        event={event}
+        notes={nextTime}
+        canWrite={can(actor.role, "nextTimeNote", "write")}
+      />
       <MissingPanel event={event} overview={overview} today={today} canWrite={canWriteTasks} />
       {canWrite ? (
-        <Panel title={tDetail("tabs.notes")} titleId="inline-notes-title">
+        <Panel
+          title={tDetail("tabs.notes")}
+          titleId="inline-notes-title"
+          actions={
+            <Link href={`${closeHref}/notizen` as never} className={panelActionLink}>
+              {tDetail("notes.nextTimeLink")}
+            </Link>
+          }
+        >
           <PanelBody>
             <NotesForm eventId={event.id} notes={event.notes ?? ""} />
           </PanelBody>
@@ -114,11 +128,6 @@ export default async function EventOverviewPage({
         <DatesPanel event={event} today={today} />
       </div>
       <FactsPanel event={event} canWrite={canWrite} />
-      <NextTimeOverviewPanel
-        event={event}
-        notes={nextTime}
-        canWrite={can(actor.role, "nextTimeNote", "write")}
-      />
       {isModuleVisible("team") && <TeamSummaryPanel event={event} />}
       {drawer}
     </KeyboardRows>

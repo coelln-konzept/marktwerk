@@ -129,6 +129,7 @@
     "showListed": "In der Liste anzeigen ({count})",
     "emptyFor": "Keine Treffer für „{query}“.",
     "emptyHint": "Weniger Wörter oder nur einen Teil des Namens versuchen. Die Listen filtern auch nach Art und Saison, Archiviertes steht im Archiv.",
+    "recentGroup": "Zuletzt besucht",
     "fallbackGroup": "Weitersuchen",
     "fallbacks": {
       "event": "Veranstaltungen öffnen",
@@ -204,11 +205,15 @@
       "move": "Zeile wechseln",
       "peek": "Vorschau öffnen",
       "open": "Eintrag öffnen",
+      "filterFocus": "In das Suchfeld der Liste springen",
       "done": "Aufgabe erledigen",
       "assign": "Aufgabe zuweisen",
+      "taskMenu": "Menü der gewählten Aufgabe öffnen",
       "today": "Zu heute springen",
       "month": "Monatsansicht",
-      "list": "Listenansicht"
+      "list": "Listenansicht",
+      "year": "Jahresansicht",
+      "period": "Vorheriger / nächster Zeitraum"
     },
     "singleKeys": "Tastenkürzel mit einzelnen Tasten",
     "singleKeysHint": "Aus: J, K, E, C, T und die anderen einzelnen Tasten tun nichts. Strg K und Strg Z gehen weiter."

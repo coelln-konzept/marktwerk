@@ -1,11 +1,13 @@
 "use client";
 
+import { Menu } from "@base-ui/react/menu";
 import type { TaskStatusKey } from "@marktwerk/core";
 import { businessDate } from "@marktwerk/core";
 import {
   AlarmClockOff,
   Camera,
   Check,
+  ChevronDown,
   ChevronRight,
   CircleAlert,
   FileX,
@@ -43,7 +45,14 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { callAction } from "@/lib/call-action";
 import { formatDate, formatDateWeekdayDay } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
-import { formatEstimate, REASON_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
+import {
+  formatEstimate,
+  REASON_STATUSES,
+  SETTABLE_STATUSES,
+  TASK_CATEGORIES,
+  TASK_STATUS_UI,
+  type TaskCategory,
+} from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 import type { StaffOption, SubtaskRow, TaskDetail } from "@/server/queries/tasks";
 import type { NotifyInput } from "@/server/services/task-edit";
@@ -596,7 +605,45 @@ function TaskDrawerBody({
             {t("statusToggle.waiting")}
           </button>
         )}
-        {!writable && (
+        {writable ? (
+          <Menu.Root>
+            <Menu.Trigger
+              aria-label={t("statusChange", { status: tStatus(task.status) })}
+              className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border border-input bg-card px-2.5 text-small hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <StatusBadge tone={TASK_STATUS_UI[task.status].tone} icon={StatusIcon}>
+                {tStatus(task.status)}
+              </StatusBadge>
+              <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
+            </Menu.Trigger>
+            <Menu.Portal>
+              <Menu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
+                <Menu.Popup className="flex min-w-[200px] flex-col rounded-[10px] border bg-popover p-1 text-popover-foreground shadow-pop outline-hidden">
+                  {SETTABLE_STATUSES.map((st) => {
+                    const StIcon = TASK_STATUS_UI[st].icon;
+                    return (
+                      <Menu.Item
+                        key={st}
+                        disabled={st === task.status}
+                        onClick={() => pickStatus(st)}
+                        className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-small outline-hidden data-[disabled]:cursor-default data-[disabled]:opacity-50 data-[highlighted]:bg-hover"
+                      >
+                        <StIcon aria-hidden className="size-4 text-muted-foreground" />
+                        <span>{tStatus(st)}</span>
+                        {(REASON_STATUSES as readonly string[]).includes(st) && (
+                          <span aria-hidden className="text-muted-foreground">
+                            …
+                          </span>
+                        )}
+                        {st === task.status && <Check aria-hidden className="ml-auto size-4" />}
+                      </Menu.Item>
+                    );
+                  })}
+                </Menu.Popup>
+              </Menu.Positioner>
+            </Menu.Portal>
+          </Menu.Root>
+        ) : (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground text-small">
             {t("statusLabel")}:
             <StatusBadge tone={TASK_STATUS_UI[task.status].tone} icon={StatusIcon}>
@@ -628,6 +675,18 @@ function TaskDrawerBody({
           </button>
         )}
       </div>
+      {!finished && writable && (
+        <div className="flex items-center gap-2">
+          <Input
+            aria-label={t("completionNote.label")}
+            placeholder={`${t("completionNote.label")} (${t("completionNote.hint")})`}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={300}
+            className="h-8 text-small"
+          />
+        </div>
+      )}
       {task.status === "waiting_external" && (
         <p className="text-small text-status-waiting">
           {task.waitingReason
@@ -653,6 +712,7 @@ function TaskDrawerBody({
   return (
     <>
       <Drawer
+        recordKey={task.id}
         badges={
           task.removedFromTemplate && !finished ? (
             <>
@@ -840,13 +900,24 @@ function TaskDrawerBody({
                       key={task.estimateMinutes}
                       placeholder="0"
                       className="w-24"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          e.currentTarget.blur();
+                        }
+                      }}
                       onBlur={(e) => {
                         const hours =
                           e.target.value.trim() === ""
                             ? 0
                             : Number(e.target.value.replace(",", "."));
                         const minutes = Math.round(hours * 60);
-                        if (!Number.isFinite(minutes) || minutes < 0) return;
+                        if (!Number.isFinite(minutes) || minutes < 0) {
+                          e.currentTarget.value = task.estimateMinutes
+                            ? String(task.estimateMinutes / 60).replace(".", ",")
+                            : "";
+                          return;
+                        }
                         if (minutes !== task.estimateMinutes)
                           save(
                             { estimateMinutes: minutes },
@@ -858,6 +929,38 @@ function TaskDrawerBody({
                   </>
                 ) : (
                   <span className="tabular">{formatEstimate(task.estimateMinutes, locale)}</span>
+                )}
+              </dd>
+            </>
+          )}
+
+          {!task.parent && (
+            <>
+              <dt className="text-muted-foreground text-small">
+                <label htmlFor={`${uid}-cat`}>{t("fields.category")}</label>
+              </dt>
+              <dd className="m-0">
+                {writable ? (
+                  <select
+                    id={`${uid}-cat`}
+                    className={cn(SELECT_CLASS, "max-w-64")}
+                    value={task.category}
+                    disabled={pending}
+                    onChange={(e) => {
+                      const next = e.target.value as TaskCategory;
+                      if (next !== task.category) {
+                        save({ category: next }, { category: task.category });
+                      }
+                    }}
+                  >
+                    {TASK_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {t(`categories.${c}`)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <CategoryTag category={task.category} />
                 )}
               </dd>
             </>

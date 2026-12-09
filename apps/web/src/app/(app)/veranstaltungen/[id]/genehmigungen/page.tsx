@@ -8,11 +8,15 @@ import { PermitDrawer } from "@/components/permits/permit-drawer";
 import { DatesChangedBadge, PermitStateBadge } from "@/components/permits/permit-state-badge";
 import { buttonVariants } from "@/components/ui/button";
 import { DueBadge } from "@/components/ui/due-badge";
+import { FilterBar, FilterChip, FilterChips, FilterGroup } from "@/components/ui/filter-bar";
 import { Health } from "@/components/ui/health";
+import { KeyboardRows } from "@/components/ui/keyboard-rows";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
+import { rowFocus } from "@/components/ui/table";
 import { formatDate } from "@/lib/format";
 import { hrefWith, param } from "@/lib/url";
+import { cn } from "@/lib/utils";
 import { getActor } from "@/server/actor";
 import { listContactOptions } from "@/server/queries/contacts";
 import { getEvent } from "@/server/queries/events";
@@ -40,11 +44,20 @@ function EventPermitList({
         return (
           <li
             key={p.id}
-            className="flex items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 transition-colors hover:bg-hover"
+            data-row
+            data-href={href}
+            className={cn(
+              rowFocus,
+              "relative flex items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 transition-colors hover:bg-hover",
+            )}
           >
             <div className="min-w-0 flex-1">
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-                <Link href={href as never} className="truncate font-medium hover:underline">
+                <Link
+                  href={href as never}
+                  scroll={false}
+                  className="truncate font-medium hover:underline after:absolute after:inset-0 focus-visible:outline-2 focus-visible:outline-ring focus-visible:rounded-sm"
+                >
                   {p.title}
                 </Link>
                 {secondary && (
@@ -110,6 +123,21 @@ export default async function EventPermitsPage({
 
   const path = `/veranstaltungen/${ev.id}/genehmigungen`;
   const level = permits.health ?? "none";
+  const statusParam = param(sp.status);
+  const statusFilter =
+    statusParam === "offen"
+      ? "open"
+      : statusParam === "beantragt"
+        ? "applied"
+        : statusParam === "genehmigt"
+          ? "granted"
+          : undefined;
+  const visibleSeasonPermits = statusFilter
+    ? permits.seasonPermits.filter((p) => p.status === statusFilter)
+    : permits.seasonPermits;
+  const visibleEventPermits = statusFilter
+    ? permits.eventPermits.filter((p) => p.status === statusFilter)
+    : permits.eventPermits;
 
   const addButton = canWrite ? (
     <NewPermitDialog
@@ -152,15 +180,49 @@ export default async function EventPermitsPage({
           </EmptyState>
         </Panel>
       ) : (
-        <>
-          {permits.seasonPermits.length > 0 && (
+        <KeyboardRows className="flex flex-col gap-4">
+          <FilterBar>
+            <FilterGroup label={t("filter.all")}>
+              <FilterChips>
+                <FilterChip
+                  href={hrefWith(path, sp, { status: undefined, genehmigung: undefined })}
+                  active={!statusFilter}
+                  count={permits.all.length}
+                >
+                  {t("filter.all")}
+                </FilterChip>
+                <FilterChip
+                  href={hrefWith(path, sp, { status: "offen", genehmigung: undefined })}
+                  active={statusFilter === "open"}
+                  count={permits.all.filter((p) => p.status === "open").length}
+                >
+                  {t("filter.open")}
+                </FilterChip>
+                <FilterChip
+                  href={hrefWith(path, sp, { status: "beantragt", genehmigung: undefined })}
+                  active={statusFilter === "applied"}
+                  count={permits.all.filter((p) => p.status === "applied").length}
+                >
+                  {t("filter.applied")}
+                </FilterChip>
+                <FilterChip
+                  href={hrefWith(path, sp, { status: "genehmigt", genehmigung: undefined })}
+                  active={statusFilter === "granted"}
+                  count={permits.all.filter((p) => p.status === "granted").length}
+                >
+                  {t("filter.granted")}
+                </FilterChip>
+              </FilterChips>
+            </FilterGroup>
+          </FilterBar>
+          {visibleSeasonPermits.length > 0 && (
             <Panel
               title={t("seasonSection")}
               titleId="event-season-permits"
               cardClassName="overflow-hidden"
             >
               <EventPermitList
-                rows={permits.seasonPermits}
+                rows={visibleSeasonPermits}
                 path={path}
                 sp={sp}
                 today={today}
@@ -169,14 +231,14 @@ export default async function EventPermitsPage({
             </Panel>
           )}
 
-          {permits.eventPermits.length > 0 && (
+          {visibleEventPermits.length > 0 && (
             <Panel
               title={t("eventSection")}
               titleId="event-own-permits"
               cardClassName="overflow-hidden"
             >
               <EventPermitList
-                rows={permits.eventPermits}
+                rows={visibleEventPermits}
                 path={path}
                 sp={sp}
                 today={today}
@@ -184,7 +246,7 @@ export default async function EventPermitsPage({
               />
             </Panel>
           )}
-        </>
+        </KeyboardRows>
       )}
 
       {drawerId && (

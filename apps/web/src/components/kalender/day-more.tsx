@@ -1,8 +1,9 @@
 "use client";
 
 import { Popover } from "@base-ui/react/popover";
-import { ArrowRight, Plus } from "lucide-react";
+import { ArrowRight, CalendarPlus, Plus, TriangleAlert } from "lucide-react";
 import Link from "next/link";
+import type { CalendarHoliday } from "@/lib/holidays";
 import { cn } from "@/lib/utils";
 import { fromEventPopover } from "./event-popover";
 
@@ -18,10 +19,13 @@ export function DayMore({
   triggerClassName,
   aria,
   title,
+  holiday,
   listHref,
   listLabel,
   addHref,
   addLabel,
+  addEventHref,
+  addEventLabel,
   emptyLabel,
   children,
 }: {
@@ -34,11 +38,15 @@ export function DayMore({
   aria: string;
   /** Popover heading: the day. */
   title: string;
+  holiday?: CalendarHoliday;
   listHref: string;
   listLabel: string;
-  /** "Besprechung anlegen" for that day (phone layout, when the person may create one). */
+  /** "Besprechung anlegen" for that day (when the person may create one). */
   addHref?: string;
   addLabel?: string;
+  /** "Einzeltermin anlegen" for that day (when the person may create one). */
+  addEventHref?: string;
+  addEventLabel?: string;
   /** Shown instead of the entries when the day has none. */
   emptyLabel?: string;
   /** All entries of the day as `<li>`s. */
@@ -68,6 +76,22 @@ export function DayMore({
             <Popover.Title className="tabular m-0 px-1 pb-1.5 font-semibold text-small">
               {title}
             </Popover.Title>
+            {holiday && (
+              <div
+                className={cn(
+                  "mx-1 mb-1.5 flex items-start gap-1.5 rounded-md px-2 py-1 text-tiny",
+                  holiday.dayOff
+                    ? "bg-status-critical-bg text-status-critical"
+                    : "bg-status-warn-bg text-status-warn",
+                )}
+              >
+                {holiday.quiet && <TriangleAlert aria-hidden className="mt-0.5 size-3 shrink-0" />}
+                <div className="min-w-0">
+                  <div className="font-medium">{holiday.name}</div>
+                  {holiday.quiet && <div className="opacity-90">{holiday.quiet}</div>}
+                </div>
+              </div>
+            )}
             {empty ? (
               emptyLabel && (
                 <p className="m-0 px-1 text-muted-foreground text-small">{emptyLabel}</p>
@@ -77,15 +101,28 @@ export function DayMore({
                 {children}
               </ul>
             )}
-            {addHref && addLabel && (
-              <Link
-                href={addHref as never}
-                scroll={false}
-                className="mt-1.5 inline-flex min-h-10 items-center gap-1.5 rounded-md px-1 font-medium text-accent-soft-foreground text-small hover:bg-hover"
-              >
-                <Plus aria-hidden className="size-3.5" />
-                {addLabel}
-              </Link>
+            {(addHref || addEventHref) && (
+              <div className="mt-1.5 flex flex-col gap-0.5 border-border-subtle border-t pt-1">
+                {addHref && addLabel && (
+                  <Link
+                    href={addHref as never}
+                    scroll={false}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-1 font-medium text-accent-soft-foreground text-small hover:bg-hover"
+                  >
+                    <Plus aria-hidden className="size-3.5" />
+                    {addLabel}
+                  </Link>
+                )}
+                {addEventHref && addEventLabel && (
+                  <Link
+                    href={addEventHref as never}
+                    className="inline-flex min-h-9 items-center gap-1.5 rounded-md px-1 font-medium text-foreground-2 text-small hover:bg-hover hover:text-foreground"
+                  >
+                    <CalendarPlus aria-hidden className="size-3.5" />
+                    {addEventLabel}
+                  </Link>
+                )}
+              </div>
             )}
             <Link
               href={listHref as never}

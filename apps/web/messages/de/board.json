@@ -32,7 +32,18 @@
       "unassigned": "Nicht zugewiesen",
       "category": "Kategorie",
       "allCategories": "Alle Kategorien",
-      "button": "Filter"
+      "button": "Filter",
+      "search": "Aufgaben durchsuchen …",
+      "status": "Status",
+      "statusAll": "Alle",
+      "statusOpen": "Offen",
+      "statusOverdue": "Überfällig",
+      "statusWaiting": "Wartet",
+      "statusBlocked": "Blockiert",
+      "statusDone": "Erledigt",
+      "sort": "Sortierung",
+      "sortPhase": "Ablauf-Phase",
+      "sortDue": "Fälligkeit"
     },
     "tabs": {
       "label": "Aufgaben",
@@ -270,7 +281,27 @@
       "from": "ab {date}",
       "today": "heute",
       "tomorrow": "morgen",
-      "inDays": "in {days} Tagen"
+      "inDays": "in {days} Tagen",
+      "cols": {
+        "task": "Aufgabe",
+        "category": "Kategorie",
+        "status": "Fällig / Status",
+        "due": "Datum"
+      },
+      "bulk": {
+        "selected": "{count, plural, one {# ausgewählt} other {# ausgewählt}}",
+        "selectAll": "Alle sichtbaren auswählen",
+        "selectRow": "„{title}“ auswählen",
+        "markDone": "Erledigt",
+        "snoozeTomorrow": "Morgen",
+        "snoozeNextWeek": "Nächste Woche",
+        "changeCategory": "Kategorie ändern",
+        "clear": "Auswahl aufheben",
+        "doneToast": "{count, plural, one {# Aufgabe erledigt} other {# Aufgaben erledigt}}",
+        "snoozeToast": "{count, plural, one {# Aufgabe zurückgestellt} other {# Aufgaben zurückgestellt}}",
+        "categoryToast": "Kategorie bei {count, plural, one {# Aufgabe} other {# Aufgaben}} geändert",
+        "partialError": "{updated} aktualisiert, {failed} fehlgeschlagen"
+      }
     },
     "nest": {
       "menuNest": "Unteraufgabe von …",

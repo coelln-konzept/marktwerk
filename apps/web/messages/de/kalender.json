@@ -5,6 +5,11 @@
     "prev": "Zurück",
     "next": "Weiter",
     "today": "Heute",
+    "searchPlaceholder": "Termine, Orte, Fristen …",
+    "searchLabel": "Kalender durchsuchen",
+    "yearJump": "Jahr wählen",
+    "newEventShort": "Einzeltermin anlegen",
+    "addEvent": "Einzeltermin am {date} anlegen",
     "listTitle": "{from}–{to}",
     "view": "Ansicht",
     "views": {
@@ -56,7 +61,11 @@
       "changedOn": "An: {names}",
       "changedNarrow": "Eingegrenzt: {names}",
       "markets": "Märkte",
-      "marketsHint": "Gilt auch für die Jahresansicht. Wird nicht gespeichert."
+      "marketsHint": "Gilt auch für die Jahresansicht. Wird nicht gespeichert.",
+      "marketSearchPlaceholder": "Märkte filtern …",
+      "marketSearchLabel": "Märkte im Ebenen-Filter suchen",
+      "marketsAll": "Alle",
+      "marketsNone": "Keine"
     },
     "listCaption": "Veranstaltungen, Fristen und Feiertage, {from} bis {to}",
     "cols": {
@@ -151,6 +160,7 @@
       "legendItemNoCode": "{name}, {count}",
       "count": "{count, plural, =0 {kein Termin} one {# Termin} other {# Termine}}",
       "hiddenCount": "{count, plural, one {# Markt ausgeblendet} other {# Märkte ausgeblendet}}",
+      "moreDots": "{count} weitere",
       "empty": "Für diese Auswahl gibt es in diesem Jahr keine Termine."
     },
     "rangeClamped": "Der Kalender reicht von {min} bis {max}. Gezeigt wird das nächstliegende Ende.",

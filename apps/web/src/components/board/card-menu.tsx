@@ -7,8 +7,10 @@ import {
   CalendarSearch,
   Check,
   ChevronRight,
+  CornerLeftUp,
   Ellipsis,
   ExternalLink,
+  ListTree,
   Trash2,
   UserMinus,
 } from "lucide-react";
@@ -93,10 +95,7 @@ export function CardMenu({
               <Menu.SubmenuRoot>
                 <Menu.SubmenuTrigger className={subTrigger}>
                   {t("menu.assign")}
-                  <span className="flex items-center gap-1">
-                    {singleKeys && <Kbd>A</Kbd>}
-                    <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
-                  </span>
+                  <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
                 </Menu.SubmenuTrigger>
                 <Menu.Portal>
                   <Menu.Positioner sideOffset={4} className="z-50">
@@ -220,6 +219,31 @@ export function CardMenu({
                   </Menu.Positioner>
                 </Menu.Portal>
               </Menu.SubmenuRoot>
+            )}
+
+            {canWrite && !finished && (task.parentId || task.subtasksTotal === 0) && (
+              <Menu.Item
+                className={item}
+                onClick={() => {
+                  if (task.parentId) actions.setParent(task, null);
+                  else askParent(task);
+                }}
+              >
+                {task.parentId ? (
+                  <>
+                    <CornerLeftUp aria-hidden className="size-4 text-muted-foreground" />
+                    <span className="truncate">
+                      {t("nest.menuUnnest")}
+                      {taskById(task.parentId)?.title ? ` (${taskById(task.parentId)?.title})` : ""}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <ListTree aria-hidden className="size-4 text-muted-foreground" />
+                    {t("nest.menuNest")}
+                  </>
+                )}
+              </Menu.Item>
             )}
 
             {canWrite && (

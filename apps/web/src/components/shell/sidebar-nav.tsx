@@ -91,7 +91,7 @@ function NavLink({ item, pathname }: { item: NavEntry; pathname: string }) {
       <NavIcon icon={item.icon} />
       <span className="truncate">{item.label}</span>
       {item.badge ? (
-        <span className="tabular ml-auto inline-grid h-5 min-w-5 place-items-center rounded-full bg-status-critical-dot px-1.5 font-bold text-[11px] text-on-critical">
+        <span className="tabular ml-auto inline-grid h-5 min-w-5 place-items-center rounded-full bg-status-critical-dot px-1.5 font-bold text-micro text-on-critical">
           {item.badge}
           {item.badgeLabel && <span className="sr-only"> {item.badgeLabel}</span>}
         </span>

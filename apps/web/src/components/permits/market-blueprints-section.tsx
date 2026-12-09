@@ -16,7 +16,7 @@ import { Input } from "@/components/ui/input";
 import { Panel, PanelBody, PanelHeading } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { callAction } from "@/lib/call-action";
-import type { MarketBlueprintRow } from "@/server/queries/permits";
+import type { MarketBlueprintRow, StarterItemRow } from "@/server/queries/permits";
 import { usePermitErrorText } from "./use-permit-error";
 
 type Draft = {
@@ -68,23 +68,54 @@ export function MarketBlueprintsSection({
   presetId,
   rows,
   contacts,
+  starterItems = [],
   canWrite,
   canDelete,
 }: {
   presetId: string;
   rows: MarketBlueprintRow[];
   contacts: { id: string; name: string }[];
+  starterItems?: StarterItemRow[];
   canWrite: boolean;
   canDelete: boolean;
 }) {
   const t = useTranslations("marketBlueprints");
   const tCat = useTranslations("permitCategories");
-  const { showToast } = useShell();
+  const { showToast, showError } = useShell();
   const errorText = usePermitErrorText();
   const router = useRouter();
   const [draft, setDraft] = useState<Draft | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  const existingTitles = new Set(rows.map((r) => r.title.trim().toLowerCase()));
+  const availableStarters = starterItems.filter(
+    (s) => !existingTitles.has(s.title.trim().toLowerCase()),
+  );
+
+  function addFromStarter(starterId: string) {
+    const item = availableStarters.find((s) => s.id === starterId);
+    if (!item) return;
+    startTransition(async () => {
+      const res = await callAction(() =>
+        createMarketBlueprintAction(presetId, {
+          title: item.title,
+          category: item.category,
+          scope: item.scope,
+          authorityContactId: null,
+          leadTimeDays: item.leadTimeDays,
+          applyByMd: item.applyByMd,
+          notes: null,
+        }),
+      );
+      if (!res.ok) {
+        showError(errorText(res));
+        return;
+      }
+      router.refresh();
+      showToast({ message: t("starterAddedToast", { title: item.title }) });
+    });
+  }
 
   function openNew() {
     setDraft(EMPTY_DRAFT);
@@ -153,10 +184,30 @@ export function MarketBlueprintsSection({
           className="mb-0"
           actions={
             canWrite && !draft ? (
-              <Button type="button" size="sm" onClick={openNew}>
-                <Plus className="size-4" aria-hidden />
-                {t("add")}
-              </Button>
+              <div className="flex flex-wrap items-center gap-2">
+                {availableStarters.length > 0 && (
+                  <select
+                    aria-label={t("addFromStarter")}
+                    value=""
+                    disabled={pending}
+                    onChange={(e) => {
+                      if (e.target.value) addFromStarter(e.target.value);
+                    }}
+                    className="h-8 rounded-lg border border-input bg-card px-2.5 text-small"
+                  >
+                    <option value="">{t("addFromStarter")} …</option>
+                    {availableStarters.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.title}
+                      </option>
+                    ))}
+                  </select>
+                )}
+                <Button type="button" size="sm" onClick={openNew}>
+                  <Plus className="size-4" aria-hidden />
+                  {t("add")}
+                </Button>
+              </div>
             ) : undefined
           }
         >
@@ -242,6 +293,16 @@ export function MarketBlueprintsSection({
                     ))}
                   </select>
                 </label>
+                <label htmlFor="bp-notes" className="flex flex-col gap-1 text-tiny sm:col-span-2">
+                  <span className="font-medium text-foreground-2">{t("fields.notes")}</span>
+                  <textarea
+                    id="bp-notes"
+                    rows={2}
+                    value={draft.notes}
+                    onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
+                    className="rounded-md border bg-card px-2.5 py-1.5 text-small"
+                  />
+                </label>
               </div>
               {errorCode && <p className="m-0 text-critical-foreground text-tiny">{errorCode}</p>}
               <div className="flex items-center gap-2">
@@ -299,11 +360,16 @@ export function MarketBlueprintsSection({
                       )}
                       {tCat(r.category)}
                     </div>
+                    {r.notes && (
+                      <p className="m-0 mt-0.5 line-clamp-1 text-muted-foreground text-tiny">
+                        {r.notes}
+                      </p>
+                    )}
                   </TD>
                   <TD className="whitespace-nowrap">{t(`scopes.${r.scope}`)}</TD>
                   <TD className="tabular whitespace-nowrap">
                     {r.applyByMd
-                      ? t("fixedDeadline", { md: r.applyByMd })
+                      ? t("fixedDeadline", { md: mdToGerman(r.applyByMd) })
                       : t("leadTime", { days: r.leadTimeDays })}
                   </TD>
                   <TD>{r.authorityName ?? <span className="text-faint-foreground">–</span>}</TD>

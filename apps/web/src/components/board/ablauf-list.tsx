@@ -1,20 +1,36 @@
 "use client";
 
 import { type AblaufPhase, addDays, daysBetween, groupAblauf, taskDueness } from "@marktwerk/core";
-import { AlarmClockOff, Camera, CornerLeftUp, FileX, GripVertical } from "lucide-react";
+import {
+  AlarmClockOff,
+  Camera,
+  Check,
+  ChevronDown,
+  CornerLeftUp,
+  FileX,
+  GripVertical,
+} from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { Fragment, useState } from "react";
+import { Fragment, useState, useTransition } from "react";
+import {
+  batchTaskCategoryAction,
+  batchTaskSnoozeAction,
+  batchTaskStatusAction,
+} from "@/app/(app)/board/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { JustDoneUndo } from "@/components/task/just-done";
 import { TaskTick, TickMark } from "@/components/task/task-tick";
 import { Avatar } from "@/components/ui/avatar";
+import { Button } from "@/components/ui/button";
 import { KeyTaskMark } from "@/components/ui/key-task-mark";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
+import { SELECT_CLASS } from "@/components/ui/native-select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { rowFocus } from "@/components/ui/table";
 import { formatDateShort, formatDateWeekdayDay } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
+import { filterCategories, type TaskCategory } from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 import type { BoardTask } from "@/server/queries/tasks";
 import { useBoard } from "./board-context";
@@ -50,22 +66,90 @@ export function AblaufList({
   tasks,
   startsOn,
   endsOn,
+  sortBy = "phase",
 }: {
   tasks: BoardTask[];
   startsOn: string;
   endsOn: string;
+  sortBy?: "phase" | "due";
 }) {
   const t = useTranslations("board.ablauf");
+  const tTasks = useTranslations("tasks");
   const tNest = useTranslations("board.nest");
   const locale = useLocale();
-  const { showError } = useShell();
+  const { showError, showToast } = useShell();
   const problemText = useNestProblemText();
-  const { actions, nestable, today, subtasksOf, taskById } = useBoard();
+  const { actions, canWrite, nestable, today, subtasksOf, taskById } = useBoard();
   const [dragId, setDragId] = useState<string | null>(null);
   const [overTarget, setOverTarget] = useState<
     { kind: "task"; id: string; valid: boolean } | { kind: "unnest" } | null
   >(null);
   const groups = groupAblauf(tasks, { today, startsOn, endsOn });
+  const done = (rows: BoardTask[]) => rows.filter(isFinished).length;
+  const [collapsedPhases, setCollapsedPhases] = useState<Set<AblaufPhase>>(
+    () =>
+      new Set(
+        groups
+          .filter((g) => g.tasks.length > 0 && done(g.tasks) === g.tasks.length)
+          .map((g) => g.phase),
+      ),
+  );
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [bulkPending, startBulkTransition] = useTransition();
+  const categories = filterCategories();
+
+  const toggleSelect = (id: string) =>
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const allVisibleIds = tasks.flatMap((task) => [task.id, ...subtasksOf(task.id).map((s) => s.id)]);
+  const allSelected = allVisibleIds.length > 0 && allVisibleIds.every((id) => selectedIds.has(id));
+  const toggleAllSelected = () => setSelectedIds(allSelected ? new Set() : new Set(allVisibleIds));
+
+  function runBulkDone() {
+    const ids = [...selectedIds];
+    startBulkTransition(async () => {
+      const res = await batchTaskStatusAction(ids, "done");
+      setSelectedIds(new Set());
+      if (res.data.updated > 0)
+        showToast({ message: t("bulk.doneToast", { count: res.data.updated }) });
+      if (res.data.failed > 0) showError(t("bulk.partialError", res.data));
+    });
+  }
+
+  function runBulkSnooze(until: string) {
+    const ids = [...selectedIds];
+    startBulkTransition(async () => {
+      const res = await batchTaskSnoozeAction(ids, until);
+      setSelectedIds(new Set());
+      if (res.data.updated > 0)
+        showToast({ message: t("bulk.snoozeToast", { count: res.data.updated }) });
+      if (res.data.failed > 0) showError(t("bulk.partialError", res.data));
+    });
+  }
+
+  function runBulkCategory(cat: TaskCategory) {
+    const ids = [...selectedIds];
+    startBulkTransition(async () => {
+      const res = await batchTaskCategoryAction(ids, cat);
+      setSelectedIds(new Set());
+      if (res.data.updated > 0)
+        showToast({ message: t("bulk.categoryToast", { count: res.data.updated }) });
+      if (res.data.failed > 0) showError(t("bulk.partialError", res.data));
+    });
+  }
+
+  const togglePhase = (phase: AblaufPhase) =>
+    setCollapsedPhases((prev) => {
+      const next = new Set(prev);
+      if (next.has(phase)) next.delete(phase);
+      else next.add(phase);
+      return next;
+    });
 
   const draggedTask = dragId ? taskById(dragId) : undefined;
   const draggedParent = draggedTask?.parentId ? taskById(draggedTask.parentId) : undefined;
@@ -141,134 +225,250 @@ export function AblaufList({
   }
 
   if (tasks.length === 0) return null;
-  const done = (rows: BoardTask[]) => rows.filter(isFinished).length;
+
+  const sortedByDue =
+    sortBy === "due"
+      ? [...tasks].sort((a, b) => {
+          const fin = Number(isFinished(a)) - Number(isFinished(b));
+          if (fin !== 0) return fin;
+          if (a.dueOn && b.dueOn) {
+            return a.dueOn.localeCompare(b.dueOn) || a.title.localeCompare(b.title);
+          }
+          if (a.dueOn) return -1;
+          if (b.dueOn) return 1;
+          return a.title.localeCompare(b.title);
+        })
+      : null;
+
+  const renderTaskGroup = (rows: BoardTask[]) => (
+    <ul className="m-0 list-none p-0">
+      {rows.map((task) => (
+        <Fragment key={task.id}>
+          <AblaufRow
+            task={task}
+            selected={selectedIds.has(task.id)}
+            onToggleSelect={() => toggleSelect(task.id)}
+            isDragging={dragId === task.id}
+            dropState={
+              overTarget?.kind === "task" && overTarget.id === task.id
+                ? overTarget.valid
+                  ? "valid"
+                  : "invalid"
+                : null
+            }
+            onDragStart={() => setDragId(task.id)}
+            onDragEnd={clearDrag}
+            onDragOver={(e) => handleTaskDragOver(e, task)}
+            onDragLeave={() => {
+              if (overTarget?.kind === "task" && overTarget.id === task.id) setOverTarget(null);
+            }}
+            onDrop={(e) => handleTaskDrop(e, task)}
+          />
+          {subtasksOf(task.id).map((sub) => (
+            <AblaufRow
+              key={sub.id}
+              task={sub}
+              parent={task}
+              selected={selectedIds.has(sub.id)}
+              onToggleSelect={() => toggleSelect(sub.id)}
+              isDragging={dragId === sub.id}
+              dropState={
+                overTarget?.kind === "task" && overTarget.id === sub.id
+                  ? overTarget.valid
+                    ? "valid"
+                    : "invalid"
+                  : null
+              }
+              onDragStart={() => setDragId(sub.id)}
+              onDragEnd={clearDrag}
+              onDragOver={(e) => handleTaskDragOver(e, sub)}
+              onDragLeave={() => {
+                if (overTarget?.kind === "task" && overTarget.id === sub.id) setOverTarget(null);
+              }}
+              onDrop={(e) => handleTaskDrop(e, sub)}
+            />
+          ))}
+        </Fragment>
+      ))}
+    </ul>
+  );
 
   return (
-    <KeyboardRows className="rounded-xl border bg-card">
-      {nestable && draggedParent && (
-        <section
-          aria-label={tNest("dropOut", { parent: draggedParent.title })}
-          onDragOver={(e) => {
-            e.preventDefault();
-            e.dataTransfer.dropEffect = "move";
-            if (overTarget?.kind !== "unnest") setOverTarget({ kind: "unnest" });
-          }}
-          onDragLeave={() => {
-            if (overTarget?.kind === "unnest") setOverTarget(null);
-          }}
-          onDrop={handleUnnestDrop}
+    <div className="flex flex-col gap-3">
+      <KeyboardRows className="rounded-xl border bg-card">
+        <div
           className={cn(
-            "flex items-center justify-center gap-2 border-border-subtle border-b px-4 py-2 font-medium text-small transition-colors",
-            overTarget?.kind === "unnest"
-              ? "bg-accent-soft text-accent-soft-foreground ring-2 ring-primary ring-inset"
-              : "bg-surface-2 text-muted-foreground",
+            "hidden sm:grid items-center gap-x-2 rounded-t-xl border-border-subtle border-b bg-surface-2 px-2 py-1.5 font-semibold text-tiny text-muted-foreground uppercase tracking-wider",
+            canWrite
+              ? "sm:grid-cols-[3.5rem_minmax(0,1fr)_8rem_10rem_6rem_2rem]"
+              : "sm:grid-cols-[2rem_minmax(0,1fr)_8rem_10rem_6rem_2rem]",
           )}
         >
-          <CornerLeftUp aria-hidden className="size-4" />
-          {tNest("dropOut", { parent: draggedParent.title })}
+          <span className="flex items-center justify-center">
+            {canWrite && (
+              <input
+                type="checkbox"
+                checked={allSelected}
+                onChange={toggleAllSelected}
+                aria-label={t("bulk.selectAll")}
+                className="size-3.5 cursor-pointer accent-primary"
+              />
+            )}
+          </span>
+          <span>{t("cols.task")}</span>
+          <span>{t("cols.category")}</span>
+          <span>{t("cols.status")}</span>
+          <span className="text-right">{t("cols.due")}</span>
+          <span />
+        </div>
+        {nestable && draggedParent && (
+          <section
+            aria-label={tNest("dropOut", { parent: draggedParent.title })}
+            onDragOver={(e) => {
+              e.preventDefault();
+              e.dataTransfer.dropEffect = "move";
+              if (overTarget?.kind !== "unnest") setOverTarget({ kind: "unnest" });
+            }}
+            onDragLeave={() => {
+              if (overTarget?.kind === "unnest") setOverTarget(null);
+            }}
+            onDrop={handleUnnestDrop}
+            className={cn(
+              "flex items-center justify-center gap-2 border-border-subtle border-b px-4 py-2 font-medium text-small transition-colors",
+              overTarget?.kind === "unnest"
+                ? "bg-accent-soft text-accent-soft-foreground ring-2 ring-primary ring-inset"
+                : "bg-surface-2 text-muted-foreground",
+            )}
+          >
+            <CornerLeftUp aria-hidden className="size-4" />
+            {tNest("dropOut", { parent: draggedParent.title })}
+          </section>
+        )}
+        {sortedByDue
+          ? renderTaskGroup(sortedByDue)
+          : groups.map(({ phase, tasks: rows }, groupIndex) => {
+              const label =
+                phase === "event" && startsOn !== endsOn
+                  ? t("phases.eventDays")
+                  : t(`phases.${phase}`);
+              const isCollapsed = collapsedPhases.has(phase);
+              return (
+                <section
+                  key={phase}
+                  aria-label={label}
+                  className="border-border-subtle border-t first:border-t-0"
+                >
+                  <button
+                    type="button"
+                    aria-expanded={!isCollapsed}
+                    onClick={() => togglePhase(phase)}
+                    onDragOver={
+                      draggedParent
+                        ? (e) => {
+                            e.preventDefault();
+                            e.dataTransfer.dropEffect = "move";
+                            if (overTarget?.kind !== "unnest") setOverTarget({ kind: "unnest" });
+                          }
+                        : undefined
+                    }
+                    onDrop={draggedParent ? handleUnnestDrop : undefined}
+                    className={cn(
+                      "sticky top-14 z-[1] m-0 flex min-h-10 w-full cursor-pointer flex-wrap items-baseline gap-x-2 border-border-subtle bg-card px-4 py-2 text-left hover:bg-hover/60",
+                      !isCollapsed && "border-b",
+                      groupIndex === 0 && "rounded-t-xl sm:rounded-none",
+                      phase === "now" && "text-status-critical",
+                    )}
+                  >
+                    <ChevronDown
+                      aria-hidden
+                      className={cn(
+                        "size-4 self-center text-muted-foreground transition-transform",
+                        isCollapsed && "-rotate-90",
+                      )}
+                    />
+                    <span className="font-semibold text-body">{label}</span>
+                    {rangeOf(phase) && (
+                      <span className="tabular text-muted-foreground text-small">
+                        {rangeOf(phase)}
+                      </span>
+                    )}
+                    <span className="tabular ml-auto text-muted-foreground text-small">
+                      {done(rows) > 0
+                        ? t("countDone", { done: done(rows), count: rows.length })
+                        : t("count", { count: rows.length })}
+                    </span>
+                  </button>
+                  {!isCollapsed && renderTaskGroup(rows)}
+                </section>
+              );
+            })}
+      </KeyboardRows>
+
+      {canWrite && selectedIds.size > 0 && (
+        <section
+          aria-label={t("bulk.selected", { count: selectedIds.size })}
+          className="sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-card/95 px-4 py-2.5 shadow-overlay backdrop-blur"
+        >
+          <strong className="text-small">{t("bulk.selected", { count: selectedIds.size })}</strong>
+          <Button size="sm" variant="default" disabled={bulkPending} onClick={runBulkDone}>
+            <Check aria-hidden className="size-3.5" />
+            {t("bulk.markDone")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={bulkPending}
+            onClick={() => runBulkSnooze(addDays(today, 1))}
+          >
+            {t("bulk.snoozeTomorrow")}
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={bulkPending}
+            onClick={() => runBulkSnooze(addDays(today, 7))}
+          >
+            {t("bulk.snoozeNextWeek")}
+          </Button>
+          <select
+            aria-label={t("bulk.changeCategory")}
+            disabled={bulkPending}
+            defaultValue=""
+            onChange={(e) => {
+              const val = e.target.value as TaskCategory | "";
+              if (!val) return;
+              e.target.value = "";
+              runBulkCategory(val);
+            }}
+            className={cn(SELECT_CLASS, "h-8 w-auto text-small")}
+          >
+            <option value="">{t("bulk.changeCategory")} …</option>
+            {categories.map((cat) => (
+              <option key={cat} value={cat}>
+                {tTasks(`categories.${cat}`)}
+              </option>
+            ))}
+          </select>
+          <Button
+            size="sm"
+            variant="ghost"
+            disabled={bulkPending}
+            onClick={() => setSelectedIds(new Set())}
+            className="ml-auto"
+          >
+            {t("bulk.clear")}
+          </Button>
         </section>
       )}
-      {groups.map(({ phase, tasks: rows }) => {
-        const label =
-          phase === "event" && startsOn !== endsOn ? t("phases.eventDays") : t(`phases.${phase}`);
-        const header = (
-          <>
-            <span className="font-semibold text-body">{label}</span>
-            {rangeOf(phase) && (
-              <span className="tabular text-muted-foreground text-small">{rangeOf(phase)}</span>
-            )}
-            <span className="tabular ml-auto text-muted-foreground text-small">
-              {done(rows) > 0
-                ? t("countDone", { done: done(rows), count: rows.length })
-                : t("count", { count: rows.length })}
-            </span>
-          </>
-        );
-        const list = (
-          <ul className="m-0 list-none p-0">
-            {rows.map((task) => (
-              <Fragment key={task.id}>
-                <AblaufRow
-                  task={task}
-                  isDragging={dragId === task.id}
-                  dropState={
-                    overTarget?.kind === "task" && overTarget.id === task.id
-                      ? overTarget.valid
-                        ? "valid"
-                        : "invalid"
-                      : null
-                  }
-                  onDragStart={() => setDragId(task.id)}
-                  onDragEnd={clearDrag}
-                  onDragOver={(e) => handleTaskDragOver(e, task)}
-                  onDragLeave={() => {
-                    if (overTarget?.kind === "task" && overTarget.id === task.id)
-                      setOverTarget(null);
-                  }}
-                  onDrop={(e) => handleTaskDrop(e, task)}
-                />
-                {subtasksOf(task.id).map((sub) => (
-                  <AblaufRow
-                    key={sub.id}
-                    task={sub}
-                    parent={task}
-                    isDragging={dragId === sub.id}
-                    dropState={
-                      overTarget?.kind === "task" && overTarget.id === sub.id
-                        ? overTarget.valid
-                          ? "valid"
-                          : "invalid"
-                        : null
-                    }
-                    onDragStart={() => setDragId(sub.id)}
-                    onDragEnd={clearDrag}
-                    onDragOver={(e) => handleTaskDragOver(e, sub)}
-                    onDragLeave={() => {
-                      if (overTarget?.kind === "task" && overTarget.id === sub.id)
-                        setOverTarget(null);
-                    }}
-                    onDrop={(e) => handleTaskDrop(e, sub)}
-                  />
-                ))}
-              </Fragment>
-            ))}
-          </ul>
-        );
-        return (
-          <section
-            key={phase}
-            aria-label={label}
-            className="border-border-subtle border-t first:border-t-0"
-          >
-            <h2
-              onDragOver={
-                draggedParent
-                  ? (e) => {
-                      e.preventDefault();
-                      e.dataTransfer.dropEffect = "move";
-                      if (overTarget?.kind !== "unnest") setOverTarget({ kind: "unnest" });
-                    }
-                  : undefined
-              }
-              onDrop={draggedParent ? handleUnnestDrop : undefined}
-              className={cn(
-                "sticky top-14 z-[1] m-0 flex min-h-10 flex-wrap items-baseline gap-x-3 border-border-subtle border-b bg-card px-4 py-2",
-                phase === "now" && "text-status-critical",
-              )}
-            >
-              {header}
-            </h2>
-            {list}
-          </section>
-        );
-      })}
-    </KeyboardRows>
+    </div>
   );
 }
 
 function AblaufRow({
   task,
   parent,
+  selected = false,
+  onToggleSelect,
   isDragging,
   dropState,
   onDragStart,
@@ -279,6 +479,8 @@ function AblaufRow({
 }: {
   task: BoardTask;
   parent?: BoardTask;
+  selected?: boolean;
+  onToggleSelect?: () => void;
   isDragging?: boolean;
   dropState?: "valid" | "invalid" | null;
   onDragStart?: () => void;
@@ -287,6 +489,7 @@ function AblaufRow({
   onDragLeave?: () => void;
   onDrop?: (e: React.DragEvent<HTMLLIElement>) => void;
 }) {
+  const t = useTranslations("board.ablauf");
   const tTasks = useTranslations("tasks");
   const tNest = useTranslations("board.nest");
   const locale = useLocale();
@@ -340,21 +543,35 @@ function AblaufRow({
       tabIndex={0}
       onKeyDown={onKeyDown}
       className={cn(
-        "group scroll-mt-28 grid cursor-pointer grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-x-2 border-border-subtle border-b px-2 py-1.5 last:border-b-0 hover:bg-hover sm:grid-cols-[2rem_minmax(0,1fr)_8rem_10rem_6rem_2rem] sm:py-1",
+        "group scroll-mt-28 grid cursor-pointer items-center gap-x-2 border-border-subtle border-b px-2 py-1.5 last:border-b-0 hover:bg-hover sm:py-1",
+        canWrite
+          ? "grid-cols-[3.25rem_minmax(0,1fr)_2rem] sm:grid-cols-[3.5rem_minmax(0,1fr)_8rem_10rem_6rem_2rem]"
+          : "grid-cols-[2rem_minmax(0,1fr)_2rem] sm:grid-cols-[2rem_minmax(0,1fr)_8rem_10rem_6rem_2rem]",
         rowFocus,
         parent && "pl-8 sm:pl-10",
         finished && "bg-sunken",
+        selected && "bg-selected/70",
         isDragging && "opacity-40",
         dropState === "valid" && "bg-accent-soft/50 ring-2 ring-primary ring-inset",
         dropState === "invalid" &&
           "bg-status-critical-bg/40 ring-2 ring-status-critical/50 ring-inset",
       )}
     >
-      <span className="relative grid place-items-center">
+      <span className="relative flex items-center justify-center gap-1.5">
         {nestable && (
           <GripVertical
             aria-hidden
             className="pointer-events-none absolute -left-1.5 size-3.5 text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          />
+        )}
+        {canWrite && onToggleSelect && (
+          <input
+            type="checkbox"
+            checked={selected}
+            onChange={onToggleSelect}
+            onClick={(e) => e.stopPropagation()}
+            aria-label={t("bulk.selectRow", { title: task.title })}
+            className="size-3.5 cursor-pointer accent-primary"
           />
         )}
         {canWrite ? (
@@ -382,10 +599,10 @@ function AblaufRow({
           {parent && (
             <span className="sr-only">{tNest("subtaskOf", { parent: parent.title })}</span>
           )}
-          {parent && isModuleVisible("team") && task.assigneeName && (
+          {isModuleVisible("team") && task.assigneeName && (
             <span className="inline-flex shrink-0 items-center gap-1 text-muted-foreground text-tiny">
               <Avatar name={task.assigneeName} />
-              <span className="hidden truncate sm:inline">{task.assigneeName}</span>
+              <span className="hidden truncate sm:inline max-w-28">{task.assigneeName}</span>
             </span>
           )}
         </span>

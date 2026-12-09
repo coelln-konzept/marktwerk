@@ -22,7 +22,10 @@ export function Table({
   return (
     // relative: sr-only cells are absolutely positioned and would otherwise escape the scroller and
     // widen the whole page on phones.
-    <div className="relative overflow-x-auto" data-cards={cards ? "true" : undefined}>
+    <div
+      className="relative overflow-x-auto sm:overflow-x-clip"
+      data-cards={cards ? "true" : undefined}
+    >
       <table
         className={cn(
           "w-full border-collapse text-left",
@@ -47,7 +50,7 @@ const CARDS = {
 
 export function THead({ className, ...props }: React.ComponentProps<"thead">) {
   return (
-    <thead className={cn("sticky top-0 z-[2] bg-surface-2", CARDS.head, className)} {...props} />
+    <thead className={cn("sticky top-14 z-[2] bg-surface-2", CARDS.head, className)} {...props} />
   );
 }
 

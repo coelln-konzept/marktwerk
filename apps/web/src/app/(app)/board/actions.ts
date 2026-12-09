@@ -158,3 +158,60 @@ export async function loadTaskContactOptions() {
     },
   };
 }
+
+/** Bulk mark status on multiple tasks in the checklist (Checkliste). */
+export async function batchTaskStatusAction(taskIds: string[], status: TaskStatusKey) {
+  await requirePermission("task", "write");
+  const actor = await getActor();
+  let updated = 0;
+  let failed = 0;
+  for (const id of taskIds) {
+    try {
+      await setTaskStatus(actor, id, status);
+      updated += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  if (updated > 0) refresh();
+  return { ok: true as const, data: { updated, failed } };
+}
+
+/** Bulk snooze multiple tasks in the checklist (Checkliste). */
+export async function batchTaskSnoozeAction(taskIds: string[], until: string) {
+  await requirePermission("task", "write");
+  const actor = await getActor();
+  let updated = 0;
+  let failed = 0;
+  for (const id of taskIds) {
+    try {
+      await snoozeTask(actor, id, until);
+      updated += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  if (updated > 0) refresh();
+  return { ok: true as const, data: { updated, failed } };
+}
+
+/** Bulk change category on multiple tasks in the checklist (Checkliste). */
+export async function batchTaskCategoryAction(
+  taskIds: string[],
+  category: NonNullable<TaskPatch["category"]>,
+) {
+  await requirePermission("task", "write");
+  const actor = await getActor();
+  let updated = 0;
+  let failed = 0;
+  for (const id of taskIds) {
+    try {
+      const res = await updateTask(actor, id, { category });
+      if (res.changed) updated += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  if (updated > 0) refresh();
+  return { ok: true as const, data: { updated, failed } };
+}

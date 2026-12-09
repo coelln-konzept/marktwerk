@@ -66,7 +66,7 @@ export function Vorschau({
       role="dialog"
       aria-modal="false"
       aria-labelledby="vorschau-title"
-      className="fixed top-[72px] right-4 z-30 flex max-h-[calc(100svh-96px)] w-[min(380px,calc(100%-32px))] flex-col rounded-xl border bg-popover shadow-overlay"
+      className="fixed top-[72px] right-4 z-30 flex max-h-[calc(100svh-96px)] w-[min(380px,calc(100%-32px))] flex-col rounded-xl border bg-popover shadow-overlay motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4 motion-safe:duration-150 max-sm:inset-x-2 max-sm:top-auto max-sm:right-auto max-sm:bottom-2 max-sm:max-h-[75svh] max-sm:w-auto"
     >
       <header className="flex flex-col gap-2 border-border-subtle border-b px-4 py-3">
         <div className="flex items-center justify-between gap-2">

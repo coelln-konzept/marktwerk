@@ -135,12 +135,12 @@ export function NotesForm({ eventId, notes }: { eventId: string; notes: string }
         id={id}
         value={value}
         onChange={(e) => change(e.target.value)}
-        rows={12}
+        rows={4}
         maxLength={MAX}
         placeholder={t("placeholder")}
         aria-invalid={error ? true : undefined}
         aria-describedby={error ? `${id}-error` : undefined}
-        className={`${TEXTAREA_CLASS} min-h-40 resize-y leading-relaxed`}
+        className={`${TEXTAREA_CLASS} min-h-24 resize-y leading-relaxed`}
       />
       {error && (
         <p id={`${id}-error`} role="alert" className="text-small text-status-critical">

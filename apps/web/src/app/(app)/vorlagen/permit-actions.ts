@@ -31,6 +31,8 @@ export async function createMarketBlueprintAction(
   try {
     const created = await createMarketBlueprint(actor, presetId, input);
     revalidatePath(`/vorlagen/${presetId}`);
+    revalidatePath("/einstellungen/bibliothek");
+    revalidatePath("/genehmigungen");
     return { ok: true, data: created };
   } catch (error) {
     return handleError(error);
@@ -47,6 +49,8 @@ export async function updateMarketBlueprintAction(
   try {
     await updateMarketBlueprint(actor, id, input);
     revalidatePath(`/vorlagen/${presetId}`);
+    revalidatePath("/einstellungen/bibliothek");
+    revalidatePath("/genehmigungen");
     return { ok: true, data: null };
   } catch (error) {
     return handleError(error);
@@ -62,6 +66,8 @@ export async function archiveMarketBlueprintAction(
   try {
     await archiveMarketBlueprint(actor, id);
     revalidatePath(`/vorlagen/${presetId}`);
+    revalidatePath("/einstellungen/bibliothek");
+    revalidatePath("/genehmigungen");
     return { ok: true, data: null };
   } catch (error) {
     return handleError(error);

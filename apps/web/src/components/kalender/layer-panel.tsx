@@ -118,6 +118,7 @@ export function LayerPanel({
   // `open` is the remembered state beside the calendar (cookie); the sheet below `lg` always starts closed.
   const [open, setOpen] = useState(defaultOpen);
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [marketFilter, setMarketFilter] = useState("");
   const [pending, startTransition] = useTransition();
   const preset = activePreset(layers, available);
   const expanded = desktop ? open : sheetOpen;
@@ -193,13 +194,13 @@ export function LayerPanel({
 
   const allTypesOn = typeKeys.every((k) => layers.types.includes(k));
   const allDeadlinesOn = eventsOnly || available.every((k) => layers.deadlines.includes(k));
-  const allHolidaysOn = eventsOnly || layers.holidays;
+  const allHolidaysOn = layers.holidays;
   const allMarketsOn = markets.every((m) => !m.hidden);
   const allLayersOn = allTypesOn && allDeadlinesOn && allHolidaysOn && allMarketsOn;
 
   const anyTypeOn = layers.types.length > 0;
   const anyDeadlineOn = !eventsOnly && available.some((k) => layers.deadlines.includes(k));
-  const anyHolidayOn = !eventsOnly && layers.holidays;
+  const anyHolidayOn = layers.holidays;
   const anyMarketOn = markets.some((m) => !m.hidden);
   const anyLayerOn = anyTypeOn || anyDeadlineOn || anyHolidayOn || anyMarketOn;
 
@@ -211,7 +212,7 @@ export function LayerPanel({
         deadlines: eventsOnly
           ? layers.deadlines
           : [...new Set([...layers.deadlines, ...available])],
-        holidays: eventsOnly ? layers.holidays : true,
+        holidays: true,
       },
       markets.length > 0 ? [] : undefined,
     );
@@ -227,11 +228,26 @@ export function LayerPanel({
         deadlines: eventsOnly
           ? layers.deadlines
           : layers.deadlines.filter((l) => !available.includes(l)),
-        holidays: eventsOnly ? layers.holidays : false,
+        holidays: false,
       },
       markets.length > 0 ? [...elsewhere, ...markets.map((m) => m.key)] : undefined,
     );
   }
+
+  function toggleAllMarkets(show: boolean) {
+    const listed = new Set(markets.map((m) => m.key));
+    const elsewhere = (keep.ohne ?? "").split(",").filter((k) => k && !listed.has(k));
+    apply(layers, show ? elsewhere : [...elsewhere, ...markets.map((m) => m.key)]);
+  }
+
+  const normalizedFilter = marketFilter.trim().toLowerCase();
+  const filteredMarkets = normalizedFilter
+    ? markets.filter(
+        (m) =>
+          m.name.toLowerCase().includes(normalizedFilter) ||
+          (m.code?.toLowerCase().includes(normalizedFilter) ?? false),
+      )
+    : markets;
 
   return (
     <>
@@ -426,12 +442,45 @@ export function LayerPanel({
             })}
 
             {markets.length > 0 && (
-              <fieldset className="m-0 flex min-w-0 flex-col gap-1 border-0 p-0">
-                <legend className="mb-1 p-0 font-semibold text-muted-foreground text-tiny uppercase tracking-wide">
-                  {t("markets")}
-                </legend>
+              <fieldset className="m-0 flex min-w-0 flex-col gap-1.5 border-0 p-0">
+                <div className="flex items-center justify-between gap-2">
+                  <legend className="p-0 font-semibold text-muted-foreground text-tiny uppercase tracking-wide">
+                    {t("markets")}
+                  </legend>
+                  <div className="flex items-center gap-1.5 text-tiny">
+                    <button
+                      type="button"
+                      disabled={allMarketsOn || pending}
+                      onClick={() => toggleAllMarkets(true)}
+                      className="cursor-pointer font-medium text-accent-soft-foreground hover:underline disabled:cursor-default disabled:opacity-40 disabled:no-underline"
+                    >
+                      {t("marketsAll")}
+                    </button>
+                    <span className="text-border" aria-hidden>
+                      ·
+                    </span>
+                    <button
+                      type="button"
+                      disabled={!anyMarketOn || pending}
+                      onClick={() => toggleAllMarkets(false)}
+                      className="cursor-pointer font-medium text-muted-foreground hover:text-foreground hover:underline disabled:cursor-default disabled:opacity-40 disabled:no-underline"
+                    >
+                      {t("marketsNone")}
+                    </button>
+                  </div>
+                </div>
+                {markets.length > 5 && (
+                  <input
+                    type="search"
+                    value={marketFilter}
+                    onChange={(e) => setMarketFilter(e.target.value)}
+                    placeholder={t("marketSearchPlaceholder")}
+                    aria-label={t("marketSearchLabel")}
+                    className="min-h-7 rounded-md border border-input bg-card px-2 py-1 text-tiny placeholder:text-faint-foreground"
+                  />
+                )}
                 <div className="flex max-h-64 flex-col gap-1 overflow-y-auto">
-                  {markets.map((market) => (
+                  {filteredMarkets.map((market) => (
                     <LayerCheck
                       key={market.key}
                       name="markt"

@@ -51,7 +51,14 @@ export async function EventVorschau({ id, closeHref }: { id: string; closeHref: 
                 },
               ]
             : []),
-          { label: t("facts.price"), value: `${formatMoney(event.pricePerMCents, locale)} / m` },
+          ...(isModuleVisible("finance") || isModuleVisible("booking")
+            ? [
+                {
+                  label: t("facts.price"),
+                  value: `${formatMoney(event.pricePerMCents, locale)} / m`,
+                },
+              ]
+            : []),
           ...(cutoff
             ? [{ label: t("facts.cutoff"), value: formatDateWithWeekday(cutoff, locale) }]
             : []),

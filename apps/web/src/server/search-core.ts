@@ -4,6 +4,7 @@ import {
   can,
   formatPhone,
   OPEN_STATUSES,
+  type PermitCategory,
   type PermitStatus,
   type TaskStatusKey,
   taskLink,
@@ -75,7 +76,7 @@ export type SearchHit = {
 export type SearchStatus =
   | { kind: "event"; key: EventStatus }
   | { kind: "task"; key: TaskStatusKey }
-  | { kind: "permit"; key: PermitStatus };
+  | { kind: "permit"; key: PermitStatus; category?: PermitCategory };
 
 /**
  * One kind's group: how many records match in total (the hits are only the first few), the list page with
@@ -401,6 +402,7 @@ export async function searchAs(
           marketName: eventPreset.name,
           season: permit.season,
           status: permit.status,
+          category: permit.category,
           score: m.score,
           total: m.total,
           strong: m.strong,
@@ -420,7 +422,7 @@ export async function searchAs(
           title: formatIsoDates(r.title, locale),
           subtitle: r.marketName ?? undefined,
           ...(r.season != null ? { seasonYear: r.season } : {}),
-          status: { kind: "permit", key: r.status },
+          status: { kind: "permit", key: r.status, category: r.category },
           href: `/genehmigungen?genehmigung=${r.id}`,
           score: r.score,
         });

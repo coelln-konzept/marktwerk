@@ -42,6 +42,7 @@ export function DateField({
   className,
   "aria-label": ariaLabel,
   "aria-describedby": describedBy,
+  "aria-invalid": ariaInvalid,
 }: {
   id?: string;
   /** Posts the date as "YYYY-MM-DD" ("" when empty) under this name. */
@@ -59,6 +60,7 @@ export function DateField({
   className?: string;
   "aria-label"?: string;
   "aria-describedby"?: string;
+  "aria-invalid"?: boolean;
 }) {
   const t = useTranslations("dateField");
   const locale = useLocale();
@@ -151,7 +153,7 @@ export function DateField({
           spellCheck={false}
           placeholder={t("placeholder")}
           aria-label={ariaLabel}
-          aria-invalid={errorText && touched ? true : undefined}
+          aria-invalid={ariaInvalid || (errorText && touched) ? true : undefined}
           aria-describedby={describedBy ? `${describedBy} ${messageId}` : messageId}
           // Unsaved typing: Esc belongs to the field (see `escapeClosesOverlay` in drawer.tsx).
           data-editing={text !== show(committed.current) ? "true" : undefined}

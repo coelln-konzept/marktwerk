@@ -19,7 +19,7 @@ import { moveToDate, previewMove, undoMove } from "@/app/(app)/veranstaltungen/[
 import { HolidayNote } from "@/components/events/candidate-notes";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { DateField } from "@/components/ui/date-field";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -213,14 +213,13 @@ export function MoveDialog({
       >
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="move-date">{t("newDate")}</Label>
-          <Input
+          <DateField
             id="move-date"
-            type="date"
-            value={date}
+            value={date || null}
             min={range.min}
             max={range.max}
-            onChange={(e) => load(e.target.value)}
-            className="tabular w-auto self-start"
+            onValueChange={(next) => load(next ?? "")}
+            className="w-60 self-start"
             aria-invalid={dateInvalid || undefined}
             aria-describedby="move-status"
           />
@@ -369,8 +368,23 @@ export function MoveDialog({
                 ))}
                 {check?.venueConflicts.map((v) => (
                   <li key={v.id} className="flex items-center gap-1.5 text-status-critical">
-                    <XCircle aria-hidden className="size-3.5" />
-                    {tWarn("venue", { name: v.name })}
+                    <XCircle aria-hidden className="size-3.5 shrink-0" />
+                    <span>
+                      {tWarn.rich("venue", {
+                        name: v.name,
+                        date: formatDateShortYear(v.startsOn, locale, ""),
+                        link: (chunks) => (
+                          <a
+                            href={`/veranstaltungen/${v.id}`}
+                            target="_blank"
+                            rel="noopener"
+                            className="underline underline-offset-2 hover:text-foreground"
+                          >
+                            {chunks}
+                          </a>
+                        ),
+                      })}
+                    </span>
                   </li>
                 ))}
                 {hints === 0 && <li className="text-status-ok">✓ {tWarn("none")}</li>}

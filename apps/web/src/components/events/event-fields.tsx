@@ -15,6 +15,7 @@ import {
   scheduleDraftIssues,
   toScheduleDraft,
 } from "@/components/schedule/schedule-editor";
+import { DateField } from "@/components/ui/date-field";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
@@ -281,15 +282,14 @@ export function EventFields({
         {showStart && (
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={id("start")}>{t("start")}</Label>
-            <Input
+            <DateField
               id={id("start")}
-              type="date"
               required
-              value={value.startsOn}
+              value={value.startsOn || null}
               min={dateRange?.min}
               max={dateRange?.max}
-              onChange={(e) => set({ startsOn: e.target.value })}
-              className="tabular"
+              onValueChange={(next) => set({ startsOn: next ?? "" })}
+              className="w-full"
               {...invalid("start")}
             />
             {message("start")}

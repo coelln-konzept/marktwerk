@@ -117,6 +117,7 @@ async function contactNames(
 export type TaskPatch = {
   title?: string;
   description?: string | null;
+  category?: TaskCategory;
   estimateMinutes?: number;
   /** Kernaufgabe flag (a task every market needs). */
   isKey?: boolean;
@@ -173,6 +174,15 @@ export async function updateTask(
         set.description = description;
         before.description = row.description;
         after.description = description;
+      }
+    }
+    if (patch.category !== undefined) {
+      if (!task.category.enumValues.includes(patch.category))
+        throw new TaskInputError("invalid_input");
+      if (patch.category !== row.category) {
+        set.category = patch.category;
+        before.category = row.category;
+        after.category = patch.category;
       }
     }
     if (patch.estimateMinutes !== undefined) {

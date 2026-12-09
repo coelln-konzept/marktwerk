@@ -37,7 +37,8 @@ import {
   settings,
 } from "@marktwerk/db/schema";
 import { and, asc, desc, eq, gte, inArray, isNull, lte, ne } from "drizzle-orm";
-import type { Actor } from "../actor";
+import { foldText, tokenize } from "@/lib/search-query";
+import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import type { CalendarItem, DueItem, DueUrgency } from "./due";
 
@@ -239,9 +240,12 @@ export type PermitsHubResult = {
     open: number;
     applied: number;
     granted: number;
+    notRequired: number;
   };
   drawerHidden: boolean;
 };
+
+export type PermitsHubSort = "urgency" | "deadline" | "name";
 
 export type PermitsHubFilter = {
   season?: number | "all";
@@ -250,7 +254,26 @@ export type PermitsHubFilter = {
   focus?: "actionable" | "dates_changed";
   presetId?: string;
   revealId?: string;
+  q?: string;
+  sort?: PermitsHubSort;
 };
+
+export async function listEventsForPermitDialog(
+  actor: Actor,
+): Promise<{ id: string; name: string; startsOn: string; presetId: string | null }[]> {
+  if (!can(actor.role, "permit", "write")) return [];
+  return db
+    .select({
+      id: event.id,
+      name: event.name,
+      startsOn: event.startsOn,
+      presetId: event.presetId,
+    })
+    .from(event)
+    .where(and(visibleEvents(actor), isNull(event.archivedAt), ne(event.status, "cancelled")))
+    .orderBy(asc(event.startsOn), asc(event.name))
+    .limit(400);
+}
 
 export async function listPermitsHub(
   actor: Actor,
@@ -264,7 +287,15 @@ export async function listPermitsHub(
       bundles: [],
       marketGroups: [],
       unassignedEventPermits: [],
-      counts: { total: 0, actionable: 0, datesChanged: 0, open: 0, applied: 0, granted: 0 },
+      counts: {
+        total: 0,
+        actionable: 0,
+        datesChanged: 0,
+        open: 0,
+        applied: 0,
+        granted: 0,
+        notRequired: 0,
+      },
       drawerHidden: false,
     };
   }
@@ -438,21 +469,10 @@ export async function listPermitsHub(
           return false;
         });
 
-  const counts = {
-    total: inSeason.length,
-    actionable: inSeason.filter((p) => p.actionable).length,
-    datesChanged: inSeason.filter((p) => p.datesChangedAt !== null).length,
-    open: inSeason.filter((p) => p.status === "open").length,
-    applied: inSeason.filter((p) => p.status === "applied").length,
-    granted: inSeason.filter((p) => p.status === "granted").length,
-  };
-
-  // Additional filters
-  const filtered = inSeason.filter((p) => {
+  // Base filters (category + search) apply before counting status/focus tabs so tab counts always match.
+  const queryTokens = filter.q ? tokenize(filter.q) : [];
+  const inScope = inSeason.filter((p) => {
     if (filter.category && p.category !== filter.category) return false;
-    if (filter.status && p.status !== filter.status) return false;
-    if (filter.focus === "actionable" && !p.actionable) return false;
-    if (filter.focus === "dates_changed" && p.datesChangedAt === null) return false;
     if (filter.presetId) {
       if (p.scope === "season_bundle") {
         if (!p.bundleMarkets.some((m) => m.id === filter.presetId)) return false;
@@ -460,6 +480,39 @@ export async function listPermitsHub(
         return false;
       }
     }
+    if (queryTokens.length > 0) {
+      const haystack = foldText(
+        [
+          p.title,
+          p.authorityName,
+          p.referenceNo,
+          p.presetName,
+          p.eventName,
+          ...p.bundleMarkets.map((m) => m.name),
+        ]
+          .filter(Boolean)
+          .join(" "),
+      );
+      if (!queryTokens.every((tok) => haystack.includes(tok))) return false;
+    }
+    return true;
+  });
+
+  const counts = {
+    total: inScope.length,
+    actionable: inScope.filter((p) => p.actionable).length,
+    datesChanged: inScope.filter((p) => p.datesChangedAt !== null).length,
+    open: inScope.filter((p) => p.status === "open").length,
+    applied: inScope.filter((p) => p.status === "applied").length,
+    granted: inScope.filter((p) => p.status === "granted").length,
+    notRequired: inScope.filter((p) => p.status === "not_required").length,
+  };
+
+  // Status & focus filters
+  const filtered = inScope.filter((p) => {
+    if (filter.status && p.status !== filter.status) return false;
+    if (filter.focus === "actionable" && !p.actionable) return false;
+    if (filter.focus === "dates_changed" && p.datesChangedAt === null) return false;
     return true;
   });
 
@@ -505,7 +558,23 @@ export async function listPermitsHub(
     return score;
   };
 
+  const earliestDeadline = (g: PermitMarketGroup): string => {
+    let min = "9999-12-31";
+    for (const p of [...g.seasonPermits, ...g.eventPermits]) {
+      if (p.status === "open" && p.applyBy && p.applyBy < min) min = p.applyBy;
+      else if (p.status === "applied" && p.expectedDecisionOn && p.expectedDecisionOn < min)
+        min = p.expectedDecisionOn;
+    }
+    return min;
+  };
+
+  const sortMode = filter.sort ?? "urgency";
   const marketGroups = [...marketMap.values()].sort((a, b) => {
+    if (sortMode === "name") return a.presetName.localeCompare(b.presetName, "de");
+    if (sortMode === "deadline") {
+      const diff = earliestDeadline(a).localeCompare(earliestDeadline(b));
+      return diff !== 0 ? diff : a.presetName.localeCompare(b.presetName, "de");
+    }
     const diff = groupUrgency(b) - groupUrgency(a);
     return diff !== 0 ? diff : a.presetName.localeCompare(b.presetName, "de");
   });
@@ -1189,6 +1258,7 @@ export async function calendarItems(
     .select({
       id: permit.id,
       title: permit.title,
+      category: permit.category,
       status: permit.status,
       applyBy: permit.applyBy,
       marketName: eventPreset.name,
@@ -1219,6 +1289,7 @@ export async function calendarItems(
         href: `/genehmigungen?genehmigung=${r.id}`,
         tone,
         permitState: r.status,
+        permitCategory: r.category,
         permitStep: "apply",
       },
     ];

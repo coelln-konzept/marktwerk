@@ -79,7 +79,7 @@ export function EventChip({
         {/* In a narrow day column the name would break into fragments: the Kürzel stands in for it
             (name in the tooltip and for screen readers). */}
         <span className={cn("min-w-0", shortCode && "@max-[7rem]:sr-only")}>
-          <span className={cn(cancelled && "line-through")}>{name}</span>
+          <span className={cn("line-clamp-2", cancelled && "line-through")}>{name}</span>
         </span>
       </span>
       <span className="sr-only">

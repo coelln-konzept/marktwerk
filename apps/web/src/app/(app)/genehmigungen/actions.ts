@@ -203,3 +203,28 @@ export async function batchRestorePermitStatusAction(
     return handleError(error);
   }
 }
+
+/** Batch acknowledge date changes on multi-selected permits in the PermitMatrix. */
+export async function batchMarkPermitDatesNotifiedAction(
+  ids: string[],
+): Promise<ActionResult<{ updatedCount: number }>> {
+  await requirePermission("permit", "write");
+  const actor = await getActor();
+  const uniqueIds = [...new Set(ids)];
+  let updatedCount = 0;
+
+  try {
+    for (const id of uniqueIds) {
+      try {
+        await markPermitDatesNotified(actor, id);
+        updatedCount += 1;
+      } catch (err) {
+        if (!(err instanceof PermitInputError)) throw err;
+      }
+    }
+    if (updatedCount > 0) revalidatePermitViews();
+    return { ok: true, data: { updatedCount } };
+  } catch (error) {
+    return handleError(error);
+  }
+}

@@ -23,10 +23,14 @@ const cellOf = (container: HTMLElement, day: string) =>
  */
 export function MonthGridKeys({
   initial,
+  prevHref,
+  nextHref,
   children,
 }: {
   /** The day that takes Tab until another one was focused. */
   initial: string;
+  prevHref?: string;
+  nextHref?: string;
   children: React.ReactNode;
 }) {
   const router = useRouter();
@@ -104,9 +108,15 @@ export function MonthGridKeys({
     };
     const next = target[event.key];
     if (next) {
-      // Also at the edge of the grid: the arrows belong to the grid here, not to month paging.
       event.preventDefault();
-      cellOf(container, next)?.focus();
+      const dest = cellOf(container, next);
+      if (dest) {
+        dest.focus();
+      } else if ((event.key === "ArrowLeft" || event.key === "ArrowUp") && prevHref) {
+        router.push(prevHref as never, { scroll: false });
+      } else if ((event.key === "ArrowRight" || event.key === "ArrowDown") && nextHref) {
+        router.push(nextHref as never, { scroll: false });
+      }
       return;
     }
     if (event.key === "Enter") {

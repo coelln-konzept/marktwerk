@@ -115,6 +115,7 @@
       "title": "Titel",
       "description": "Beschreibung",
       "estimateMinutes": "Schätzung",
+      "category": "Kategorie",
       "dueOn": "Fälligkeit",
       "due": "Fällig",
       "estimate": "Geschätzt",
@@ -165,7 +166,7 @@
     "subtasks": "Unteraufgaben",
     "addSubtask": "Unteraufgabe hinzufügen",
     "addSubtaskButton": "Unteraufgabe anlegen",
-    "parentTask": "Unteraufgabe von <link>„{title}“</link>",
+    "parentTask": "← Zurück zur Hauptaufgabe: <link>{title}</link>",
     "subtask": {
       "progress": "{done}/{total} erledigt",
       "none": "Keine Unteraufgaben.",

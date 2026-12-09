@@ -1,17 +1,30 @@
 "use client";
 
-import { canMoveEvent, daysBetween, isoWeek } from "@marktwerk/core";
+import {
+  canMoveEvent,
+  daysBetween,
+  type HealthDimensions,
+  type HealthReason,
+  isoWeek,
+  overallHealth,
+  permitsReason,
+  tasksReason,
+} from "@marktwerk/core";
+import { Eye } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment } from "react";
 import type { TypeChoice } from "@/components/event-detail/basics-dialog";
 import { EventActions } from "@/components/event-detail/event-actions";
 import { EventStatusBadge } from "@/components/events/event-status";
+import type { HealthCounts } from "@/components/events/health-summary";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
+import { HealthShape } from "@/components/ui/health";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { LinkRow } from "@/components/ui/row-link";
 import { RowActions, rowFocus, TD, TGroup } from "@/components/ui/table";
 import { formatDateRangeYear, formatMonth } from "@/lib/format";
+import { maskHealth } from "@/lib/modules";
 import type { EventStatus } from "@/lib/status";
 import { hrefWith } from "@/lib/url";
 import { cn } from "@/lib/utils";
@@ -32,6 +45,9 @@ export type EventListRow = {
   venueId: string;
   venueName: string;
   eventTypeId: string;
+  health: HealthDimensions;
+  reasons: HealthCounts;
+  openTasks: number;
 };
 
 /**
@@ -60,6 +76,7 @@ export function EventRows({
   actions?: { canDelete: boolean; venues: VenueOption[]; types: TypeChoice[] };
 }) {
   const t = useTranslations("events");
+  const tHealth = useTranslations("health");
   const locale = useLocale();
   const columns = 7;
   let openMonth = "";
@@ -68,6 +85,24 @@ export function EventRows({
     const href = `${PATH}/${r.id}`;
     const peek = hrefWith(PATH, query, { vorschau: r.id, erzeugen: undefined });
     const month = r.startsOn.slice(0, 7);
+    const maskedHealth = maskHealth(r.health);
+    const overall = overallHealth(maskedHealth);
+    const reasonText = (reason: HealthReason | null) =>
+      reason && reason.key !== "ok"
+        ? tHealth(`reason.${reason.key}`, { count: reason.count ?? 0 })
+        : null;
+    const reasonList = [
+      reasonText(permitsReason(maskedHealth.permits, r.reasons.permitsMissing)),
+      reasonText(tasksReason(maskedHealth.tasks, r.reasons.tasksOverdue, r.reasons.tasksBlocked)),
+      maskedHealth.team === "warn" || maskedHealth.team === "critical"
+        ? tHealth("reason.team")
+        : null,
+      maskedHealth.money === "warn" || maskedHealth.money === "critical"
+        ? tHealth("reason.money")
+        : null,
+    ].filter((item): item is string => item !== null);
+    const healthLabel =
+      reasonList.length > 0 ? reasonList.join(" · ") : overall ? tHealth(overall) : "";
     const header =
       monthHeaders && month !== openMonth ? (
         <TGroup colSpan={columns}>
@@ -98,13 +133,14 @@ export function EventRows({
           <TD className="tabular whitespace-nowrap font-semibold max-sm:col-start-1 max-sm:row-start-2 max-sm:h-auto max-sm:p-0 max-sm:text-small">
             {formatDateRangeYear(r.startsOn, r.endsOn, locale, today)}
           </TD>
-          <TD className="max-sm:col-span-3 max-sm:col-start-1 max-sm:row-start-1 max-sm:h-auto max-sm:min-w-0 max-sm:p-0">
-            <span className="inline-flex items-center gap-2">
+          <TD className="max-w-[260px] max-sm:col-span-3 max-sm:col-start-1 max-sm:row-start-1 max-sm:h-auto max-sm:min-w-0 max-sm:max-w-none max-sm:p-0">
+            <span className="inline-flex max-w-full min-w-0 items-center gap-2">
               <MarketMarker color={r.color} typeKey={r.typeKey} shape="dot" />
               <Link
                 href={href as never}
                 tabIndex={-1}
-                className="whitespace-nowrap font-semibold text-accent-soft-foreground hover:underline max-sm:whitespace-normal"
+                title={r.name}
+                className="truncate font-semibold text-accent-soft-foreground hover:underline max-sm:whitespace-normal max-sm:overflow-visible"
               >
                 {r.name}
               </Link>
@@ -127,11 +163,35 @@ export function EventRows({
               <span className="truncate">{r.venueName}</span>
             </Link>
           </TD>
-          <TD className="max-sm:col-start-4 max-sm:row-start-1 max-sm:h-auto max-sm:p-0">
-            <EventStatusBadge status={r.status} />
+          <TD className="max-sm:col-start-4 max-sm:row-start-1 max-sm:h-auto max-sm:justify-self-end max-sm:p-0">
+            <span className="inline-flex items-center gap-2">
+              <EventStatusBadge status={r.status} />
+              {(overall === "warn" || overall === "critical") && (
+                <span
+                  title={healthLabel}
+                  className="inline-flex items-center gap-1 text-micro text-muted-foreground"
+                >
+                  <HealthShape level={overall} className="size-3" />
+                  <span className="sr-only">{healthLabel}</span>
+                </span>
+              )}
+            </span>
           </TD>
-          <TD className="w-12 max-sm:hidden">
-            <RowActions>
+          <TD className="w-20 max-sm:col-start-4 max-sm:row-start-2 max-sm:h-auto max-sm:w-auto max-sm:justify-self-end max-sm:p-0">
+            <RowActions className="inline-flex items-center justify-end gap-0.5">
+              <Link
+                href={peek as never}
+                scroll={false}
+                tabIndex={-1}
+                aria-label={t("preview", { name: r.name })}
+                title={t("preview", { name: r.name })}
+                className={cn(
+                  "grid size-7 place-items-center rounded-md text-foreground-2 hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring",
+                  vorschauId === r.id && "bg-selected text-foreground",
+                )}
+              >
+                <Eye aria-hidden className="size-4" />
+              </Link>
               {actions && (
                 <EventActions
                   eventId={r.id}
@@ -140,6 +200,7 @@ export function EventRows({
                   startsOn={r.startsOn}
                   canMove={canMoveEvent(r.status)}
                   canDelete={actions.canDelete}
+                  openTasks={r.openTasks}
                   venues={actions.venues}
                   types={actions.types}
                   basics={{

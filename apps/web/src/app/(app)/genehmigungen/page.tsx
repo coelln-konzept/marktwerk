@@ -27,6 +27,7 @@ import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { buttonVariants } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { DueBadge } from "@/components/ui/due-badge";
+import { LiveSearch } from "@/components/ui/live-search";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -37,9 +38,11 @@ import { getActor } from "@/server/actor";
 import { listContactOptions } from "@/server/queries/contacts";
 import {
   isPermitId,
+  listEventsForPermitDialog,
   listPermitsHub,
   type PermitListItem,
   type PermitMarketGroup,
+  type PermitsHubSort,
 } from "@/server/queries/permits";
 import { listActivePresetOptions } from "@/server/queries/presets";
 import { requirePermission } from "@/server/session";
@@ -95,7 +98,11 @@ function PermitRow({
     >
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <Link href={href as never} className="truncate font-medium hover:underline">
+          <Link
+            href={href as never}
+            scroll={false}
+            className="truncate font-medium hover:underline"
+          >
             {item.title}
           </Link>
           {item.scope === "event" &&
@@ -246,15 +253,20 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
   const selectedPresetParam = isPermitId(marketParam) ? marketParam : undefined;
   const drawerParam = param(sp.genehmigung);
   const drawerId = isPermitId(drawerParam) ? drawerParam : undefined;
+  const q = param(sp.q)?.trim() || undefined;
+  const sortParam = param(sp.sortierung);
+  const sort: PermitsHubSort =
+    sortParam === "faelligkeit" ? "deadline" : sortParam === "name" ? "name" : "urgency";
 
   // Fetch all markets for the current filters so the left rail always shows the full market list.
-  const [hub, markets, contacts] = await Promise.all([
-    listPermitsHub(actor, { season, category, status, focus, revealId: drawerId }, today),
+  const [hub, markets, contacts, eventOptions] = await Promise.all([
+    listPermitsHub(actor, { season, category, status, focus, revealId: drawerId, q, sort }, today),
     canWrite ? listActivePresetOptions() : Promise.resolve([]),
     canWrite ? listContactOptions() : Promise.resolve([]),
+    canWrite ? listEventsForPermitDialog(actor) : Promise.resolve([]),
   ]);
 
-  const chosenFilters = Boolean(category || status || focus || seasonParam);
+  const chosenFilters = Boolean(category || status || focus || seasonParam || q);
   if (hub.drawerHidden && !chosenFilters) {
     redirect(
       hrefWith(PATH, sp, {
@@ -328,7 +340,9 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
                 <NewPermitDialog
                   markets={markets}
                   contacts={contacts}
+                  events={eventOptions}
                   defaultSeason={defaultSeasonNumber}
+                  defaultPresetId={selectedGroup?.presetId}
                 />
               </>
             )}
@@ -367,6 +381,13 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
             </FilterChip>
           )}
           <FilterChip
+            href={hrefWith(PATH, sp, { status: "open", fokus: undefined })}
+            active={status === "open"}
+            count={hub.counts.open}
+          >
+            {t("statusOpen")}
+          </FilterChip>
+          <FilterChip
             href={hrefWith(PATH, sp, { status: "applied", fokus: undefined })}
             active={status === "applied"}
             count={hub.counts.applied}
@@ -380,6 +401,15 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
           >
             {tStatus("granted")}
           </FilterChip>
+          {hub.counts.notRequired > 0 && (
+            <FilterChip
+              href={hrefWith(PATH, sp, { status: "not_required", fokus: undefined })}
+              active={status === "not_required"}
+              count={hub.counts.notRequired}
+            >
+              {t("statusNotRequired")}
+            </FilterChip>
+          )}
         </nav>
 
         <form method="get" action={PATH} className="flex flex-wrap items-center gap-2 pb-2">
@@ -387,6 +417,15 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
           {status && <input type="hidden" name="status" value={status} />}
           {marketParam && <input type="hidden" name="markt" value={marketParam} />}
           {drawerId && <input type="hidden" name="genehmigung" value={drawerId} />}
+
+          <LiveSearch
+            defaultValue={q ?? ""}
+            submitForm
+            resetKeys={["genehmigung"]}
+            placeholder={t("searchPlaceholder")}
+            aria-label={t("searchLabel")}
+            className="min-h-8 w-52 py-1 text-small sm:w-60"
+          />
 
           <div className="inline-flex items-center gap-1.5 text-muted-foreground text-tiny">
             <label htmlFor="permits-season">{t("seasonLabel")}</label>
@@ -416,6 +455,20 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
               <option value="">{t("allCategories")}</option>
               <option value="city">{tCat("city")}</option>
               <option value="external">{tCat("external")}</option>
+            </AutoSubmitSelect>
+          </div>
+
+          <div className="inline-flex items-center gap-1.5 text-muted-foreground text-tiny">
+            <label htmlFor="permits-sort">{t("sortLabel")}</label>
+            <AutoSubmitSelect
+              id="permits-sort"
+              name="sortierung"
+              defaultValue={sortParam ?? "dringlichkeit"}
+              className="min-h-8 py-1 text-small"
+            >
+              <option value="dringlichkeit">{t("sortUrgency")}</option>
+              <option value="faelligkeit">{t("sortDeadline")}</option>
+              <option value="name">{t("sortName")}</option>
             </AutoSubmitSelect>
           </div>
         </form>
@@ -455,25 +508,31 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
           {/* Block 2: Master–Detail Split View for Markets */}
           {hasSplitContent && (
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[276px_minmax(0,1fr)]">
-              {/* Left Rail: Urgency-sorted Markets */}
+              {/* Left Rail: Markets */}
               <nav
                 aria-label={t("marketsRailTitle")}
-                className="overflow-hidden rounded-xl border bg-card lg:sticky lg:top-4"
+                className="flex flex-col overflow-hidden rounded-xl border bg-card lg:sticky lg:top-18 lg:max-h-[calc(100svh-5.5rem)]"
               >
-                <div className="flex items-center justify-between gap-2 border-b bg-surface-2/40 px-3.5 py-2.5 text-muted-foreground text-tiny">
+                <div className="flex shrink-0 items-center justify-between gap-2 border-b bg-surface-2/40 px-3.5 py-2.5 text-muted-foreground text-tiny">
                   <span className="font-semibold text-foreground-2">{t("marketsRailTitle")}</span>
                   <span className="tabular">
                     {t("marketsCount", { count: hub.marketGroups.length })}
                   </span>
                 </div>
-                <ul className="m-0 list-none divide-y p-0">
+                <ul className="m-0 max-h-60 list-none divide-y overflow-y-auto p-0 lg:max-h-none lg:flex-1">
                   {hub.marketGroups.map((group) => {
                     const active = selectedKey === group.presetId;
                     const allItems = [...group.seasonPermits, ...group.eventPermits];
                     return (
                       <li key={group.presetId}>
                         <Link
-                          href={hrefWith(PATH, sp, { markt: group.presetId }) as never}
+                          href={
+                            hrefWith(PATH, sp, {
+                              markt: group.presetId,
+                              genehmigung: undefined,
+                            }) as never
+                          }
+                          scroll={false}
                           aria-current={active ? "page" : undefined}
                           className={cn(
                             "flex items-center justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover",
@@ -515,7 +574,13 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
                   {hub.unassignedEventPermits.length > 0 && (
                     <li>
                       <Link
-                        href={hrefWith(PATH, sp, { markt: OTHER_KEY }) as never}
+                        href={
+                          hrefWith(PATH, sp, {
+                            markt: OTHER_KEY,
+                            genehmigung: undefined,
+                          }) as never
+                        }
+                        scroll={false}
                         aria-current={selectedKey === OTHER_KEY ? "page" : undefined}
                         className={cn(
                           "flex items-center justify-between gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover",

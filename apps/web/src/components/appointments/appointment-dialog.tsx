@@ -40,6 +40,15 @@ type ContactMode =
 
 const OWN_ADDRESS = "__own__";
 
+function suggestEndTime(startHm: string): string {
+  const m = /^(\d{2}):(\d{2})$/.exec(startHm);
+  if (!m) return "";
+  const h = Number(m[1]);
+  const mins = m[2];
+  if (h >= 23) return "23:59";
+  return `${String(h + 1).padStart(2, "0")}:${mins}`;
+}
+
 /**
  * "Besprechung anlegen / bearbeiten". Lives in the app layout and opens on `?neu=besprechung` (create; `datum=` pre-fills
  * the day) or `?neu=besprechung&bearbeiten=<id>` (edit), on any page. Closing removes these parameters again. The
@@ -58,7 +67,6 @@ export function AppointmentDialog() {
   const [loadFailed, setLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: a new request (or another Besprechung) reloads
   useEffect(() => {
     if (!requested) {
       setData(null);
@@ -165,6 +173,8 @@ function AppointmentForm({
   const [saveContact, setSaveContact] = useState(!existing?.contact || !!existing.contact.id);
   const [query, setQuery] = useState("");
   const [contactOpen, setContactOpen] = useState(false);
+  const [contactActiveIdx, setContactActiveIdx] = useState(0);
+  const contactBoxRef = useRef<HTMLFieldSetElement>(null);
   const [error, setError] = useState<{ code: string; field?: Field } | null>(
     notFound ? { code: "not_found" } : null,
   );
@@ -210,10 +220,27 @@ function AppointmentForm({
   function pick(option: ContactOption) {
     setContact({ mode: "saved", id: option.id, name: option.name, detail: tKind(option.kind) });
     setQuery("");
+    setContactOpen(false);
   }
+
+  useEffect(() => {
+    if (!contactOpen) return;
+    function onPointerDown(event: PointerEvent) {
+      if (event.target instanceof Node && !contactBoxRef.current?.contains(event.target)) {
+        setContactOpen(false);
+      }
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [contactOpen]);
 
   function submit() {
     setError(null);
+    if (!allDay && start.trim() === "") {
+      setError({ code: "start_required", field: "start" });
+      setFocusField("start");
+      return;
+    }
     const typed = contact.mode === "new";
     const draft = {
       title,
@@ -290,7 +317,6 @@ function AppointmentForm({
           onChange={(e) => setTitle(e.target.value)}
           aria-invalid={invalid("title")}
           aria-describedby={hint("title")}
-          // biome-ignore lint/a11y/noAutofocus: a dialog opened to type into
           autoFocus
         />
       </div>
@@ -331,7 +357,11 @@ function AppointmentForm({
               ref={refs.start}
               type="time"
               value={start}
-              onChange={(e) => setStart(e.target.value)}
+              onChange={(e) => {
+                const nextStart = e.target.value;
+                setStart(nextStart);
+                if (nextStart && !end) setEnd(suggestEndTime(nextStart));
+              }}
               className="tabular"
               aria-invalid={invalid("start")}
               aria-describedby={hint("start")}
@@ -413,7 +443,7 @@ function AppointmentForm({
         )}
       </div>
 
-      <fieldset className={`${group} min-w-0 border-0 p-0`}>
+      <fieldset ref={contactBoxRef} className={`${group} min-w-0 border-0 p-0`}>
         <legend className="mb-1.5 font-medium text-small">
           {t("contact")} <OptionalMark />
         </legend>
@@ -438,25 +468,56 @@ function AppointmentForm({
               aria-label={t("contactSearch")}
               placeholder={t("contactSearch")}
               value={query}
-              onFocus={() => setContactOpen(true)}
+              onFocus={() => {
+                setContactOpen(true);
+                setContactActiveIdx(0);
+              }}
               onChange={(e) => {
                 setQuery(e.target.value);
                 setContactOpen(true);
+                setContactActiveIdx(0);
+              }}
+              onKeyDown={(e) => {
+                const total = matches.length + 1;
+                if (e.key === "Escape" && contactOpen) {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  setContactOpen(false);
+                } else if (e.key === "ArrowDown" && contactOpen) {
+                  e.preventDefault();
+                  setContactActiveIdx((i) => (i + 1) % total);
+                } else if (e.key === "ArrowUp" && contactOpen) {
+                  e.preventDefault();
+                  setContactActiveIdx((i) => (i - 1 + total) % total);
+                } else if (e.key === "Enter" && contactOpen) {
+                  e.preventDefault();
+                  const picked = matches[contactActiveIdx];
+                  if (picked) {
+                    pick(picked);
+                  } else {
+                    setContact({ mode: "new" });
+                    setContactName(query.trim());
+                    setQuery("");
+                    setContactOpen(false);
+                  }
+                }
               }}
               aria-invalid={invalid("contact")}
               aria-describedby={hint("contact")}
             />
-            {(contactOpen || query.trim() !== "") && (
+            {contactOpen && (
               <ul className="flex flex-col rounded-lg border">
-                {matches.map((option) => (
+                {matches.map((option, idx) => (
                   <li key={option.id}>
                     <button
                       type="button"
-                      className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-3 px-3 py-1 text-left hover:bg-hover"
-                      onClick={() => {
-                        pick(option);
-                        setContactOpen(false);
-                      }}
+                      className={
+                        idx === contactActiveIdx
+                          ? "flex min-h-9 w-full cursor-pointer items-center justify-between gap-3 bg-selected px-3 py-1 text-left"
+                          : "flex min-h-9 w-full cursor-pointer items-center justify-between gap-3 px-3 py-1 text-left hover:bg-hover"
+                      }
+                      onMouseEnter={() => setContactActiveIdx(idx)}
+                      onClick={() => pick(option)}
                     >
                       <span className="truncate">{option.name}</span>
                       <span className="shrink-0 text-muted-foreground text-tiny">
@@ -471,7 +532,12 @@ function AppointmentForm({
                 <li className="border-border-subtle border-t first:border-t-0">
                   <button
                     type="button"
-                    className="flex min-h-9 w-full cursor-pointer items-center px-3 py-1 text-left font-medium text-accent-soft-foreground hover:bg-hover"
+                    className={
+                      contactActiveIdx === matches.length
+                        ? "flex min-h-9 w-full cursor-pointer items-center bg-selected px-3 py-1 text-left font-medium text-accent-soft-foreground"
+                        : "flex min-h-9 w-full cursor-pointer items-center px-3 py-1 text-left font-medium text-accent-soft-foreground hover:bg-hover"
+                    }
+                    onMouseEnter={() => setContactActiveIdx(matches.length)}
                     onClick={() => {
                       setContact({ mode: "new" });
                       setContactName(query.trim());

@@ -3,6 +3,7 @@
 import { Check, Copy } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 
 /**
@@ -11,6 +12,7 @@ import { Button } from "@/components/ui/button";
  */
 export function CopyDatesButton({ text }: { text: string }) {
   const t = useTranslations("permitDrawer");
+  const { showError } = useShell();
   const [copied, setCopied] = useState(false);
 
   if (!text) return null;
@@ -23,7 +25,7 @@ export function CopyDatesButton({ text }: { text: string }) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Clipboard API unavailable
+      showError(t("copyFailed"));
     }
   }
 

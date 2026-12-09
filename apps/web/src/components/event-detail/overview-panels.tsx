@@ -419,30 +419,40 @@ function Disclosure({
   id,
   title,
   summary,
+  action,
   children,
 }: {
   id: string;
   title: string;
   summary: string;
+  action?: React.ReactNode;
   children: React.ReactNode;
 }) {
   return (
     <Panel aria-labelledby={id}>
-      <details className="group">
-        <summary className="flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden">
-          <ChevronRight
-            aria-hidden
-            className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
-          />
-          <h2 id={id} className="font-semibold text-[15px]">
-            {title}
-          </h2>
-          <span className="min-w-0 flex-1 truncate text-muted-foreground text-small group-open:hidden">
-            {summary}
-          </span>
-        </summary>
-        <div className="border-border-subtle border-t">{children}</div>
-      </details>
+      <div className="relative flex flex-col">
+        <details className="group">
+          <summary
+            className={cn(
+              "flex min-h-12 cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-0.5 px-4 py-2 focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 [&::-webkit-details-marker]:hidden",
+              action && "pr-32",
+            )}
+          >
+            <ChevronRight
+              aria-hidden
+              className="size-4 shrink-0 text-muted-foreground transition-transform group-open:rotate-90"
+            />
+            <h2 id={id} className="font-semibold text-[15px]">
+              {title}
+            </h2>
+            <span className="min-w-0 flex-1 truncate text-muted-foreground text-small group-open:hidden">
+              {summary}
+            </span>
+          </summary>
+          <div className="border-border-subtle border-t">{children}</div>
+        </details>
+        {action && <div className="absolute top-2 right-3">{action}</div>}
+      </div>
     </Panel>
   );
 }
@@ -469,31 +479,36 @@ export async function FactsPanel({ event, canWrite }: { event: EventDetail; canW
   const address = [venue.street, [venue.postalCode, venue.city].filter(Boolean).join(" ")]
     .filter(Boolean)
     .join(", ");
+  const showPricing = isModuleVisible("finance") || isModuleVisible("booking");
+  const hours = formatVisitorHours(event.schedule, tSchedule);
+  const summary = showPricing
+    ? t("summary", {
+        venue: venue.name,
+        hours,
+        price: formatMoney(event.pricePerMCents, locale),
+      })
+    : `${venue.name} · ${hours}`;
   return (
     <Disclosure
       id="facts-title"
       title={t("title")}
-      summary={t("summary", {
-        venue: venue.name,
-        hours: formatVisitorHours(event.schedule, tSchedule),
-        price: formatMoney(event.pricePerMCents, locale),
-      })}
+      summary={summary}
+      action={
+        canWrite ? (
+          <FactsDialog
+            eventId={event.id}
+            durationDays={daysBetween(event.startsOn, event.endsOn) + 1}
+            happening={isHappening(event, businessDate())}
+            facts={{
+              schedule: event.schedule,
+              pricePerMCents: event.pricePerMCents,
+              bookingFeeCents: event.bookingFeeCents,
+            }}
+          />
+        ) : undefined
+      }
     >
       <PanelBody>
-        {canWrite && (
-          <div className="mb-3 flex justify-end">
-            <FactsDialog
-              eventId={event.id}
-              durationDays={daysBetween(event.startsOn, event.endsOn) + 1}
-              happening={isHappening(event, businessDate())}
-              facts={{
-                schedule: event.schedule,
-                pricePerMCents: event.pricePerMCents,
-                bookingFeeCents: event.bookingFeeCents,
-              }}
-            />
-          </div>
-        )}
         <dl>
           <Fact label={t("venue")}>
             <Link
@@ -523,14 +538,18 @@ export async function FactsPanel({ event, canWrite }: { event: EventDetail; canW
               endsOn={event.endsOn}
             />
           </Fact>
-          <Fact label={t("price")}>
-            <span className="tabular">
-              {t("pricePerM", { price: formatMoney(event.pricePerMCents, locale) })}
-            </span>
-          </Fact>
-          <Fact label={t("fee")}>
-            <span className="tabular">{formatMoney(event.bookingFeeCents, locale)}</span>
-          </Fact>
+          {showPricing && (
+            <>
+              <Fact label={t("price")}>
+                <span className="tabular">
+                  {t("pricePerM", { price: formatMoney(event.pricePerMCents, locale) })}
+                </span>
+              </Fact>
+              <Fact label={t("fee")}>
+                <span className="tabular">{formatMoney(event.bookingFeeCents, locale)}</span>
+              </Fact>
+            </>
+          )}
           {event.status === "cancelled" && event.cancelledReason && (
             <Fact label={t("cancelledReason")}>{event.cancelledReason}</Fact>
           )}

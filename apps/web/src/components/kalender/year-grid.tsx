@@ -127,6 +127,8 @@ export function YearGrid({
   );
 }
 
+const MAX_YEAR_DOTS = 3;
+
 function DayCell({
   day,
   today,
@@ -144,6 +146,15 @@ function DayCell({
   const holidayTitle = holiday
     ? [holiday.name, holiday.quiet].filter(Boolean).join(" · ")
     : undefined;
+  const visibleDots = dots.slice(0, MAX_YEAR_DOTS);
+  const extraCount = dots.length - visibleDots.length;
+  const extraTitle =
+    extraCount > 0
+      ? dots
+          .slice(MAX_YEAR_DOTS)
+          .map((d) => d.label)
+          .join(" · ")
+      : undefined;
   return (
     <td
       className={cn(
@@ -177,9 +188,17 @@ function DayCell({
             </span>
           )}
         </span>
-        {dots.map((dot) => (
+        {visibleDots.map((dot) => (
           <YearDot key={dot.key} dot={dot} />
         ))}
+        {extraCount > 0 && (
+          <span
+            title={extraTitle}
+            className="tabular font-semibold text-[9.5px] text-muted-foreground leading-none print:text-[5.5pt]"
+          >
+            +{extraCount}
+          </span>
+        )}
       </div>
     </td>
   );

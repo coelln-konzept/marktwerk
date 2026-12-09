@@ -194,6 +194,7 @@ export function Drawer({
   titleExtra,
   badges,
   closeHref,
+  recordKey,
   children,
   header,
 }: {
@@ -202,6 +203,8 @@ export function Drawer({
   titleExtra?: React.ReactNode;
   badges?: React.ReactNode;
   closeHref: string;
+  /** Stable identifier for the record shown, so switching records resets focus even if closeHref stays constant. */
+  recordKey?: string;
   children: React.ReactNode;
   /** Extra controls under the title (status control). */
   header?: React.ReactNode;
@@ -214,7 +217,7 @@ export function Drawer({
   const titleRef = useRef<HTMLHeadingElement>(null);
   useDrawerTitle(titleRef);
   // The close URL changes with the record the drawer shows, so focus returns to × for each one.
-  useDrawerFocus(closeRef, closeHref, closeHref);
+  useDrawerFocus(closeRef, closeHref, recordKey ?? closeHref);
   useOutsideClose(panelRef, closeHref);
 
   useEffect(() => {
@@ -233,7 +236,7 @@ export function Drawer({
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}
-      className="fixed inset-y-0 right-0 z-30 flex w-full flex-col border-l bg-popover shadow-overlay sm:w-[min(540px,100%)]"
+      className="fixed inset-y-0 right-0 z-30 flex w-full flex-col border-l bg-popover shadow-overlay motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4 motion-safe:duration-150 sm:w-[min(540px,100%)]"
     >
       <header className="flex flex-col gap-2 border-border-subtle border-b px-5 py-4">
         <div className="flex items-center justify-between gap-2">

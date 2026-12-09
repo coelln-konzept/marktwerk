@@ -28,6 +28,9 @@ export default async function NewEventPage({ searchParams }: PageProps<"/veranst
   ]);
   const venueId = param(sp.ort);
   const startsOn = param(sp.datum);
+  const zurueck = param(sp.zurueck);
+  const backHref =
+    zurueck?.startsWith("/") && !zurueck.startsWith("//") ? zurueck : "/veranstaltungen";
 
   return (
     <Page crumbs={[{ label: tNav("events"), href: "/veranstaltungen" }, { label: t("title") }]}>
@@ -36,6 +39,7 @@ export default async function NewEventPage({ searchParams }: PageProps<"/veranst
         types={types}
         venues={venues}
         start={start}
+        backHref={backHref}
         initial={{
           venueId: venues.some((v) => v.id === venueId) ? venueId : undefined,
           startsOn: startsOn && isIsoDate(startsOn) ? startsOn : undefined,

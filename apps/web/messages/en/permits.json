@@ -23,6 +23,18 @@
     "settingsLink": "Templates & Defaults",
     "seasonLabel": "Season",
     "allSeasons": "All seasons",
+    "sortLabel": "Sort",
+    "sortUrgency": "Urgency",
+    "sortDeadline": "Deadline",
+    "sortName": "Market A–Z",
+    "searchPlaceholder": "Permit, authority, reference no. …",
+    "searchLabel": "Search permits",
+    "statusOpen": "Open",
+    "statusNotRequired": "Not required",
+    "batchMarkNotified": "Authority notified",
+    "batchMarkNotRequired": "Not required",
+    "batchNotifiedToast": "{count, plural, one {Marked date change notified for # permit} other {Marked date change notified for # permits}}",
+    "batchSelectCell": "Select {title}",
     "focusLabel": "Status",
     "focusAll": "All",
     "focusActionable": "Needs action",
@@ -97,6 +109,9 @@
     "noCoveredEvents": "No dates planned for this season yet.",
     "copyDates": "Copy dates",
     "datesCopied": "Copied",
+    "copyFailed": "Could not copy to clipboard.",
+    "withDetails": "With details …",
+    "emailAuthority": "Email {name}",
     "documents": "Documents",
     "uploadDocument": "Upload document",
     "payables": "Linked payables",
@@ -154,6 +169,9 @@
     "category": "Category",
     "season": "Season",
     "market": "Market",
+    "event": "Date",
+    "selectAll": "All",
+    "selectNone": "None",
     "coveredMarkets": "Covered markets",
     "contact": "Authority / Provider",
     "applyBy": "Apply / Order by",
@@ -172,7 +190,13 @@
     "addForEvent": "Add for this date",
     "configureMarket": "Market blueprints",
     "empty": "No permits for this date yet",
-    "emptyHint": "Configure blueprints on the market or add a permit for this single date."
+    "emptyHint": "Configure blueprints on the market or add a permit for this single date.",
+    "filter": {
+      "all": "All",
+      "open": "Open",
+      "applied": "Applied",
+      "granted": "Granted"
+    }
   },
   "marketBlueprints": {
     "title": "Permits & Bookings for this market",
@@ -208,8 +232,11 @@
       "category": "Category",
       "leadTimeDays": "Lead time (days)",
       "applyByMd": "Fixed month-day (optional)",
-      "contact": "Default contact"
-    }
+      "contact": "Default contact",
+      "notes": "Notes"
+    },
+    "addFromStarter": "From starter list",
+    "starterAddedToast": "Added “{title}”"
   },
   "permitSettings": {
     "title": "Permits & Bookings",
@@ -223,7 +250,11 @@
     "bundleTitlePlaceholder": "e.g. Toilets, Event liability insurance",
     "save": "Save",
     "cancel": "Cancel",
+    "edit": "Edit",
+    "remove": "Remove",
     "savedToast": "Saved",
+    "removedToast": "Template removed",
+    "errorGeneric": "Action failed",
     "scopes": {
       "per_season": "Per season",
       "per_event": "Per date"
@@ -240,8 +271,11 @@
       "scope": "Cadence",
       "defaultFor": "Pre-selection",
       "leadTimeDays": "Lead time",
+      "applyByMd": "Fixed month-day (optional)",
+      "applyByMdPlaceholder": "DD.MM. (e.g. 30.11.)",
       "contact": "Provider / Authority",
-      "markets": "Covered markets"
+      "markets": "Covered markets",
+      "notes": "Notes"
     }
   }
 }

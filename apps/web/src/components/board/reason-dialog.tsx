@@ -58,6 +58,8 @@ export function ReasonDialog({
           </Label>
           <textarea
             id="task-reason"
+            // biome-ignore lint/a11y/noAutofocus: opening the reason dialog focuses the sole reason field immediately
+            autoFocus
             rows={3}
             maxLength={500}
             value={reason}

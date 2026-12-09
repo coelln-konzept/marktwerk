@@ -268,8 +268,23 @@ export function BasicsDialog({
                 ))}
                 {check?.venueConflicts.map((v) => (
                   <li key={v.id} className="flex items-center gap-1.5 text-status-critical">
-                    <XCircle aria-hidden className="size-3.5" />
-                    {tWarn("venue", { name: v.name })}
+                    <XCircle aria-hidden className="size-3.5 shrink-0" />
+                    <span>
+                      {tWarn.rich("venue", {
+                        name: v.name,
+                        date: formatDateWithWeekday(v.startsOn, locale),
+                        link: (chunks) => (
+                          <a
+                            href={`/veranstaltungen/${v.id}`}
+                            target="_blank"
+                            rel="noopener"
+                            className="underline underline-offset-2 hover:text-foreground"
+                          >
+                            {chunks}
+                          </a>
+                        ),
+                      })}
+                    </span>
                   </li>
                 ))}
                 {hints === 0 && <li className="text-status-ok">✓ {tWarn("none")}</li>}

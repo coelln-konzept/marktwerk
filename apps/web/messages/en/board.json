@@ -32,7 +32,18 @@
       "unassigned": "Unassigned",
       "category": "Category",
       "allCategories": "All categories",
-      "button": "Filter"
+      "button": "Filter",
+      "search": "Search tasks …",
+      "status": "Status",
+      "statusAll": "All",
+      "statusOpen": "Open",
+      "statusOverdue": "Overdue",
+      "statusWaiting": "Waiting",
+      "statusBlocked": "Blocked",
+      "statusDone": "Done",
+      "sort": "Sort by",
+      "sortPhase": "Market phase",
+      "sortDue": "Due date"
     },
     "tabs": {
       "label": "Tasks",
@@ -270,7 +281,27 @@
       "from": "from {date}",
       "today": "today",
       "tomorrow": "tomorrow",
-      "inDays": "in {days} days"
+      "inDays": "in {days} days",
+      "cols": {
+        "task": "Task",
+        "category": "Category",
+        "status": "Due / Status",
+        "due": "Date"
+      },
+      "bulk": {
+        "selected": "{count, plural, one {# selected} other {# selected}}",
+        "selectAll": "Select all visible",
+        "selectRow": "Select “{title}”",
+        "markDone": "Done",
+        "snoozeTomorrow": "Tomorrow",
+        "snoozeNextWeek": "Next week",
+        "changeCategory": "Change category",
+        "clear": "Clear selection",
+        "doneToast": "{count, plural, one {# task marked done} other {# tasks marked done}}",
+        "snoozeToast": "{count, plural, one {# task snoozed} other {# tasks snoozed}}",
+        "categoryToast": "Category updated for {count, plural, one {# task} other {# tasks}}",
+        "partialError": "{updated} updated, {failed} failed"
+      }
     },
     "nest": {
       "menuNest": "Subtask of …",

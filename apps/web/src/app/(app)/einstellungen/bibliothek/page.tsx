@@ -48,7 +48,7 @@ import { listContactOptions } from "@/server/queries/contacts";
 import { listMarketColorUsage } from "@/server/queries/market-colors";
 import { listShortCodeMarkets } from "@/server/queries/market-short-codes";
 import { listNextTimeNotes } from "@/server/queries/next-time-notes";
-import { listMarketBlueprints } from "@/server/queries/permits";
+import { listMarketBlueprints, listPermitStarterItems } from "@/server/queries/permits";
 import {
   getPresetForEdit,
   getPresetFormOptions,
@@ -150,6 +150,7 @@ export default async function LibraryPage({
     taskTemplates,
     blueprints,
     permitContacts,
+    permitStarters,
   ] = activePreset
     ? await Promise.all([
         activeTab === "stammdaten"
@@ -175,8 +176,11 @@ export default async function LibraryPage({
         activeTab === "genehmigungen" && canWritePermits
           ? listContactOptions()
           : Promise.resolve([]),
+        activeTab === "genehmigungen" && canWritePermits
+          ? listPermitStarterItems()
+          : Promise.resolve([]),
       ])
-    : [null, {} as Record<string, string[]>, [], null, { own: null, shared: [] }, [], []];
+    : [null, {} as Record<string, string[]>, [], null, { own: null, shared: [] }, [], [], []];
 
   const otherMarkets = activePreset
     ? allShortCodeMarkets.filter((m) => m.id !== activePreset.id)
@@ -628,6 +632,7 @@ export default async function LibraryPage({
                   presetId={activePreset.id}
                   rows={blueprints}
                   contacts={permitContacts}
+                  starterItems={permitStarters}
                   canWrite={canWritePermits}
                   canDelete={canDeletePermits}
                 />
