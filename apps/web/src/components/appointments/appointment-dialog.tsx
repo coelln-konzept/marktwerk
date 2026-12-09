@@ -241,6 +241,12 @@ function AppointmentForm({
       setFocusField("start");
       return;
     }
+    // Times are "HH:MM", so a string comparison orders them; the server checks the same (end_before_start).
+    if (!allDay && end.trim() !== "" && end <= start) {
+      setError({ code: "end_before_start", field: "end" });
+      setFocusField("end");
+      return;
+    }
     const typed = contact.mode === "new";
     const draft = {
       title,
