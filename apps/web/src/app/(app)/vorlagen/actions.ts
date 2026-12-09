@@ -33,18 +33,21 @@ export async function createPresetAction(
   }
 }
 
-/** "Vorlage bearbeiten": `expectedUpdatedAt` is the version the form was loaded with. */
+/**
+ * "Vorlage bearbeiten": `expectedUpdatedAt` is the version the form was loaded with. Returns the saved
+ * version, so a form that stays open after saving checks the next save against it.
+ */
 export async function updatePresetAction(
   id: string,
   input: PresetInput,
   expectedUpdatedAt: string,
-): Promise<PresetActionResult<{ changed: boolean }>> {
+): Promise<PresetActionResult<{ changed: boolean; updatedAt: string }>> {
   await requirePermission("template", "write");
   const actor = await getActor();
   try {
-    const { changed } = await updatePreset(actor, id, input, expectedUpdatedAt);
+    const { changed, updatedAt } = await updatePreset(actor, id, input, expectedUpdatedAt);
     refresh();
-    return { ok: true, data: { changed } };
+    return { ok: true, data: { changed, updatedAt: updatedAt.toISOString() } };
   } catch (error) {
     if (error instanceof PresetInputError) {
       // Somebody else saved first or the preset is gone: show the current state next time.

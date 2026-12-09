@@ -19,6 +19,7 @@ import {
   scheduleDraftIssues,
   toScheduleDraft,
 } from "@/components/schedule/schedule-editor";
+import { UnsavedBar, useUnsavedGuard } from "@/components/settings/unsaved-guard";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -59,18 +60,7 @@ export type PresetFormValues = PresetInput;
 
 type Errors = Record<string, string>;
 
-/**
- * "Neue Vorlage" / "Vorlage bearbeiten": one page (a preset has more than eight fields). Typed values
- * are checked here with the same rules the server uses; the server's answer is shown next to the field
- * it names. Nothing is cleared on errors. Saving goes back to the list with the Vorschau open.
- */
-export function PresetForm({
-  edit,
-  initial,
-  options,
-  colorUsage,
-  otherMarkets = [],
-}: {
+type PresetFormProps = {
   /** Set when editing: the preset and its `updated_at` (ISO) as loaded, for the concurrency check. */
   edit?: { id: string; updatedAt: string };
   initial: PresetFormValues;
@@ -82,7 +72,37 @@ export function PresetForm({
    * same one the Kalender shows) and the "already taken" check among the active ones.
    */
   otherMarkets?: { id: string; name: string; shortCode: string | null; active: boolean }[];
-}) {
+  /**
+   * Inside Einstellungen → Bibliothek (the market's Stammdaten tab): saving stays on the page (search,
+   * Art filter and tab are kept) and "Verwerfen" puts the saved values back instead of leaving.
+   */
+  embedded?: boolean;
+};
+
+/**
+ * "Neue Vorlage" / "Vorlage bearbeiten": one page (a preset has more than eight fields). Typed values
+ * are checked here with the same rules the server uses; the server's answer is shown next to the field
+ * it names. Nothing is cleared on errors. Standalone, saving goes to the market in the Bibliothek;
+ * `embedded`, it saves in place. Leaving with unsaved changes (a link, another market in the list) asks
+ * first (UX-002).
+ */
+export function PresetForm(props: PresetFormProps) {
+  // "Verwerfen" in the embedded form starts the fields over from the values the page has now.
+  const [resetCount, setResetCount] = useState(0);
+  return (
+    <PresetFormFields key={resetCount} {...props} onDiscard={() => setResetCount((n) => n + 1)} />
+  );
+}
+
+function PresetFormFields({
+  edit,
+  initial,
+  options,
+  colorUsage,
+  otherMarkets = [],
+  embedded = false,
+  onDiscard,
+}: PresetFormProps & { onDiscard: () => void }) {
   const t = useTranslations("templates.form");
   const tErrors = useTranslations("errors");
   const locale = useLocale();
@@ -116,6 +136,28 @@ export function PresetForm({
   const latestUpdatedAt = useRef(edit?.updatedAt);
   latestUpdatedAt.current = edit?.updatedAt;
   const loadedUpdatedAt = useRef(edit?.updatedAt);
+
+  /** Everything typed, to tell whether there is something to lose. */
+  const snapshot = JSON.stringify([
+    name,
+    typeId,
+    venueId,
+    duration,
+    publicTitle,
+    publicText,
+    fromScheduleDraft(schedule),
+    price,
+    fee,
+    rhythm,
+    Object.entries(duties).filter(([, id]) => id !== ""),
+    active,
+    color,
+    shortCode,
+  ]);
+  /** The snapshot as loaded or last saved. */
+  const [savedSnapshot, setSavedSnapshot] = useState(snapshot);
+  const dirty = snapshot !== savedSnapshot;
+  const guard = useUnsavedGuard(dirty && !pending);
 
   /** The Kürzel the market gets from its name while the field is empty (as the Kalender would show it). */
   const selfId = edit?.id ?? "";
@@ -220,6 +262,7 @@ export function PresetForm({
       return;
     }
     setErrors({});
+    const sent = snapshot;
     startTransition(async () => {
       const expected = (overwrite ? latestUpdatedAt.current : loadedUpdatedAt.current) ?? "";
       const result = edit
@@ -242,7 +285,16 @@ export function PresetForm({
       const id = edit ? edit.id : (result.data as { id: string }).id;
       const changed = edit ? (result.data as { changed: boolean }).changed : true;
       showToast({ message: changed ? t(edit ? "saved" : "created") : t("unchanged") });
-      router.push(`/vorlagen?vorschau=${id}` as never);
+      setConflict(false);
+      setSavedSnapshot(sent);
+      if (edit && embedded) {
+        // Saved in place: the next save checks against this version (the action refreshed the page).
+        const { updatedAt } = result.data as { updatedAt: string };
+        loadedUpdatedAt.current = updatedAt;
+        latestUpdatedAt.current = updatedAt;
+        return;
+      }
+      router.push(`/einstellungen/bibliothek?markt=${id}` as never);
     });
   }
 
@@ -570,18 +622,47 @@ export function PresetForm({
 
       {/* Sticky: the form is about 2500 px long, Speichern and the error count stay in reach. */}
       <div className="sticky bottom-3 z-10 flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card px-4 py-3">
-        <p role="alert" className="m-0 text-small text-status-critical">
-          {errorCount > 0 ? t("errors.summary", { count: errorCount }) : null}
-        </p>
+        <div className="flex flex-wrap items-center gap-3">
+          <p role="alert" className="m-0 text-small text-status-critical">
+            {errorCount > 0 ? t("errors.summary", { count: errorCount }) : null}
+          </p>
+          {dirty && errorCount === 0 && (
+            <span className="text-small text-status-warn">{t("unsaved.notice")}</span>
+          )}
+        </div>
         <div className="flex flex-wrap justify-end gap-2">
-          <Button disabled={pending} onClick={() => router.push("/vorlagen" as never)}>
-            {t("cancel")}
-          </Button>
+          {embedded ? (
+            <Button disabled={pending || !dirty} onClick={onDiscard}>
+              {t("discard")}
+            </Button>
+          ) : (
+            <Button
+              disabled={pending}
+              onClick={() =>
+                router.push(
+                  (edit
+                    ? `/einstellungen/bibliothek?markt=${edit.id}`
+                    : "/einstellungen/bibliothek") as never,
+                )
+              }
+            >
+              {t("cancel")}
+            </Button>
+          )}
           <Button type="submit" variant="default" aria-busy={pending} disabled={pending}>
             {t(editing ? "save" : "create")}
           </Button>
         </div>
       </div>
+      {guard.pendingHref && (
+        <UnsavedBar
+          href={guard.pendingHref}
+          message={t("unsaved.leave")}
+          discardLabel={t("unsaved.discard")}
+          keepLabel={t("unsaved.keepEditing")}
+          onKeep={guard.clear}
+        />
+      )}
     </form>
   );
 }

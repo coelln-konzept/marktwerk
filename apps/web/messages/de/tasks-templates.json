@@ -125,7 +125,18 @@
       "add": "Aufgabe in „{phase}“ hinzufügen",
       "inherited": "wie Hauptaufgabe",
       "permit": "Genehmigung: {type}",
-      "onlyPermits": "Nur Aufgaben mit Genehmigung ({count})"
+      "filter": {
+        "label": "Aufgaben filtern",
+        "search": "Aufgabe suchen",
+        "category": "Kategorie",
+        "role": "Rolle",
+        "allCategories": "Alle Kategorien",
+        "allRoles": "Alle Rollen",
+        "noRole": "Ohne Rolle",
+        "count": "{shown} von {total} Aufgaben",
+        "reset": "Filter zurücksetzen",
+        "noMatch": "Keine Aufgabe passt zum Filter."
+      }
     },
     "menu": {
       "edit": "Bearbeiten",
@@ -222,6 +233,11 @@
         "ownDue": "fällig {text}",
         "saveFirst": "Bitte erst speichern oder abbrechen: Die Änderungen an dieser Aufgabe gingen sonst verloren.",
         "newItemHint": "Unteraufgaben kannst du anlegen, sobald die Aufgabe hinzugefügt ist."
+      },
+      "unsaved": {
+        "message": "Deine Änderungen an dieser Aufgabe sind noch nicht gespeichert.",
+        "discard": "Verwerfen",
+        "keep": "Weiter bearbeiten"
       }
     },
     "links": {
@@ -499,7 +515,12 @@
         "not_applicable": "Eine der gewählten Vorlagen hat sich inzwischen geändert. Die Seite wurde aktualisiert, es wurde nichts geändert.",
         "invalid_input": "Die Auswahl ist ungültig.",
         "draft_exists": "Eine der gewählten Vorlagen hat einen offenen Entwurf."
-      }
+      },
+      "search": "Vorlage oder Markt suchen",
+      "listCount": "{shown} von {total} angezeigt",
+      "selectAll": "Alle {count} wählbaren wählen",
+      "clear": "Auswahl aufheben",
+      "noMatch": "Nichts passt zur Suche."
     },
     "archive": {
       "button": "Entfernen",

@@ -28,6 +28,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DiscardBar, useBeforeUnload } from "@/components/ui/leave-guard";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateWithWeekday } from "@/lib/format";
@@ -255,6 +256,8 @@ export function ItemDrawer({
         ? t(`errors.${code}` as never)
         : t("errors.generic");
   const close = () => router.replace(closeHref as never, { scroll: false });
+  /** "Ungespeicherte Änderungen – Verwerfen / Weiter bearbeiten" after Esc, ×, the backdrop or Abbrechen. */
+  const [confirmClose, setConfirmClose] = useState(false);
 
   const anchorOptions = [...new Set([...STANDARD_ANCHOR_KEYS, ...extraAnchors, form.anchorKey])];
   const anchorName = (key: string) =>
@@ -270,6 +273,14 @@ export function ItemDrawer({
       : issues.find((i) => i.field === "offsetDays" && i.code === "invalid_offset");
   const dirty =
     editable && JSON.stringify(fields) !== JSON.stringify(toFields(initialForm(item, newPhase)));
+  useBeforeUnload(dirty && !pending);
+
+  /** Closing with typed changes asks first (UX-002: nothing saved yet, so nothing to undo). */
+  function requestClose() {
+    if (pending) return;
+    if (dirty) setConfirmClose(true);
+    else close();
+  }
 
   /** Going to another row (a child, the parent) would drop the typed changes: ask to save first. */
   function guard(event: MouseEvent) {
@@ -430,7 +441,7 @@ export function ItemDrawer({
         : undefined;
 
   return (
-    <Dialog.Root open onOpenChange={(open) => !open && !pending && close()}>
+    <Dialog.Root open onOpenChange={(open) => !open && requestClose()}>
       <Dialog.Portal>
         <Dialog.Backdrop className="fixed inset-0 z-40 bg-scrim" />
         <Dialog.Popup className="fixed inset-y-0 right-0 z-40 flex w-[min(540px,100%)] flex-col border-l bg-card shadow-overlay outline-hidden">
@@ -827,12 +838,23 @@ export function ItemDrawer({
               )}
             </div>
 
+            {confirmClose && dirty && (
+              <div className="border-border-subtle border-t px-5 pt-3">
+                <DiscardBar
+                  message={t("drawer.unsaved.message")}
+                  discardLabel={t("drawer.unsaved.discard")}
+                  keepLabel={t("drawer.unsaved.keep")}
+                  onDiscard={close}
+                  onKeep={() => setConfirmClose(false)}
+                />
+              </div>
+            )}
             <footer className="flex items-center justify-between gap-2 border-border-subtle border-t px-5 py-3">
               <span className="text-muted-foreground text-tiny">
                 {!editable ? t("drawer.readOnly") : null}
               </span>
               <span className="flex gap-2">
-                <Button disabled={pending} onClick={close}>
+                <Button disabled={pending} onClick={requestClose}>
                   {editable ? t("drawer.cancel") : t("drawer.close")}
                 </Button>
                 {editable && (

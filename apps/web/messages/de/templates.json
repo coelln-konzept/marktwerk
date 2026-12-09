@@ -151,6 +151,13 @@
       "tasksOwn": "Eigene Aufgabenvorlage",
       "schedule": {
         "title": "Zeitplan"
+      },
+      "discard": "Änderungen verwerfen",
+      "unsaved": {
+        "notice": "Ungespeicherte Änderungen",
+        "leave": "Deine Änderungen an diesem Markt sind noch nicht gespeichert.",
+        "discard": "Verwerfen",
+        "keepEditing": "Weiter bearbeiten"
       }
     },
     "archive": {
@@ -202,7 +209,6 @@
       "searchLabel": "Märkte durchsuchen",
       "search": "Name, Kürzel, Ort oder Art",
       "searchResult": "{count, plural, one {# Treffer} other {# Treffer}} für „{query}“",
-      "resetSearch": "Suche zurücksetzen",
       "emptySearch": "Kein Markt passt zu dieser Suche.",
       "tplEdit": "Vorlage bearbeiten",
       "tplView": "Vorlage ansehen",
@@ -210,12 +216,18 @@
         "stammdaten": "Stammdaten & Ort",
         "checkliste": "Checkliste (Vorlage)",
         "genehmigungen": "Genehmigungen"
-      }
+      },
+      "typeFilter": "Nach Art filtern",
+      "allTypes": "Alle",
+      "filteredCount": "{shown} von {total, plural, one {# Markt} other {# Märkten}}",
+      "resetFilters": "Suche und Filter zurücksetzen",
+      "emptySearchHint": "Ändere die Suche oder die Art links, um wieder einen Markt zu sehen."
     },
     "others": {
       "title": "Nicht verwendete Ablaufvorlagen",
       "summary": "{count, plural, =0 {keine} one {# Vorlage} other {# Vorlagen}} ohne Markt",
-      "hint": "Ablaufvorlagen ohne verknüpften Markt."
+      "hint": "Ablaufvorlagen ohne verknüpften Markt.",
+      "empty": "Alle Ablaufvorlagen gehören zu einem Markt."
     },
     "inUse": {
       "title": "Ablaufvorlagen in Gebrauch",
