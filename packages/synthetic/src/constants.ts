@@ -48,3 +48,6 @@ export function minijobLimitCents(year: number): number {
   const key = usable.length > 0 ? Math.max(...usable) : Math.min(...known);
   return MINIJOB_LIMIT_CENTS_BY_YEAR[key] ?? 60300;
 }
+
+/** The Anmeldegebühr per booking (website, research 14): 5,00 €, also the online Bearbeitungsgebühr. */
+export const BOOKING_FEE_CENTS = 500;

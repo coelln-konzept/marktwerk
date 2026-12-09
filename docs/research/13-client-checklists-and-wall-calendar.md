@@ -99,7 +99,7 @@ ink colours and the unidentified tags are parked; every Coelln Konzept series wi
 
 Not identified (need the client): pink tag 11–12 Jun (Fr–Sa) · white tag "Duis…" 22–23 Apr · light-blue "A" magnet
 15 Aug with tags "Bonn-Beuel" and "BM BM" · black magnet 31 Jul (with red "KL") and 1 Aug · grey letters on 15–16 May.
-Handwritten without magnet, black ink: Kerpen (2 May), Bad Münstereifel (5–6 Jun), CSD (4 Jul), Lind… (22–23 May),
+*Update 2026-12-09: the public website identifies most of these tags and inks as the company's own markets outside Köln and corrects several dates and places, see [research 14](14-public-website-markets.md).* Handwritten without magnet, black ink: Kerpen (2 May), Bad Münstereifel (5–6 Jun), CSD (4 Jul), Lind… (22–23 May),
 Linz (7–8 Aug), Hoffnungsthal (12 Sep). Red ink: Bonn (4 Apr, 20 Jun, 22 Aug, 3 Oct), Siegburg (11 Apr, 4 Jul),
 Bad Honnef (25 Apr, 11 Jul), M (3 Oct), KL (31 Jul), **Volkstrauertag** (14 Nov). No legend for the ink colours.
 Legend series with no date yet: Altstadt Lifestyle, Rodenkirchen (2 of 3), Kerpen Stadtfest, Bauernmarkt, Trödelmarkt,
