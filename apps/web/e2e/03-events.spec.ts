@@ -214,7 +214,7 @@ test("Markt planen: a market with a rhythm starts with its own dates picked, in 
   await page.goto("/veranstaltungen?erzeugen=1");
   await page.waitForLoadState("networkidle");
   const sheet = page.getByRole("dialog");
-  // Kerpen Bauernmarkt: 1st Sunday of May and of October (not May to October).
+  // Kerpen Bauernmarkt: 2nd Sunday of May and of October (not May to October).
   await sheet
     .getByRole("radio", { name: /Kerpen Bauernmarkt/ })
     .first()

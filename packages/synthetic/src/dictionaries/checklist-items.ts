@@ -364,6 +364,29 @@ const STROM_WASSER_ORGANISIEREN = item({
   ],
 });
 
+/** Nippes's "orga how to bring stuff for the weekend"; also what every market away from the store needs. */
+const MATERIAL_TRANSPORT = item({
+  key: "material_transport",
+  title: "Transport des Materials fürs Wochenende organisieren",
+  phase: "pre",
+  category: "logistics",
+  offsetDays: -7,
+  dutyRoleKey: "setup_crew",
+  estimateMinutes: 30,
+});
+
+/** Hoffnungsthal's Schaustellerliste; applies for the date's Schaustellerliste permit (ADR 0024). */
+const SCHAUSTELLERLISTE = item({
+  key: "schaustellerliste",
+  title: "Liste der aktuellen Schausteller an die Stadt senden",
+  phase: "pre",
+  category: "permits",
+  offsetDays: -60,
+  dutyRoleKey: "permits",
+  estimateMinutes: 30,
+  permitType: "other", // the Schaustellerliste permit of the market (part C)
+});
+
 /** A copy of a day-1 line for the last market day of a multi-day market. */
 function lastDay(day1: ItemBlueprint): ItemBlueprint {
   return {
@@ -384,7 +407,7 @@ function position(blueprint: ItemBlueprint): number {
 }
 
 /** Template order: by phase, day and due time (stable for ties). */
-function timeline(items: readonly ItemBlueprint[]): ItemBlueprint[] {
+export function timeline(items: readonly ItemBlueprint[]): ItemBlueprint[] {
   return items
     .map((blueprint, index) => ({ blueprint, index }))
     .sort((a, b) => {
@@ -492,18 +515,7 @@ const NIPPES = fromMaster({
     einzeichnen: { phase: "live", offsetDays: 0, dueTime: "05:30" },
   },
   drop: ["bringto_einladen"],
-  add: [
-    item({
-      key: "material_transport",
-      title: "Transport des Materials fürs Wochenende organisieren",
-      phase: "pre",
-      category: "logistics",
-      offsetDays: -7,
-      dutyRoleKey: "setup_crew",
-      estimateMinutes: 30,
-    }),
-    VERKEHR_REGELN,
-  ],
+  add: [MATERIAL_TRANSPORT, VERKEHR_REGELN],
 });
 
 /** Hoffnungsthal ("hoffnungsthal - 1 day event", the newer sheet): co-organised with the Ortsring. */
@@ -597,16 +609,7 @@ const HOFFNUNGSTHAL = fromMaster({
         },
       ],
     }),
-    item({
-      key: "schaustellerliste",
-      title: "Liste der aktuellen Schausteller an die Stadt senden",
-      phase: "pre",
-      category: "permits",
-      offsetDays: -60,
-      dutyRoleKey: "permits",
-      estimateMinutes: 30,
-      permitType: "other", // the Schaustellerliste permit of the market (part C)
-    }),
+    SCHAUSTELLERLISTE,
     WERBUNG_AUFHAENGEN,
     STANDROHR_BESTELLEN,
     item({
@@ -715,12 +718,118 @@ const ASSUMED_BY_TYPE: Readonly<Record<EventTypeKey, readonly ItemBlueprint[]>> 
   ],
 };
 
-/** A market's copy of the Grundvorlage with the assumed items for its event type. */
-export function assumedChecklist(eventType: EventTypeKey): ItemBlueprint[] {
-  return fromMaster({
-    add: ASSUMED_BY_TYPE[eventType].map((blueprint) => ({
-      ...blueprint,
-      description: ASSUMPTION_NOTE,
-    })),
-  });
+interface MarketAssumption {
+  /** Items of the event type's assumptions the website rules out, by key. */
+  drop?: readonly string[];
+  /** Items the website suggests, with the reason (shown after the assumption note). */
+  add?: readonly (readonly [ItemBlueprint, string])[];
 }
+
+const LEIHSTAND = "die Website bietet Leihstände an";
+const AWAY = "Markt außerhalb von Köln";
+const LEIHSTAENDE = [
+  [LEIHSTAENDE_AUFBAUEN, LEIHSTAND],
+  [LEIHSTAENDE_ABBAUEN, LEIHSTAND],
+] as const;
+const NO_PVBT = ["pvbt_werbung_aufhaengen", "pvbt_werbung_abhaengen"];
+
+/*
+ * The public website (research 14) per market without a client sheet: what it rules out of the type's assumptions
+ * (no PVBT on the Stadion's and the Südbrücke's private ground, where parking is free; no Leihstände at the
+ * Bauernmarkt) and what it adds (Leihstände where it rents them out, a Nachtwache where they stay up overnight,
+ * material transport to the towns outside Köln, the Kerpen Trödelmarkt's written applications, the Jahrmarkt's
+ * Schaustellerliste). Still assumptions: the team has not confirmed them.
+ */
+const WEBSITE_ASSUMPTIONS: Readonly<Record<string, MarketAssumption>> = {
+  "altstadt-lifestyle": { add: LEIHSTAENDE },
+  stadion: { drop: NO_PVBT, add: LEIHSTAENDE },
+  "stadion-p6": { drop: NO_PVBT, add: LEIHSTAENDE },
+  suedbruecke: { drop: NO_PVBT, add: LEIHSTAENDE },
+  maedchenkram: {
+    drop: [...NO_PVBT, "abflattern_verkehr"],
+    add: [[LEIHSTAENDE_AUFBAUEN, "Standpreis mit 4-m-Leihstand"], LEIHSTAENDE[1]],
+  },
+  rudolfplatz: { add: [[NACHTWACHE, "Leihstände stehen drei Tage auf dem Platz"]] },
+  "kerpen-bauernmarkt": {
+    drop: ["leihstaende_aufbauen", "leihstaende_abbauen"],
+    add: [],
+  },
+  "kerpen-troedelmarkt": {
+    add: [
+      ...LEIHSTAENDE,
+      [
+        item({
+          key: "bewerbungen_pruefen",
+          title: "Schriftliche Bewerbungen sichten und Plätze vergeben",
+          description: "Teilnahme nur mit schriftlicher Bewerbung und Angabe des Warenangebots.",
+          phase: "pre",
+          category: "office",
+          offsetDays: -30,
+          dutyRoleKey: "office",
+          estimateMinutes: 120,
+        }),
+        "Teilnahme nur mit schriftlicher Bewerbung",
+      ],
+    ],
+  },
+  "antik-bonn": { add: [[MATERIAL_TRANSPORT, AWAY]] },
+  "antik-siegburg": { add: [[MATERIAL_TRANSPORT, AWAY]] },
+  "antik-bad-honnef": { add: [[MATERIAL_TRANSPORT, AWAY]] },
+  "antik-linz": {
+    add: [
+      [MATERIAL_TRANSPORT, AWAY],
+      [NACHTWACHE, "Leihstände stehen zwei Tage"],
+    ],
+  },
+  "zeitreise-duisburg": {
+    add: [
+      [MATERIAL_TRANSPORT, AWAY],
+      [NACHTWACHE, "Leihstände stehen zwei Tage"],
+      [
+        item({
+          key: "kennzeichen_melden",
+          title: "Kfz-Kennzeichen der Aussteller für die Einfahrt melden",
+          phase: "pre",
+          category: "logistics",
+          offsetDays: -5,
+          dutyRoleKey: "office",
+          estimateMinutes: 30,
+        }),
+        "Kennzeichen bei der Anmeldung, Einfahrt über die Landgerichtsstraße",
+      ],
+    ],
+  },
+  "lifestyle-bad-muenstereifel": {
+    drop: ["gema_anmelden"],
+    add: [[MATERIAL_TRANSPORT, AWAY], ...LEIHSTAENDE],
+  },
+  "jahrmarkt-kornelimuenster": {
+    add: [
+      [MATERIAL_TRANSPORT, AWAY],
+      ...LEIHSTAENDE,
+      [SCHAUSTELLERLISTE, "historischer Jahrmarkt mit Fahrgeschäften"],
+    ],
+  },
+};
+
+/**
+ * A market's copy of the Grundvorlage with the assumed items for its event type, adjusted by what the website says
+ * about the market (`presetKey`).
+ */
+export function assumedChecklist(eventType: EventTypeKey, presetKey?: string): ItemBlueprint[] {
+  const market = presetKey ? WEBSITE_ASSUMPTIONS[presetKey] : undefined;
+  const typeItems = ASSUMED_BY_TYPE[eventType]
+    .filter((blueprint) => !market?.drop?.includes(blueprint.key))
+    .map((blueprint) => ({ ...blueprint, description: ASSUMPTION_NOTE }));
+  const have = new Set(typeItems.map((blueprint) => blueprint.key));
+  const websiteItems = (market?.add ?? [])
+    .filter(([blueprint]) => !have.has(blueprint.key))
+    .map(([blueprint, why]) => ({
+      ...blueprint,
+      description: `${ASSUMPTION_NOTE} (Website: ${why})`,
+    }));
+  return fromMaster({ add: [...typeItems, ...websiteItems] });
+}
+
+/** Preset keys with website-based assumptions (for tests). */
+export const WEBSITE_ASSUMPTION_KEYS: readonly string[] = Object.keys(WEBSITE_ASSUMPTIONS);
