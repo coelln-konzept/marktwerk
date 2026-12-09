@@ -15,6 +15,8 @@ export type ConfirmOptions = {
    * to take back.
    */
   initialFocus?: "confirm" | "cancel";
+  /** Styles the confirm button as destructive (red) for delete/archive actions. */
+  destructive?: boolean;
 };
 
 /**
@@ -54,7 +56,7 @@ export function useConfirm() {
       <div className="flex justify-end gap-2">
         <Button onClick={() => close(false)}>{options?.cancelLabel}</Button>
         <Button
-          variant="default"
+          variant={options?.destructive ? "destructive" : "default"}
           // The dialog's starting point, in place of Base UI's default (its first control).
           autoFocus={options?.initialFocus === "confirm"}
           onClick={() => close(true)}

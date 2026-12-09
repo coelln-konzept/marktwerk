@@ -2,34 +2,38 @@ import Link from "next/link";
 import type * as React from "react";
 import { cn } from "@/lib/utils";
 
-const base =
-  "inline-flex min-h-8 tap:min-h-11 items-center gap-2 whitespace-nowrap rounded-full border border-input bg-card px-3 font-medium text-small hover:bg-hover aria-[current=true]:border-foreground aria-[current=true]:bg-foreground aria-[current=true]:text-background";
+const tabBase =
+  "-mb-px inline-flex min-h-9 tap:min-h-11 items-center gap-1.5 whitespace-nowrap border-b-2 border-transparent px-3 py-2 font-medium text-muted-foreground text-small transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 aria-[current=true]:border-primary aria-[current=true]:text-foreground";
+
+const toggleBase =
+  "inline-flex min-h-8 tap:min-h-11 items-center gap-1.5 whitespace-nowrap rounded-lg border border-input bg-card px-2.5 py-1 font-medium text-muted-foreground text-small transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring aria-[current=true]:border-primary/40 aria-[current=true]:bg-accent-soft aria-[current=true]:text-accent-soft-foreground";
 
 function Count({ value }: { value: number }) {
   return (
-    <span className="tabular inline-grid h-5 min-w-5 place-items-center rounded-full bg-status-neutral-bg px-1 font-semibold text-micro text-foreground-2 in-aria-[current=true]:bg-white/20 in-aria-[current=true]:text-inherit">
-      {value}
-    </span>
+    <span className="tabular text-tiny opacity-65 in-aria-[current=true]:opacity-85">{value}</span>
   );
 }
 
 /**
- * Filter chip with a count. Rendered as a link so filters live in the URL; it replaces the history entry,
- * so trying filters does not fill the browser's Back with them (UX-065).
+ * URL-driven filter option (replaces the history entry so trying filters does not fill Back, UX-065).
+ * Default `variant="tab"` renders a quiet underline tab with a muted tabular count; `variant="toggle"`
+ * renders a soft-tinted boolean toggle or removable active facet.
  */
 export function FilterChip({
   href,
   active,
   count,
   title,
+  variant = "tab",
   children,
   className,
 }: {
   href: string;
   active?: boolean;
   count?: number;
-  /** Tooltip with the definition of the chip. */
+  /** Tooltip with the definition of the option. */
   title?: string;
+  variant?: "tab" | "toggle";
   children: React.ReactNode;
   className?: string;
 }) {
@@ -40,7 +44,7 @@ export function FilterChip({
       scroll={false}
       aria-current={active ? "true" : undefined}
       title={title}
-      className={cn(base, className)}
+      className={cn(variant === "toggle" ? toggleBase : tabBase, className)}
     >
       {children}
       {count !== undefined && <Count value={count} />}

@@ -57,12 +57,12 @@
     },
     "cancel": {
       "title": "Veranstaltung absagen",
-      "description": "„{name}“ wird als abgesagt markiert. Offene Aufgaben werden mit abgesagt. Der Grund erscheint im Verlauf; „Absage aufheben“ holt alles jederzeit zurück.",
+      "description": "„{name}“ und offene Aufgaben werden abgesagt. Lässt sich jederzeit aufheben.",
       "reason": "Grund der Absage",
       "placeholder": "z. B. Genehmigung nicht erteilt, Wetterwarnung …",
       "submit": "Absagen",
       "cancel": "Nicht absagen",
-      "descriptionCount": "„{name}“ wird als abgesagt markiert. {count, plural, =0 {Es sind keine Aufgaben offen.} one {Die # offene Aufgabe wird mit abgesagt.} other {Die # offenen Aufgaben werden mit abgesagt.}} Der Grund erscheint im Verlauf; „Absage aufheben“ holt alles jederzeit zurück."
+      "descriptionCount": "„{name}“ wird abgesagt ({count, plural, =0 {keine offenen Aufgaben} one {1 offene Aufgabe} other {# offene Aufgaben}}). Lässt sich jederzeit aufheben."
     },
     "overview": {
       "dates": {
@@ -166,7 +166,7 @@
       "unassigned": "nicht besetzt",
       "assigned": "besetzt",
       "summary": "{assigned} von {total} Zuständigkeiten besetzt",
-      "hint": "Gilt nur für diese Veranstaltung. Das Standard-Team der Vorlage bleibt unverändert.",
+      "hint": "Nur für diesen Termin; die Vorlage bleibt unverändert.",
       "hintReadOnly": "Nur lesen: Zuständigkeiten ändern können Geschäftsführung und Büroleitung.",
       "actions": "Aktionen",
       "change": "Ändern",
@@ -219,7 +219,7 @@
       "who": "Wer",
       "what": "Änderung",
       "empty": "Noch keine Änderungen seit dem Import.",
-      "emptyHint": "Statuswechsel, erledigte Aufgaben, hochgeladene Dokumente, geänderte Notizen und weitere Änderungen erscheinen hier.",
+      "emptyHint": "Änderungen an Termin, Aufgaben und Dokumenten erscheinen hier.",
       "unknownActor": "System",
       "created": "Angelegt aus Vorlage",
       "createdManual": "Angelegt",
@@ -275,7 +275,7 @@
       "price": "Standpreis",
       "perMeter": "€ je m",
       "fee": "Buchungsgebühr",
-      "presetHint": "Gilt nur für diese Veranstaltung; die Vorlage bleibt unverändert.",
+      "presetHint": "Nur für diesen Termin; die Vorlage bleibt unverändert.",
       "save": "Speichern",
       "cancel": "Abbrechen",
       "saved": "Eckdaten gespeichert",
@@ -372,7 +372,7 @@
     "move": {
       "open": "Verschieben",
       "title": "Veranstaltung verschieben",
-      "description": "Neuer erster Tag; die Dauer bleibt. Aufbau, Abbau und Buchungsschluss werden neu berechnet.",
+      "description": "Dauer bleibt; Aufbau, Abbau und Buchungsschluss ziehen mit.",
       "newDate": "Neuer erster Tag",
       "loading": "Vorschau wird geladen …",
       "caption": "Termine vorher und nachher",
@@ -424,7 +424,7 @@
     "basics": {
       "open": "Bearbeiten",
       "title": "Name, Art, Dauer und Ort",
-      "description": "Gilt nur für diese Veranstaltung. Vor dem Speichern fragen wir noch einmal nach.",
+      "description": "Gilt nur für diese Veranstaltung.",
       "name": "Name",
       "venue": "Ort",
       "type": "Art",
@@ -432,7 +432,7 @@
       "days": "Tage",
       "archivedVenue": "Bisheriger Ort (archiviert)",
       "newDays": "Neu: {from} – {to}",
-      "presetHint": "Die Vorlage bleibt unverändert. Bei mehr oder weniger Tagen werden Aufbau, Abbau und Buchungsschluss neu berechnet.",
+      "presetHint": "Die Vorlage bleibt unverändert. Bei geänderter Dauer werden Zeiten neu berechnet.",
       "save": "Speichern",
       "cancel": "Abbrechen",
       "saved": "Name, Dauer und Ort gespeichert",
@@ -484,7 +484,7 @@
   },
   "nextTimeNotes": {
     "title": "Fürs nächste Mal",
-    "intro": "Was beim nächsten Termin von „{market}“ anders laufen soll. Offene Notizen stehen beim nächsten Termin oben und in „Markt planen“.",
+    "intro": "Offene Notizen erscheinen beim nächsten Termin von „{market}“ und in „Markt planen“.",
     "label": "Neue Notiz fürs nächste Mal",
     "placeholder": "z. B. Strom am Stand 12 fehlt",
     "add": "Notieren",
@@ -535,11 +535,11 @@
       "cancel": "Abbrechen"
     },
     "market": {
-      "intro": "Notizen von den Terminen dieses Marktes. Offene stehen beim nächsten Termin oben und in „Markt planen“."
+      "intro": "Offene Notizen erscheinen beim nächsten Termin und in „Markt planen“."
     },
     "generate": {
       "title": "Fürs nächste Mal",
-      "intro": "Offene Notizen zu diesem Markt. Abhaken, was erledigt ist; der Rest steht beim nächsten Termin wieder oben.",
+      "intro": "Offene Notizen zu diesem Markt – Erledigtes abhaken.",
       "loading": "Notizen werden geladen …",
       "failed": "Die Notizen fürs nächste Mal konnten nicht geladen werden.",
       "retry": "Noch einmal"

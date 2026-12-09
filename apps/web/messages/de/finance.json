@@ -1,7 +1,7 @@
 {
   "finance": {
     "title": "Finanzen",
-    "subtitle": "Zahlungen mit Raten, Ausgaben und Belege. Die Buchhaltung bleibt beim Steuerbüro.",
+    "subtitle": "Zahlungen, Raten, Ausgaben und Belege.",
     "new": "Zahlung anlegen",
     "critical": "Kritisch",
     "viewsLabel": "Ansicht",
@@ -47,7 +47,7 @@
       "apply": "Filtern"
     },
     "empty": "Noch keine Zahlungen.",
-    "emptyHint": "Lege Standgebühren, Genehmigungsgebühren, Mieten oder Versicherungen mit ihren Raten an, damit nichts mehr zu spät bezahlt wird.",
+    "emptyHint": "Lege Zahlungen mit Raten an, um Fälligkeiten im Blick zu behalten.",
     "emptyFiltered": "Keine Zahlungen für diese Filter.",
     "resetFilters": "Filter zurücksetzen",
     "status": {
@@ -119,7 +119,7 @@
     "pay": {
       "trigger": "Bezahlt",
       "title": "{position} als bezahlt markieren",
-      "description": "{title}. Noch offen: {open}. Das Bezahlen ist gleichzeitig die Ausgabe.",
+      "description": "{title} · noch offen: {open}",
       "paidOn": "Bezahlt am",
       "amount": "Betrag",
       "method": "Zahlart",
@@ -127,7 +127,7 @@
       "nobody": "Niemand angegeben",
       "reference": "Verwendungszweck / Rechnungsnummer",
       "referencePlaceholder": "z. B. RE-2027-0042",
-      "partHint": "Ein kleinerer Betrag gilt als Teilzahlung; die Rate bleibt dann mit dem Rest offen.",
+      "partHint": "Kleinerer Betrag = Teilzahlung, der Rest bleibt offen.",
       "cancel": "Abbrechen",
       "save": "Als bezahlt speichern",
       "done": "{position} bezahlt ({amount}). Beleg nicht vergessen.",
@@ -139,7 +139,7 @@
       "titleNew": "Zahlung anlegen",
       "titleEdit": "Zahlung bearbeiten",
       "subtitleNew": "Etwas, das die Firma bezahlen muss, mit seinen Raten",
-      "subtitleEdit": "Bezahlte Raten bleiben, wie sie sind. Offene Raten kannst du ändern, ergänzen oder entfernen.",
+      "subtitleEdit": "Bezahlte Raten bleiben fest; offene lassen sich anpassen.",
       "sectionBasics": "Zahlung",
       "sectionPlan": "Ratenplan",
       "sectionNotes": "Notizen",
@@ -166,7 +166,7 @@
       "vat": "Umsatzsteuer",
       "vatUnknown": "Unbekannt / befreit",
       "critical": "Kritische Zahlung",
-      "criticalHint": "Vermieter, Genehmigung oder Strafe: wird zuerst gezeigt und bei Verzug an die Büroleitung gemeldet.",
+      "criticalHint": "Steht oben und eskaliert bei Verzug an die Büroleitung.",
       "generator": "Raten erzeugen",
       "genCount": "Anzahl Raten",
       "genFirst": "Erste Rate am",
@@ -278,7 +278,7 @@
       "anyEvent": "Alle Veranstaltungen",
       "apply": "Filtern",
       "empty": "Noch keine Ausgaben erfasst.",
-      "emptyHint": "Hier landet, was sofort bezahlt wurde: Sprit, Kabelbinder, Kleinmaterial. Foto vom Beleg dazu, fertig.",
+      "emptyHint": "Direkt bezahlte Posten wie Sprit oder Kleinmaterial.",
       "emptyFiltered": "Keine Ausgaben für diese Filter.",
       "resetFilters": "Filter zurücksetzen",
       "caption": "Ausgaben",
@@ -310,7 +310,7 @@
       "vehicle": "Fahrzeug",
       "noVehicle": "Kein Fahrzeug",
       "method": "Zahlart",
-      "receiptHint": "Fehlt der Beleg, taucht die Ausgabe unter „Belege fehlen“ auf.",
+      "receiptHint": "Den Beleg fügst du danach in der Zeile hinzu.",
       "cancel": "Abbrechen",
       "save": "Speichern",
       "saved": "{description} ({amount}) erfasst.",
@@ -323,7 +323,7 @@
     "missing": {
       "bundle": {
         "title": "Monatspaket für das Steuerbüro",
-        "hint": "Alle Zahlungen eines Monats mit ihren Belegen: eine ZIP-Datei mit Belegen und Liste (CSV), die Belege heißen Datum_Empfänger_Betrag_Veranstaltung. marktwerk leitet nur weiter; die Originale bleiben im Original, solange das Steuerbüro nichts anderes sagt.",
+        "hint": "ZIP mit Belegen und CSV-Liste für das Steuerbüro. Originale aufbewahren.",
         "month": "Monat",
         "show": "Anzeigen",
         "summary": "{payments, plural, =0 {Keine Zahlungen} one {# Zahlung} other {# Zahlungen}} in diesem Monat, {withReceipt} mit Beleg, {missing} ohne.",
@@ -331,7 +331,7 @@
         "csv": "Nur die Liste (CSV)"
       },
       "empty": "Zu jeder Zahlung gibt es einen Beleg.",
-      "emptyHint": "Sobald du etwas als bezahlt markierst oder eine Ausgabe erfasst, erscheint es hier, bis ein Beleg dran hängt.",
+      "emptyHint": "Bezahlte Posten und Ausgaben ohne Beleg erscheinen hier.",
       "caption": "Zahlungen ohne Beleg",
       "cols": {
         "date": "Datum",
@@ -448,7 +448,7 @@
     },
     "costs": {
       "title": "Kosten nach Kategorie",
-      "hint": "Plan ist das, was du einplanst. Zugesagt ist alles, was die Veranstaltung kostet (Zahlungen mit allen Raten und Ausgaben). Bezahlt ist das, was schon geflossen ist. Abweichung = Plan minus Zugesagt."
+      "hint": "Plan = Budget · Zugesagt = Zahlungen + Ausgaben · Abweichung = Plan − Zugesagt."
     },
     "health": {
       "ok": "Im Plan",
@@ -476,7 +476,7 @@
     },
     "season": {
       "title": "Ortskosten {venue}, Saison {season}",
-      "hint": "Diese Zahlungen gelten für den ganzen Ort und die ganze Saison. Sie stecken nicht in den Kategorien oben; hier siehst du den Anteil dieser Veranstaltung ({count, plural, one {geteilt durch # Veranstaltung} other {geteilt durch # Veranstaltungen}} am Ort).",
+      "hint": "Saison-Zahlungen am Ort, anteilig auf {count, plural, one {# Termin} other {# Termine}} verteilt.",
       "caption": "Zahlungen für Ort und Saison mit Anteil dieser Veranstaltung",
       "cols": {
         "payable": "Zahlung",
@@ -525,6 +525,6 @@
       "undo": "Rückgängig",
       "remove": "Entfernen: {label}"
     },
-    "nothingYet": "Sobald du eine Zahlung anlegst oder einen Plan einträgst, siehst du hier die Kosten dieser Veranstaltung."
+    "nothingYet": "Lege eine Zahlung an oder trage ein Budget ein."
   }
 }

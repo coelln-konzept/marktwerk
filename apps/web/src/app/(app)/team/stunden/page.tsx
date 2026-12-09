@@ -85,7 +85,6 @@ export default async function HoursPage({ searchParams }: PageProps<"/team/stund
     <Page crumbs={[{ label: tNav("team"), href: "/team" }, { label: tTeam("tabs.hours") }]} wide>
       <PageHeader
         title={tTeam("title")}
-        subtitle={t("subtitle")}
         actions={
           <>
             <PeriodBadge status={status} />

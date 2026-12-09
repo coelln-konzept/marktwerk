@@ -1,6 +1,7 @@
-import { businessDate, can } from "@marktwerk/core";
+import { addDays, businessDate, can, weekday } from "@marktwerk/core";
 import {
   CalendarRange,
+  ExternalLink,
   Eye,
   FilePen,
   GitBranch,
@@ -17,13 +18,20 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { PresetStatusBadge } from "@/components/catalogue/preset-status";
 import { MarketNextTimeNotesPanel } from "@/components/next-time-notes/next-time-note-panels";
 import { MarketBlueprintsSection } from "@/components/permits/market-blueprints-section";
+import { ArchivePresetButton } from "@/components/presets/archive-preset-button";
 import { PresetForm } from "@/components/presets/preset-form";
 import { filterMarkets } from "@/components/settings/library-search";
 import { Page, PageHeader } from "@/components/shell/page";
+import { ApplySheet } from "@/components/templates/apply-sheet";
 import { CreateMasterButton } from "@/components/templates/create-master-button";
+import { ItemDrawer } from "@/components/templates/item-drawer";
+import { ItemGrid } from "@/components/templates/item-grid";
+import { PHASES } from "@/components/templates/labels";
 import { NewTemplateButton } from "@/components/templates/template-dialogs";
 import { TimelineTable } from "@/components/templates/timeline-table";
 import { TypeTemplatesPanel } from "@/components/templates/type-templates";
+import type { ItemView } from "@/components/templates/types";
+import { VersionBar } from "@/components/templates/version-bar";
 import { buttonVariants } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { MarketMarker } from "@/components/ui/market-marker";
@@ -35,6 +43,7 @@ import { rruleText } from "@/lib/rrule-text";
 import { hrefWith, param } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { getActor } from "@/server/actor";
+import { db } from "@/server/db";
 import { listContactOptions } from "@/server/queries/contacts";
 import { listMarketColorUsage } from "@/server/queries/market-colors";
 import { listShortCodeMarkets } from "@/server/queries/market-short-codes";
@@ -48,11 +57,18 @@ import {
 } from "@/server/queries/presets";
 import {
   getMasterTemplate,
+  getTemplateForEditor,
   getTemplateOptions,
-  getTemplateSummaries,
+  getVersionItems,
   listEventTemplates,
   listTypeTemplates,
 } from "@/server/queries/templates";
+import { loadDueDefaults } from "@/server/services/task-instantiation";
+import {
+  previewTemplateApplication,
+  TemplateApplyError,
+} from "@/server/services/template-propagation";
+import { itemFields } from "@/server/services/templates";
 import { requirePermission } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -63,6 +79,12 @@ export async function generateMetadata(): Promise<Metadata> {
 const PATH = "/einstellungen/bibliothek";
 
 type MarketTab = "stammdaten" | "checkliste" | "genehmigungen";
+
+/** Next Saturday at least four weeks ahead: sample event day for due-date previews in the item drawer. */
+function sampleEventDay(today: string): string {
+  const day = addDays(today, 28);
+  return addDays(day, (6 - weekday(day) + 7) % 7);
+}
 
 /**
  * Märkte & Vorlagen: Master-detail split view with the searchable Market list on the left and a
@@ -75,6 +97,7 @@ export default async function LibraryPage({
   const user = await requirePermission("template", "read");
   const actor = await getActor();
   const canWrite = can(user.role, "template", "write");
+  const canDelete = can(user.role, "template", "delete");
   const canPlan = can(user.role, "event", "write");
   const canCreateMarket = canWrite && canPlan;
   const canReadPermits = can(actor.role, "permit", "read");
@@ -87,10 +110,11 @@ export default async function LibraryPage({
   const activeTab: MarketTab =
     rawTab === "checkliste" || rawTab === "genehmigungen" ? rawTab : "stammdaten";
 
-  const [t, tNav, tTpl, tSeason, locale] = await Promise.all([
+  const [t, tNav, tTpl, tTaskTpl, tSeason, locale] = await Promise.all([
     getTranslations("library"),
     getTranslations("nav"),
     getTranslations("templates"),
+    getTranslations("taskTemplates"),
     getTranslations("seasonPlan"),
     getLocale(),
   ]);
@@ -102,13 +126,6 @@ export default async function LibraryPage({
     getTemplateOptions(),
     listTypeTemplates(),
   ]);
-
-  const summaries = await getTemplateSummaries(
-    markets.flatMap((m) => [
-      ...(m.ownTemplate ? [m.ownTemplate.id] : []),
-      ...m.sharedTemplates.map((x) => x.id),
-    ]),
-  );
 
   const inUse = templates.filter((tpl) => tpl.presets.length > 0);
   const unused = templates.filter((tpl) => tpl.presets.length === 0);
@@ -175,18 +192,87 @@ export default async function LibraryPage({
 
   const shownMaster = master?.published ?? master?.draft ?? null;
 
+  // Load inline checklist editor data when Tab 2 ("checkliste") is active and the market has its own template.
+  const ownTemplateEditor =
+    activeTab === "checkliste" && taskTemplates.own
+      ? await getTemplateForEditor(taskTemplates.own.id)
+      : null;
+  const wantedVersion = Number(param(sp.v));
+  const selectedVersion = ownTemplateEditor
+    ? (ownTemplateEditor.versions.find((v) => v.version === wantedVersion) ??
+      ownTemplateEditor.versions.find((v) => v.status === "draft") ??
+      ownTemplateEditor.versions.find((v) => v.status === "published") ??
+      ownTemplateEditor.versions[0] ??
+      null)
+    : null;
+  const checklistEditable = Boolean(canWrite && selectedVersion?.status === "draft");
+  const [checklistRows, dueDefaults] =
+    ownTemplateEditor && selectedVersion
+      ? await Promise.all([getVersionItems(selectedVersion.id), loadDueDefaults(db)])
+      : [[], null];
+  const checklistItems: ItemView[] = checklistRows.map((row) => ({
+    key: row.stableKey,
+    ...itemFields(row),
+  }));
+  const checklistRoles = options.roles.map((r) => ({
+    id: r.id,
+    name: locale === "en" ? r.nameEn : r.nameDe,
+  }));
+  const checklistEventTypes = options.types.map((type) => ({
+    key: type.key,
+    name: locale === "en" ? type.nameEn : type.nameDe,
+  }));
+  const checklistBaseUrl = activeListMarket
+    ? hrefWith(PATH, sp, {
+        markt: activeListMarket.id,
+        vorschau: undefined,
+        tab: "checkliste",
+        v: undefined,
+        zeile: undefined,
+        phase: undefined,
+        anwenden: undefined,
+      })
+    : PATH;
+  const checklistBaseHref =
+    selectedVersion !== null
+      ? `${checklistBaseUrl}${checklistBaseUrl.includes("?") ? "&" : "?"}v=${selectedVersion.version}`
+      : checklistBaseUrl;
+  const zeile = param(sp.zeile);
+  const drawerItem =
+    zeile && zeile !== "neu" ? checklistItems.find((i) => i.key === zeile) : undefined;
+  const newPhase = PHASES.find((p) => p === param(sp.phase)) ?? "pre";
+  const itemDrawerOpen =
+    Boolean(ownTemplateEditor && selectedVersion) &&
+    (Boolean(drawerItem) || (checklistEditable && zeile === "neu"));
+  let checklistApply = null;
+  if (
+    canWrite &&
+    ownTemplateEditor &&
+    selectedVersion?.status === "published" &&
+    param(sp.anwenden) === "1"
+  ) {
+    try {
+      checklistApply = await previewTemplateApplication(actor, ownTemplateEditor.id);
+    } catch (error) {
+      if (!(error instanceof TemplateApplyError)) throw error;
+    }
+  }
+
   const tabHref = (tab: MarketTab) =>
     hrefWith(PATH, sp, {
       markt: activeListMarket?.id,
       vorschau: undefined,
       tab: tab === "stammdaten" ? undefined : tab,
+      v: undefined,
+      zeile: undefined,
+      phase: undefined,
+      anwenden: undefined,
     });
 
   return (
     <Page crumbs={[{ label: tNav("marketsTemplates") }]} wide>
       <PageHeader
         title={tNav("marketsTemplates")}
-        subtitle={t("subtitle")}
         actions={
           canPlan ? (
             <div className="flex flex-wrap items-center gap-2">
@@ -256,6 +342,10 @@ export default async function LibraryPage({
                     markt: m.id,
                     vorschau: undefined,
                     tab: activeTab === "stammdaten" ? undefined : activeTab,
+                    v: undefined,
+                    zeile: undefined,
+                    phase: undefined,
+                    anwenden: undefined,
                   });
                   return (
                     <li key={m.id}>
@@ -308,13 +398,18 @@ export default async function LibraryPage({
                     </EventTypeTag>
                     <PresetStatusBadge active={activeListMarket.active} />
                   </div>
-                  <Link
-                    href={`/orte/${activeListMarket.venueId}` as never}
-                    className="inline-flex items-center gap-1.5 text-muted-foreground text-small hover:text-foreground hover:underline"
-                  >
-                    <MapPin aria-hidden className="size-3.5" />
-                    {activeListMarket.venueName}
-                  </Link>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <Link
+                      href={`/orte/${activeListMarket.venueId}` as never}
+                      className="inline-flex items-center gap-1.5 text-muted-foreground text-small hover:text-foreground hover:underline"
+                    >
+                      <MapPin aria-hidden className="size-3.5" />
+                      {activeListMarket.venueName}
+                    </Link>
+                    {canDelete && (
+                      <ArchivePresetButton id={activeListMarket.id} name={activeListMarket.name} />
+                    )}
+                  </div>
                 </div>
 
                 <nav
@@ -343,13 +438,6 @@ export default async function LibraryPage({
               {/* TAB 1: Stammdaten & Ort */}
               {activeTab === "stammdaten" && (
                 <div className="flex flex-col gap-5">
-                  {nextTimeNotes && (
-                    <MarketNextTimeNotesPanel
-                      presetId={activePreset.id}
-                      notes={nextTimeNotes}
-                      canWrite={can(actor.role, "nextTimeNote", "write")}
-                    />
-                  )}
                   {canWrite && formOptions ? (
                     <PresetForm
                       key={activePreset.id}
@@ -391,55 +479,129 @@ export default async function LibraryPage({
                       </PanelBody>
                     </Panel>
                   )}
+                  {nextTimeNotes && (
+                    <MarketNextTimeNotesPanel
+                      presetId={activePreset.id}
+                      notes={nextTimeNotes}
+                      canWrite={can(actor.role, "nextTimeNote", "write")}
+                    />
+                  )}
                 </div>
               )}
 
-              {/* TAB 2: Checkliste (Vorlage) */}
+              {/* TAB 2: Checkliste (Inline Editor) */}
               {activeTab === "checkliste" && (
-                <Panel title={t("markets.cols.tasks")}>
-                  <PanelBody className="flex flex-col gap-3">
-                    {taskTemplates.own ? (
-                      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border bg-surface-2 p-4">
-                        <div className="flex flex-col gap-1">
-                          <span className="font-semibold">
-                            {activeListMarket.name} – {t("markets.tplOwn")}
-                          </span>
-                          <span className="text-muted-foreground text-small">
-                            {(() => {
-                              const sum = summaries.get(taskTemplates.own.id);
-                              return t("markets.tplMeta", {
-                                kind: t("markets.tplOwn"),
-                                version: sum?.version ? `v${sum.version}` : t("markets.tplDraft"),
-                                count: sum?.itemCount ?? 0,
-                              });
-                            })()}
-                          </span>
-                        </div>
-                        <Link
-                          href={`/vorlagen/ablauf/${taskTemplates.own.id}` as never}
-                          className={buttonVariants({
-                            variant: canWrite ? "default" : "outline",
-                          })}
-                        >
-                          {canWrite ? (
-                            <Pencil aria-hidden className="size-4" />
-                          ) : (
-                            <Eye aria-hidden className="size-4" />
-                          )}
-                          {canWrite ? t("markets.tplEdit") : t("markets.tplView")}
-                        </Link>
+                <div className="flex flex-col gap-4">
+                  {ownTemplateEditor && selectedVersion ? (
+                    <>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <VersionBar
+                          templateId={ownTemplateEditor.id}
+                          baseUrl={checklistBaseUrl}
+                          versions={ownTemplateEditor.versions.map((v) => ({
+                            id: v.id,
+                            version: v.version,
+                            status: v.status,
+                            publishedOn: v.publishedAt ? businessDate(v.publishedAt) : null,
+                            itemCount: v.itemCount,
+                          }))}
+                          selected={{
+                            id: selectedVersion.id,
+                            version: selectedVersion.version,
+                            status: selectedVersion.status,
+                            publishedOn: selectedVersion.publishedAt
+                              ? businessDate(selectedVersion.publishedAt)
+                              : null,
+                            itemCount: selectedVersion.itemCount,
+                          }}
+                          canWrite={canWrite}
+                        />
                       </div>
-                    ) : (
-                      <p className="m-0 text-muted-foreground text-small">
-                        {tTpl("vorschau.tasksNone")}
-                      </p>
-                    )}
 
-                    {taskTemplates.shared.length > 0 && (
-                      <div className="flex flex-col gap-2 pt-2">
-                        <span className="font-medium text-muted-foreground text-tiny uppercase tracking-wide">
-                          {t("markets.tplShared")}
-                        </span>
+                      <Panel
+                        title={tTaskTpl("grid.title")}
+                        meta={
+                          checklistEditable
+                            ? tTaskTpl("grid.editHint")
+                            : tTaskTpl("grid.readOnlyHint")
+                        }
+                        actions={
+                          <Link
+                            href={
+                              `/vorlagen/ablauf/${ownTemplateEditor.id}?v=${selectedVersion.version}` as never
+                            }
+                            className={buttonVariants({ variant: "ghost", size: "sm" })}
+                          >
+                            <ExternalLink aria-hidden className="size-3.5" />
+                            {canWrite ? t("markets.tplEdit") : t("markets.tplView")}
+                          </Link>
+                        }
+                        cardClassName="overflow-hidden"
+                      >
+                        {checklistItems.length === 0 && !checklistEditable ? (
+                          <p className="px-4 py-8 text-center text-muted-foreground">
+                            {tTaskTpl("grid.empty")}
+                          </p>
+                        ) : (
+                          <ItemGrid
+                            versionId={selectedVersion.id}
+                            editable={checklistEditable}
+                            items={checklistItems}
+                            roles={checklistRoles}
+                            baseHref={checklistBaseHref}
+                            selectedKey={drawerItem?.key}
+                          />
+                        )}
+                      </Panel>
+
+                      {itemDrawerOpen && dueDefaults && (
+                        <ItemDrawer
+                          key={
+                            drawerItem
+                              ? `${drawerItem.key}:${selectedVersion.id}`
+                              : `neu:${newPhase}`
+                          }
+                          versionId={selectedVersion.id}
+                          editable={checklistEditable}
+                          item={drawerItem ?? null}
+                          newPhase={newPhase}
+                          items={checklistItems}
+                          roles={checklistRoles}
+                          eventTypes={checklistEventTypes}
+                          extraAnchors={[...new Set(checklistItems.map((i) => i.anchorKey))]}
+                          defaultDueTime={dueDefaults.defaultDueTime}
+                          exampleDay={sampleEventDay(businessDate())}
+                          closeHref={checklistBaseHref}
+                        />
+                      )}
+
+                      {checklistApply && (
+                        <ApplySheet
+                          templateId={ownTemplateEditor.id}
+                          templateName={ownTemplateEditor.name}
+                          version={{
+                            version: checklistApply.version.version,
+                            changeNote: checklistApply.version.changeNote,
+                          }}
+                          events={checklistApply.events}
+                          today={checklistApply.today}
+                          closeHref={checklistBaseHref}
+                        />
+                      )}
+                    </>
+                  ) : (
+                    <Panel title={t("markets.cols.tasks")}>
+                      <PanelBody>
+                        <p className="m-0 text-muted-foreground text-small">
+                          {tTpl("vorschau.tasksNone")}
+                        </p>
+                      </PanelBody>
+                    </Panel>
+                  )}
+
+                  {taskTemplates.shared.length > 0 && (
+                    <Panel title={t("markets.tplShared")}>
+                      <PanelBody className="flex flex-col gap-2">
                         {taskTemplates.shared.map((tpl) => (
                           <div
                             key={tpl.id}
@@ -454,10 +616,10 @@ export default async function LibraryPage({
                             </Link>
                           </div>
                         ))}
-                      </div>
-                    )}
-                  </PanelBody>
-                </Panel>
+                      </PanelBody>
+                    </Panel>
+                  )}
+                </div>
               )}
 
               {/* TAB 3: Genehmigungen */}
@@ -554,7 +716,7 @@ export default async function LibraryPage({
               <PanelHeading id="library-inuse-title" className="mb-0">
                 {t("inUse.title")}
               </PanelHeading>
-              <TimelineTable templates={inUse} canWrite={canWrite} />
+              <TimelineTable templates={inUse} canWrite={canWrite} canDelete={canDelete} />
             </section>
           )}
 
@@ -564,7 +726,7 @@ export default async function LibraryPage({
                 <span className="font-semibold text-small">{t("others.title")}</span>
                 {canWrite && <NewTemplateButton types={options.types} />}
               </div>
-              <TimelineTable templates={unused} canWrite={canWrite} />
+              <TimelineTable templates={unused} canWrite={canWrite} canDelete={canDelete} />
             </div>
           )}
         </div>

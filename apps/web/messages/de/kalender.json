@@ -18,6 +18,8 @@
       "updating": "Wird aktualisiert …",
       "changed": "{count} geändert",
       "reset": "Zurücksetzen",
+      "showAll": "Alle anzeigen",
+      "hideAll": "Alle ausblenden",
       "close": "Ebenen schließen",
       "presets": "Voreinstellungen",
       "preset": {

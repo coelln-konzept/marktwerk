@@ -288,6 +288,19 @@ export function buildCompanyObligations(rng: Rng, ctx: CompanyObligationContext)
       "Ein Vertrag für den Baustrom aller Märkte. Preise vergleichen, bevor er sich verlängert.",
   });
 
+  const standpipe = yearlyAround(today, "02-01");
+  add({
+    ...yearly,
+    title: "Standrohr-Genehmigung verlängern",
+    nextDueOn: standpipe.next,
+    leadDays: 30,
+    responsibleStaffMemberId: ctx.logisticsStaffId,
+    createsPayable: true,
+    lastDoneOn: standpipe.last,
+    notes:
+      "Das Standrohr bleibt bei der Firma; der Antrag bei der Stadt bzw. dem Wasserversorger wird jährlich verlängert.",
+  });
+
   const marketing = MARKETING_MONTH_DAYS.flatMap((md) => [
     `${yearOf(today)}-${md}`,
     `${yearOf(today) + 1}-${md}`,

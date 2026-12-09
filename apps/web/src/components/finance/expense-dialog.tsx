@@ -139,7 +139,6 @@ export function ExpenseDialog({
         open={open}
         onOpenChange={(next) => !pending && setOpen(next)}
         title={t("title")}
-        description={t("description")}
         closeLabel={t("cancel")}
       >
         <form

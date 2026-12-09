@@ -154,7 +154,6 @@ export function ScheduleEditor({
 
   return (
     <div className="@container flex flex-col gap-2">
-      <p className="m-0 text-faint-foreground text-small">{t("editor.hint")}</p>
       {value.length > 0 && (
         <div aria-hidden className={cn(grid, "hidden text-muted-foreground text-tiny @xl:grid")}>
           {headers.map((h) => (

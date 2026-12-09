@@ -61,7 +61,7 @@ export async function CompanyHeader({
 
   return (
     <header className="flex flex-col gap-3">
-      <PageHeader title={t("title")} subtitle={t("subtitle")} actions={actions} />
+      <PageHeader title={t("title")} actions={actions} />
       <EventTabs tabs={tabs} label={t("tabs.label")} />
     </header>
   );

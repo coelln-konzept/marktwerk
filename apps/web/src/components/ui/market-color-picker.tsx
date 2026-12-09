@@ -93,7 +93,6 @@ export function MarketColorPicker({
           ))}
         </ul>
       )}
-      <p className="text-faint-foreground text-small">{t("hint")}</p>
       {error && <div id={errorId}>{error}</div>}
     </fieldset>
   );

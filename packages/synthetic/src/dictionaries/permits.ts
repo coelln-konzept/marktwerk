@@ -180,19 +180,6 @@ const PLAKATIERUNG: RequirementSpec = {
   stickers: 100,
 };
 
-/**
- * Standrohr at the water supplier: rented for the season, applied for 30 days before the first date. Picking it up
- * for a date ("Standrohr bestellen", template item) is practical work of that date, not a new application.
- */
-const STANDROHR: RequirementSpec = {
-  permitType: "water",
-  category: "external",
-  cadence: "per_season",
-  leadTimeDays: 30,
-  fee: [3000, 6000],
-  authority: "water",
-};
-
 /** Road closure (verkehrsrechtliche Anordnung) where the market closes a street. */
 const SPERRUNG: RequirementSpec = {
   permitType: "traffic_order",
@@ -259,11 +246,6 @@ export const VENUE_PERMITS: Readonly<Record<string, readonly RequirementSpec[]>>
     { ...MARKET_PERMIT, leadTimeDays: 210, window: ALTSTADT_WINDOW },
     { ...FESTSETZUNG, leadTimeDays: 210, window: ALTSTADT_WINDOW },
     { ...SPERRUNG, notes: "Abflattern und Verkehr am Vortag, Verkehr regeln an jedem Markttag." },
-    {
-      ...STANDROHR,
-      eventType: "antique",
-      notes: "Strom und Wasser organisiert die Orga am Vortag.",
-    },
   ],
   "riehler-guertel": [
     MARKET_PERMIT,
@@ -280,7 +262,6 @@ export const VENUE_PERMITS: Readonly<Record<string, readonly RequirementSpec[]>>
     MARKET_PERMIT,
     FESTSETZUNG,
     AUSSCHANK,
-    STANDROHR,
     { ...GEMA, notes: "Livemusik an jedem Termin." },
   ],
   rodenkirchen: [
@@ -289,17 +270,15 @@ export const VENUE_PERMITS: Readonly<Record<string, readonly RequirementSpec[]>>
     { ...AUSSCHANK, eventType: "city_festival", notes: "Getränkestände beim Straßenfest." },
     { ...SPERRUNG, eventType: "city_festival", notes: "Hauptstraße für das Straßenfest gesperrt." },
     { ...PVBT, eventType: "city_festival", notes: ASSUMED },
-    { ...STANDROHR, eventType: "city_festival" },
     { ...GEMA, eventType: "city_festival", notes: "Bühne beim Straßenfest." },
   ],
-  // Kerpen: one Ausschankgenehmigung and one Standrohr per season for all markets there (Stadtfest, Weintage,
+  // Kerpen: one Ausschankgenehmigung per season for all markets there (Stadtfest, Weintage,
   // Bauernmarkt, the Trödelmarkt's drinks stand); GEMA per date where there is music.
   kerpen: [
     MARKET_PERMIT,
     FESTSETZUNG,
     AUSSCHANK,
     PLAKATIERUNG,
-    STANDROHR,
     { ...GEMA, eventType: "city_festival", notes: "Bühnenprogramm beim Stadtfest." },
     { ...GEMA, eventType: "food_wine", notes: "Livemusik bei Weintagen und Bauernmarkt." },
   ],
@@ -319,7 +298,6 @@ export const VENUE_PERMITS: Readonly<Record<string, readonly RequirementSpec[]>>
       notes:
         "Den Verkehrszeichenplan stellt Signalbau Lindner; Verkehrssicherung ab 09:00 Uhr nach dem Feuerwehreinsatz.",
     },
-    STANDROHR,
     {
       permitType: "other",
       category: "city",

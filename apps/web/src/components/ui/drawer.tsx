@@ -70,6 +70,41 @@ export function escapeClosesOverlay(event: KeyboardEvent): boolean {
   );
 }
 
+const INTERACTIVE_OUTSIDE =
+  'a[href], button, input, select, textarea, summary, [role="button"], [role="menuitem"], [role="option"], [role="listbox"], [role="menu"], [role="status"], [role="alert"], [data-row], [data-href], [data-peek]';
+
+/**
+ * Smart click-outside for non-modal sidecars (`Drawer` and `Vorschau`):
+ * - Clicking empty / non-interactive space on the main screen closes the sidecar.
+ * - Clicking another opener (row, card, link) or interactive control does NOT race with closing,
+ *   so 1-click switching between records and ticking tasks behind the sidecar keep working.
+ * - Never closes while a modal dialog/menu is open or while the sidecar has unsaved edits (`[data-editing="true"]`).
+ */
+export function useOutsideClose(panelRef: React.RefObject<HTMLElement | null>, closeHref: string) {
+  const router = useRouter();
+  useEffect(() => {
+    function onPointerDown(event: PointerEvent) {
+      if (event.button !== 0 || event.defaultPrevented) return;
+      const panel = panelRef.current;
+      const target = event.target instanceof HTMLElement ? event.target : null;
+      if (!panel || !target) return;
+      if (panel.contains(target)) return;
+      if (panel.querySelector('[data-editing="true"]')) return;
+      if (
+        document.querySelector(
+          '[role="menu"], [role="alertdialog"], [role="dialog"]:not([aria-modal="false"])',
+        )
+      ) {
+        return;
+      }
+      if (target.closest(INTERACTIVE_OUTSIDE)) return;
+      router.replace(closeHref as never, { scroll: false });
+    }
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [panelRef, closeHref, router]);
+}
+
 /**
  * While a drawer is open the tab says which record it shows (UX-035): "<Name> · <page title>". Reads the
  * drawer's heading, so it follows a rename; the page title comes back when the drawer closes.
@@ -173,12 +208,14 @@ export function Drawer({
 }) {
   const t = useTranslations("drawer");
   const router = useRouter();
+  const panelRef = useRef<HTMLElement>(null);
   const closeRef = useRef<HTMLAnchorElement>(null);
   const titleId = useId();
   const titleRef = useRef<HTMLHeadingElement>(null);
   useDrawerTitle(titleRef);
   // The close URL changes with the record the drawer shows, so focus returns to × for each one.
   useDrawerFocus(closeRef, closeHref, closeHref);
+  useOutsideClose(panelRef, closeHref);
 
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
@@ -192,6 +229,7 @@ export function Drawer({
 
   return (
     <section
+      ref={panelRef}
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}

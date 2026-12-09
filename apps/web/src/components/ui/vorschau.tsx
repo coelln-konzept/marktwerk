@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useRef } from "react";
-import { escapeClosesOverlay } from "./drawer";
+import { escapeClosesOverlay, useOutsideClose } from "./drawer";
 import { Kbd } from "./kbd";
 
 /**
@@ -33,8 +33,10 @@ export function Vorschau({
 }) {
   const t = useTranslations("vorschau");
   const router = useRouter();
+  const panelRef = useRef<HTMLElement>(null);
   const openRef = useRef<HTMLAnchorElement>(null);
   const closeRef = useRef<HTMLAnchorElement>(null);
+  useOutsideClose(panelRef, closeHref);
 
   // Remember the row that had focus, move into the card, and hand focus back when the card goes.
   useEffect(() => {
@@ -60,6 +62,7 @@ export function Vorschau({
 
   return (
     <section
+      ref={panelRef}
       role="dialog"
       aria-modal="false"
       aria-labelledby="vorschau-title"

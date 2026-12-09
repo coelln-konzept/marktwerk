@@ -1081,14 +1081,10 @@ describe("permits per market (research 13 §4)", () => {
     const events = data.events.filter(
       (e) => e.presetId === presetByKey("hoffnungsthal")?.id && e.status !== "cancelled",
     );
-    // PVBT (96 h) and the Schaustellerliste go per date, the rest (standpipe included) per season
+    // PVBT (96 h) and the Schaustellerliste go per date, the rest per season (Standrohr is a company obligation)
     expect(permitsOf("hoffnungsthal", "no_parking")).toHaveLength(events.length);
     expect(permitsOf("hoffnungsthal", "no_parking")[0]?.title).toMatch(/^Halteverbot \(PVBT\)/);
-    expect(
-      permitsOf("hoffnungsthal", "water")
-        .map((p) => p.season)
-        .sort(),
-    ).toEqual(hoffnungsthal);
+    expect(permitsOf("hoffnungsthal", "water")).toHaveLength(0);
     expect(
       permitsOf("hoffnungsthal", "signage")
         .map((p) => p.season)
@@ -1103,7 +1099,7 @@ describe("permits per market (research 13 §4)", () => {
     expect(permitsOf("riehler-guertel", "signage").length).toBeGreaterThan(0);
     expect(permitsOf("riehler-guertel", "traffic_order").length).toBeGreaterThan(0);
     expect(permitsOf("altstadt", "traffic_order").length).toBeGreaterThan(0);
-    expect(permitsOf("altstadt", "water").length).toBeGreaterThan(0);
+    expect(permitsOf("altstadt", "water")).toHaveLength(0);
     // Nippes is a square: no PVBT on its sheet
     expect(permitsOf("nippes", "no_parking")).toEqual([]);
   });
@@ -1234,12 +1230,18 @@ describe("recurring work on three levels (ADR 0024)", () => {
       "market_permit",
       "market_fixing",
       "catering",
-      "water",
       "landowner_ok",
       "signage",
       "traffic_order",
     ] as const)
       expect([...cadences(type)], type).toEqual(["per_season"]);
+    // Standrohr is a company-wide yearly obligation in Fleet & Obligations, not a per-venue permit.
+    expect(cadences("water").size).toBe(0);
+    expect(
+      data.obligations.some(
+        (o) => o.scope === "company" && o.title === "Standrohr-Genehmigung verlängern",
+      ),
+    ).toBe(true);
     const title = (type: Permit["permitType"]) =>
       data.permitRequirements.find((r) => r.permitType === type)?.title;
     expect(title("market_permit")).toBe("Ordnungsbehördliche Erlaubnis");

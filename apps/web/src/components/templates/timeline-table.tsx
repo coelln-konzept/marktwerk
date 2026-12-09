@@ -2,6 +2,7 @@ import { businessDate } from "@marktwerk/core";
 import { FilePen, GitBranch, ListChecks, Pencil } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
+import { ArchiveTemplateButton } from "@/components/templates/archive-template-button";
 import { PromoteTypeTemplateButton } from "@/components/templates/type-template-buttons";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { Panel } from "@/components/ui/panel";
@@ -18,9 +19,11 @@ import type { EventTemplateRow } from "@/server/queries/templates";
 export async function TimelineTable({
   templates,
   canWrite = false,
+  canDelete = false,
 }: {
   templates: EventTemplateRow[];
   canWrite?: boolean;
+  canDelete?: boolean;
 }) {
   const t = await getTranslations("taskTemplates");
   const locale = await getLocale();
@@ -131,6 +134,7 @@ export async function TimelineTable({
                       >
                         <Pencil className="size-4" />
                       </Link>
+                      {canDelete && <ArchiveTemplateButton id={tpl.id} name={tpl.name} />}
                     </RowActions>
                   </TD>
                 </TR>

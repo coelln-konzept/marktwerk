@@ -1,7 +1,7 @@
 {
   "archive": {
     "title": "Archive",
-    "subtitle": "Everything past in one place: events, documents, activity and old permits.",
+    "subtitle": "Past events, documents, activity and archived permits.",
     "sections": {
       "label": "Archive section",
       "events": "Past events",
@@ -32,7 +32,7 @@
     },
     "preset": {
       "title": "Save as preset",
-      "hint": "From “{name}”: name, type, venue, length, times and prices are copied, the tasks come from this event's market. The event itself stays as it is.",
+      "hint": "Copies details and tasks from “{name}”. The event itself stays unchanged.",
       "created": "Market “{name}” created{tasks, plural, =0 {} one { with # task} other { with # tasks}}.",
       "open": "Open in the library"
     },
@@ -66,7 +66,7 @@
       "countRemoved": "{count, plural, =0 {No removed documents} one {# removed document} other {# removed documents}}",
       "showRemoved": "Show removed",
       "showLive": "Current documents",
-      "removedHint": "Removed documents are not deleted. Restored, they are attached to their record again.",
+      "removedHint": "Removed documents can be restored here.",
       "captionRemoved": "Removed documents, most recently removed first",
       "emptyRemoved": "No removed documents.",
       "restore": "Restore",
@@ -84,7 +84,7 @@
         "template": "Markets & templates",
         "venue": "Places",
         "contact": "Contacts",
-        "company": "Fleet & duties",
+        "company": "Fleet & obligations",
         "appointment": "Meetings"
       },
       "caption": "Every change in the company, newest first",
@@ -127,6 +127,8 @@
         "preset_create": "Market created",
         "preset_update": "Market edited",
         "preset_rules": "Market rules changed",
+        "preset_archive": "Market removed",
+        "preset_restore": "Market restored",
         "template_create": "Template created",
         "template_publish": "Template published",
         "notification_snooze": "Notice snoozed",
@@ -158,8 +160,8 @@
         "checklist_create": "Checklist added",
         "vehicle_odometer": "Mileage recorded",
         "vehicle_issue_report": "Defect reported",
-        "obligation_complete": "Duty done",
-        "obligation_complete_undo": "Duty: done taken back",
+        "obligation_complete": "Obligation done",
+        "obligation_complete_undo": "Obligation: done taken back",
         "agreement_create": "Agreement added",
         "agreement_update": "Agreement edited",
         "agreement_archive": "Agreement removed",
@@ -211,7 +213,7 @@
         "location_agreement": "Agreement with a place",
         "vehicle": "Vehicle",
         "vehicle_issue": "Defect",
-        "obligation": "Duty",
+        "obligation": "Obligation",
         "appointment": "Meeting",
         "event_preset": "Market",
         "event_season": "Season",

@@ -21,7 +21,7 @@ export default async function NewVehiclePage() {
         { label: tf("newTitle") },
       ]}
     >
-      <PageHeader title={tf("newTitle")} subtitle={tf("newSubtitle")} />
+      <PageHeader title={tf("newTitle")} />
       <VehicleForm initial={EMPTY_VEHICLE} />
     </Page>
   );

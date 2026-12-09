@@ -32,7 +32,7 @@ export async function ArchiveFrame({
         { label: t(`sections.${section}`) },
       ]}
     >
-      <PageHeader title={t("title")} subtitle={t("subtitle")} />
+      <PageHeader title={t("title")} />
       <SegmentedLinks
         label={t("sections.label")}
         items={ARCHIVE_SECTIONS.map((key) => ({

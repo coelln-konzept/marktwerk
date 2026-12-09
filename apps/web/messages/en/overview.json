@@ -8,7 +8,7 @@
     "due": {
       "title": "Today & next days",
       "emptyTitle": "Nothing is due.",
-      "emptyHint": "Anything overdue or due today from permits, tasks and obligations shows up here.",
+      "emptyHint": "Overdue and today’s items appear here.",
       "openItem": "Open: {title}",
       "assignee": "responsible: {name}",
       "companyWide": "Whole company",
@@ -60,7 +60,7 @@
       "title": "This weekend",
       "all": "All events",
       "emptyNext": "Nothing is planned for this weekend. Coming up next:",
-      "emptyNone": "Nothing is planned for this weekend, and no further events have been created.",
+      "emptyNone": "Nothing planned this weekend; no upcoming events scheduled.",
       "nextLabel": "Next events",
       "checklist": {
         "label": "Checklist of {name}",
@@ -82,7 +82,7 @@
       "action": "Clean up",
       "kind": "Clean up",
       "title": "Open tasks from past markets",
-      "intro": "These markets ended more than 7 days ago. Their open tasks no longer show in Overview, Board and Calendar. Skipping marks them as skipped; Undo restores them.",
+      "intro": "Markets over 7 days past. Skipping hides open tasks (can be undone).",
       "summary": "{tasks, plural, one {# open task} other {# open tasks}} in {markets, plural, one {# market} other {# markets}}",
       "open": "{count} open",
       "tasksOf": "Open tasks of {name}",

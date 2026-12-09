@@ -41,13 +41,13 @@
       "unassigned": "Unassigned"
     },
     "horizon": {
+      "14": "14 days",
       "label": "Time frame",
       "woche": "Until Sunday",
-      "14": "14 days",
       "alle": "Everything"
     },
     "empty": {
-      "board": "No tasks yet. Add one with “Task”, or they come from the event's timeline template.",
+      "board": "No tasks yet. Create one or import from a template.",
       "filtered": "No matches. Reset the filters to see all tasks.",
       "noStaff": "Your account is not linked to a team member",
       "noStaffHint": "So there are no “My tasks”. Choose “All” to see all tasks."
@@ -171,7 +171,7 @@
       "tasks": "{count, plural, one {# task} other {# tasks}}",
       "load": "Load of {name}",
       "unassigned": "Unassigned",
-      "capacityNote": "Load = estimated open hours this week, overdue work included. Capacity = contract hours per week, otherwise 20 hours."
+      "capacityNote": "Load: open hours this week incl. overdue · Capacity: contract hours (20 h default)."
     },
     "load": {
       "ok": "within capacity",
@@ -188,7 +188,7 @@
       "person": "Person",
       "capacity": "Capacity / week",
       "unassigned": "Unassigned",
-      "footnote": "From open tasks with a due date; overdue work counts in the current week. Capacity = contract hours per week, otherwise 20 hours.",
+      "footnote": "Open dated tasks (overdue in current week) · Capacity: contract hours, else 20 h.",
       "undated": "{count, plural, one {# task without a date is not included.} other {# tasks without a date are not included.}}"
     },
     "drawer": {
@@ -325,7 +325,7 @@
         "event": "Search dates …"
       },
       "none": "none yet",
-      "sourceHint": "Only what you tick in the next step is copied. What this date has already stays as it is.",
+      "sourceHint": "Choose which tasks to copy in the next step.",
       "selected": "{count, plural, =0 {Nothing selected} one {# task selected} other {# tasks selected}}",
       "listCount": "{total, plural, one {# task} other {# tasks}}, {present} of them already here",
       "selectAll": "Select all",
@@ -338,8 +338,8 @@
       "dueNow": "due right away",
       "previewIntro": "{count, plural, one {# task is} other {# tasks are}} created, due by the dates of this event:",
       "overdue": "{count, plural, one {# task is} other {# tasks are}} due right away: the date has passed.",
-      "rulesTemplate": "The tasks then belong to the template: “Apply to events …” can update them later.",
-      "rulesEvent": "Title, description, timing (relative to the date) and subtasks are copied; assignees, status, comments and files are not.",
+      "rulesTemplate": "Linked to the template; future updates can be applied.",
+      "rulesEvent": "Copies title, description, relative timing and subtasks (without status, assignees or files).",
       "cancel": "Cancel",
       "back": "Back",
       "next": "Next",

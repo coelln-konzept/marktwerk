@@ -145,7 +145,6 @@ export function NewTemplateButton({ types }: { types: TypeChoice[] }) {
         open={open}
         onOpenChange={(next) => !pending && setOpen(next)}
         title={t("form.newTitle")}
-        description={t("form.newDescription")}
         closeLabel={t("form.cancel")}
       >
         <TemplateForm

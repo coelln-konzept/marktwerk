@@ -12,7 +12,7 @@
     "caption": "People on the team",
     "cols": {
       "person": "Name",
-      "duties": "Duties",
+      "duties": "Roles",
       "login": "Login",
       "phone": "Phone",
       "email": "Email",
@@ -27,10 +27,10 @@
     "preview": "Preview {name}",
     "keys": "J/K: move row · Space: preview",
     "dutiesPanel": {
-      "title": "Duties",
-      "hint": "Default person per duty. Suggested for new events.",
+      "title": "Roles",
+      "hint": "Default person per role. Suggested for new events.",
       "none": "no default person",
-      "caption": "Duties and their default people"
+      "caption": "Roles and their default people"
     },
     "vorschau": {
       "kind": "Person",
@@ -38,12 +38,12 @@
       "phone": "Phone",
       "email": "Email",
       "notes": "Notes",
-      "duties": "Duties",
+      "duties": "Roles",
       "defaultFor": "Default for",
       "login": "Login",
       "nextEvents": "Next events",
       "noEvents": "No upcoming events.",
-      "noDuties": "No preferred duties.",
+      "noDuties": "No preferred roles.",
       "noNotes": "No notes.",
       "upcomingCount": "{count, plural, =0 {no upcoming events} one {# upcoming event} other {# upcoming events}}"
     },

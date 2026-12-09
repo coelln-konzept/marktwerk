@@ -24,7 +24,7 @@ export default async function NewPayablePage({ searchParams }: PageProps<"/finan
   const preset = eventId && options.events.some((e) => e.id === eventId) ? eventId : "";
   return (
     <Page crumbs={[{ label: t("title"), href: "/finanzen" }, { label: t("form.titleNew") }]}>
-      <PageHeader title={t("form.titleNew")} subtitle={t("form.subtitleNew")} />
+      <PageHeader title={t("form.titleNew")} />
       <PayableForm
         options={options}
         today={businessDate()}

@@ -29,7 +29,6 @@ export function ZoneDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={t(zone ? "zone.renameTitle" : "zone.addTitle")}
-      description={zone ? undefined : t("zone.addDescription")}
       closeLabel={t("close")}
     >
       <ZoneForm venueId={venueId} zone={zone} onClose={() => onOpenChange(false)} />
@@ -90,6 +89,7 @@ function ZoneForm({
           maxLength={60}
           required
           autoComplete="off"
+          placeholder={zone ? undefined : t("zone.addDescription")}
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? "zone-error" : undefined}
           onChange={(e) => setName(e.target.value)}

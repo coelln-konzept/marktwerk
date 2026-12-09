@@ -18,6 +18,8 @@
       "updating": "Updating …",
       "changed": "{count} changed",
       "reset": "Reset",
+      "showAll": "Show all",
+      "hideAll": "Hide all",
       "close": "Close layers",
       "presets": "Presets",
       "preset": {

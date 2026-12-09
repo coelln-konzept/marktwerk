@@ -366,8 +366,9 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
             </FilterGroup>
             {venueId && (
               <FilterGroup label={t("cols.venue")}>
-                <FilterChips>
+                <FilterChips variant="toggles">
                   <FilterChip
+                    variant="toggle"
                     href={hrefWith(PATH, sp, { ort: undefined, vorschau: undefined })}
                     active
                   >
@@ -378,8 +379,9 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
             )}
             {openPermits && (
               <FilterGroup label={t("permitFilter.label")}>
-                <FilterChips>
+                <FilterChips variant="toggles">
                   <FilterChip
+                    variant="toggle"
                     href={hrefWith(PATH, sp, { genehmigung: undefined, status: undefined })}
                     active
                   >

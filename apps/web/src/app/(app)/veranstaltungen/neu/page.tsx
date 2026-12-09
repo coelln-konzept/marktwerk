@@ -31,7 +31,7 @@ export default async function NewEventPage({ searchParams }: PageProps<"/veranst
 
   return (
     <Page crumbs={[{ label: tNav("events"), href: "/veranstaltungen" }, { label: t("title") }]}>
-      <PageHeader title={t("title")} subtitle={t("subtitle")} />
+      <PageHeader title={t("title")} />
       <ManualEventForm
         types={types}
         venues={venues}

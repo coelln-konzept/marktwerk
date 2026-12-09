@@ -89,7 +89,6 @@ export function AppointmentDialog() {
       open={requested}
       onOpenChange={(next) => !next && !busy && close()}
       title={editing ? t("editTitle") : t("title")}
-      description={t("description")}
       closeLabel={t("cancel")}
       className="w-[min(560px,calc(100%-2rem))]"
     >

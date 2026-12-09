@@ -52,7 +52,7 @@
     "archive": "Archivieren",
     "editRow": "Bearbeiten: {name}",
     "empty": "Noch keine Kontakte.",
-    "emptyHint": "Lege Behörden, Eigentümer, Lieferanten und Dienstleister an, damit sie bei Orten und Verträgen auswählbar sind.",
+    "emptyHint": "Behörden, Eigentümer, Lieferanten und Dienstleister anlegen.",
     "form": {
       "titleNew": "Kontakt anlegen",
       "titleEdit": "Kontakt bearbeiten",
@@ -114,19 +114,19 @@
     "quick": {
       "title": "Kontakt anlegen",
       "titleKind": "{kind} anlegen",
-      "description": "Nur das Nötigste. Adresse und Notizen ergänzt du später beim Kontakt."
+      "description": "Details ergänzt du bei Bedarf später."
     },
     "searchPlaceholder": "Name, Stadt oder Telefon",
     "assign": {
       "button": "Als Eigentümer bei Ort eintragen …",
       "title": "{name} als Eigentümer eintragen",
       "description": "Wähle den Ort, der diesem Kontakt gehört.",
-      "descriptionAuthority": "Eine Behörde kann Eigentümer eines städtischen Ortes sein. Zur Auswahl stehen deshalb nur städtische Orte.",
+      "descriptionAuthority": "Nur städtische Orte stehen zur Auswahl.",
       "close": "Schließen",
       "venue": "Ort",
       "loading": "Orte werden geladen …",
       "placeholder": "Ort wählen",
-      "hint": "Orte, bei denen dieser Kontakt schon Eigentümer ist, fehlen in der Liste.",
+      "hint": "Bereits zugewiesene Orte werden ausgeblendet.",
       "noVenues": "Kein passender Ort vorhanden.",
       "willReplace": "Bisher ist {previous} eingetragen und wird ersetzt. Das lässt sich rückgängig machen.",
       "pickVenue": "Bitte einen Ort wählen.",

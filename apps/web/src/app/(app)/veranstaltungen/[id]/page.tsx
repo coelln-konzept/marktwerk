@@ -91,11 +91,7 @@ export default async function EventOverviewPage({
   return (
     <KeyboardRows className="flex flex-col gap-6">
       <StatusLine event={event} overview={overview} />
-      <NextTimeOverviewPanel
-        event={event}
-        notes={nextTime}
-        canWrite={can(actor.role, "nextTimeNote", "write")}
-      />
+      <MissingPanel event={event} overview={overview} today={today} canWrite={canWriteTasks} />
       {canWrite ? (
         <Panel title={tDetail("tabs.notes")} titleId="inline-notes-title">
           <PanelBody>
@@ -105,7 +101,6 @@ export default async function EventOverviewPage({
       ) : (
         <NotesExcerpt event={event} />
       )}
-      <MissingPanel event={event} overview={overview} today={today} canWrite={canWriteTasks} />
       <div
         className={
           isModuleVisible("keyTasks")
@@ -119,6 +114,11 @@ export default async function EventOverviewPage({
         <DatesPanel event={event} today={today} />
       </div>
       <FactsPanel event={event} canWrite={canWrite} />
+      <NextTimeOverviewPanel
+        event={event}
+        notes={nextTime}
+        canWrite={can(actor.role, "nextTimeNote", "write")}
+      />
       {isModuleVisible("team") && <TeamSummaryPanel event={event} />}
       {drawer}
     </KeyboardRows>

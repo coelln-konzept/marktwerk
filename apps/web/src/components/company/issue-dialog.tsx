@@ -135,7 +135,7 @@ export function ReportIssueButton({
         open={open}
         onOpenChange={(next) => !pending && setOpen(next)}
         title={ti("title")}
-        description={reportedId ? ti("photoStage") : ti("description")}
+        description={reportedId ? ti("photoStage") : undefined}
         closeLabel={t("close")}
       >
         {reportedId ? (
@@ -187,7 +187,10 @@ export function ReportIssueButton({
                   value={severity}
                   className={SELECT_CLASS}
                   onChange={(e) => setSeverity(e.target.value)}
-                  {...invalid("severity", "issue-severity-hint")}
+                  {...invalid(
+                    "severity",
+                    severity === "critical" ? "issue-severity-hint" : undefined,
+                  )}
                 >
                   {SEVERITIES.map((s) => (
                     <option key={s} value={s}>
@@ -197,12 +200,14 @@ export function ReportIssueButton({
                 </select>
                 <FieldError id={f("severity")} text={errors.severity} />
               </div>
-              <p
-                id="issue-severity-hint"
-                className="text-faint-foreground text-small sm:col-span-2"
-              >
-                {ti("severityHint")}
-              </p>
+              {severity === "critical" && (
+                <p
+                  id="issue-severity-hint"
+                  className="text-small text-status-critical sm:col-span-2"
+                >
+                  {ti("severityHint")}
+                </p>
+              )}
               <div className="flex flex-col gap-1.5 sm:col-span-2">
                 <Label htmlFor="issue-title">{ti("issueTitle")}</Label>
                 <Input

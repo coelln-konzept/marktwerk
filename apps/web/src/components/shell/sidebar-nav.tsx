@@ -1,9 +1,9 @@
 "use client";
 
-import { PanelLeftClose } from "lucide-react";
+import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useSyncExternalStore } from "react";
+import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { useShell } from "./shell-context";
 
@@ -133,10 +133,52 @@ export function SidebarNav({
   const isDesktop = useIsDesktop();
   const mobileOpen = navOpen && !isDesktop;
   const panelRef = useRef<HTMLDivElement>(null);
+  const [peeking, setPeeking] = useState(false);
+  const openTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const closeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Close the mobile navigation after navigating.
+  const clearPeekTimers = () => {
+    if (openTimerRef.current) {
+      clearTimeout(openTimerRef.current);
+      openTimerRef.current = null;
+    }
+    if (closeTimerRef.current) {
+      clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+  };
+
+  const schedulePeekOpen = () => {
+    clearPeekTimers();
+    openTimerRef.current = setTimeout(() => setPeeking(true), 150);
+  };
+
+  const schedulePeekClose = () => {
+    clearPeekTimers();
+    closeTimerRef.current = setTimeout(() => {
+      // Keep the peeked sidebar open while its profile menu is open.
+      if (panelRef.current?.querySelector("[role=menu]")) return;
+      setPeeking(false);
+    }, 180);
+  };
+
+  // Close mobile navigation and desktop hover-peek after navigating.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on route change only
-  useEffect(() => setNavOpen(false), [pathname]);
+  useEffect(() => {
+    setNavOpen(false);
+    setPeeking(false);
+    clearPeekTimers();
+  }, [pathname]);
+
+  // Reset peek state whenever sidebar is pinned open or switches to mobile.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: clears timers on state transition
+  useEffect(() => {
+    if (!sidebarHidden || !isDesktop) {
+      setPeeking(false);
+      clearPeekTimers();
+    }
+    return clearPeekTimers;
+  }, [sidebarHidden, isDesktop]);
 
   // Opening the panel moves focus in and keeps it there; Esc or closing hands it back to the menu button.
   useEffect(() => {
@@ -177,6 +219,14 @@ export function SidebarNav({
 
   return (
     <>
+      {isDesktop && sidebarHidden && !peeking && (
+        <div
+          aria-hidden
+          onMouseEnter={schedulePeekOpen}
+          onMouseLeave={clearPeekTimers}
+          className="fixed inset-y-0 left-0 z-30 hidden w-3 lg:block print:hidden"
+        />
+      )}
       {navOpen && (
         <button
           type="button"
@@ -193,22 +243,34 @@ export function SidebarNav({
       <div
         ref={panelRef}
         tabIndex={-1}
-        inert={!isDesktop && !navOpen}
+        inert={(!isDesktop && !navOpen) || (isDesktop && sidebarHidden && !peeking)}
         role={mobileOpen ? "dialog" : "complementary"}
         aria-modal={mobileOpen ? true : undefined}
         aria-label={navLabel}
         data-closed={navOpen ? undefined : ""}
+        onMouseEnter={() => {
+          if (isDesktop && sidebarHidden && peeking) clearPeekTimers();
+        }}
+        onMouseLeave={() => {
+          if (isDesktop && sidebarHidden && peeking) schedulePeekClose();
+        }}
         // A tap on the entry of the page already shown (or the logo on the Übersicht) changes no route, so the
         // route effect above never closes the phone panel: close it here (AU25).
         onClick={(event) => {
           const link = (event.target as Element).closest("a[href]");
-          if (link instanceof HTMLAnchorElement && link.pathname === window.location.pathname)
-            setNavOpen(false);
+          if (link instanceof HTMLAnchorElement) {
+            if (link.pathname === window.location.pathname) setNavOpen(false);
+            if (peeking) setPeeking(false);
+          }
         }}
         className={cn(
-          "fixed inset-y-0 left-0 z-40 flex w-[232px] shrink-0 flex-col gap-0.5 border-sidebar-border border-r bg-sidebar px-2 py-3 text-sidebar-foreground transition-[transform,visibility] focus:outline-none max-lg:data-[closed]:invisible lg:sticky lg:top-0 lg:h-svh lg:translate-x-0 print:hidden",
+          "fixed inset-y-0 left-0 z-40 flex w-[232px] shrink-0 flex-col gap-0.5 border-sidebar-border border-r bg-sidebar px-2 py-3 text-sidebar-foreground transition-[transform,visibility] duration-200 ease-out focus:outline-none motion-reduce:transition-none max-lg:data-[closed]:invisible print:hidden",
           navOpen ? "translate-x-0" : "-translate-x-full",
-          sidebarHidden && "lg:hidden",
+          sidebarHidden
+            ? peeking
+              ? "lg:fixed lg:inset-y-0 lg:left-0 lg:h-svh lg:translate-x-0 lg:visible lg:shadow-overlay"
+              : "lg:fixed lg:inset-y-0 lg:left-0 lg:h-svh lg:-translate-x-full lg:invisible"
+            : "lg:sticky lg:top-0 lg:h-svh lg:translate-x-0",
         )}
       >
         <div className="flex items-start justify-between gap-2">
@@ -238,16 +300,26 @@ export function SidebarNav({
             data-sidebar-hide
             onClick={() => {
               if (window.matchMedia(DESKTOP).matches) {
-                setSidebarHidden(true);
-                // The button disappears with the sidebar: focus goes to its counterpart in the top bar.
-                requestAnimationFrame(() =>
-                  document.querySelector<HTMLElement>("[data-sidebar-show]")?.focus(),
-                );
+                if (sidebarHidden) {
+                  setSidebarHidden(false);
+                  setPeeking(false);
+                } else {
+                  setSidebarHidden(true);
+                  setPeeking(false);
+                  // The button disappears with the sidebar: focus goes to its counterpart in the top bar.
+                  requestAnimationFrame(() =>
+                    document.querySelector<HTMLElement>("[data-sidebar-show]")?.focus(),
+                  );
+                }
               } else setNavOpen(false);
             }}
             className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-lg text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
           >
-            <PanelLeftClose aria-hidden className="size-4" />
+            {sidebarHidden && peeking ? (
+              <PanelLeftOpen aria-hidden className="size-4" />
+            ) : (
+              <PanelLeftClose aria-hidden className="size-4" />
+            )}
           </button>
         </div>
         <nav aria-label={navLabel} className="flex flex-1 flex-col gap-0.5 overflow-y-auto">

@@ -289,6 +289,7 @@ export const OBLIGATION_PRESETS: readonly ObligationPreset[] = [
   preset("vehicleTax", "vehicle_tax", "vehicle", { months: 12, lead: 30, payable: true }),
   preset("licenceCheck", "licence_check", "company", { months: 6, lead: 14 }),
   preset("kskReport", "report", "company", { months: 12, lead: 30, annual: [3, 31] }),
+  preset("standpipe", "other", "company", { months: 12, lead: 30, payable: true }),
 ];
 
 function preset(

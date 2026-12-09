@@ -140,7 +140,7 @@ export function FactsDialog({
         open={open}
         onOpenChange={(next) => !pending && setOpen(next)}
         title={t("title")}
-        description={t("description")}
+        description={t("presetHint")}
         closeLabel={t("cancel")}
         className="w-[min(680px,calc(100%-2rem))]"
       >
@@ -203,7 +203,6 @@ export function FactsDialog({
               {error.text}
             </p>
           )}
-          <p className="text-faint-foreground text-small">{t("presetHint")}</p>
           <div className="flex justify-end gap-2">
             <Button disabled={pending} onClick={() => setOpen(false)}>
               {t("cancel")}

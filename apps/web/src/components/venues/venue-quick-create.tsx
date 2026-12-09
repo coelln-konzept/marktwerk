@@ -168,7 +168,6 @@ export function VenueQuickCreate({
       open={open}
       onOpenChange={onOpenChange}
       title={tQuick("title")}
-      description={tQuick("description")}
       pending={pending}
       error={
         error ? (error.code === NETWORK_ERROR ? tErrors("network") : errorText(error.code)) : null

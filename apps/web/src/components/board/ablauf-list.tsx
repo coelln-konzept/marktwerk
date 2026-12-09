@@ -1,10 +1,11 @@
 "use client";
 
 import { type AblaufPhase, addDays, daysBetween, groupAblauf, taskDueness } from "@marktwerk/core";
-import { AlarmClockOff, Camera, FileX } from "lucide-react";
+import { AlarmClockOff, Camera, CornerLeftUp, FileX, GripVertical } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment, useState } from "react";
+import { useShell } from "@/components/shell/shell-context";
 import { JustDoneUndo } from "@/components/task/just-done";
 import { TaskTick, TickMark } from "@/components/task/task-tick";
 import { Avatar } from "@/components/ui/avatar";
@@ -18,6 +19,7 @@ import { cn } from "@/lib/utils";
 import type { BoardTask } from "@/server/queries/tasks";
 import { useBoard } from "./board-context";
 import { CardMenu } from "./card-menu";
+import { nestProblemOf, useNestProblemText } from "./nesting";
 import { DueLine, SubtaskProgress, TaskStatusBadge } from "./task-bits";
 
 const isFinished = (task: BoardTask) => task.status === "done" || task.status === "skipped";
@@ -54,9 +56,58 @@ export function AblaufList({
   endsOn: string;
 }) {
   const t = useTranslations("board.ablauf");
+  const tNest = useTranslations("board.nest");
   const locale = useLocale();
-  const { today, subtasksOf } = useBoard();
+  const { showError } = useShell();
+  const problemText = useNestProblemText();
+  const { actions, nestable, today, subtasksOf, taskById } = useBoard();
+  const [dragId, setDragId] = useState<string | null>(null);
+  const [overTarget, setOverTarget] = useState<
+    { kind: "task"; id: string; valid: boolean } | { kind: "unnest" } | null
+  >(null);
   const groups = groupAblauf(tasks, { today, startsOn, endsOn });
+
+  const draggedTask = dragId ? taskById(dragId) : undefined;
+  const draggedParent = draggedTask?.parentId ? taskById(draggedTask.parentId) : undefined;
+
+  function clearDrag() {
+    setDragId(null);
+    setOverTarget(null);
+  }
+
+  function handleUnnestDrop(e: React.DragEvent) {
+    e.preventDefault();
+    if (draggedTask?.parentId) {
+      actions.setParent(draggedTask, null);
+    }
+    clearDrag();
+  }
+
+  function handleTaskDragOver(e: React.DragEvent, target: BoardTask) {
+    if (!draggedTask || draggedTask.id === target.id) return;
+    e.preventDefault();
+    const problem = nestProblemOf(draggedTask, target, subtasksOf(draggedTask.id).length > 0);
+    const valid = problem === null;
+    e.dataTransfer.dropEffect = valid ? "move" : "none";
+    if (overTarget?.kind !== "task" || overTarget.id !== target.id || overTarget.valid !== valid) {
+      setOverTarget({ kind: "task", id: target.id, valid });
+    }
+  }
+
+  function handleTaskDrop(e: React.DragEvent, target: BoardTask) {
+    e.preventDefault();
+    if (!draggedTask || draggedTask.id === target.id) {
+      clearDrag();
+      return;
+    }
+    const problem = nestProblemOf(draggedTask, target, subtasksOf(draggedTask.id).length > 0);
+    if (problem) {
+      showError(problemText(problem, draggedTask.title, target.title));
+    } else if (draggedTask.parentId !== target.id) {
+      actions.setParent(draggedTask, target);
+    }
+    clearDrag();
+  }
 
   function rangeOf(phase: AblaufPhase): string | null {
     const range = BEFORE_RANGE[phase];
@@ -94,6 +145,29 @@ export function AblaufList({
 
   return (
     <KeyboardRows className="rounded-xl border bg-card">
+      {nestable && draggedParent && (
+        <section
+          aria-label={tNest("dropOut", { parent: draggedParent.title })}
+          onDragOver={(e) => {
+            e.preventDefault();
+            e.dataTransfer.dropEffect = "move";
+            if (overTarget?.kind !== "unnest") setOverTarget({ kind: "unnest" });
+          }}
+          onDragLeave={() => {
+            if (overTarget?.kind === "unnest") setOverTarget(null);
+          }}
+          onDrop={handleUnnestDrop}
+          className={cn(
+            "flex items-center justify-center gap-2 border-border-subtle border-b px-4 py-2 font-medium text-small transition-colors",
+            overTarget?.kind === "unnest"
+              ? "bg-accent-soft text-accent-soft-foreground ring-2 ring-primary ring-inset"
+              : "bg-surface-2 text-muted-foreground",
+          )}
+        >
+          <CornerLeftUp aria-hidden className="size-4" />
+          {tNest("dropOut", { parent: draggedParent.title })}
+        </section>
+      )}
       {groups.map(({ phase, tasks: rows }) => {
         const label =
           phase === "event" && startsOn !== endsOn ? t("phases.eventDays") : t(`phases.${phase}`);
@@ -114,9 +188,47 @@ export function AblaufList({
           <ul className="m-0 list-none p-0">
             {rows.map((task) => (
               <Fragment key={task.id}>
-                <AblaufRow task={task} />
+                <AblaufRow
+                  task={task}
+                  isDragging={dragId === task.id}
+                  dropState={
+                    overTarget?.kind === "task" && overTarget.id === task.id
+                      ? overTarget.valid
+                        ? "valid"
+                        : "invalid"
+                      : null
+                  }
+                  onDragStart={() => setDragId(task.id)}
+                  onDragEnd={clearDrag}
+                  onDragOver={(e) => handleTaskDragOver(e, task)}
+                  onDragLeave={() => {
+                    if (overTarget?.kind === "task" && overTarget.id === task.id)
+                      setOverTarget(null);
+                  }}
+                  onDrop={(e) => handleTaskDrop(e, task)}
+                />
                 {subtasksOf(task.id).map((sub) => (
-                  <AblaufRow key={sub.id} task={sub} parent={task} />
+                  <AblaufRow
+                    key={sub.id}
+                    task={sub}
+                    parent={task}
+                    isDragging={dragId === sub.id}
+                    dropState={
+                      overTarget?.kind === "task" && overTarget.id === sub.id
+                        ? overTarget.valid
+                          ? "valid"
+                          : "invalid"
+                        : null
+                    }
+                    onDragStart={() => setDragId(sub.id)}
+                    onDragEnd={clearDrag}
+                    onDragOver={(e) => handleTaskDragOver(e, sub)}
+                    onDragLeave={() => {
+                      if (overTarget?.kind === "task" && overTarget.id === sub.id)
+                        setOverTarget(null);
+                    }}
+                    onDrop={(e) => handleTaskDrop(e, sub)}
+                  />
                 ))}
               </Fragment>
             ))}
@@ -129,6 +241,16 @@ export function AblaufList({
             className="border-border-subtle border-t first:border-t-0"
           >
             <h2
+              onDragOver={
+                draggedParent
+                  ? (e) => {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (overTarget?.kind !== "unnest") setOverTarget({ kind: "unnest" });
+                    }
+                  : undefined
+              }
+              onDrop={draggedParent ? handleUnnestDrop : undefined}
               className={cn(
                 "sticky top-14 z-[1] m-0 flex min-h-10 flex-wrap items-baseline gap-x-3 border-border-subtle border-b bg-card px-4 py-2",
                 phase === "now" && "text-status-critical",
@@ -144,11 +266,31 @@ export function AblaufList({
   );
 }
 
-function AblaufRow({ task, parent }: { task: BoardTask; parent?: BoardTask }) {
+function AblaufRow({
+  task,
+  parent,
+  isDragging,
+  dropState,
+  onDragStart,
+  onDragEnd,
+  onDragOver,
+  onDragLeave,
+  onDrop,
+}: {
+  task: BoardTask;
+  parent?: BoardTask;
+  isDragging?: boolean;
+  dropState?: "valid" | "invalid" | null;
+  onDragStart?: () => void;
+  onDragEnd?: () => void;
+  onDragOver?: (e: React.DragEvent<HTMLLIElement>) => void;
+  onDragLeave?: () => void;
+  onDrop?: (e: React.DragEvent<HTMLLIElement>) => void;
+}) {
   const tTasks = useTranslations("tasks");
   const tNest = useTranslations("board.nest");
   const locale = useLocale();
-  const { actions, canWrite, today } = useBoard();
+  const { actions, canWrite, nestable, today } = useBoard();
   const [menuOpen, setMenuOpen] = useState(false);
   const finished = isFinished(task);
   const href = actions.drawer.open(task.id);
@@ -183,17 +325,38 @@ function AblaufRow({ task, parent }: { task: BoardTask; parent?: BoardTask }) {
       data-peek={href}
       data-task={task.id}
       data-subtask-of={parent?.id}
+      draggable={nestable}
+      onDragStart={(e) => {
+        if (!nestable) return;
+        e.dataTransfer.setData("text/plain", task.id);
+        e.dataTransfer.effectAllowed = "move";
+        onDragStart?.();
+      }}
+      onDragEnd={onDragEnd}
+      onDragOver={onDragOver}
+      onDragLeave={onDragLeave}
+      onDrop={onDrop}
       // biome-ignore lint/a11y/noNoninteractiveTabindex: rows are focusable for J/K/Enter/E (KeyboardRows)
       tabIndex={0}
       onKeyDown={onKeyDown}
       className={cn(
-        "scroll-mt-28 grid cursor-pointer grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-x-2 border-border-subtle border-b px-2 py-1.5 last:border-b-0 hover:bg-hover sm:grid-cols-[2rem_minmax(0,1fr)_8rem_10rem_6rem_2rem] sm:py-1",
+        "group scroll-mt-28 grid cursor-pointer grid-cols-[2rem_minmax(0,1fr)_2rem] items-center gap-x-2 border-border-subtle border-b px-2 py-1.5 last:border-b-0 hover:bg-hover sm:grid-cols-[2rem_minmax(0,1fr)_8rem_10rem_6rem_2rem] sm:py-1",
         rowFocus,
         parent && "pl-8 sm:pl-10",
         finished && "bg-sunken",
+        isDragging && "opacity-40",
+        dropState === "valid" && "bg-accent-soft/50 ring-2 ring-primary ring-inset",
+        dropState === "invalid" &&
+          "bg-status-critical-bg/40 ring-2 ring-status-critical/50 ring-inset",
       )}
     >
-      <span className="grid place-items-center">
+      <span className="relative grid place-items-center">
+        {nestable && (
+          <GripVertical
+            aria-hidden
+            className="pointer-events-none absolute -left-1.5 size-3.5 text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
+          />
+        )}
         {canWrite ? (
           <TaskTick task={task} onToggle={(next) => actions.setStatus(task, next)} />
         ) : (
@@ -227,6 +390,11 @@ function AblaufRow({ task, parent }: { task: BoardTask; parent?: BoardTask }) {
           )}
         </span>
         <span className="flex shrink-0 flex-wrap items-center gap-1.5">
+          {dropState === "valid" && (
+            <span className="rounded bg-primary px-1.5 py-0.5 font-medium text-primary-foreground text-tiny">
+              {tNest("dropInto", { parent: task.title })}
+            </span>
+          )}
           <SubtaskProgress
             done={task.subtasksDone}
             total={task.subtasksTotal}

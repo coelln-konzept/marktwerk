@@ -5,7 +5,7 @@
       "subtitle": "{count, plural, =0 {No timeline templates yet} one {# timeline template} other {# timeline templates}}",
       "caption": "Timeline templates with version and event presets",
       "empty": "No timeline templates yet.",
-      "emptyHint": "A timeline template defines which tasks a new event gets and when they are due (e.g. 60 days before the date).",
+      "emptyHint": "Defines which tasks are created for new events and when they are due.",
       "new": "New timeline template",
       "cols": {
         "name": "Name",
@@ -21,18 +21,18 @@
       "draft": "Draft v{version}",
       "noPresets": "No event preset linked",
       "open": "Open: {name}",
-      "hint": "Changes to a timeline template apply to events created afterwards. Existing events only change when you explicitly apply the template to them.",
+      "hint": "Changes apply to new events; existing ones only via “Apply to events …”.",
       "usedBy": "{count, plural, one {# market} other {# markets}}"
     },
     "form": {
       "newTitle": "New timeline template",
-      "newDescription": "Set the name and type first, then build the tasks in the draft.",
+      "newDescription": "Set name and type, then add tasks in the draft.",
       "editTitle": "Edit timeline template",
       "edit": "Settings",
       "name": "Name",
       "type": "Event type",
       "anyType": "All types",
-      "typeHint": "For orientation only. Which events get the timeline is decided by “Used by presets”.",
+      "typeHint": "For orientation only; assignment via “Applies to presets”.",
       "description": "Description",
       "cancel": "Cancel",
       "create": "Create",
@@ -54,7 +54,7 @@
       "masterBannerLink": "Which market uses which template?",
       "usedBanner": "This template provides the tasks for {count, plural, one {# market} other {# markets}}: {names}.",
       "typeTemplate": "Type template",
-      "typeBanner": "Type template for {type}: new markets of this type start with a copy. Existing markets only get changes through “Hand down to markets …”."
+      "typeBanner": "Type template for {type}: applies to new markets; existing ones via “Push to markets …”."
     },
     "versions": {
       "label": "Versions",
@@ -68,8 +68,8 @@
       "publishedBadge": "v{version} published",
       "retiredBadge": "v{version} retired",
       "hint": {
-        "draft": "Only the draft can be edited. Publishing does not change existing events.",
-        "published": "Published versions are immutable. Start a new draft to change something.",
+        "draft": "Draft editable · Publishing does not change existing events.",
+        "published": "Published versions are immutable; create a new draft to edit.",
         "retired": "This version was replaced by a newer one and is kept for reference."
       },
       "newDraft": "New draft from v{version}",
@@ -82,7 +82,7 @@
       "cancel": "Cancel",
       "publish": "Publish",
       "publishTitle": "Publish version {version}",
-      "publishDescription": "The version becomes immutable and applies to events created from now on. Existing events do not change.",
+      "publishDescription": "Applies to new events; existing events stay unchanged.",
       "note": "What is new?",
       "notePlaceholder": "e.g. order posters earlier",
       "retires": "The previous version v{version} will be retired.",
@@ -91,10 +91,10 @@
       "applyAction": "Apply to events…"
     },
     "ruler": {
-      "caption": "Timeline (view only): each dot stands for one or more tasks, T is the anchor. Beyond ±30 days the scale is compressed.",
+      "caption": "Timeline (T = anchor, compressed beyond ±30 days).",
       "dot": "{offset}: {titles}",
       "anchorGroup": "Counted from {anchor}",
-      "hint": "Hover or focus a dot to see which tasks it stands for. A click opens the first one."
+      "hint": "Select a dot for details; click opens the first task."
     },
     "grid": {
       "title": "Tasks",
@@ -155,32 +155,32 @@
       "dueLegend": "When due",
       "anchor": "Anchor",
       "offset": "Offset in days",
-      "offsetHint": "Negative = before the anchor, positive = after. −30 reads “T-30”, 3 reads “T+3”.",
+      "offsetHint": "Negative = before anchor (e.g. −30 = T-30), positive = after.",
       "dayMode": "Count days as",
       "time": "Time",
       "timeHint": "Empty = company default time ({time}).",
       "example": "Example: event on {day} → due {due}",
       "exampleNone": "The example has no date for this anchor.",
-      "role": "Duty role",
+      "role": "Role",
       "noRole": "Nobody set",
       "approver": "Approval by",
       "noApprover": "No approval needed",
-      "roleHint": "A role, not a person: at each event whoever holds the role there takes the task.",
+      "roleHint": "Assigned to whoever holds this role on the event.",
       "priority": "Priority",
       "estimate": "Effort (minutes)",
       "evidence": "Evidence when done",
       "permitType": "Belongs to permit",
       "noPermitType": "None",
-      "permitTypeHint": "Closes itself once this permit is applied for or granted for the event. Only for tasks that apply for a permit.",
+      "permitTypeHint": "Completes automatically once this permit is applied for or granted.",
       "contactRole": "Contact of the task",
       "noContactRole": "None",
       "contactRoles": {
         "authority": "Authority of the location",
         "landowner": "Owner of the location"
       },
-      "contactRoleHint": "New tasks get this contact from the event's location, e.g. for “Call the public order office”. Existing tasks stay as they are.",
+      "contactRoleHint": "Pulls this contact from the venue (new tasks only).",
       "isKey": "Key task",
-      "isKeyHint": "Every market needs this task. It shows in the key-task overview and is emphasised more strongly when late.",
+      "isKeyHint": "Shown in the key-task overview and highlighted when overdue.",
       "conditionLegend": "Only applies to",
       "conditionHint": "Without a selection the task is created for every event.",
       "conditionTypes": "Event types",
@@ -199,15 +199,15 @@
       "openParent": "Open “{title}”",
       "parent": "Subtask of",
       "standalone": "Standalone (not a subtask)",
-      "parentHint": "Subtasks are created under their parent task at every event and stay in its phase.",
+      "parentHint": "Created under its parent task in the same phase.",
       "hasChildrenHint": "This task has subtasks, so it cannot become a subtask itself (one level only).",
       "ownDue": "Own due date",
-      "ownDueHint": "Unticked, the subtask is due like its parent task and moves along when the parent's due date changes.",
+      "ownDueHint": "Unchecked: due with the parent task.",
       "inheritedDue": "Due like the parent task: {text}",
       "roleAsParent": "Same as parent task",
       "children": {
         "legend": "Subtasks",
-        "hint": "Subtasks are due like the parent task and go to the same role unless you set something else.",
+        "hint": "Defaults to the parent task’s due date and role.",
         "empty": "No subtasks yet.",
         "newLabel": "New subtask",
         "newPlaceholder": "Title of the subtask",
@@ -226,14 +226,14 @@
     },
     "links": {
       "title": "Used by presets",
-      "hint": "New events created from these presets get the tasks of this timeline (from the published version). Existing events do not change.",
+      "hint": "Linked markets use the published version for new events.",
       "none": "There are no event presets yet.",
       "inactive": "(inactive)",
       "save": "Save links",
       "saved": "Links saved",
-      "master": "The master template belongs to no single market: every new market starts with its own copy. Changes here only apply to markets you add afterwards.",
-      "owned": "This is the own task template of {name}. It started as a copy of the master template and changes only here.",
-      "typeTemplate": "The type template for {type} belongs to no single market: new markets of this type start with their own copy."
+      "master": "Master template: new markets start with a copy.",
+      "owned": "Dedicated task template of {name}.",
+      "typeTemplate": "Type template for {type}: new markets of this type start with a copy."
     },
     "rules": {
       "title": "How it works",
@@ -250,7 +250,7 @@
       "steps": "Steps",
       "step1": "Choose events",
       "step2": "Preview",
-      "intro": "Existing events take over the published version here. Nothing is pre-selected: you decide per event. Done tasks and tasks edited by hand stay as they are.",
+      "intro": "Select events to update (nothing pre-selected). Done and manually edited tasks stay untouched.",
       "changeNote": "What is new:",
       "empty": "No upcoming event needs this version.",
       "selected": "{count} selected",
@@ -292,7 +292,7 @@
         "customized": "edited by hand",
         "closed": "done or closed"
       },
-      "rules": "Due dates and assignments set by hand are kept on changed tasks. Subtasks whose row was removed are cancelled. Nothing is deleted.",
+      "rules": "Manual due dates and assignees stay; removed subtasks are cancelled, nothing is deleted.",
       "cancel": "Cancel",
       "back": "Back",
       "next": "Continue to preview",
@@ -425,8 +425,8 @@
       "title": "Hand down to markets",
       "subtitle": "{name}, version {version}",
       "close": "Close",
-      "introMaster": "The type templates and the markets copied directly from the master template can take over this version. Nothing is pre-selected. What a market changed itself stays. A type template's markets are reached from the type template afterwards.",
-      "introType": "The markets copied from this type template can take over this version. Nothing is pre-selected. What a market changed itself stays.",
+      "introMaster": "Select type templates and markets (nothing pre-selected). Custom edits are preserved.",
+      "introType": "Select markets (nothing pre-selected). Custom edits are preserved.",
       "changeNote": "What's new:",
       "emptyMaster": "No type template and no market was copied from the master template.",
       "emptyType": "No market was copied from this type template yet.",
@@ -481,9 +481,9 @@
       },
       "removeItem": "Remove “{title}”",
       "removeWithChildren": "with subtasks",
-      "rules": "Taking over creates a new published version of the chosen templates. Existing dates only change with the box below. Items offered for removal stay unless you tick them.",
+      "rules": "Creates a new published version. Existing dates only if checked below; removals require opting in.",
       "applyToDates": "also apply to upcoming dates",
-      "applyToDatesHint": "The upcoming dates of the chosen markets take over the new version as with “Apply to events …”: done and hand-edited tasks stay.",
+      "applyToDatesHint": "Applies the new version to upcoming dates (done and manual tasks stay).",
       "dueNowTotal": "On the upcoming dates {count, plural, one {# new task is} other {# new tasks are}} due at once: the date has already passed, so {count, plural, one {it is} other {they are}} due today.",
       "cancel": "Cancel",
       "confirm": "Hand down to {count, plural, =0 {…} one {# template} other {# templates}}",
@@ -500,6 +500,18 @@
         "invalid_input": "The selection is not valid.",
         "draft_exists": "One of the chosen templates has an open draft."
       }
+    },
+    "archive": {
+      "button": "Remove",
+      "buttonLabel": "Remove template “{name}”",
+      "confirmTitle": "Remove template “{name}”?",
+      "confirmDescription": "This checklist template will be archived and removed from the library. Existing events stay unchanged.",
+      "confirmButton": "Yes, remove template",
+      "cancel": "Cancel",
+      "toast": "Template “{name}” removed.",
+      "restored": "Template “{name}” restored.",
+      "undo": "Undo",
+      "error": "That didn't work. Please try again."
     }
   }
 }

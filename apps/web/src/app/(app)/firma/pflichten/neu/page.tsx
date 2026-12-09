@@ -45,7 +45,7 @@ export default async function NewObligationPage({
         { label: tf("newTitle") },
       ]}
     >
-      <PageHeader title={tf("newTitle")} subtitle={tf("newSubtitle")} />
+      <PageHeader title={tf("newTitle")} />
       <ObligationForm
         today={today}
         vehicles={vehicles}
