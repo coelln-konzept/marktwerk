@@ -16,6 +16,7 @@ import {
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
 import { LetterFilter } from "@/components/ui/letter-filter";
 import { LiveSearch } from "@/components/ui/live-search";
+import { Pager } from "@/components/ui/pager";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -26,10 +27,12 @@ import { cn } from "@/lib/utils";
 import {
   countByCategory,
   countVendors,
+  isVendorSort,
   listVendorLetters,
   listVendors,
   VENDOR_CATEGORIES,
   VENDOR_PAGE_SIZE,
+  type VendorSort,
 } from "@/server/queries/vendors";
 import { requirePermission } from "@/server/session";
 
@@ -58,10 +61,16 @@ export default async function VendorsPage({ searchParams }: PageProps<"/ausstell
   const car = param(sp.auto) === "1";
   const letter = parseLetterParam(param(sp.buchstabe));
   const filters = { q, category, regular, car, letter };
+  const filtered = Boolean(q || category || regular || car || letter);
   const requestedPage = Math.max(1, Math.floor(Number(param(sp.seite))) || 1);
+  // Sort by a column (like Kontakte): `?sortierung=ort|stamm`, `&richtung=ab` for descending.
+  const sortParam = param(sp.sortierung);
+  const sortKey: VendorSort = isVendorSort(sortParam) ? sortParam : "name";
+  const sortDir: "asc" | "desc" = param(sp.richtung) === "ab" ? "desc" : "asc";
+  const sort = { by: sortKey, dir: sortDir };
 
   const [{ rows: first, total }, counts, imported, letters] = await Promise.all([
-    listVendors(filters, requestedPage),
+    listVendors(filters, requestedPage, sort),
     countByCategory(filters),
     countVendors(),
     listVendorLetters(filters),
@@ -69,16 +78,22 @@ export default async function VendorsPage({ searchParams }: PageProps<"/ausstell
   const pages = Math.max(1, Math.ceil(total / VENDOR_PAGE_SIZE));
   const page = Math.min(requestedPage, pages);
   // A page number beyond the end (stale link): show the last page.
-  const rows = page === requestedPage ? first : (await listVendors(filters, page)).rows;
+  const rows = page === requestedPage ? first : (await listVendors(filters, page, sort)).rows;
   const vorschauId = param(sp.vorschau);
   const closeHref = hrefWith(PATH, sp, { vorschau: undefined });
-  const from = total === 0 ? 0 : (page - 1) * VENDOR_PAGE_SIZE + 1;
-  const to = Math.min(page * VENDOR_PAGE_SIZE, total);
   // Filters reset the page; opening a Vorschau keeps it.
   const withFilter = (patch: Record<string, string | number | undefined>) =>
     hrefWith(PATH, sp, { seite: undefined, vorschau: undefined, ...patch });
   const pageHref = (n: number) =>
     hrefWith(PATH, sp, { seite: n === 1 ? undefined : n, vorschau: undefined });
+  // A new sort starts on page 1 and closes the Vorschau.
+  const sortBy = (key: VendorSort) => ({
+    href: withFilter({
+      sortierung: key === "name" ? undefined : key,
+      richtung: key === sortKey && sortDir === "asc" ? "ab" : undefined,
+    }),
+    dir: key === sortKey ? sortDir : null,
+  });
   // On phones an empty cell would only add a dash to the card.
   const none = <span className="text-faint-foreground max-sm:hidden">{t("noValue")}</span>;
 
@@ -146,7 +161,25 @@ export default async function VendorsPage({ searchParams }: PageProps<"/ausstell
     <Page crumbs={[{ label: tNav("vendors") }]}>
       <PageHeader
         title={t("title")}
-        subtitle={t("subtitle", { count: formatNumber(imported, locale, 0) })}
+        subtitle={
+          filtered ? (
+            // Search and filters say what they found and offer the way back (like Kontakte and Orte).
+            <>
+              {q
+                ? t("subtitleSearch", { count: total, query: q })
+                : t("subtitleFiltered", {
+                    count: total,
+                    all: formatNumber(imported, locale, 0),
+                  })}
+              {" · "}
+              <Link href={PATH} className="font-medium text-accent-soft-foreground hover:underline">
+                {t("resetFilters")}
+              </Link>
+            </>
+          ) : (
+            t("subtitle", { count: formatNumber(imported, locale, 0) })
+          )
+        }
       />
 
       <form method="get" action={PATH} className="flex flex-wrap items-center gap-2">
@@ -154,6 +187,8 @@ export default async function VendorsPage({ searchParams }: PageProps<"/ausstell
         {regular && <input type="hidden" name="stamm" value="1" />}
         {car && <input type="hidden" name="auto" value="1" />}
         {letter && <input type="hidden" name="buchstabe" value={letter} />}
+        {sortKey !== "name" && <input type="hidden" name="sortierung" value={sortKey} />}
+        {sortDir === "desc" && <input type="hidden" name="richtung" value="ab" />}
         <label className="sr-only" htmlFor="q">
           {t("search")}
         </label>
@@ -189,10 +224,10 @@ export default async function VendorsPage({ searchParams }: PageProps<"/ausstell
               <caption className="sr-only">{t("caption", { page, pages })}</caption>
               <THead className="max-sm:sr-only">
                 <tr>
-                  <TH>{t("cols.name")}</TH>
+                  <TH sort={sortBy("name")}>{t("cols.name")}</TH>
                   <TH>{t("cols.categories")}</TH>
-                  <TH>{t("cols.city")}</TH>
-                  <TH>{t("cols.regular")}</TH>
+                  <TH sort={sortBy("ort")}>{t("cols.city")}</TH>
+                  <TH sort={sortBy("stamm")}>{t("cols.regular")}</TH>
                 </tr>
               </THead>
               <tbody className="max-sm:block">
@@ -258,67 +293,17 @@ export default async function VendorsPage({ searchParams }: PageProps<"/ausstell
             </Table>
           </KeyboardRows>
         )}
-        {total > 0 && (
-          <nav
-            aria-label={t("pagination.label")}
-            className="flex flex-wrap items-center justify-between gap-3 border-border-subtle border-t px-4 py-3 text-small"
-          >
-            <span className="tabular text-muted-foreground">
-              {t("pagination.range", {
-                from: formatNumber(from, locale, 0),
-                to: formatNumber(to, locale, 0),
-                total: formatNumber(total, locale, 0),
-              })}
-            </span>
-            <span className="inline-flex items-center gap-2">
-              <PageLink href={page > 1 ? pageHref(page - 1) : undefined} rel="prev">
-                ‹ {t("pagination.prev")}
-              </PageLink>
-              <span aria-current="page" className="tabular px-1 font-medium">
-                {t("pagination.status", { page, pages })}
-              </span>
-              <PageLink href={page < pages ? pageHref(page + 1) : undefined} rel="next">
-                {t("pagination.next")} ›
-              </PageLink>
-            </span>
-          </nav>
-        )}
+        <Pager
+          page={page}
+          total={total}
+          href={pageHref}
+          className="border-border-subtle border-t px-4 py-3"
+        />
       </Panel>
 
       <p className="hidden text-muted-foreground text-tiny md:block">{t("keys")}</p>
 
       {vorschauId && <VendorVorschau id={vorschauId} closeHref={closeHref} />}
     </Page>
-  );
-}
-
-/**
- * Previous/next link; a disabled one stays in the layout as plain muted text. It scrolls (no
- * `scroll={false}`) so the next page opens at the top of the table, not where the pager was.
- */
-function PageLink({
-  href,
-  rel,
-  children,
-}: {
-  href?: string;
-  rel: "prev" | "next";
-  children: React.ReactNode;
-}) {
-  const cls = "inline-flex min-h-8 items-center rounded-lg px-3 font-medium";
-  if (!href)
-    return (
-      <span aria-disabled="true" className={cn(cls, "text-faint-foreground")}>
-        {children}
-      </span>
-    );
-  return (
-    <Link
-      href={href as never}
-      rel={rel}
-      className={cn(cls, "border border-input bg-card hover:bg-hover")}
-    >
-      {children}
-    </Link>
   );
 }

@@ -278,8 +278,10 @@ export function ContactForm({
       </Panel>
 
       <Panel title={t("sectionAddress")}>
-        <PanelBody className="grid gap-4 sm:grid-cols-[1fr_8rem_1fr]">
-          <div className="flex flex-col gap-1.5 sm:col-span-3">
+        {/* Street over PLZ + Stadt: PLZ keeps a fixed width and Stadt takes the rest, so the fields line
+            up on the same two tracks at every width (a third, empty track used to push PLZ to the middle). */}
+        <PanelBody className="grid grid-cols-[7rem_minmax(0,1fr)] gap-4 sm:grid-cols-[8rem_minmax(0,1fr)]">
+          <div className="col-span-2 flex flex-col gap-1.5">
             <Label htmlFor={id("street")} optional>
               {t("street")}
             </Label>
@@ -291,7 +293,7 @@ export function ContactForm({
               onChange={(e) => set("street")(e.target.value)}
             />
           </div>
-          <div className="flex flex-col gap-1.5 sm:col-start-2 sm:row-start-2">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor={id("postalCode")} optional>
               {t("postalCode")}
             </Label>
@@ -305,7 +307,7 @@ export function ContactForm({
               onChange={(e) => set("postalCode")(e.target.value)}
             />
           </div>
-          <div className="flex flex-col gap-1.5 sm:col-start-3 sm:row-start-2">
+          <div className="flex flex-col gap-1.5">
             <Label htmlFor={id("city")} optional>
               {t("city")}
             </Label>

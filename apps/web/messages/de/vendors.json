@@ -2,6 +2,8 @@
   "vendors": {
     "title": "Aussteller",
     "subtitle": "{count} aus der alten Website importiert · nur zum Lesen",
+    "subtitleSearch": "{count, plural, one {# Treffer} other {# Treffer}} für „{query}“",
+    "subtitleFiltered": "{count, plural, one {# Treffer} other {# Treffer}} von {all} Ausstellern",
     "search": "Suche nach Name, Firma, Ort oder E-Mail",
     "categories": "Kategorien",
     "filters": "Weitere Filter",
@@ -44,13 +46,6 @@
     "keys": "J/K: Zeile wechseln · Leertaste: Vorschau",
     "emptyFiltered": "Keine Aussteller für diese Filter.",
     "resetFilters": "Filter zurücksetzen",
-    "pagination": {
-      "label": "Seiten",
-      "prev": "Zurück",
-      "next": "Weiter",
-      "status": "Seite {page} von {pages}",
-      "range": "{from}–{to} von {total}"
-    },
     "vorschau": {
       "kind": "Aussteller",
       "legacyId": "Alt-ID {id}",

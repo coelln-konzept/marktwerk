@@ -8,6 +8,56 @@ import { and, asc, count, desc, eq, gte, inArray, isNull, lt, ne, or, sql } from
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 
+/** Kinds of venue, in the order of the Orte filter chips; labels live in `venues.kinds`. */
+export const VENUE_KINDS = ["municipal", "private"] as const;
+export type VenueKind = (typeof VENUE_KINDS)[number];
+
+export function isVenueKind(value: string | undefined): value is VenueKind {
+  return (VENUE_KINDS as readonly string[]).includes(value ?? "");
+}
+
+/** Sortable columns of the Orte list (`?sortierung=`, like Kontakte); the default is the name. */
+export const VENUE_SORTS = ["name", "stadt", "termine"] as const;
+export type VenueSort = (typeof VENUE_SORTS)[number];
+
+export function isVenueSort(value: string | undefined): value is VenueSort {
+  return (VENUE_SORTS as readonly string[]).includes(value ?? "");
+}
+
+const collator = new Intl.Collator("de", { sensitivity: "base", numeric: true });
+
+/**
+ * Sorts the Orte list by a column with German collation. Ties keep the name order; empty cities and
+ * unknown counts (`upcoming` null) go last in both directions, so a descending sort doesn't start with blanks.
+ */
+export function sortVenues<
+  T extends { name: string; city: string | null; upcoming: number | null },
+>(rows: T[], by: VenueSort, dir: "asc" | "desc"): T[] {
+  const sign = dir === "desc" ? -1 : 1;
+  return [...rows].sort((a, b) => {
+    if (by === "stadt") {
+      const ca = a.city?.trim() ?? "";
+      const cb = b.city?.trim() ?? "";
+      if (ca === "" || cb === "") {
+        if (ca !== cb) return ca === "" ? 1 : -1;
+      } else {
+        const byCity = collator.compare(ca, cb);
+        if (byCity !== 0) return sign * byCity;
+      }
+    } else if (by === "termine") {
+      if (a.upcoming === null || b.upcoming === null) {
+        if (a.upcoming !== b.upcoming) return a.upcoming === null ? 1 : -1;
+      } else if (a.upcoming !== b.upcoming) {
+        return sign * (a.upcoming - b.upcoming);
+      }
+    } else {
+      const byName = collator.compare(a.name, b.name);
+      if (byName !== 0) return sign * byName;
+    }
+    return collator.compare(a.name, b.name);
+  });
+}
+
 /**
  * Locations for the Orte list. `upcoming` (number of upcoming, not cancelled events) is null for roles
  * that may not read events; for everyone else it only counts events they are allowed to see.
