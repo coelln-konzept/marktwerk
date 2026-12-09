@@ -167,11 +167,14 @@ Secrets never go into the repo or chat. Keep them in gitignored files in the wor
 ### Current environments
 | Environment | Git branch | URL | Neon branches | Reference date | Logins |
 |---|---|---|---|---|---|
-| `exp-stand-allocation` | `exp/stand-allocation` | `https://marktwerk-git-exp-stand-allocation-ardas-s-projects.vercel.app` | `seed/exp-stand-allocation` (`br-jolly-butterfly-b9cydjpx`) → `exp-stand-allocation` (`br-cool-feather-b9l37jd1`) | **2026-11-25** | Owner only (`SEED_OWNER_*` from the local `.env`); staff logins skipped |
+| `exp-stand-allocation` | `exp/stand-allocation` | `https://marktwerk-git-exp-stand-allocation-ardas-s-projects.vercel.app` | `seed/exp-stand-allocation` (`br-jolly-butterfly-b9cydjpx`) → `exp-stand-allocation` (`br-cool-feather-b9l37jd1`) | **2026-12-09** | Owner only (`SEED_OWNER_*` from the local `.env`); staff logins skipped |
 
 Created 2026-11-10 from `exp/stand-allocation` at `0237e6a` (migrations 0000–0008). 2026-11-25: `MIGRATE_ON_PREVIEW=1`
 added (branch-scoped); after merging `main` up to 0024 (PR #97) the seed parent was rebuilt in place (*reset*, step 3)
 with main's dataset as of 2026-11-25 (134 events, 34 Saisons, 10 venues with 100 stall rows) and the child reset from it.
+2026-12-09: after merging `main` up to 0035 (PR #157; the shift planning migration became `0036_shift_planning`) the
+seed parent was rebuilt in place again (*reset*, step 3) with data as of 2026-12-09 (134 events, 51 shift needs,
+migrations 0000–0036) and the child reset from it; the preview build's migrate was a no-op.
 
 ### One-time: project and app role
 1. `npx neonctl@latest auth` (browser login), then
