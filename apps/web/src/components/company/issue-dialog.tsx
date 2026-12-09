@@ -1,10 +1,15 @@
 "use client";
 
-import { Camera, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useRef, useState, useTransition } from "react";
 import { reportIssueAction, withdrawIssueAction } from "@/app/(app)/firma/actions";
-import { DocumentUpload } from "@/components/documents/upload";
+import { FailedUploads, PendingFilesField } from "@/components/documents/pending-files";
+import {
+  DocumentUpload,
+  type UploadFailure,
+  uploadDocumentFiles,
+} from "@/components/documents/upload";
 import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
 import { useShell } from "@/components/shell/shell-context";
 import { useOpenOnNew } from "@/components/shell/use-new-param";
@@ -30,8 +35,10 @@ const FIELD_OF: Record<string, string> = {
 };
 
 /**
- * "Mangel melden": vehicle, reporter (a staff member), severity and a description. Six fields, so a modal.
- * With `vehicleId` the vehicle is fixed (opened from the vehicle's page).
+ * "Mangel melden": vehicle, reporter (a staff member), severity, a description and photos. Six fields, so a
+ * modal. With `vehicleId` the vehicle is fixed (opened from the vehicle's page). Photos chosen in the form are
+ * sent once the issue exists (documents on `vehicleIssueId`); a stored photo keeps the report, so the toast then
+ * has no undo. Without photos (or when one failed) the dialog moves on to the photo step.
  */
 export function ReportIssueButton({
   vehicles,
@@ -50,6 +57,7 @@ export function ReportIssueButton({
   const t = useTranslations("company");
   const ti = useTranslations("company.issueDialog");
   const tk = useTranslations("company.issues.severity");
+  const tDocs = useTranslations("documents");
   const { showToast, showError } = useShell();
   const errorText = useErrorText();
   const [open, setOpen] = useState(false);
@@ -59,6 +67,10 @@ export function ReportIssueButton({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [reporter, setReporter] = useState(defaultReporterId ?? "");
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
+  /** Photos of the form that could not be stored: listed on the photo step, to try again there. */
+  const [photoFailures, setPhotoFailures] = useState<UploadFailure[]>([]);
   const f = (key: string) => `issue-${key}`;
   const { errors, show, clear, invalid } = useFieldErrors(f);
   /** Set once the issue is saved: the dialog then offers the photo upload for that issue. */
@@ -74,6 +86,8 @@ export function ReportIssueButton({
     setTitle("");
     setDescription("");
     setReporter(defaultReporterId ?? "");
+    setPhotos([]);
+    setPhotoFailures([]);
     clear();
     setOpen(true);
   }
@@ -106,10 +120,32 @@ export function ReportIssueButton({
         show({ [FIELD_OF[result.error] ?? "form"]: textOf(result.error) }, ORDER);
         return;
       }
-      // Photos are documents linked to the new issue, so they can only be attached from here on.
+      // Photos are documents linked to the new issue, so they are sent once it exists.
       const id = result.data.id;
-      setReportedId(id);
       reportedRef.current = id;
+      let stored = 0;
+      let failed: UploadFailure[] = [];
+      if (photos.length > 0) {
+        setUploading(true);
+        try {
+          ({ stored, failed } = await uploadDocumentFiles(photos, { vehicleIssueId: id }, (file) =>
+            file.type.startsWith("image/") ? "photo" : undefined,
+          ));
+        } finally {
+          setUploading(false);
+        }
+      }
+      if (stored > 0 && failed.length === 0) {
+        setOpen(false);
+        showToast({ message: ti("savedWithPhotos", { count: stored }) });
+        return;
+      }
+      setPhotoFailures(failed);
+      setReportedId(id);
+      if (stored > 0) {
+        showToast({ message: ti("savedWithPhotos", { count: stored }) });
+        return;
+      }
       // Reported by mistake: the toast takes it back while nothing happened to it yet (no photo, still open).
       showToast({
         message: ti("saved"),
@@ -140,6 +176,7 @@ export function ReportIssueButton({
       >
         {reportedId ? (
           <div className="flex flex-col gap-4">
+            <FailedUploads failures={photoFailures} />
             <DocumentUpload
               link={{ vehicleIssueId: reportedId }}
               kind="photo"
@@ -254,12 +291,14 @@ export function ReportIssueButton({
                 </select>
                 <FieldError id={f("reporter")} text={errors.reporter} />
               </div>
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="issue-photo">{ti("photo")}</Label>
-                <div className="flex min-h-(--control-h) items-center gap-2 rounded-lg border border-input border-dashed bg-sunken px-3 text-muted-foreground text-small">
-                  <Camera aria-hidden className="size-4 shrink-0" />
-                  <span id="issue-photo">{ti("photoPlaceholder")}</span>
-                </div>
+              <div className="sm:col-span-2">
+                <PendingFilesField
+                  label={ti("photos")}
+                  files={photos}
+                  onChange={setPhotos}
+                  accept="image/*"
+                  disabled={pending}
+                />
               </div>
             </div>
             <div className="min-h-5">
@@ -270,7 +309,7 @@ export function ReportIssueButton({
                 {t("cancel")}
               </Button>
               <Button type="submit" variant="default" aria-busy={pending} disabled={pending}>
-                {ti("save")}
+                {uploading ? tDocs("saving") : ti("save")}
               </Button>
             </div>
           </form>

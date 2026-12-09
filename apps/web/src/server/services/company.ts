@@ -853,7 +853,8 @@ export async function completeObligation(
  * What goes back (schedule, odometer, the payable) is read from the completion's "obligation.complete" audit entry
  * (AU11: the client names only the completion). The payable that `completeObligation` created is removed in the
  * same transaction, as long as nothing was paid on it and no document hangs on it; otherwise `conflict` and nothing
- * is undone.
+ * is undone. A proof attached to the completion itself (`document.obligation_completion_id`, also a removed one:
+ * evidence outlives the record) blocks the undo the same way.
  */
 export async function undoObligationCompletion(actor: Actor, completionId: string): Promise<void> {
   if (!can(actor.role, "company", "write")) forbidden();
@@ -898,6 +899,12 @@ export async function undoObligationCompletion(actor: Actor, completionId: strin
         current.nextDueKm !== completion.nextDueKmAfter)
     )
       throw new CompanyInputError("conflict");
+    const [proof] = await tx
+      .select({ id: document.id })
+      .from(document)
+      .where(eq(document.obligationCompletionId, completionId))
+      .limit(1);
+    if (proof) throw new CompanyInputError("conflict");
 
     if (payableId) {
       try {
@@ -964,8 +971,8 @@ export type IssueInput = {
 };
 
 /**
- * "Mangel melden". Status starts as `open`. Photos: not yet. The documents module (another milestone)
- * stores them as `document` rows with `vehicle_issue_id`; until then the form has a marked placeholder.
+ * "Mangel melden". Status starts as `open`. Photos are `document` rows with `vehicle_issue_id`, sent by the
+ * dialog through /api/documents once the issue exists.
  * Audited as "vehicle_issue.report".
  */
 export async function reportVehicleIssue(actor: Actor, input: IssueInput): Promise<{ id: string }> {

@@ -421,6 +421,20 @@
     "progressLabel": "Fortschritt: {name}",
     "failedTitle": "{count, plural, one {# Datei nicht gespeichert} other {# Dateien nicht gespeichert}}",
     "dismissErrors": "Hinweis schließen",
+    "pending": {
+      "choose": "Dateien auswählen",
+      "chosen": "Ausgewählte Dateien",
+      "remove": "Nicht mitspeichern: {name}"
+    },
+    "record": {
+      "title": "Dokumente",
+      "kind": "Art",
+      "add": "Dokument hinzufügen",
+      "emptyVenue": "Noch nichts abgelegt. Hier stehen Lagepläne, Bescheide und Fotos dieses Orts.",
+      "emptyVehicle": "Noch nichts abgelegt. Hier stehen Fahrzeugschein, Versicherungsschein und Kaufvertrag.",
+      "proofs": "Nachweise",
+      "addProof": "Nachweis"
+    },
     "edit": {
       "open": "Bearbeiten: {name}",
       "title": "Dokument bearbeiten",

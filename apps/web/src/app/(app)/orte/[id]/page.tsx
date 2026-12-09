@@ -7,6 +7,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { AgreementsSection } from "@/components/agreements/agreements-section";
 import { VenueKindBadge } from "@/components/catalogue/kinds";
 import { PresetStatusBadge } from "@/components/catalogue/preset-status";
+import { RecordDocuments } from "@/components/documents/record-documents";
 import { EventStatusBadge } from "@/components/events/event-status";
 import { Page, PageHeader } from "@/components/shell/page";
 import { buttonVariants } from "@/components/ui/button";
@@ -418,6 +419,13 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
       )}
 
       <AgreementsSection venueId={id} />
+
+      {/* Plans, notices and photos of the Ort itself (`document.venue_id`); agreements keep their own files. */}
+      <RecordDocuments
+        linkKey="venueId"
+        id={venue.id}
+        empty={(await getTranslations("documents.record"))("emptyVenue")}
+      />
     </Page>
   );
 }

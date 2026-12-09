@@ -5,6 +5,9 @@ import { Check } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { completeObligationAction, undoCompletionAction } from "@/app/(app)/firma/actions";
+import { documentErrorText } from "@/components/documents/error-text";
+import { PendingFilesField } from "@/components/documents/pending-files";
+import { type UploadFailure, uploadDocumentFiles } from "@/components/documents/upload";
 import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
@@ -55,6 +58,8 @@ const FIELD_OF: Record<string, string> = {
 /**
  * "Erledigt …": date, km (vehicle obligations), cost and a note; a licence check also needs who checked.
  * Five fields at most, so a modal. Saving rolls the next due date/km forward and shows an undo toast.
+ * Proofs (HU report, invoice, photo) can be chosen right here: they are sent once the completion exists, as
+ * documents on it (`obligationCompletionId`). A stored proof is evidence, so the toast then has no undo.
  */
 export function CompleteButton({
   target,
@@ -71,6 +76,7 @@ export function CompleteButton({
 }) {
   const t = useTranslations("company");
   const tc = useTranslations("company.complete");
+  const tDocs = useTranslations("documents");
   const locale = useLocale();
   const { showToast, showError } = useShell();
   const errorText = useErrorText();
@@ -81,6 +87,8 @@ export function CompleteButton({
   const [cost, setCost] = useState("");
   const [checker, setChecker] = useState("");
   const [notes, setNotes] = useState("");
+  const [proofs, setProofs] = useState<File[]>([]);
+  const [uploading, setUploading] = useState(false);
 
   const isCheck = target.kind === "licence_check";
   const f = (key: string) => `complete-${target.id}-${key}`;
@@ -99,6 +107,7 @@ export function CompleteButton({
     setCost("");
     setChecker("");
     setNotes("");
+    setProofs([]);
     clear();
     setOpen(true);
   }
@@ -146,8 +155,22 @@ export function CompleteButton({
         }),
       );
       if (!result.ok) return fail(result.error);
-      setOpen(false);
       const { next, completionId, payableId } = result.data;
+      let stored = 0;
+      let failed: UploadFailure[] = [];
+      if (proofs.length > 0) {
+        setUploading(true);
+        try {
+          ({ stored, failed } = await uploadDocumentFiles(
+            proofs,
+            { obligationCompletionId: completionId },
+            (file) => (file.type.startsWith("image/") ? "photo" : undefined),
+          ));
+        } finally {
+          setUploading(false);
+        }
+      }
+      setOpen(false);
       const nextText =
         next.nextDueOn && next.nextDueKm !== null
           ? tc("nextBoth", {
@@ -159,17 +182,31 @@ export function CompleteButton({
             : next.nextDueKm !== null
               ? tc("nextKm", { km: formatNumber(next.nextDueKm, locale, 0) })
               : null;
-      showToast({
-        message: nextText
-          ? tc(payableId ? "savedWithPayable" : "saved", { next: nextText })
-          : tc("savedNoNext"),
-        actionLabel: t("undo"),
-        onAction: async () => {
-          const undone = await callAction(() => undoCompletionAction(completionId));
-          if (undone.ok) showToast({ message: tc("reverted") });
-          else showError(errorText(undone.error));
-        },
-      });
+      const saved = nextText
+        ? tc(payableId ? "savedWithPayable" : "saved", { next: nextText })
+        : tc("savedNoNext");
+      if (stored > 0)
+        // The proof hangs on the completion now; taking it back is "Entfernen" on the proof, not an undo.
+        showToast({ message: `${saved} ${tc("proofsStored", { count: stored })}` });
+      else
+        showToast({
+          message: saved,
+          actionLabel: t("undo"),
+          onAction: async () => {
+            const undone = await callAction(() => undoCompletionAction(completionId));
+            if (undone.ok) showToast({ message: tc("reverted") });
+            else showError(errorText(undone.error));
+          },
+        });
+      if (failed.length > 0)
+        showError(
+          tc("proofsFailed", {
+            count: failed.length,
+            list: failed
+              .map((f) => `${f.name}: ${documentErrorText(tDocs, f.error, f.existing)}`)
+              .join(" "),
+          }),
+        );
     });
   }
 
@@ -327,6 +364,13 @@ export function CompleteButton({
             />
             <FieldError id={f("notes")} text={errors.notes} />
           </div>
+          <PendingFilesField
+            label={tc("proofs")}
+            hint={tc("proofsHint")}
+            files={proofs}
+            onChange={setProofs}
+            disabled={pending}
+          />
           {previewText && (
             <p
               aria-live="polite"
@@ -343,7 +387,7 @@ export function CompleteButton({
               {t("cancel")}
             </Button>
             <Button type="submit" variant="default" aria-busy={pending} disabled={pending}>
-              {tc("save")}
+              {uploading ? tDocs("saving") : tc("save")}
             </Button>
           </div>
         </form>
