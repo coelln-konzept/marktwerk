@@ -124,8 +124,8 @@ export interface RequirementSpec {
  * - per Ort and season: the city's Ordnungsbehördliche Erlaubnis, Festsetzung and Ausschankgenehmigung (one
  *   application per season, about six months before the season starts in March), on private ground the owner's
  *   agreement, and Standrohr, Plakatierung, Sperrung;
- * - company work per year is a Pflicht, not a permit (generators/money.ts): booking the toilets for all markets at
- *   the start of the year ("Toiletten für die Saison buchen") is one of them, so no Ort has a toilets requirement.
+ * - booking the toilets for all markets of a season is a season bundle ("Toiletten Saison …", ADR 0026), neither a
+ *   Pflicht nor a requirement of an Ort.
  * Lead times follow the client's sheets where they say so: Genehmigung 6 months before the first date (Altstadt 7),
  * Standrohr 30 days, Schaustellerliste 2 months. The others are the usual lead times of the Köln offices.
  */

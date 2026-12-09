@@ -8,7 +8,6 @@ import { requireUser } from "@/server/session";
 const AREA_LABEL = {
   finanzen: "nav.finance",
   team: "nav.team",
-  board: "nav.board",
   wissen: "nav.knowledgeBase",
   rechtliches: "settings.tabs.legal",
 } as const satisfies Record<LockedArea, string>;

@@ -60,7 +60,6 @@ describe("instantiation on event creation", () => {
       templateId,
       templateVersionId: versionId,
       name: "Ablauf Flohmarkt",
-      permitId: null,
     });
     const tasks = await byKey(eventId);
     // The Stadtfest-only item does not apply to a flea market.

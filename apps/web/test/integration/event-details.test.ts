@@ -3,9 +3,9 @@ import {
   auditLog,
   event,
   eventAnchor,
-  eventPermit,
   eventPreset,
   eventType,
+  marketPermitBlueprint,
   permit,
   task,
   venue,
@@ -270,46 +270,75 @@ describe("moving an event", () => {
     ).resolves.toMatchObject({ changed: true, to: "2020-06-06" });
   });
 
-  it("names the hand-made permits still to apply for, whose Antrag bis has no rule and stays (UX-D3)", async () => {
+  it("flags applied season permits with datesChangedAt when an event moves (ADR 0026)", async () => {
     const id = await oneEvent();
-    const permits = await db
+    const [seasonPermit] = await db
       .insert(permit)
-      .values(
-        (
-          [
-            ["Halteverbot", "not_started", "2026-10-20"],
-            ["Marktgenehmigung", "not_started", "2026-09-30"],
-            ["Wasser", "applied", "2026-10-01"],
-            ["Plakate", "not_started", null],
-          ] as const
-        ).map(([title, status, applyBy]) => ({
-          venueId: cat.venue.id,
-          season: 2026,
-          category: "city" as const,
-          permitType: "market_permit" as const,
-          title,
-          status,
-          applyBy,
-        })),
-      )
+      .values({
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
+        season: 2026,
+        category: "city",
+        title: "Festsetzung (§ 69 GewO)",
+        status: "applied",
+        appliedAt: "2026-09-01",
+      })
       .returning();
-    await db.insert(eventPermit).values(permits.map((p) => ({ eventId: id, permitId: p.id })));
+    await db.update(event).set({ presetId: cat.presets.flea.id }).where(eq(event.id, id));
+    await moveEvent(owner, id, "2026-11-21", "2026-11-14");
+    const [after] = await db
+      .select()
+      .from(permit)
+      .where(eq(permit.id, seasonPermit?.id as string));
+    expect(after?.datesChangedAt).not.toBeNull();
+  });
+
+  it("the date's own open permits from a blueprint follow the new first day; the preview names the same (UX-D3, ADR 0026)", async () => {
+    await db.insert(marketPermitBlueprint).values({
+      presetId: cat.presets.flea.id,
+      category: "city",
+      title: "Halteverbot",
+      scope: "per_event",
+      leadTimeDays: 21,
+    });
+    const id = await oneEvent(); // Sa 2026-11-14 → Halteverbot "Antrag bis" 2026-10-24
+    const [own] = await db.select().from(permit).where(eq(permit.eventId, id));
+    expect(own).toMatchObject({ title: "Halteverbot", applyBy: "2026-10-24", status: "open" });
+    // Made by hand on the date, without a blueprint: its "Antrag bis" stays.
+    await db.insert(permit).values({
+      scope: "event",
+      eventId: id,
+      season: 2026,
+      category: "external",
+      title: "Bühne",
+      status: "open",
+      applyBy: "2026-10-01",
+    });
 
     const preview = await previewEventMove(owner, id, "2026-11-21");
-    expect(preview.permitsMoving).toEqual([]);
-    expect(preview.permitsKept.map((p) => [p.title, p.applyBy])).toEqual([
-      ["Marktgenehmigung", "2026-09-30"],
-      ["Halteverbot", "2026-10-20"],
+    expect(preview.permitsMoving).toEqual([
+      { id: own?.id, title: "Halteverbot", from: "2026-10-24", to: "2026-10-31" },
     ]);
-    // A change of length keeps the first day, so the permits are not named there.
-    expect((await previewEventSchedule(owner, id, { durationDays: 2 })).permitsKept).toEqual([]);
-    await moveEvent(owner, id, "2026-11-21", "2026-11-14");
-    expect((await db.select().from(permit).orderBy(permit.title)).map((p) => p.applyBy)).toEqual([
-      "2026-10-20",
-      "2026-09-30",
-      null,
-      "2026-10-01",
+    expect(preview.permitsKept).toEqual([
+      expect.objectContaining({ title: "Bühne", applyBy: "2026-10-01" }),
     ]);
+
+    expect(await moveEvent(owner, id, "2026-11-21", "2026-11-14")).toMatchObject({
+      permitsShifted: 1,
+    });
+    const after = await db.select().from(permit).where(eq(permit.eventId, id));
+    expect(Object.fromEntries(after.map((p) => [p.title, p.applyBy]))).toEqual({
+      Halteverbot: "2026-10-31",
+      Bühne: "2026-10-01",
+    });
+
+    // The undo is a move back: the blueprint date comes back.
+    await moveEvent(owner, id, "2026-11-14", "2026-11-21", { undo: true });
+    const [back] = await db
+      .select()
+      .from(permit)
+      .where(eq(permit.id, own?.id as string));
+    expect(back?.applyBy).toBe("2026-10-24");
   });
 
   it("is forbidden for staff", async () => {

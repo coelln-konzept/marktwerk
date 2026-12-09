@@ -1,16 +1,12 @@
-import { businessDate } from "../dates/business-date";
-import { addDays, daysBetween, mondayOf } from "../dates/calendar";
+import { addDays, daysBetween } from "../dates/calendar";
 import { DEFAULT_TIME_ZONE, resolveRelativeDue } from "../dates/relative";
 
 /*
- * Kanban rules (data model "Kanban columns (derived, overridable)", UX concept §5/§7).
+ * Task list rules shared by the event's Checkliste and the due lists (UX concept §5/§7). The global Kanban board
+ * and its columns are retired (decision 2026-12-08).
  * Pure: the caller passes `today` as a business date in Europe/Berlin, so tests never depend on
  * the machine's clock or time zone.
  */
-
-/** The four columns, left to right: Später (key `preparation`) · Diese Woche · Überfällig & heute · Erledigt. */
-export const BOARD_COLUMNS = ["preparation", "this_week", "today", "done"] as const;
-export type BoardColumn = (typeof BOARD_COLUMNS)[number];
 
 export const TASK_STATUSES = [
   "todo",
@@ -60,43 +56,6 @@ export function dueAtForDate(dueOn: string, previous: Date | null): Date {
   return resolveRelativeDue(dueOn, 0, time);
 }
 
-/** Sunday of the ISO week containing `date`. */
-export function endOfIsoWeek(date: string): string {
-  return addDays(mondayOf(date), 6);
-}
-
-export type BoardTaskInput = {
-  status: TaskStatusKey;
-  /** Due instant; its Berlin calendar day is what counts. */
-  dueAt: Date | null;
-  /** Manual move override (`task.board_column`). */
-  boardColumn: BoardColumn | null;
-};
-
-/**
- * The column a task shows in:
- * - finished (done / skipped / cancelled): Erledigt, an override never applies;
- * - a manual move wins until the due date has passed (then the task is overdue → Heute);
- * - otherwise by due date: today or overdue → Heute; later in this ISO week → Diese Woche;
- *   later than this week, or no due date yet → Später (`preparation`).
- */
-export function boardColumnFor(task: BoardTaskInput, today: string): BoardColumn {
-  if (!isOpenStatus(task.status)) return "done";
-  const due = task.dueAt ? businessDate(task.dueAt) : null;
-  if (task.boardColumn && task.boardColumn !== "done" && (due === null || due >= today)) {
-    return task.boardColumn;
-  }
-  return derivedColumn(due, today);
-}
-
-/** The column from the due date alone (ignores overrides and status). */
-export function derivedColumn(dueOn: string | null, today: string): BoardColumn {
-  if (dueOn === null) return "preparation";
-  if (dueOn <= today) return "today";
-  if (dueOn <= endOfIsoWeek(today)) return "this_week";
-  return "preparation";
-}
-
 export type Dueness =
   | { kind: "none" }
   | { kind: "overdue"; days: number }
@@ -116,21 +75,6 @@ export function dueness(dueOn: string | null, today: string): Dueness {
 /** First day on which a finished task is still listed in "Erledigt" (14 days back). */
 export function doneVisibleSince(today: string): string {
   return addDays(today, -DONE_VISIBLE_DAYS);
-}
-
-/**
- * Sort value for a card dropped between two neighbours (`board_sort` is a double). Returns null when
- * there is no room (equal or inverted neighbours, or floats too close): the caller then renumbers
- * the column and tries again.
- */
-export function sortBetween(prev: number | null, next: number | null): number | null {
-  const STEP = 1024;
-  if (prev === null && next === null) return 0;
-  if (next === null) return (prev as number) + STEP;
-  if (prev === null) return next - STEP;
-  if (!(next > prev)) return null;
-  const mid = (prev + next) / 2;
-  return mid > prev && mid < next ? mid : null;
 }
 
 type Orderable = { boardSort: number; dueAt: Date | null; createdAt: Date; id: string };

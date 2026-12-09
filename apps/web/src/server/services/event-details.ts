@@ -21,30 +21,18 @@ import {
 } from "@marktwerk/core";
 import type { EventStatus } from "@marktwerk/core/events/lifecycle";
 import { isUuid } from "@marktwerk/core/text/uuid";
-import {
-  auditLog,
-  event,
-  eventAnchor,
-  eventType,
-  staffMember,
-  task,
-  venue,
-} from "@marktwerk/db/schema";
-import { and, desc, eq, inArray, isNotNull, isNull, notInArray, sql } from "drizzle-orm";
+import { event, eventAnchor, eventType, staffMember, task, venue } from "@marktwerk/db/schema";
+import { and, eq, inArray, isNotNull, isNull, notInArray } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { scheduledEventsBetween } from "./events";
 import {
-  type ApplyByKept,
-  type ApplyByShift,
-  type ApplyByShiftRecord,
-  applyApplyByShift,
-  applyByShiftRecords,
-  planApplyByShift,
-  restoreApplyByShift,
-} from "./permit-apply-by";
+  flagPermitsOnDateChange,
+  planEventPermitsOnMove,
+  updateEventPermitsOnMove,
+} from "./permit-sync";
 import {
   notifyDatesShifted,
   planTaskShift,
@@ -247,12 +235,12 @@ export type EventSchedulePreview = {
   /** Names of the people told in-app about their moved tasks (never the person who moves). */
   notified: string[];
   /**
-   * Permits of this event still to apply for whose "Antrag bis" follows the new first day (UX-D3, 2026-12-01), old →
-   * new; their "… beantragen" tasks follow too. Empty when the first day stays.
+   * The date's own permits still to apply for whose "Antrag bis" follows the new first day (UX-D3, ADR 0026), old →
+   * new. Empty when the first day stays.
    */
-  permitsMoving: ApplyByShift[];
-  /** Permits still to apply for whose "Antrag bis" stays: set by hand, or made by hand without a rule. */
-  permitsKept: ApplyByKept[];
+  permitsMoving: { id: string; title: string; from: string | null; to: string }[];
+  /** The date's own permits still to apply for whose "Antrag bis" stays: made by hand, without a Markt blueprint. */
+  permitsKept: { id: string; title: string; applyBy: string }[];
 };
 
 type EventRow = typeof event.$inferSelect;
@@ -382,20 +370,16 @@ export async function previewEventSchedule(
       .sort((a, b) => a.to.localeCompare(b.to) || a.title.localeCompare(b.title, "de"));
   const shifting = toRows(shifted);
   const datesChange = next.startsOn !== current.startsOn || next.endsOn !== current.endsOn;
-  const [kept, notified, permits] = datesChange
+  const [kept, notified] = datesChange
     ? await Promise.all([
         keptTasks(id, shifted, next.endsOn),
         staffNames(shiftedTaskRecipients(actor, shifted)),
-        next.startsOn !== current.startsOn
-          ? planApplyByShift(
-              db,
-              id,
-              { startsOn: next.startsOn, season: seasonOf(next.startsOn) },
-              today,
-            )
-          : { moving: [], kept: [] },
       ])
-    : [{ manual: 0, noRule: 0, afterEnd: 0 }, [], { moving: [], kept: [] }];
+    : [{ manual: 0, noRule: 0, afterEnd: 0 }, []];
+  const permits =
+    next.startsOn !== current.startsOn
+      ? await planEventPermitsOnMove(db, id, next.startsOn)
+      : { moving: [], kept: [] };
 
   return {
     status: current.status,
@@ -416,34 +400,6 @@ export async function previewEventSchedule(
 }
 
 const seasonOf = (day: string) => Number(day.slice(0, 4));
-
-/**
- * The apply-by changes of the move this undo takes back: the latest `event.move` of the event from `back` to
- * `movedTo` that is not an undo itself.
- */
-async function movedApplyByRecords(
-  tx: Tx,
-  eventId: string,
-  movedTo: string,
-  back: string,
-): Promise<ApplyByShiftRecord[]> {
-  const [last] = await tx
-    .select({ diff: auditLog.diff })
-    .from(auditLog)
-    .where(
-      and(
-        eq(auditLog.entityType, "event"),
-        eq(auditLog.entityId, eventId),
-        eq(auditLog.action, "event.move"),
-        sql`${auditLog.diff} -> 'to' ->> 'startsOn' = ${movedTo}`,
-        sql`${auditLog.diff} -> 'from' ->> 'startsOn' = ${back}`,
-        sql`coalesce(${auditLog.diff} ->> 'undo', 'false') <> 'true'`,
-      ),
-    )
-    .orderBy(desc(auditLog.at), desc(auditLog.id))
-    .limit(1);
-  return applyByShiftRecords((last?.diff as { permits?: unknown } | null)?.permits);
-}
 
 /** "Verschieben": the preview for a new first day. */
 export async function previewEventMove(actor: Actor, id: string, startsOn: string) {
@@ -506,9 +462,9 @@ async function applySchedule(
  * move's notices that are still unread instead of sending a second one (UX-046); people who already read
  * theirs are told about the way back.
  *
- * UX-D3 (2026-12-01): the "Antrag bis" of the date's permits still to apply for follows the new first day
- * (`planApplyByShift`), with their open "… beantragen" tasks; hand-set ones stay. The audit entry keeps the changes
- * (`permits`), and the undo puts them back from there instead of computing them again.
+ * UX-D3 / ADR 0026: the "Antrag bis" of the date's own open permits from a Markt blueprint follows the new first day
+ * (`updateEventPermitsOnMove`); permits made by hand keep theirs. The undo is a move back, so it computes them again
+ * from the blueprint. Season permits and bundles are flagged "Termine geändert" instead.
  */
 export async function moveEvent(
   actor: Actor,
@@ -543,23 +499,13 @@ export async function moveEvent(
       };
 
     const next = target(current, { startsOn });
-    // Planned before the event row changes: the rule needs the old first day (was it the permit's earliest date?).
-    const plan = options.undo
-      ? null
-      : await planApplyByShift(
-          tx,
-          id,
-          { startsOn: next.startsOn, season: seasonOf(next.startsOn) },
-          businessDate(),
-        );
+    const nextSeason = seasonOf(next.startsOn);
     const { anchors, shifted } = await applySchedule(tx, actor.id, current, next);
-    const permits = plan ? await applyApplyByShift(tx, plan.moving) : [];
-    const restored = options.undo
-      ? await restoreApplyByShift(
-          tx,
-          await movedApplyByRecords(tx, id, current.startsOn, next.startsOn),
-        )
-      : [];
+    const permitsMoved = await updateEventPermitsOnMove(tx, id, next.startsOn, nextSeason);
+    await flagPermitsOnDateChange(tx, current.presetId, current.season);
+    if (nextSeason !== current.season) {
+      await flagPermitsOnDateChange(tx, current.presetId, nextSeason);
+    }
     const retracted = options.undo
       ? await retractDatesShifted(tx, { id, from: next.startsOn, to: current.startsOn })
       : new Set<string>();
@@ -574,8 +520,7 @@ export async function moveEvent(
           to: { startsOn: next.startsOn, endsOn: next.endsOn },
           anchors,
           ...(shifted.length > 0 ? { tasksShifted: shifted.length } : {}),
-          ...(permits.length > 0 ? { permits } : {}),
-          ...(restored.length > 0 ? { permitsRestored: restored } : {}),
+          ...(permitsMoved.length > 0 ? { permits: permitsMoved } : {}),
           ...(options.undo ? { undo: true } : {}),
         },
       },
@@ -585,7 +530,7 @@ export async function moveEvent(
       from: current.startsOn,
       to: next.startsOn,
       tasksShifted: shifted.length,
-      permitsShifted: permits.length + restored.length,
+      permitsShifted: permitsMoved.length,
     };
   });
 }

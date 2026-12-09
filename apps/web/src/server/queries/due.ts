@@ -1,4 +1,4 @@
-import type { PermitDisplayState } from "@marktwerk/core";
+import type { PermitStatus } from "@marktwerk/core";
 
 /**
  * Shapes every module feeds into the Übersicht ("Heute fällig") and the Kalender (layers). Each module
@@ -91,7 +91,7 @@ export type CalendarItem = {
   href: string;
   tone?: "ok" | "warn" | "critical" | "neutral";
   /** Permits layer: the permit's state as the logbook shows it (badge in the Kalender's Liste). */
-  permitState?: PermitDisplayState;
+  permitState?: PermitStatus;
   /**
    * Permits layer: the step the entry is about. `title` is then the permit's own title; the Kalender shows the
    * step as `kalenderPage.permitKind.*` and orders by `kalenderPage.permitTitle.*`.

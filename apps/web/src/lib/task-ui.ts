@@ -1,4 +1,4 @@
-import type { BoardColumn, TaskStatusKey } from "@marktwerk/core";
+import type { TaskStatusKey } from "@marktwerk/core";
 import {
   Ban,
   Check,
@@ -75,9 +75,6 @@ export function filterCategories(): (typeof TASK_CATEGORIES)[number][] {
       !(c === "staff" && isModuleHidden("team")) && !(c === "finance" && isModuleHidden("finance")),
   );
 }
-
-/** Most urgent first (UX pass 2026-10-22): Überfällig & heute, Diese Woche, Später, Erledigt. */
-export const COLUMN_ORDER: BoardColumn[] = ["today", "this_week", "preparation", "done"];
 
 /** "45 min", "2 h", "1,5 h" (minutes in). */
 export function formatEstimate(minutes: number, locale: string): string {

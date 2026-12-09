@@ -1,15 +1,13 @@
 import "server-only";
-import { businessDate, can, shouldAutoConfirm } from "@marktwerk/core";
+import { can } from "@marktwerk/core";
 import {
   allowedTransitions,
-  canTransition,
   type EventStatus,
   isEventStatus,
   requiresReason,
   statusBeforeCancel,
 } from "@marktwerk/core/events/lifecycle";
 import { isUuid } from "@marktwerk/core/text/uuid";
-import { insertNotifications } from "@marktwerk/db";
 import {
   auditLog,
   checklist,
@@ -19,7 +17,6 @@ import {
   eventBudgetLine,
   eventDuty,
   eventIncome,
-  eventPermit,
   expense,
   payable,
   permit,
@@ -32,7 +29,7 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { forgetNotificationsOfDeletedEvent } from "./notification-cleanup";
-import { archiveUntouchedPermits, untouchedPermitsOnlyFor } from "./permit-orphans";
+import { flagPermitsOnDateChange } from "./permit-sync";
 import { auditTaskEffects, statusEffects } from "./task-effects";
 
 export type EventLifecycleError =
@@ -218,6 +215,9 @@ export async function changeEventStatus(
       .set({ status: to, cancelledReason: requiresReason(to) ? trimmed : null })
       .where(eq(event.id, id));
     const cascade = await cascadeToTasks(tx, actor.id, current.id, current.status, to);
+    if (to === "cancelled" || current.status === "cancelled") {
+      await flagPermitsOnDateChange(tx, current.presetId, current.season);
+    }
     await audit(tx, actor.id, [
       {
         action: "event.status",
@@ -238,131 +238,6 @@ export async function changeEventStatus(
       tasks: cascadeCount(cascade),
     };
   });
-}
-
-/** The reason written to the audit entry and the notification of an automatic confirmation. */
-export const AUTO_CONFIRM_REASON = "alle Genehmigungen erteilt";
-/** The reason when every required permit of the date is "nicht nötig" (product owner 2026-12-01). */
-export const AUTO_CONFIRM_REASON_NOT_REQUIRED = "keine Genehmigung nötig";
-
-export type AutoConfirmSource =
-  | "permit_status"
-  | "permit_link"
-  | "permit_required"
-  | "logbook_fill";
-
-/**
- * THE one place that confirms events automatically (client decision 2026-10-22): planned events whose
- * required permits are all granted or "nicht nötig" move to "bestätigt" (rule: `shouldAutoConfirm` in packages/core).
- * Called inside the transaction of every change that can complete an event's permits: a permit set to
- * granted, an event linked to a permit or marked "not needed" for a permit, and the logbook fill on
- * creation. The transition respects the lifecycle table like a manual one, is audited as
- * "event.status" with `auto: true` (actor = the user whose change triggered it) and notifies the
- * event's team in-app. Never moves an event back.
- *
- * `source` is written to the audit diff; the generation undo accepts only "logbook_fill".
- */
-export async function autoConfirmEvents(
-  tx: Tx,
-  actor: Pick<Actor, "id" | "staffMemberId">,
-  eventIds: readonly string[],
-  source: AutoConfirmSource,
-): Promise<string[]> {
-  const ids = [...new Set(eventIds)];
-  if (ids.length === 0) return [];
-  const planned = await tx
-    .select({
-      id: event.id,
-      name: event.name,
-      startsOn: event.startsOn,
-      endsOn: event.endsOn,
-      status: event.status,
-    })
-    .from(event)
-    .where(and(inArray(event.id, ids), eq(event.status, "planned"), isNull(event.archivedAt)))
-    .orderBy(event.startsOn, event.id)
-    .for("update");
-  if (planned.length === 0) return [];
-  const rows = await tx
-    .select({
-      eventId: eventPermit.eventId,
-      required: eventPermit.required,
-      status: permit.status,
-      applyBy: permit.applyBy,
-      validUntil: permit.validUntil,
-    })
-    .from(eventPermit)
-    .innerJoin(permit, eq(permit.id, eventPermit.permitId))
-    .where(
-      and(
-        inArray(
-          eventPermit.eventId,
-          planned.map((e) => e.id),
-        ),
-        isNull(permit.archivedAt),
-      ),
-    );
-  const today = businessDate();
-  const confirmed = planned.filter(
-    (e) =>
-      canTransition(e.status, "confirmed") &&
-      shouldAutoConfirm(
-        e,
-        rows.filter((r) => r.eventId === e.id),
-        today,
-      ),
-  );
-  if (confirmed.length === 0) return [];
-  const confirmedIds = confirmed.map((e) => e.id);
-  const reasonOf = (eventId: string) =>
-    rows
-      .filter((r) => r.eventId === eventId && r.required)
-      .every((r) => r.status === "not_required")
-      ? AUTO_CONFIRM_REASON_NOT_REQUIRED
-      : AUTO_CONFIRM_REASON;
-  await tx.update(event).set({ status: "confirmed" }).where(inArray(event.id, confirmedIds));
-  await audit(
-    tx,
-    actor.id,
-    confirmed.map((e) => ({
-      action: "event.status",
-      entityType: "event",
-      entityId: e.id,
-      diff: {
-        from: "planned",
-        to: "confirmed",
-        auto: true,
-        reason: reasonOf(e.id),
-        source,
-      },
-    })),
-  );
-  // In-app only (the e-mail master switch decides about mail separately). The event's team is told,
-  // except the person who is creating events right now (they see the result on screen).
-  const team = await tx
-    .select({ eventId: eventDuty.eventId, staffMemberId: eventDuty.staffMemberId })
-    .from(eventDuty)
-    .where(inArray(eventDuty.eventId, confirmedIds));
-  const stamp = Date.now();
-  await insertNotifications(
-    tx,
-    confirmed.flatMap((e) => {
-      const people = new Set(team.filter((t) => t.eventId === e.id).map((t) => t.staffMemberId));
-      if (source === "logbook_fill" && actor.staffMemberId) people.delete(actor.staffMemberId);
-      return [...people].map((recipientStaffMemberId) => ({
-        recipientStaffMemberId,
-        reason: "event_confirmed" as const,
-        subjectType: "event",
-        subjectId: e.id,
-        // Notification text is data in German, like the other server-written titles.
-        title: `${e.name} bestätigt`,
-        body: `Automatisch bestätigt: ${reasonOf(e.id)}.`,
-        link: `/veranstaltungen/${e.id}/genehmigungen`,
-        dedupeKey: `event_confirmed:${e.id}:${stamp}`,
-      }));
-    }),
-  );
-  return confirmedIds;
 }
 
 /**
@@ -609,13 +484,13 @@ export async function countEventDeleteBlockers(
 }
 
 /**
- * What a deletion takes with it that people work with (UX-061). The permits and "Fürs nächste Mal" stay, except
- * the permits nobody has touched that no other date needs: they are archived (`permits`, SAI7).
+ * What a deletion takes with it that people work with (UX-061). The date's own permits (scope `event`) go with it;
+ * the Markt's season permits and "Fürs nächste Mal" stay (ADR 0026).
  */
 export type EventDeleteLosses = {
   tasks: number;
   permitLinks: number;
-  /** Untouched permits of only this date, archived with it (restorable in the logbook). */
+  /** Permits of only this date (scope `event`), deleted with it. */
   permits: number;
   duties: number;
   checklists: number;
@@ -645,13 +520,17 @@ export async function getEventDeleteInfo(actor: Actor, id: string): Promise<Even
     .where(eq(event.id, id));
   if (!row) throw new EventLifecycleInputError("not_found");
   const n = async (q: PromiseLike<{ n: number }[]>) => (await q)[0]?.n ?? 0;
-  const [blockers, tasks, permitLinks, duties, checklists, untouched] = await Promise.all([
+  const [blockers, tasks, eventPermits, duties, checklists] = await Promise.all([
     countEventDeleteBlockers(db, id),
     n(db.select({ n: count() }).from(task).where(eq(task.eventId, id))),
-    n(db.select({ n: count() }).from(eventPermit).where(eq(eventPermit.eventId, id))),
+    n(
+      db
+        .select({ n: count() })
+        .from(permit)
+        .where(and(eq(permit.eventId, id), isNull(permit.archivedAt))),
+    ),
     n(db.select({ n: count() }).from(eventDuty).where(eq(eventDuty.eventId, id))),
     n(db.select({ n: count() }).from(checklist).where(eq(checklist.eventId, id))),
-    untouchedPermitsOnlyFor(db, id),
   ]);
   return {
     name: row.name,
@@ -660,8 +539,8 @@ export async function getEventDeleteInfo(actor: Actor, id: string): Promise<Even
     blockers,
     losses: {
       tasks,
-      permitLinks,
-      permits: untouched.length,
+      permitLinks: 0,
+      permits: eventPermits,
       duties,
       checklists,
       notes: !!row.notes?.trim(),
@@ -673,11 +552,11 @@ export async function getEventDeleteInfo(actor: Actor, id: string): Promise<Even
  * Deletes an event for good (product owner 2026-11-04): the caller must type the event's exact name
  * (surrounding spaces ignored, case-sensitive). Refused while payments, expenses, shifts or documents hang
  * on it. Everything that only belongs to the event goes with it through the foreign-key cascades (tasks and
- * their comments / check items, checklists, duties, permit links, anchors, budget lines, income); the
- * permit itself stays, unless nobody has touched it and no other date needs it: then it is archived with its open
- * "… beantragen" task cancelled (SAI7, `untouchedPermitsOnlyFor`; restorable in the logbook). Notifications and
- * escalation rows about the event and its tasks are removed (AU44, `forgetNotificationsOfDeletedEvent`). The audit entry is
- * written first and keeps a snapshot, since the event is gone after.
+ * their comments / check items, checklists, duties, the date's own permits (scope `event`), anchors, budget lines,
+ * income); the market's season permits stay and get the "Termine geändert" flag (ADR 0026). Notifications and
+ * escalation rows about the event, its tasks and its own permits are removed (AU44,
+ * `forgetNotificationsOfDeletedEvent`). The audit entry is written first and keeps a snapshot, since the event is
+ * gone after.
  */
 export async function deleteEvent(
   actor: Actor,
@@ -720,8 +599,11 @@ async function deleteEventTx(actor: Actor, id: string, confirmName: string) {
         tx.select({ n: count() }).from(checklist).where(eq(checklist.eventId, id)),
       ),
       duties: await n(tx.select({ n: count() }).from(eventDuty).where(eq(eventDuty.eventId, id))),
-      permitLinks: await n(
-        tx.select({ n: count() }).from(eventPermit).where(eq(eventPermit.eventId, id)),
+      permits: await n(
+        tx
+          .select({ n: count() })
+          .from(permit)
+          .where(and(eq(permit.eventId, id), isNull(permit.archivedAt))),
       ),
       anchors: await n(
         tx.select({ n: count() }).from(eventAnchor).where(eq(eventAnchor.eventId, id)),
@@ -733,7 +615,6 @@ async function deleteEventTx(actor: Actor, id: string, confirmName: string) {
         tx.select({ n: count() }).from(eventIncome).where(eq(eventIncome.eventId, id)),
       ),
     };
-    const archivedPermits = await untouchedPermitsOnlyFor(tx, id);
     await audit(tx, actor.id, [
       {
         action: "event.delete",
@@ -750,16 +631,12 @@ async function deleteEventTx(actor: Actor, id: string, confirmName: string) {
           cancelledReason: row.cancelledReason,
           archived: row.archivedAt !== null,
           cascaded,
-          ...(archivedPermits.length > 0 ? { archivedPermits } : {}),
         },
       },
     ]);
-    const cancelledTaskIds = await archiveUntouchedPermits(tx, actor.id, archivedPermits, id);
-    // notification.subject_id has no FK: nothing may keep pointing at the deleted event or its tasks (AU44).
-    await forgetNotificationsOfDeletedEvent(tx, id, {
-      permitIds: archivedPermits,
-      cancelledTaskIds,
-    });
+    await flagPermitsOnDateChange(tx, row.presetId, row.season);
+    // notification.subject_id has no FK: nothing may keep pointing at the deleted event, its tasks or permits (AU44).
+    await forgetNotificationsOfDeletedEvent(tx, id);
     await tx.delete(event).where(eq(event.id, id));
     return { name: row.name };
   });

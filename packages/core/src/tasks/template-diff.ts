@@ -40,7 +40,6 @@ export const DIFF_FIELDS = [
   "requiresNote",
   "requiresAttachment",
   "isKey",
-  "permitType",
   "contactRole",
   "approverDutyRoleId",
   "parentKey",

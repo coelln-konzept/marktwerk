@@ -1,13 +1,12 @@
 "use client";
 
-import type { BoardColumn, TaskStatusKey } from "@marktwerk/core";
+import type { TaskStatusKey } from "@marktwerk/core";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useCallback, useTransition } from "react";
 import {
   assignCard,
   deleteCard,
-  moveCard,
   type PageRefresh,
   restoreCard,
   setParent as setParentAction,
@@ -31,14 +30,8 @@ type TaskRef = Pick<BoardTask, "id" | "title" | "status"> & { openSubtasks?: num
 
 const finishedNow = (task: TaskRef) => task.status === "done" || task.status === "skipped";
 
-/** A move into "Erledigt" completes the task (a card already finished just changes place). */
-function movesIntoDone(task: TaskRef, column: BoardColumn): boolean {
-  return column === "done" && !finishedNow(task);
-}
-
 /** What the board shows immediately, before the server has answered. */
 export type OptimisticPatch =
-  | { kind: "move"; id: string; column: BoardColumn; afterId: string | null }
   | { kind: "assign"; id: string; assigneeId: string | null; assigneeName: string | null }
   | { kind: "status"; id: string; status: TaskStatusKey }
   | { kind: "snooze"; id: string; until: string | null }
@@ -83,13 +76,10 @@ export function useDrawerHrefs() {
  */
 export function useTaskActions({
   staff,
-  scopeEventId,
   apply,
   doneLeavesList = false,
 }: {
   staff: Person[];
-  /** Event board: the card order is kept per event. */
-  scopeEventId?: string | null;
   apply?: (patch: OptimisticPatch) => void;
   /**
    * The list drops a task once it is done (Übersicht, "Was fehlt", Bereitschaft panel, Benachrichtigungen):
@@ -275,7 +265,7 @@ export function useTaskActions({
 
   /**
    * The one rule for every way a task gets done (UX-037, UX-D1): the tick, the "Erledigt" button, E, the
-   * "⋯" menu, "Verschieben nach → Erledigt" and a drag into the Erledigt column. Open subtasks open the
+   * "⋯" menu. Open subtasks open the
    * drawer (R29); everything else runs `go` at once, without a question (its row then stays crossed out
    * with an inline "Rückgängig"). Missing evidence (photo, attachment) is refused by the server and opens
    * the drawer (`fail`). Returns whether `go` ran, so a caller announces a move only once it happens.
@@ -335,34 +325,6 @@ export function useTaskActions({
     [apply, quiet, showUndo, settle, fail, offerParent, t],
   );
 
-  /** Resolves to whether the move ran (false: open subtasks opened the drawer instead). */
-  const move = useCallback(
-    (task: TaskRef, column: BoardColumn, afterId: string | null): Promise<boolean> => {
-      const completes = movesIntoDone(task, column);
-      const go = () =>
-        run(
-          { kind: "move", id: task.id, column, afterId },
-          task,
-          (options) =>
-            moveCard(
-              task.id,
-              column,
-              { after: afterId },
-              { eventId: scopeEventId ?? null },
-              options,
-            ),
-          column === "done"
-            ? t("toast.done", { title: task.title })
-            : t("toast.moved", { title: task.title, column: t(`columns.${column}`) }),
-          completes ? "done" : finishedNow(task) && column !== "done" ? "other" : null,
-        );
-      if (completes) return Promise.resolve(whenDone(task, go));
-      go();
-      return Promise.resolve(true);
-    },
-    [run, whenDone, scopeEventId, t],
-  );
-
   const assign = useCallback(
     (task: TaskRef, staffMemberId: string | null) => {
       const person = staff.find((s) => s.id === staffMemberId) ?? null;
@@ -381,80 +343,6 @@ export function useTaskActions({
       );
     },
     [run, staff, t],
-  );
-
-  /**
-   * Drag and drop onto another swimlane in a different column: one gesture, two server calls (move,
-   * then assign), one toast whose "Rückgängig" reverts both.
-   */
-  const moveAndAssign = useCallback(
-    (task: TaskRef, column: BoardColumn, afterId: string | null, staffMemberId: string | null) => {
-      const person = staff.find((s) => s.id === staffMemberId) ?? null;
-      const completes = movesIntoDone(task, column);
-      const go = () =>
-        startTransition(async () => {
-          apply?.({ kind: "move", id: task.id, column, afterId });
-          apply?.({
-            kind: "assign",
-            id: task.id,
-            assigneeId: person?.id ?? null,
-            assigneeName: person?.displayName ?? null,
-          });
-          const moved = await callAction(() =>
-            moveCard(task.id, column, { after: afterId }, { eventId: scopeEventId ?? null }),
-          );
-          if (!moved.ok) return fail(moved, task);
-          const assigned = await callAction(() => assignCard(task.id, staffMemberId));
-          if (!assigned.ok) return fail(assigned, task);
-          const audits = [assigned.data.auditId, moved.data.auditId].filter((id) => id !== null);
-          const message = person
-            ? t("toast.assignedMoved", {
-                title: task.title,
-                name: person.displayName,
-                column: t(`columns.${column}`),
-              })
-            : t("toast.unassignedMoved", { title: task.title, column: t(`columns.${column}`) });
-          if (audits.length === 0) return;
-          const undoId = showToastWithId({
-            message,
-            key: `task:${task.id}`,
-            actionLabel: t("toast.undo"),
-            onAction: async () => {
-              // newest change first, so each undo still finds the state it expects
-              let failure: string | null = null;
-              for (const auditId of audits) {
-                const result = await callAction(() => undoChange(auditId));
-                if (!result.ok) {
-                  failure = result.error;
-                  break;
-                }
-              }
-              if (failure) showError(errorText(failure));
-              else {
-                justDone.forget(task.id);
-                showToast({ message: t("toast.revertedTitle", { title: task.title }) });
-              }
-            },
-          });
-          if (completes) settle(task, true, moved.data.changed ? undoId : null, false);
-        });
-      if (completes) whenDone(task, go);
-      else go();
-    },
-    [
-      apply,
-      staff,
-      scopeEventId,
-      fail,
-      showToast,
-      showError,
-      t,
-      errorText,
-      whenDone,
-      settle,
-      justDone,
-      showToastWithId,
-    ],
   );
 
   const setStatus = useCallback(
@@ -565,9 +453,7 @@ export function useTaskActions({
   return {
     pending,
     setParent,
-    move,
     assign,
-    moveAndAssign,
     setStatus,
     snooze,
     unsnooze,

@@ -244,17 +244,18 @@
       }
     },
     "permits": {
-      "search": "Title, venue or reference",
-      "caption": "Superseded, not required and expired permits",
+      "search": "Title, market or reference",
+      "caption": "Archived, not required and expired permits",
       "cols": {
         "permit": "Permit",
-        "venue": "Venue",
+        "venue": "Market",
         "state": "Status",
         "validUntil": "Valid until",
         "season": "Season"
       },
       "empty": "No old permits found.",
-      "reset": "Reset search"
+      "reset": "Reset search",
+      "archived": "Archived"
     }
   },
   "pager": {

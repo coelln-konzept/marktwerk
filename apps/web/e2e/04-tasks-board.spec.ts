@@ -1,9 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { isModuleHidden } from "../src/lib/modules";
 import { toastUndo } from "./helpers";
-
-/** The global Board shows "noch nicht freigeschaltet" while it is hidden (UX-D7); its view tests wait for it. */
-const GLOBAL_BOARD_HIDDEN = "the global Board is hidden (HIDDEN_MODULES.globalBoard, UX-D7)";
 
 /**
  * Tasks: the task drawer, the Board and an event's Checkliste and Verlauf.
@@ -61,112 +57,9 @@ test("Task drawer: Erledigt and Wartet are buttons, the status badge opens every
   await expect(drawer.getByText("lässt sich als Link weitergeben")).toHaveCount(0);
 });
 
-test("Board: a card moves to the next column with the keyboard (grip, Space, →, Space) and back with Rückgängig", async ({
-  page,
-}) => {
-  test.skip(isModuleHidden("globalBoard"), GLOBAL_BOARD_HIDDEN);
-  await page.goto("/board?ansicht=spalten&tab=alle&zeitraum=alle");
-  await expect(page.getByRole("heading", { level: 1, name: "Board" })).toBeVisible();
-
-  const from = page.getByRole("region", { name: "Später" });
-  const to = page.getByRole("region", { name: "Diese Woche" });
-  const card = from.locator("[data-card]").first();
-  await expect(card).toBeVisible();
-  const id = await card.getAttribute("data-card");
-  expect(id).toBeTruthy();
-
-  const grip = page.locator(`[data-grip="${id}"]`);
-  await grip.focus();
-  await page.keyboard.press("Space");
-  await expect(page.getByRole("status").filter({ hasText: "aufgenommen" }).first()).toBeVisible();
-  // Columns run most urgent first, so "Diese Woche" is the column to the left of "Später".
-  await page.keyboard.press("ArrowLeft");
-  await page.keyboard.press("Space");
-
-  // Optimistic: the card shows up in the neighbouring column at once; the undo toast offers to revert.
-  // Long columns show 30 cards before "weitere anzeigen" and the card is sorted in by date, so open the
-  // rest of the column until it is there (the seed grows with the date, so "Diese Woche" can hold more).
-  const moved = to.locator(`[data-card="${id}"]`);
-  const more = to.getByRole("button", { name: /weitere anzeigen/ });
-  await expect(moved.or(more).first()).toBeVisible();
-  while ((await moved.count()) === 0 && (await more.count()) > 0) await more.first().click();
-  await expect(moved).toBeVisible();
-  await expect(from.locator(`[data-card="${id}"]`)).toHaveCount(0);
-  await toastUndo(page).click();
-  await expect(from.locator(`[data-card="${id}"]`)).toBeVisible();
-});
-
-test("Board: two views, the category filter sits behind Filter, no Team/Finanzen chips", async ({
-  page,
-}) => {
-  test.skip(isModuleHidden("globalBoard"), GLOBAL_BOARD_HIDDEN);
-  await page.goto("/board?zeitraum=alle&ansicht=gruppiert");
-  const views = page.getByRole("group", { name: "Ansicht" });
-  // "Gruppiert" is gone; an old link falls back to Bereitschaft.
-  // No Matrix while Kernaufgaben are hidden (user test 2026-11).
-  await expect(views.getByRole("link")).toHaveText(["Bereitschaft", "Spalten"]);
-  await expect(views.getByRole("link", { name: "Bereitschaft" })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
-  await expect(page.getByText("Aufgaben über alle Veranstaltungen")).toHaveCount(0);
-
-  const filter = page.getByText("Filter", { exact: true });
-  const chips = page.getByRole("group", { name: "Kategorie" });
-  await expect(chips).toBeHidden();
-  await filter.click();
-  await expect(chips).toBeVisible();
-  await expect(chips.getByRole("link", { name: /^Team/ })).toHaveCount(0);
-  await expect(chips.getByRole("link", { name: /^Finanzen/ })).toHaveCount(0);
-  await chips.getByRole("link", { name: /^Genehmigungen/ }).click();
-  await expect(page).toHaveURL(/kategorie=genehmigungen/);
-  await expect(page.getByText(/Filter: Genehmigungen/)).toBeVisible();
-});
-
-test("Board: Bereitschaft is the default view, one row per market linking to its Überblick", async ({
-  page,
-}) => {
-  test.skip(isModuleHidden("globalBoard"), GLOBAL_BOARD_HIDDEN);
-  await page.goto("/board?zeitraum=alle");
-  await expect(page.getByRole("heading", { level: 1, name: "Board" })).toBeVisible();
-  const views = page.getByRole("group", { name: "Ansicht" });
-  await expect(views.getByRole("link", { name: "Bereitschaft" })).toHaveAttribute(
-    "aria-current",
-    "true",
-  );
-  const table = page.getByRole("table", { name: "Bereitschaft der kommenden Veranstaltungen" });
-  await expect(table.getByRole("columnheader", { name: "Nächste Frist" })).toBeVisible();
-  const market = table.locator("tbody tr").first().getByRole("link").first();
-  await expect(market).toBeVisible();
-  await expect(market).toHaveAttribute("href", /\/veranstaltungen\/[^/]+$/);
-});
-
-test("Board: an old Matrix link falls back to Bereitschaft while Kernaufgaben are hidden", async ({
-  page,
-}) => {
-  test.skip(isModuleHidden("globalBoard"), GLOBAL_BOARD_HIDDEN);
-  await page.goto("/board?ansicht=matrix&zeitraum=alle");
-  await expect(
-    page.getByRole("table", { name: "Bereitschaft der kommenden Veranstaltungen" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("table", { name: "Kernaufgaben der kommenden Veranstaltungen" }),
-  ).toHaveCount(0);
-});
-
-test("Whole rows open their target: a click beside the market name opens the event Überblick", async ({
-  page,
-}) => {
-  test.skip(isModuleHidden("globalBoard"), GLOBAL_BOARD_HIDDEN);
-  await page.goto("/board?zeitraum=alle");
-  const row = page
-    .getByRole("table", { name: "Bereitschaft der kommenden Veranstaltungen" })
-    .locator("tbody tr[data-href]")
-    .first();
-  const href = await row.getAttribute("data-href");
-  // The progress cell has no link of its own.
-  await row.locator("td").nth(1).click();
-  await expect(page).toHaveURL(new RegExp(`${href}$`));
+test("Retired global /board redirects to Übersicht", async ({ page }) => {
+  await page.goto("/board");
+  await expect(page).toHaveURL(/\/$/);
 });
 
 test("Event Checkliste: every task by phase, one line each; ticked rows stay crossed out and untick", async ({
@@ -325,12 +218,12 @@ test("Checkliste: Unteraufgabe von … nests a task under another, Aus Hauptaufg
 test('Task drawer: subtasks are added with Enter, ticked off, and "Hauptaufgabe auch erledigen?" completes the parent', async ({
   page,
 }) => {
-  // A fresh task (no subtasks yet), created from an event's Genehmigungen tab; it opens in the event's drawer.
+  // A fresh task (no subtasks yet), created from an event's Checkliste; it opens in the event's drawer.
   await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
-  await page.goto(`${href}/genehmigungen`);
+  await page.goto(`${href}/board`);
   await page.waitForLoadState("networkidle"); // hydrated, so the button reacts
-  await page.getByRole("button", { name: "Aufgabe", exact: true }).click();
+  await page.getByRole("button", { name: /^Aufgabe(\s*C)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
   const title = `E2E Plakate ${Date.now()}`;
   await dialog.getByLabel("Titel").fill(title);
@@ -383,12 +276,12 @@ test('Task drawer: subtasks are added with Enter, ticked off, and "Hauptaufgabe 
 test("Task drawer: a contact is picked, called from the drawer, removed and put back with Rückgängig", async ({
   page,
 }) => {
-  // A fresh task of an event's Genehmigungen tab (a permit task, so the Ort's Behörde may be suggested).
+  // A fresh task of an event's Checkliste.
   await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
-  await page.goto(`${href}/genehmigungen`);
+  await page.goto(`${href}/board`);
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Aufgabe", exact: true }).click();
+  await page.getByRole("button", { name: /^Aufgabe(\s*C)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
   const title = `E2E Amt anrufen ${Date.now()}`;
   await dialog.getByLabel("Titel").fill(title);
@@ -469,9 +362,9 @@ test("Task drawer: subtasks typed in quick succession are all saved while anothe
   // A throwaway task, as in the subtask test above.
   await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
-  await page.goto(`${href}/genehmigungen`);
+  await page.goto(`${href}/board`);
   await page.waitForLoadState("networkidle");
-  await page.getByRole("button", { name: "Aufgabe", exact: true }).click();
+  await page.getByRole("button", { name: /^Aufgabe(\s*C)?$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Neue Aufgabe" });
   const title = `E2E AU12 ${Date.now()}`;
   await dialog.getByLabel("Titel").fill(title);

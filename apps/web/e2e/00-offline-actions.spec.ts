@@ -49,23 +49,25 @@ test("Eckdaten: Speichern without a connection shows the error in the dialog and
   await expect(dialog.getByRole("button", { name: "Speichern" })).toBeEnabled();
 });
 
-test("Genehmigungs-Anforderung: a 500 on Speichern shows the error above the buttons and keeps the input", async ({
+test("Neue Genehmigung für einen Termin: a 500 on Anlegen shows the error and keeps the input (ADR 0026)", async ({
   page,
 }) => {
-  await page.goto("/orte");
+  await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
-  await page.goto(`${href}/genehmigungen/neu`);
+  await page.goto(`${href}/genehmigungen`);
   await page.waitForLoadState("networkidle");
-  const notes = `E2E offline ${Date.now()}`;
-  await page.getByRole("textbox", { name: /^Notizen/ }).fill(notes);
+  await page.getByRole("button", { name: "Für diesen Termin anlegen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Genehmigung für diesen Termin" });
+  const title = `E2E offline ${Date.now()}`;
+  await dialog.getByLabel("Bezeichnung").fill(title);
 
   await failServerActions(page, "500");
-  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await dialog.getByRole("button", { name: "Anlegen", exact: true }).click();
 
-  await expect(page.getByRole("alert").filter({ hasText: "Das hat nicht geklappt" })).toBeVisible();
-  await expect(page).toHaveURL(/\/genehmigungen\/neu$/);
-  await expect(page.getByRole("textbox", { name: /^Notizen/ })).toHaveValue(notes);
-  await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled();
+  await expect(dialog.getByText("Das hat nicht geklappt")).toBeVisible();
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel("Bezeichnung")).toHaveValue(title);
+  await expect(dialog.getByRole("button", { name: "Anlegen", exact: true })).toBeEnabled();
 });
 
 test("Markt planen: Markt anlegen without a connection shows the error and keeps the name", async ({

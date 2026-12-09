@@ -16,7 +16,7 @@ import {
   openTaskCounts,
   seasonWorkload,
 } from "@/server/queries/tasks";
-import { assignTask, moveTask, snoozeTask, unsnoozeTask } from "@/server/services/task-board";
+import { assignTask, snoozeTask, unsnoozeTask } from "@/server/services/task-board";
 import { createTask } from "@/server/services/task-edit";
 import { setTaskStatus } from "@/server/services/task-status";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
@@ -39,26 +39,29 @@ afterAll(async () => {
 });
 
 describe("listBoardTasks", () => {
-  it("derives the column of every card, in display order", async () => {
+  it("lists the cards in display order: manual order, then due date (undated last)", async () => {
     await insertTask({ title: "heute", eventId, dueAt: dueOn("2026-10-21") });
     await insertTask({ title: "überfällig", eventId, dueAt: dueOn("2026-10-15") });
     await insertTask({ title: "Do", eventId, dueAt: dueOn("2026-10-22") });
     await insertTask({ title: "später", eventId, dueAt: dueOn("2026-11-10") });
     await insertTask({ title: "ohne Datum", eventId });
     await insertTask({
-      title: "verschoben",
+      title: "vorgezogen",
       eventId,
       dueAt: dueOn("2026-11-10"),
-      boardColumn: "today",
+      boardSort: -1024,
     });
 
     const { tasks, truncated } = await listBoardTasks(owner, { eventId }, TODAY);
     expect(truncated).toBe(false);
-    const byColumn = (column: string) =>
-      tasks.filter((t) => t.column === column).map((t) => t.title);
-    expect(byColumn("today")).toEqual(["überfällig", "heute", "verschoben"]);
-    expect(byColumn("this_week")).toEqual(["Do"]);
-    expect(byColumn("preparation")).toEqual(["später", "ohne Datum"]);
+    expect(tasks.map((t) => t.title)).toEqual([
+      "vorgezogen",
+      "überfällig",
+      "heute",
+      "Do",
+      "später",
+      "ohne Datum",
+    ]);
     expect(tasks.find((t) => t.title === "heute")).toMatchObject({
       dueOn: "2026-10-21",
       eventName: "Testmarkt",
@@ -84,7 +87,7 @@ describe("listBoardTasks", () => {
     await insertTask({ title: "abgebrochen", eventId, status: "cancelled" });
     const { tasks } = await listBoardTasks(owner, {}, TODAY);
     expect(tasks.map((t) => t.title).sort()).toEqual(["neu erledigt", "übersprungen"]);
-    expect(tasks.every((t) => t.column === "done")).toBe(true);
+    expect(tasks.every((t) => t.status === "done" || t.status === "skipped")).toBe(true);
     expect(tasks.find((t) => t.title === "neu erledigt")?.completedOn).toBe("2026-10-15");
     const checklist = await listBoardTasks(owner, { eventId }, TODAY);
     expect(checklist.tasks.map((t) => t.title).sort()).toEqual([
@@ -134,17 +137,6 @@ describe("listBoardTasks", () => {
       subtasksOverdue: 0,
       requiresNote: true,
       estimateMinutes: 90,
-    });
-  });
-
-  it("reflects a move: the manual column and order", async () => {
-    const a = await insertTask({ title: "A", eventId, dueAt: dueOn("2026-11-10") });
-    await insertTask({ title: "B", eventId, dueAt: dueOn("2026-11-11") });
-    await moveTask(owner, a.id, "today", { index: 0 }, { eventId }, clock);
-    const { tasks } = await listBoardTasks(owner, { eventId }, TODAY);
-    expect(tasks.find((t) => t.id === a.id)).toMatchObject({
-      column: "today",
-      boardColumn: "today",
     });
   });
 });

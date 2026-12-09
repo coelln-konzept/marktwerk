@@ -4,8 +4,7 @@ import {
   can,
   formatPhone,
   OPEN_STATUSES,
-  type PermitDisplayState,
-  permitDisplayState,
+  type PermitStatus,
   type TaskStatusKey,
   taskLink,
 } from "@marktwerk/core";
@@ -76,7 +75,7 @@ export type SearchHit = {
 export type SearchStatus =
   | { kind: "event"; key: EventStatus }
   | { kind: "task"; key: TaskStatusKey }
-  | { kind: "permit"; key: PermitDisplayState };
+  | { kind: "permit"; key: PermitStatus };
 
 /**
  * One kind's group: how many records match in total (the hits are only the first few), the list page with
@@ -394,37 +393,34 @@ export async function searchAs(
       }
     }
     if (can(actor.role, "permit", "read")) {
-      const m = match(permit.title, [venue.name, sql`${permit.season}::text`]);
+      const m = match(permit.title, [eventPreset.name, sql`${permit.season}::text`]);
       const result = await db
         .select({
           id: permit.id,
           title: permit.title,
-          venueName: venue.name,
+          marketName: eventPreset.name,
           season: permit.season,
           status: permit.status,
-          validUntil: permit.validUntil,
           score: m.score,
           total: m.total,
           strong: m.strong,
           typos: m.typos,
         })
         .from(permit)
-        .leftJoin(venue, sql`${venue.id} = ${permit.venueId}`)
+        .leftJoin(eventPreset, sql`${eventPreset.id} = ${permit.presetId}`)
         .where(and(isNull(permit.archivedAt), m.where))
         // Same title in several seasons: the newest season first.
         .orderBy(...m.rank, asc(permit.title), sql`${permit.season} desc nulls last`)
         .limit(LIMIT);
       const { rows, total, weak, typos } = settle(result);
       record("permit", total, weak, typos);
-      const today = businessDate();
       for (const r of rows) {
         hits.push({
           kind: "permit",
-          // Permit titles carry the date as written by the generator ("… – 2026-04-18").
           title: formatIsoDates(r.title, locale),
-          subtitle: r.venueName ?? undefined,
+          subtitle: r.marketName ?? undefined,
           ...(r.season != null ? { seasonYear: r.season } : {}),
-          status: { kind: "permit", key: permitDisplayState(r, today) },
+          status: { kind: "permit", key: r.status },
           href: `/genehmigungen?genehmigung=${r.id}`,
           score: r.score,
         });

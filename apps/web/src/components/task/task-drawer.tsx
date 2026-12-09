@@ -210,7 +210,7 @@ function TaskDrawerBody({
   const isOpen = search.get("aufgabe") === task.id || search.get("detail") === `task:${task.id}`;
   // Ticking, deleting or assigning a subtask shows at once, the progress counter included (UX-068).
   const [subtasks, applySubtaskPatch] = useOptimistic(task.subtasks, patchSubtasks);
-  const actions = useTaskActions({ staff, scopeEventId: task.eventId, apply: applySubtaskPatch });
+  const actions = useTaskActions({ staff, apply: applySubtaskPatch });
   const [pending, startTransition] = useTransition();
   const [editing, setEditing] = useState(false);
   const [notifyEditing, setNotifyEditing] = useState(false);

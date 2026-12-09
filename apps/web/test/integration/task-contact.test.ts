@@ -1,9 +1,8 @@
 import {
   auditLog,
   contact,
-  eventType,
-  permit,
-  permitRequirement,
+  event,
+  marketPermitBlueprint,
   task,
   templateItem,
   venue,
@@ -45,19 +44,18 @@ async function insertContact(
   return row;
 }
 
-async function insertRequirement(patch: Partial<typeof permitRequirement.$inferInsert> = {}) {
+async function insertBlueprint(patch: Partial<typeof marketPermitBlueprint.$inferInsert> = {}) {
   const [row] = await db
-    .insert(permitRequirement)
+    .insert(marketPermitBlueprint)
     .values({
-      venueId: cat.venue.id,
+      presetId: cat.presets.flea.id,
       category: "city",
-      permitType: "market_permit",
       title: "Marktgenehmigung",
-      cadence: "per_season",
+      scope: "per_season",
       ...patch,
     })
     .returning();
-  if (!row) throw new Error("requirement failed");
+  if (!row) throw new Error("blueprint failed");
   return row;
 }
 
@@ -89,6 +87,7 @@ describe("updateTask with a contact", () => {
     });
     const stadt = await insertContact("Stadt Köln", "authority");
     const ev = await insertEvent(cat, "Flohmarkt", "2027-03-13");
+    await db.update(event).set({ presetId: cat.presets.flea.id }).where(eq(event.id, ev.id));
     const t = await insertTask({ title: "Ordnungsamt anrufen", eventId: ev.id });
 
     expect(await updateTask(owner, t.id, { contactId: amt.id })).toEqual({
@@ -213,34 +212,13 @@ describe("getTaskDetail: contact and suggestion", () => {
     expect((await getTaskDetail(staff, t.id))?.contact.contact?.id).toBe(amt.id);
   });
 
-  it("suggests the Behörde of the task's permit", async () => {
-    const amt = await insertContact("Ordnungsamt", "authority");
-    const [p] = await db
-      .insert(permit)
-      .values({
-        venueId: cat.venue.id,
-        category: "city",
-        permitType: "market_permit",
-        title: "Marktgenehmigung",
-        authorityContactId: amt.id,
-      })
-      .returning();
-    const t = await insertTask({ title: "Beantragen", permitId: p?.id, category: "permits" });
-    const detail = await getTaskDetail(owner, t.id);
-    expect(detail?.contact.contact).toBeNull();
-    expect(detail?.contact.suggestion).toMatchObject({
-      id: amt.id,
-      name: "Ordnungsamt",
-      reason: "permit",
-    });
-  });
-
-  it("suggests the Ort's Behörde for a permit task of an event, and the owner for a Logistik task", async () => {
+  it("suggests the market's Behörde for a permit task of an event, and the owner for a Logistik task", async () => {
     const amt = await insertContact("Ordnungsamt", "authority");
     const eigentuemer = await insertContact("Hof Müller", "landowner", { phoneE164: "+4922155" });
-    await insertRequirement({ authorityContactId: amt.id });
+    await insertBlueprint({ authorityContactId: amt.id });
     await setOwner(eigentuemer.id);
     const ev = await insertEvent(cat, "Flohmarkt", "2027-03-13");
+    await db.update(event).set({ presetId: cat.presets.flea.id }).where(eq(event.id, ev.id));
     const permitTask = await insertTask({
       title: "Genehmigung",
       eventId: ev.id,
@@ -270,28 +248,10 @@ describe("getTaskDetail: contact and suggestion", () => {
     const eigentuemer = await insertContact("Hof Müller", "landowner", { archivedAt: new Date() });
     await setOwner(eigentuemer.id);
     const ev = await insertEvent(cat, "Flohmarkt", "2027-03-13");
+    await db.update(event).set({ presetId: cat.presets.flea.id }).where(eq(event.id, ev.id));
     const t = await insertTask({ title: "Strom", eventId: ev.id, category: "logistics" });
     expect((await getTaskDetail(owner, t.id))?.contact.suggestion).toBeNull();
     expect((await getTask(t.id)).contactId).toBeNull();
-  });
-
-  it("uses only requirements for the event's type or for every type", async () => {
-    const other = await insertContact("Amt für Stadtfeste", "authority");
-    const general = await insertContact("Ordnungsamt", "authority");
-    const [otherType] = await db
-      .insert(eventType)
-      .values({
-        key: "street_fair",
-        nameDe: "Stadtfest",
-        nameEn: "Street fair",
-        rules: cat.type.rules,
-      })
-      .returning();
-    await insertRequirement({ eventTypeId: otherType?.id, authorityContactId: other.id });
-    await insertRequirement({ authorityContactId: general.id });
-    const ev = await insertEvent(cat, "Flohmarkt", "2027-03-13");
-    const t = await insertTask({ title: "Genehmigung", eventId: ev.id, category: "permits" });
-    expect((await getTaskDetail(owner, t.id))?.contact.suggestion?.id).toBe(general.id);
   });
 });
 
@@ -306,16 +266,15 @@ describe("template items with a default contact role", () => {
     return { id, versionId };
   }
 
-  it("instantiated tasks get the Ort's Behörde or Eigentümer; items without a role or a match get none", async () => {
+  it("instantiated tasks get the market's Behörde or venue Eigentümer; items without a role or a match get none", async () => {
     const amt = await insertContact("Ordnungsamt", "authority");
     const eigentuemer = await insertContact("Stadt Köln Liegenschaften", "authority");
-    await insertRequirement({ authorityContactId: amt.id });
+    await insertBlueprint({ authorityContactId: amt.id });
     await setOwner(eigentuemer.id);
     const { id, versionId } = await templateWith([
       baseItem({
         title: "Ordnungsamt anrufen",
         category: "permits",
-        permitType: "market_permit",
         contactRole: "authority",
       }),
       baseItem({ title: "Eigentümer fragen", contactRole: "landowner" }),

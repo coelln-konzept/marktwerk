@@ -113,7 +113,8 @@ test('Übersicht: the main panel (Überfällig, Heute, Nächste Tage) left, the 
 
   // No KPI strip (the group bands carry the counts), no season strip, no filter chips, no estimate legend.
   await expect(page.locator('dl[aria-label="Kennzahlen"]')).toHaveCount(0);
-  await expect(page.getByText(/^Saison 2026/)).toHaveCount(0);
+  // (A season booking's own label, "Saison 2026 · 17 Märkte", is not a season strip.)
+  await expect(page.getByText(/^Saison 2026(?! · \d+ Märkte)/)).toHaveCount(0);
   await expect(page.getByRole("group", { name: "Filter" })).toHaveCount(0);
   await expect(page.getByText(/Aufwand =/)).toHaveCount(0);
 
@@ -154,11 +155,10 @@ test('Übersicht: the main panel (Überfällig, Heute, Nächste Tage) left, the 
   ).toBeLessThanOrEqual(0);
 });
 
-test("Übersicht: one Genehmigungen section; Saison-Anträge first, one line per Ort that opens in place; a row opens its permit; its task is in no task list here (SAI8)", async ({
+test("Übersicht: one Genehmigungen section with the permits that need action; a row opens its permit (ADR 0026)", async ({
   page,
 }) => {
   await page.goto("/");
-  // One permit section (2026-11-26): its first group is Saison-Anträge, "Demnächst" follows when there is any.
   const permits = page.getByRole("region", { name: "Genehmigungen", exact: true });
   await expect(permits).toBeVisible();
   await expect(
@@ -168,34 +168,17 @@ test("Übersicht: one Genehmigungen section; Saison-Anträge first, one line per
     "href",
     "/genehmigungen",
   );
-  const panel = permits.getByRole("region", { name: /^Saison-Anträge/ });
-  await expect(panel).toBeVisible();
-  const bands = permits.getByRole("heading", { level: 3 });
-  await expect(bands.first()).toHaveText(/^Saison-Anträge\s*\d+$/);
-  if ((await bands.count()) > 1) await expect(bands.nth(1)).toHaveText(/^Demnächst\s*\d+$/);
-
-  // One line per Ort and season, closed: "<Ort> · Saison 2027 · 3 Anträge offen".
-  const line = panel.locator("details[data-season-line]").first();
-  const summary = line.locator("summary");
-  await expect(summary).toContainText(/ · Saison \d{4} · \d+ Antr(ag|äge) offen/);
-  await expect(line).not.toHaveAttribute("open", "");
-  const url = page.url();
-  await summary.click();
-  await expect(line).toHaveAttribute("open", "");
-  expect(page.url()).toBe(url);
-  await expect(line.getByRole("link", { name: /^Alle Genehmigungen in / })).toHaveAttribute(
-    "href",
-    /\/genehmigungen\?ort=/,
-  );
-
-  // Its "… beantragen" task is not among the Übersicht's tasks: the permit shows once.
-  const link = line.getByRole("link", { name: /^Genehmigung öffnen: / }).first();
-  const title = ((await link.textContent()) ?? "").trim();
-  expect(title).not.toBe("");
-  const main = page.getByRole("region", { name: "Heute & nächste Tage" });
-  await expect(main.getByRole("link", { name: `Öffnen: ${title} beantragen` })).toHaveCount(0);
+  // "Handlungsbedarf (N)": changed dates, applications due or overdue, answers overdue.
+  await expect(permits.getByText(/^Handlungsbedarf \(\d+\)$/)).toBeVisible();
+  const row = permits.locator("li[data-row]").first();
+  await expect(row).toBeVisible();
+  // No permit tasks any more: the permit itself is the row, not a "… beantragen" task.
+  await expect(page.getByRole("link", { name: /beantragen$/ })).toHaveCount(0);
 
   // A row opens the permit drawer on Genehmigungen.
+  const link = row.getByRole("link").first();
+  const title = ((await link.textContent()) ?? "").trim();
+  expect(title).not.toBe("");
   await link.click();
   await expect(page).toHaveURL(/\/genehmigungen\?genehmigung=/);
   await expect(permitDrawer(page)).toContainText(title);

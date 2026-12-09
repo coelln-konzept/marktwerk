@@ -25,7 +25,6 @@ const item = (stableKey: string, patch: Partial<DiffItem> = {}): DiffItem => ({
   requiresNote: false,
   requiresAttachment: false,
   isKey: false,
-  permitType: null,
   contactRole: null,
   approverDutyRoleId: null,
   parentKey: null,

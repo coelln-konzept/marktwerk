@@ -365,7 +365,7 @@
         "duties": "{count, plural, one {# Zuständigkeit} other {# Zuständigkeiten}}",
         "checklists": "{count, plural, one {# Checkliste} other {# Checklisten}}",
         "notes": "die Notizen",
-        "permits": "{count, plural, one {# unbearbeitete Genehmigung, die kein anderer Termin braucht (wird archiviert, im Logbuch wiederherstellbar)} other {# unbearbeitete Genehmigungen, die kein anderer Termin braucht (werden archiviert, im Logbuch wiederherstellbar)}}"
+        "permits": "{count, plural, one {# Genehmigung nur für diesen Termin} other {# Genehmigungen nur für diesen Termin}}"
       },
       "kept": "Das lässt sich nicht rückgängig machen. Die übrigen Genehmigungen und „Fürs nächste Mal“ bleiben."
     },

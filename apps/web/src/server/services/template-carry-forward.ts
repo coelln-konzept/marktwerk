@@ -39,7 +39,6 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { visibleTasks } from "../task-scope";
-import { linkPermitTasks } from "./permit-task-links";
 import {
   type DesiredTask,
   desiredTasks,
@@ -116,7 +115,6 @@ function carryTaskOf(row: TaskRow): CarryTask {
     dayMode: row.dayMode,
     dueAt: row.dueAt,
     dueOverridden: row.dueOverridden,
-    permitType: row.permitType,
   };
 }
 
@@ -127,7 +125,6 @@ function originOf(row: ItemRow | undefined): CarryOrigin | null {
     offsetDays: row.offsetDays,
     dayMode: row.dayMode,
     dueTime: clockTime(row.dueTime),
-    permitType: row.permitType,
     contactRole: row.contactRole,
     approverDutyRoleId: row.approverDutyRoleId,
     condition: row.condition ?? null,
@@ -360,7 +357,7 @@ async function applyToDate(
     );
   const rows = list
     ? await tx
-        .select({ task, permitType: templateItem.permitType })
+        .select({ task })
         .from(task)
         .leftJoin(templateItem, eq(templateItem.id, task.templateItemId))
         .where(eq(task.checklistId, list.id))
@@ -733,12 +730,6 @@ export async function carryInTx(
     const done = await applyToDate(tx, ctx, version, defaults, kind, { touched, wanted });
     if (done.created.length + done.updated.length + done.cancelled.length > 0) later.push(done);
   }
-  if (later.length > 0)
-    await linkPermitTasks(
-      tx,
-      later.map((l) => l.eventId),
-      actor,
-    );
 
   const counts = {
     dates: later.length,

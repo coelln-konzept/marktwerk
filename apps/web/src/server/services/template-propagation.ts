@@ -17,7 +17,6 @@ import {
   event,
   eventPresetTemplate,
   task,
-  templateItem,
   templateVersion,
 } from "@marktwerk/db/schema";
 import { and, asc, eq, gte, inArray, isNotNull, isNull, notInArray, or } from "drizzle-orm";
@@ -25,7 +24,6 @@ import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
-import { linkPermitTasks } from "./permit-task-links";
 import { auditTaskEffects, statusEffects } from "./task-effects";
 import {
   type DesiredTask,
@@ -118,13 +116,10 @@ type Computed = {
 /** Narrows the real run to the chosen targets; absent = every candidate (the preview). */
 type Only = { eventIds: string[] };
 
-export function existingTasks(
-  rows: { task: typeof task.$inferSelect; permitType: string | null }[],
-): ExistingTask[] {
+export function existingTasks(rows: { task: typeof task.$inferSelect }[]): ExistingTask[] {
   // A subtask's parent is matched by its template key (null when the parent is not from the template).
   const keyOf = new Map(rows.map(({ task: r }) => [r.id, r.templateStableKey]));
-  return rows.map(({ task: r, permitType }) => ({
-    permitType,
+  return rows.map(({ task: r }) => ({
     id: r.id,
     templateStableKey: r.templateStableKey,
     parentTaskId: r.parentTaskId,
@@ -185,11 +180,7 @@ async function planOne(
   const { desired, items } = desiredTasks(version, ctx, defaults);
   const existing = candidate.checklistId
     ? existingTasks(
-        await tx
-          .select({ task, permitType: templateItem.permitType })
-          .from(task)
-          .leftJoin(templateItem, eq(templateItem.id, task.templateItemId))
-          .where(eq(task.checklistId, candidate.checklistId)),
+        await tx.select({ task }).from(task).where(eq(task.checklistId, candidate.checklistId)),
       )
     : [];
   const plan = planPropagation<DesiredTask, ExistingTask>(desired, existing);
@@ -488,12 +479,6 @@ async function applyTemplateVersionTx(
     });
   }
   await audit(tx, actor.id, entries);
-  // New and changed items that apply for a per-date permit get linked to the event's permit (one linking path).
-  await linkPermitTasks(
-    tx,
-    plans.map((p) => p.ctx.id),
-    actor,
-  );
   return result;
 }
 
@@ -520,8 +505,6 @@ export function taskUpdateFor(u: {
     requiresNote: d.requiresNote,
     requiresAttachment: d.requiresAttachment,
     isKey: d.isKey,
-    // A task whose item stopped naming a permit lets go of it (a new one links below).
-    ...(u.changes.includes("permit") ? { permitId: null } : {}),
     dutyRoleId: d.dutyRoleId,
     anchorKey: d.anchorKey,
     offsetDays: d.offsetDays,

@@ -1,4 +1,4 @@
-import { event, eventPermit, permit } from "@marktwerk/db/schema";
+import { event, permit } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Actor } from "@/server/actor";
@@ -131,17 +131,16 @@ describe("listEvents", () => {
     const [p] = await db
       .insert(permit)
       .values({
-        venueId: cat.venue.id,
+        scope: "event",
+        eventId: busy,
         category: "city",
-        permitType: "water",
         title: "Wasser",
         season: 2026,
-        status: "not_started",
+        status: "open",
         applyBy: "2026-10-10",
       })
       .returning();
     if (!p) throw new Error("no permit");
-    await db.insert(eventPermit).values({ eventId: busy, permitId: p.id });
 
     const office = (await listEvents(owner, {})).find((r) => r.id === busy);
     expect(office?.health.permits).toBe("critical");

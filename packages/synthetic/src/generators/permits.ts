@@ -1,4 +1,5 @@
-import { PERMIT_COVER_PREFERENCE, seasonPermitApplyBy } from "@marktwerk/core";
+const PERMIT_COVER_PREFERENCE = ["granted", "applied", "not_started", "not_required"] as const;
+
 import {
   PERMIT_TYPE_BLUEPRINTS,
   type RequirementSpec,
@@ -321,7 +322,7 @@ export function buildPermits(rng: Rng, ctx: PermitContext): PermitsBundle {
         const applyBy = window
           ? `${season - 1}-${window.endMd}`
           : earlierOf(
-              seasonPermitApplyBy(requirement, season),
+              addDays(`${season}-03-01`, -requirement.leadTimeDays),
               addDays(first.startsOn, -requirement.leadTimeDays),
             );
         const marketPermit = marketPermitBy.get(`${requirement.venueId}|${season}`);

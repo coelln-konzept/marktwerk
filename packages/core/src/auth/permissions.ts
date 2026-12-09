@@ -29,8 +29,6 @@ export const PERMISSIONS = {
   vendor: ["read", "write"],
   kb: ["read", "write", "delete"],
   audit: ["read"],
-  /** The company-wide notification center (owner and manager); everybody has their personal inbox. */
-  notification: ["read", "manage"],
   /**
    * "Fürs nächste Mal" notes against a market (Fahrplan R25): everyone who works at a date may write one and mark
    * it done; field users only at the dates they work at (row-level scope in the query layer). Deleting someone

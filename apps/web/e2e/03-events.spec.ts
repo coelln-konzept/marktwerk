@@ -406,7 +406,7 @@ test("Veranstaltung Zusammenfassung: shows Was fehlt, no Kernaufgaben and no Zus
   await expect(page.getByRole("heading", { level: 2, name: "Zustand" })).toHaveCount(0);
 });
 
-test("Veranstaltung löschen: the button stays disabled until the exact name is typed; a throwaway event is gone afterwards, with the season permits it made (SAI7)", async ({
+test("Veranstaltung löschen: the button stays disabled until the exact name is typed; a throwaway event is gone afterwards", async ({
   page,
 }) => {
   const name = `E2E-Löschen ${Date.now()}`;
@@ -434,10 +434,8 @@ test("Veranstaltung löschen: the button stays disabled until the exact name is 
   const input = dialog.getByLabel(/Zum Bestätigen den Namen/);
   await expect(input).toBeEnabled(); // the blockers are loaded
   await expect(remove).toBeDisabled();
-  // The only date of 2031 at its Ort made that season's permits: nobody touched them, so they go with it (SAI7).
-  await expect(dialog).toContainText(
-    /\d+ unbearbeitete Genehmigungen?, die kein anderer Termin braucht/,
-  );
+  // A date's own permits go with it; the Markt's season permits stay (ADR 0026: they get "Termine geändert").
+  await expect(dialog).toContainText("Die übrigen Genehmigungen");
   await input.fill(name.toLowerCase());
   await expect(remove).toBeDisabled();
   await input.fill(`${name} `); // surrounding spaces do not matter
@@ -451,87 +449,87 @@ test("Veranstaltung löschen: the button stays disabled until the exact name is 
   await page.goto(eventUrl); // the page is gone (streamed 404: the status is 200, the event is not shown)
   await expect(page.getByRole("heading", { level: 1, name })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /^Weitere Aktionen für/ })).toHaveCount(0);
-  // No application for 2031 is left behind on the Übersicht.
-  await page.goto("/");
-  await expect(
-    page.locator("details[data-season-line]").filter({ hasText: "Saison 2031" }),
-  ).toHaveCount(0);
 });
 
-test("Verschieben: a week later, the preview names the new „Antrag bis“; the permit and its task follow; Rückgängig restores both (UX-D3)", async ({
+test("Verschieben: a week later, the preview names the new „Antrag bis“ of the date's own permit; Rückgängig restores it (UX-D3, ADR 0026)", async ({
   page,
 }) => {
-  // A throwaway date at an Ort with a per-date permit (Halteverbot, 21 days ahead, its own "… beantragen" task).
-  const name = `E2E-Antrag ${Date.now()}`;
-  await page.goto("/veranstaltungen/neu");
-  await page.waitForLoadState("networkidle");
-  await page.getByLabel("Name", { exact: true }).fill(name);
-  await page.getByRole("combobox", { name: "Ort", exact: true }).click();
-  await page
-    .getByRole("option", { name: /Chlodwigplatz/ })
+  // A seeded Altstadt date: its Markt gives every date its own Halteverbot permit (21 days ahead, open).
+  await page.goto("/veranstaltungen");
+  const href = (await page
+    .locator("tbody tr[data-href]")
+    .filter({ has: page.getByText("Altstadt", { exact: true }) })
+    .filter({ hasText: "Antikmarkt" })
     .first()
-    .click();
-  await page.getByLabel("Erster Tag").fill("2030-05-18");
-  await page.getByRole("button", { name: "Veranstaltung anlegen" }).click();
-  await expect(page).toHaveURL(
-    /\/veranstaltungen\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/,
-  );
-  const eventUrl = page.url();
+    .getAttribute("data-href")) as string;
+  expect(href).toBeTruthy();
 
-  /** The Halteverbot permit's drawer: "Antrag bis" and the due day of its own task. */
-  const expectApplyBy = async (day: string) => {
-    await page.goto(`${eventUrl}/genehmigungen`);
-    const row = page
-      .locator("[data-href*='genehmigung=']")
-      .filter({ hasText: "Halteverbot" })
-      .first();
-    await page.goto((await row.getAttribute("data-href")) as string);
+  /** "Antrag / Bestellung bis" of the date's Halteverbot permit, as dd.mm.yyyy. */
+  const applyBy = async () => {
+    await page.goto(`${href}/genehmigungen`);
+    await page
+      .getByRole("link", { name: /^Halteverbot/ })
+      .first()
+      .click();
     const drawer = permitDrawer(page);
-    await expect(drawer.locator("dd").filter({ hasText: day }).first()).toBeVisible();
-    await expect(drawer.locator("li").filter({ hasText: "beantragen" }).first()).toContainText(day);
+    const dd = drawer
+      .locator("dt", { hasText: "Antrag / Bestellung bis" })
+      .locator("xpath=following-sibling::dd[1]");
+    const text = (await dd.textContent()) ?? "";
+    return text.match(/\d{2}\.\d{2}\.\d{4}/)?.[0] ?? "";
   };
-
-  try {
-    await expectApplyBy("27.04.2030");
-    await page.goto(eventUrl);
-    await page.getByRole("button", { name: `Weitere Aktionen für ${name}` }).click();
+  const plusWeek = (iso: string) => {
+    const d = new Date(`${iso}T12:00:00Z`);
+    d.setUTCDate(d.getUTCDate() + 7);
+    return d.toISOString().slice(0, 10);
+  };
+  const deDate = (iso: string) => iso.split("-").reverse().join(".");
+  const isoOf = (de: string) => de.split(".").reverse().join("-");
+  /** Opens "Verschieben" and returns the dialog with its first day as it was. */
+  const openMove = async () => {
+    await page.goto(href);
+    await page.getByRole("button", { name: /^Weitere Aktionen für/ }).click();
     await page.getByRole("menuitem", { name: "Verschieben" }).click();
     const dialog = page.getByRole("dialog", { name: "Veranstaltung verschieben" });
-    await dialog.getByLabel("Neuer erster Tag").fill("2030-05-25");
-    const moving = dialog.locator("[data-permits-moving]");
-    await expect(moving).toContainText("„Antrag bis“ verschiebt sich mit:");
-    await expect(moving).toContainText(/Halteverbot.*27\.04\.2030 → .*04\.05\.2030/);
-    await dialog.getByRole("button", { name: "Verschieben", exact: true }).click();
-    await expect(page.getByText(/1 „Antrag bis“ verschoben/)).toBeVisible();
+    const day = dialog.getByLabel("Neuer erster Tag");
+    return { dialog, day, from: await day.inputValue() };
+  };
+
+  const before = await applyBy();
+  expect(before).not.toBe("");
+  const after = deDate(plusWeek(isoOf(before)));
+
+  const first = await openMove();
+  try {
+    await first.day.fill(plusWeek(first.from));
+    const moving = first.dialog.locator("[data-permits-moving]");
+    await expect(moving).toContainText(
+      /„Antrag bis“ (von \d+ Genehmigungen )?verschiebt sich mit:/,
+    );
+    await expect(moving).toContainText("Halteverbot");
+    await expect(moving).toContainText(after);
+    await first.dialog.getByRole("button", { name: "Verschieben", exact: true }).click();
+    await expect(page.getByText(/\d+ „Antrag bis“ verschoben/)).toBeVisible();
     await toastUndo(page).click();
     await expect(page.getByRole("region", { name: "Hinweise" })).toContainText(
       "Rückgängig gemacht",
     );
-    await expectApplyBy("27.04.2030");
+    expect(await applyBy()).toBe(before);
 
-    // Moved again, without undo: the permit and its task now follow.
-    await page.goto(eventUrl);
-    await page.getByRole("button", { name: `Weitere Aktionen für ${name}` }).click();
-    await page.getByRole("menuitem", { name: "Verschieben" }).click();
-    await page
-      .getByRole("dialog", { name: "Veranstaltung verschieben" })
-      .getByLabel("Neuer erster Tag")
-      .fill("2030-05-25");
-    await expect(page.locator("[data-permits-moving]")).toBeVisible();
-    await page
-      .getByRole("dialog", { name: "Veranstaltung verschieben" })
-      .getByRole("button", { name: "Verschieben", exact: true })
-      .click();
-    await expect(page.getByText(/1 „Antrag bis“ verschoben/)).toBeVisible();
-    await expectApplyBy("04.05.2030");
+    // Moved again, without undo: the permit's "Antrag bis" follows.
+    const again = await openMove();
+    await again.day.fill(plusWeek(first.from));
+    await expect(again.dialog.locator("[data-permits-moving]")).toBeVisible();
+    await again.dialog.getByRole("button", { name: "Verschieben", exact: true }).click();
+    await expect(page.getByText(/\d+ „Antrag bis“ verschoben/)).toBeVisible();
+    expect(await applyBy()).toBe(after);
   } finally {
-    // Gone again, with the permits only it needed (SAI7).
-    await page.goto(eventUrl);
-    await page.getByRole("button", { name: `Weitere Aktionen für ${name}` }).click();
-    await page.getByRole("menuitem", { name: "Veranstaltung löschen" }).click();
-    const remove = page.getByRole("alertdialog");
-    await remove.getByLabel(/Zum Bestätigen den Namen/).fill(name);
-    await remove.getByRole("button", { name: "Endgültig löschen" }).click();
-    await expect(page).toHaveURL(/\/veranstaltungen$/);
+    // Back to the seeded day, so later tests see the seed.
+    const back = await openMove();
+    if (back.from !== first.from) {
+      await back.day.fill(first.from);
+      await back.dialog.getByRole("button", { name: "Verschieben", exact: true }).click();
+      await expect(page.getByText(/verschoben/).first()).toBeVisible();
+    } else await page.keyboard.press("Escape");
   }
 });

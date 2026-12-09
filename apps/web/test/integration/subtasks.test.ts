@@ -12,12 +12,11 @@ import {
   task,
 } from "@marktwerk/db/schema";
 import { dailyDigest, deadlineSweep, taskRollover } from "@marktwerk/jobs";
-import { and, eq, isNotNull, isNull } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
 import { getEventOverview } from "@/server/queries/event-overview";
-import { listCompanyNotifications } from "@/server/queries/notifications";
 import {
   calendarItems,
   dueItems,
@@ -351,7 +350,6 @@ describe("board query with subtasks (Checkliste, D2-12)", () => {
     expect(subtasks.find((s) => s.id === a2.id)).toMatchObject({
       assigneeName: "Ben Test",
       dueOn: "2026-10-19",
-      column: "today",
       subtasksTotal: 0,
     });
     expect(subtasks.find((s) => s.id === aDone.id)).toMatchObject({
@@ -513,22 +511,16 @@ describe("quick Erledigt knows the open subtasks (R29)", () => {
       { id: eventId, startsOn: "2026-11-14", endsOn: "2026-11-14" },
       TODAY,
     );
-    const center = await listCompanyNotifications(
-      owner,
-      { status: "open", sort: "urgency" },
-      clock.now,
-    );
     return {
       board: Object.fromEntries(board.tasks.map((t) => [t.title, t.openSubtasks])),
       due: Object.fromEntries(due.map((i) => [i.title, i.subtasks?.open ?? 0])),
       missing: Object.fromEntries(
         (overview.tasks?.missing ?? []).map((m) => [m.title, m.openSubtasks]),
       ),
-      center: Object.fromEntries(center.rows.map((r) => [r.title, r.openSubtasks])),
     };
   }
 
-  it("board, Übersicht, Überblick and notification center count the open subtasks like the done gate", async () => {
+  it("board, Übersicht and Überblick count the open subtasks like the done gate", async () => {
     const { parent, todo, working } = await tree();
     await deadlineSweep(db, clock.now);
     const expected = { Aufbau: 2, Schilder: 0 };
@@ -536,7 +528,6 @@ describe("quick Erledigt knows the open subtasks (R29)", () => {
       board: expected,
       due: expected,
       missing: expected,
-      center: expected,
     });
 
     // The done gate refuses the parent with the same number.
@@ -550,7 +541,6 @@ describe("quick Erledigt knows the open subtasks (R29)", () => {
     expect(after.board.Aufbau).toBe(0);
     expect(after.due.Aufbau).toBe(0);
     expect(after.missing.Aufbau).toBe(0);
-    expect(after.center.Aufbau).toBe(0);
     await setTaskStatus(owner, parent.id, "done", {}, clock);
   });
 });
@@ -605,8 +595,7 @@ describe("jobs: an overdue subtask counts once, through its parent", () => {
         reason: notification.reason,
         body: notification.body,
       })
-      .from(notification)
-      .where(isNotNull(notification.recipientStaffMemberId));
+      .from(notification);
 
   it("deadline sweep: the parent's assignee once, a subtask of somebody else's task its assignee", async () => {
     const { parent, bens, annas } = await tree();
@@ -625,18 +614,9 @@ describe("jobs: an overdue subtask counts once, through its parent", () => {
       ]),
     );
     expect(sent.some((n) => n.subject === annas.id)).toBe(false);
-    // Company-wide: the parent only.
-    const company = await db
-      .select({ subject: notification.subjectId, reason: notification.reason })
-      .from(notification)
-      .where(isNull(notification.recipientStaffMemberId));
-    expect(company).toEqual([{ subject: parent.id, reason: "overdue" }]);
     // Running again adds nothing.
     await deadlineSweep(db, NOW);
     expect((await personal()).filter((n) => n.reason === "overdue")).toHaveLength(2);
-    expect(
-      await db.select().from(notification).where(isNull(notification.recipientStaffMemberId)),
-    ).toHaveLength(1);
   });
 
   it("rollover: subtasks roll over, only somebody's own item notifies, nothing escalates", async () => {

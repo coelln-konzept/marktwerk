@@ -1,17 +1,10 @@
 "use server";
 
-import { type BoardColumn, can, type TaskStatusKey } from "@marktwerk/core";
+import { can, type TaskStatusKey } from "@marktwerk/core";
 import { refresh } from "next/cache";
 import { getActor } from "@/server/actor";
 import { listContactOptions } from "@/server/queries/contacts";
-import {
-  assignTask,
-  type MovePosition,
-  type MoveScope,
-  moveTask,
-  snoozeTask,
-  unsnoozeTask,
-} from "@/server/services/task-board";
+import { assignTask, snoozeTask, unsnoozeTask } from "@/server/services/task-board";
 import {
   createTask,
   type EffortFeedback,
@@ -64,19 +57,6 @@ async function run<T>(
   }
 }
 
-/** Card menu "Verschieben nach…", keyboard drop, later drag and drop: one path. */
-export async function moveCard(
-  taskId: string,
-  column: BoardColumn,
-  position: MovePosition,
-  scope: MoveScope,
-  options: PageRefresh = {},
-) {
-  await requirePermission("task", "write");
-  const actor = await getActor();
-  return run(() => moveTask(actor, taskId, column, position, scope), options);
-}
-
 /** Card menu "Zuweisen an…" (null = niemand). */
 export async function assignCard(taskId: string, staffMemberId: string | null) {
   await requirePermission("task", "assign");
@@ -109,7 +89,7 @@ export async function restoreCard(taskId: string) {
   return run(() => restoreTask(actor, taskId));
 }
 
-/** Undo toast of a move, assignment or status change. */
+/** Undo toast of an assignment, status change, snooze or nesting. */
 export async function undoChange(auditId: string, options: PageRefresh = {}) {
   await requirePermission("task", "write");
   const actor = await getActor();

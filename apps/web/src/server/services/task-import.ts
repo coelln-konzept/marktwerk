@@ -26,7 +26,6 @@ import { forbidden } from "next/navigation";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
-import { linkPermitTasks, permitTypesAppliedFor } from "./permit-task-links";
 import {
   type DesiredTask,
   type DueDefaults,
@@ -119,16 +118,11 @@ async function targetOf(tx: Tx, actor: Actor, eventId: string): Promise<EventCon
   return ctx;
 }
 
-/**
- * What this date has already: the stable keys of its tasks (not deleted) and the permit types its per-date permits
- * are all applied for by a task. An item or task with one of those keys or naming one of those types is
- * "schon vorhanden".
- */
-type Present = { keys: Set<string>; permitTypes: Set<string> };
+/** What this date has already: the stable keys of its tasks (not deleted). */
+type Present = { keys: Set<string> };
 
-const isPresent = (present: Present, stableKey: string | null, permitType: string | null) =>
-  (stableKey !== null && present.keys.has(stableKey)) ||
-  (permitType !== null && present.permitTypes.has(permitType));
+const isPresent = (present: Present, stableKey: string | null) =>
+  stableKey !== null && present.keys.has(stableKey);
 
 async function presentOn(tx: Tx, eventId: string): Promise<Present> {
   const rows = await tx
@@ -143,7 +137,6 @@ async function presentOn(tx: Tx, eventId: string): Promise<Present> {
     );
   return {
     keys: new Set(rows.flatMap((r) => (r.key ? [r.key] : []))),
-    permitTypes: await permitTypesAppliedFor(tx, eventId),
   };
 }
 
@@ -162,7 +155,7 @@ async function planTemplate(tx: Tx, templateId: string, ctx: EventContext, defau
     .select({ id: checklistTemplate.id, kind: checklistTemplate.kind })
     .from(checklistTemplate)
     .where(and(eq(checklistTemplate.id, templateId), isNull(checklistTemplate.archivedAt)));
-  if (!template || template.kind !== "event") throw new TaskImportError("invalid_source");
+  if (template?.kind !== "event") throw new TaskImportError("invalid_source");
   const version = (await loadPublishedVersions(tx, [templateId])).get(templateId);
   if (!version) throw new TaskImportError("no_published_version");
   // Only the items that apply to this date (conditions), as the tasks they would become here.
@@ -176,7 +169,7 @@ function templateRows(plan: TemplatePlan, present: Present): ImportRow[] {
     .map((d) => ({
       key: d.stableKey,
       title: d.title,
-      present: isPresent(present, d.stableKey, d.permitType),
+      present: isPresent(present, d.stableKey),
       dueAt: d.dueAt,
       children: plan.desired
         .filter((c) => c.parentKey === d.stableKey)
@@ -220,7 +213,6 @@ const taskColumns = {
   dueOverridden: task.dueOverridden,
   templateItemId: task.templateItemId,
   templateStableKey: task.templateStableKey,
-  permitType: task.permitType,
   parentTaskId: task.parentTaskId,
   boardSort: task.boardSort,
 };
@@ -286,7 +278,6 @@ async function planDate(
         offsetDays: i.offsetDays,
         dayMode: i.dayMode,
         dueTime: i.dueTime,
-        permitType: i.permitType,
         contactRole: i.contactRole,
         approverDutyRoleId: i.approverDutyRoleId,
         condition: i.condition as ItemCondition | null,
@@ -353,7 +344,7 @@ function dateRows(plan: DatePlan, present: Present): ImportRow[] {
     .map((t) => ({
       key: t.sourceId,
       title: t.desired.title,
-      present: isPresent(present, t.stableKey, t.desired.permitType),
+      present: isPresent(present, t.stableKey),
       dueAt: t.desired.dueAt,
       children: plan.tasks
         .filter((c) => c.parentSourceId === t.sourceId)
@@ -445,8 +436,6 @@ export async function importTasks(
       plan.kind === "template"
         ? await importFromTemplate(tx, ctx, plan, new Set(wanted), present.keys)
         : await importFromDate(tx, ctx, plan, new Set(wanted), present.keys);
-    // Imported tasks that apply for a permit of this date without an apply task are linked to it.
-    await linkPermitTasks(tx, [eventId], actor);
 
     const [entry] = await tx
       .insert(auditLog)
@@ -577,7 +566,6 @@ async function importFromDate(
       checklistId: null,
       templateItemId: null,
       templateStableKey: t.stableKey,
-      permitType: d.permitType as (typeof task.$inferInsert)["permitType"],
       source: "manual" as const,
       title: d.title,
       description: d.description,

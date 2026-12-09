@@ -90,6 +90,19 @@ function marketDay(draft: Omit<Draft, "phase" | "offsetDays">): ItemBlueprint {
 
 /* ------------------------------------------------------------------------------------- Grundvorlage */
 
+const GENEHMIGUNGEN_PRUEFEN = item({
+  key: "genehmigungen_pruefen",
+  title: "Genehmigungen & Buchungen prüfen",
+  description:
+    "Prüfen, ob alle Saison- und Einzelgenehmigungen (inkl. Toiletten, Halteverbot) vorliegen.",
+  phase: "pre",
+  category: "permits",
+  offsetDays: -21,
+  dutyRoleKey: "permits",
+  estimateMinutes: 15,
+  isKey: true,
+});
+
 const SCHICHTPLAN = item({
   key: "schichtplan",
   title: "Schichtplan erstellen",
@@ -196,6 +209,7 @@ const NACHBEREITUNG = item({
 /** The master ("Grundvorlage"): the items all four client sheets share (research 13 §1.3). */
 export const GRUNDVORLAGE: readonly ItemBlueprint[] = [
   SCHICHTPLAN,
+  GENEHMIGUNGEN_PRUEFEN,
   EINZEICHNEN,
   BRINGTO_EINLADEN,
   EINWEISEN,

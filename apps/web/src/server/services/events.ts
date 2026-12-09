@@ -32,8 +32,7 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import { audit } from "./audit";
 import { resolveNotificationsAbout } from "./notification-cleanup";
-import { fillLogbookForEvents } from "./permit-logbook";
-import { archiveUntouchedPermits, untouchedPermitsOnlyFor } from "./permit-orphans";
+import { archiveUntouchedRunPermits, ensurePermitsForNewEvents } from "./permit-sync";
 import { instantiateTemplatesForEvents } from "./task-instantiation";
 import { parseStartWith, resolveStartTemplate, type StartWith } from "./task-sources";
 import { type CatchUpPick, carryInTx, cleanPicks } from "./template-carry-forward";
@@ -200,8 +199,8 @@ export async function instantiateEvents(
     created.map((c) => c.id),
     { sourceTemplateId: links.startFromTemplateId ?? null },
   );
-  // M3: logbook fill for the new events (covering permits, missing ones + their tasks).
-  await fillLogbookForEvents(
+  // M3: ensure market_season, per_event, and season_bundle permits exist and flag already-filed ones (ADR 0026).
+  await ensurePermitsForNewEvents(
     tx,
     created.map((c) => c.id),
     actor,
@@ -373,19 +372,15 @@ function isCreationEntry(entry: { action: string; diff: unknown }): boolean {
 }
 
 /**
- * What else the run made for the undone dates (AU21): the permits the logbook fill created only for them and nobody
- * touched since are archived with their open "… beantragen" tasks cancelled (SAI7 rule, `untouchedPermitsOnlyFor`;
- * restorable in the logbook), and the notifications about those dates, permits and tasks are marked done.
+ * What else the run made for the undone dates (AU21): the permits it created only for them and nobody touched since
+ * are archived (`archiveUntouchedRunPermits`, restorable in the Archiv), and the notifications about those dates and
+ * permits are marked done.
  */
 async function undoRunLeftovers(tx: Tx, actor: Actor, eventIds: string[]) {
   if (eventIds.length === 0) return;
-  const permitIds = await untouchedPermitsOnlyFor(tx, eventIds);
-  const cancelledTasks = await archiveUntouchedPermits(tx, actor.id, permitIds, {
-    undoneEventIds: eventIds,
-  });
+  const permitIds = await archiveUntouchedRunPermits(tx, actor.id, eventIds);
   await resolveNotificationsAbout(tx, "event", eventIds);
   await resolveNotificationsAbout(tx, "permit", permitIds);
-  await resolveNotificationsAbout(tx, "task", cancelledTasks);
 }
 
 /**

@@ -90,7 +90,6 @@ export function itemFields(row: ItemRow): TemplateItemFields {
     requiresNote: row.requiresNote,
     requiresAttachment: row.requiresAttachment,
     isKey: row.isKey,
-    permitType: row.permitType,
     contactRole: row.contactRole,
     approverDutyRoleId: row.approverDutyRoleId,
     parentKey: row.parentKey,
@@ -135,7 +134,6 @@ function normalizeItem(input: TemplateItemFields): TemplateItemFields {
         : (clockTime(input.dueTime) ?? input.dueTime),
     parentKey: input.parentKey || null,
     ownDue: input.ownDue ?? false,
-    permitType: input.permitType || null,
     // Absent = unchanged on update (older callers, the grid), null on insert.
     ...(input.contactRole === undefined ? {} : { contactRole: input.contactRole || null }),
     dutyRoleId: input.dutyRoleId || null,

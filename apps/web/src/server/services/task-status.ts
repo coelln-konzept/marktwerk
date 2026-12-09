@@ -1,10 +1,7 @@
 import "server-only";
 import {
-  can,
   fileEvidenceOf,
   isOpenStatus,
-  isUnfiled,
-  livePermitStatus,
   missingEvidence,
   OPEN_STATUSES,
   PAST_EVENT_SKIP_REASON,
@@ -13,7 +10,7 @@ import {
   TASK_STATUSES,
   type TaskStatusKey,
 } from "@marktwerk/core";
-import { auditLog, document, event, permit, task } from "@marktwerk/db/schema";
+import { document, event, task } from "@marktwerk/db/schema";
 import { and, count, eq, inArray, isNull, lt, or } from "drizzle-orm";
 import type { Actor } from "../actor";
 import { db } from "../db";
@@ -48,7 +45,7 @@ export type StatusInput = {
 };
 
 /**
- * The column changes for a status change, with all rules applied: skipping needs a reason, "done"
+ * The field changes for a status change, with all rules applied: skipping needs a reason, "done"
  * needs its evidence (ticked check items, photo/attachment documents on the task; never a note), leaving
  * "done" reopens the task. The optional completion note is returned so the caller can store it.
  */
@@ -101,8 +98,6 @@ export async function statusPatch(
       );
     patch.completedAt = now.toISOString();
     patch.completedByStaffMemberId = actor.staffMemberId;
-    // A finished task always sits in Erledigt; the manual-move override has served its purpose.
-    patch.boardColumn = null;
   }
   // Reopening a finished subtask needs an open parent (a done parent has no open subtasks).
   if (isOpenStatus(to) && !isOpenStatus(row.status) && row.parentTaskId) {
@@ -146,106 +141,6 @@ export async function parentReadyAfter(
   return { id: parent.id, title: parent.title };
 }
 
-/** What marking a permit's own "… beantragen" task done changed on its permit (kept in the task's audit entry). */
-export type PermitFiled = {
-  permitId: string;
-  title: string;
-  from: string;
-  /** The application date before (undo writes it back) and the one set now. */
-  appliedAtBefore: string | null;
-  appliedAt: string;
-  /** "abgelehnt am …" that filing again cleared; undo writes it back (absent in entries before 2026-12-01). */
-  rejectedOnBefore?: string | null;
-};
-
-/**
- * A permit's own "… beantragen" task (`source = permit`) marked done files its permit (Fahrplan SAI8): "Beantragt",
- * today as the application date when it has none. That is what "Als beantragt markieren" in the permit drawer does,
- * which closes this task the other way round, so the two cannot drift apart. Only while the permit is not filed yet
- * and only for those who may write permits (for the others the task just closes). Inside the caller's transaction;
- * audited on the permit. Returns what changed, for the task's audit entry and its undo.
- */
-export async function fileOwnPermit(
-  tx: Tx,
-  actor: Pick<Actor, "id" | "role">,
-  row: TaskRow,
-  today: string,
-): Promise<PermitFiled | null> {
-  if (row.source !== "permit" || !row.permitId || !can(actor.role, "permit", "write")) return null;
-  const [p] = await tx
-    .select({
-      id: permit.id,
-      title: permit.title,
-      status: permit.status,
-      appliedAt: permit.appliedAt,
-      rejectedOn: permit.rejectedOn,
-    })
-    .from(permit)
-    .where(and(eq(permit.id, row.permitId), isNull(permit.archivedAt)))
-    .for("update");
-  if (!p || !isUnfiled(p.status)) return null;
-  const appliedAt = p.appliedAt ?? today;
-  // Applied for again: the "abgelehnt am" hint is over.
-  await tx
-    .update(permit)
-    .set({ status: "applied", appliedAt, rejectedOn: null })
-    .where(eq(permit.id, p.id));
-  await tx.insert(auditLog).values({
-    actorId: actor.id,
-    action: "permit.status",
-    entityType: "permit",
-    entityId: p.id,
-    diff: { from: p.status, to: "applied", viaTaskId: row.id, closedTaskIds: [row.id] },
-  });
-  return {
-    permitId: p.id,
-    title: p.title,
-    from: p.status,
-    appliedAtBefore: p.appliedAt,
-    appliedAt,
-    ...(p.rejectedOn ? { rejectedOnBefore: p.rejectedOn } : {}),
-  };
-}
-
-/**
- * Undo of {@link fileOwnPermit}: the permit goes back to the status it had, but only while it still is "Beantragt"
- * with the date the task set (nobody filed or changed it since; then it is left alone).
- */
-export async function unfileOwnPermit(
-  tx: Tx,
-  actor: Pick<Actor, "id">,
-  taskId: string,
-  filed: PermitFiled,
-) {
-  const [p] = await tx
-    .select({ status: permit.status, appliedAt: permit.appliedAt })
-    .from(permit)
-    .where(eq(permit.id, filed.permitId))
-    .for("update");
-  if (p?.status !== "applied" || p.appliedAt !== filed.appliedAt) return;
-  await tx
-    .update(permit)
-    .set({
-      // An entry from before 2026-12-01 may name a retired value: it is written as Fehlt.
-      status: livePermitStatus(filed.from as typeof p.status),
-      appliedAt: filed.appliedAtBefore,
-      ...(filed.rejectedOnBefore ? { rejectedOn: filed.rejectedOnBefore } : {}),
-    })
-    .where(eq(permit.id, filed.permitId));
-  await tx.insert(auditLog).values({
-    actorId: actor.id,
-    action: "permit.status",
-    entityType: "permit",
-    entityId: filed.permitId,
-    diff: {
-      from: "applied",
-      to: livePermitStatus(filed.from as typeof p.status),
-      undo: true,
-      viaTaskId: taskId,
-    },
-  });
-}
-
 /**
  * Sets the status. `waiting_external` / `blocked` take an optional reason, `skipped` needs one, `done`
  * enforces the evidence the template asked for (see `missingEvidence`).
@@ -258,10 +153,10 @@ export async function setTaskStatus(
   at?: TaskClock,
 ): Promise<TaskChange & ParentReady & { from: TaskStatusKey }> {
   need(actor, "write");
-  const { now, today } = clock(at);
+  const { now } = clock(at);
   return db.transaction(async (tx) => {
     const row = await loadTask(tx, actor, taskId);
-    // Done already: marking it done again changes nothing, who and when stay (AU18, like `moveTask`).
+    // Done already: marking it done again changes nothing, who and when stay (AU18).
     if (to === "done" && row.status === "done")
       return { changed: false, auditId: null, from: row.status, parentReady: null };
     const before = stateOf(row);
@@ -272,21 +167,18 @@ export async function setTaskStatus(
       return { changed: false, auditId: null, from: row.status, parentReady: null };
 
     await tx.update(task).set(columnsOf(patch)).where(eq(task.id, row.id));
-    const filed = to === "done" ? await fileOwnPermit(tx, actor, row, today) : null;
     const auditId = await writeAudit(tx, actor, "task.status", row.id, {
       from: row.status,
       to,
       before: diff.before,
       after: diff.after,
       ...(note ? { note } : {}),
-      ...(filed ? { permitFiled: filed } : {}),
     });
     return {
       changed: true,
       auditId,
       from: row.status,
       parentReady: await parentReadyAfter(tx, row, to),
-      permitFiled: filed?.title ?? null,
     };
   });
 }
@@ -344,21 +236,6 @@ export async function completeTasksAuto(
     completed.push(row.id);
   }
   return completed;
-}
-
-/**
- * Completes open tasks because the permit they apply for is applied for or granted (the "beantragen" task
- * of a template item linked to a permit): {@link completeTasksAuto} with reason {@link PERMIT_COVERED_REASON}.
- */
-export async function completeTasksForPermit(
-  tx: Tx,
-  actor: Pick<Actor, "id" | "staffMemberId">,
-  permitId: string,
-  taskIds: readonly string[],
-  at?: TaskClock,
-): Promise<string[]> {
-  // Sorted like the lock order, so the audit entries keep their former order.
-  return completeTasksAuto(tx, actor, [...taskIds].sort(), PERMIT_COVERED_REASON, { permitId }, at);
 }
 
 // ---------------------------------------------------------------------------------------------

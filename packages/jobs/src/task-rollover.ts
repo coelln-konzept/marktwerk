@@ -4,7 +4,6 @@ import {
   escalationDedupeKey,
   isOwnWorkItem,
   isRolloverNoticeSuppressed,
-  OPEN_STATUSES,
   ROLLOVER_STATUSES,
   resolveRelativeDue,
   rolledOverText,
@@ -23,24 +22,19 @@ import {
   task,
   user,
 } from "@marktwerk/db";
-import { and, eq, inArray, isNotNull, isNull, lt, notExists, or, type SQL, sql } from "drizzle-orm";
+import { and, eq, inArray, isNull, lt, notExists, or, type SQL, sql } from "drizzle-orm";
 
 /** Open statuses that are not carried over (waiting for somebody else): only their column override lapses. */
-const OPEN_NOT_ROLLED = OPEN_STATUSES.filter(
-  (s) => !(ROLLOVER_STATUSES as readonly string[]).includes(s),
-);
 
 /**
  * Carry-over ("Übertrag"), nightly at 00:05 Europe/Berlin (data model "Carry-over"): every unfinished
- * task (todo, in progress, blocked) whose due day has passed gets `rollover_count + 1` and `last_rolled_at`,
- * and its manual column override lapses. A task waiting for somebody else (`waiting_external`) is not
- * counted; only its column override lapses (decision 2026-12-01, Fahrplan AU16).
+ * task (todo, in progress, blocked) whose due day has passed gets `rollover_count + 1` and `last_rolled_at`.
+ * A task waiting for somebody else (`waiting_external`) is not counted (decision 2026-12-01, Fahrplan AU16).
  *
  * Notices (decision 2026-12-01): the assignee is told once, on the first carry-over (`rolled_over`, count 1),
  * and the managers once, when the count reaches 3 (`escalated`, recipients: login role `manager`, plus an
  * `escalation_log` row). No nightly repeats. Both use the deadline sweep's filters
- * (`isRolloverNoticeSuppressed`): nothing for a permit's own task (`source = permit`, left to the permit's
- * reminders; decision 2026-12-01, AU16 follow-up), while the task is snoozed, for leftovers of a market that is over,
+ * (`isRolloverNoticeSuppressed`): nothing while the task is snoozed, for leftovers of a market that is over,
  * or once the task is more than 30 days overdue. Such a task is still counted, and a notice it missed is
  * not sent later.
  *
@@ -77,18 +71,11 @@ export async function taskRollover(
       ),
     ) as SQL;
 
-    // The manual-move override only lasts until the due date passes, for waiting tasks too.
-    await tx
-      .update(task)
-      .set({ boardColumn: null })
-      .where(and(inArray(task.status, OPEN_NOT_ROLLED), isNotNull(task.boardColumn), overdue));
-
     const rolled = await tx
       .update(task)
       .set({
         rolloverCount: sql`${task.rolloverCount} + 1`,
         lastRolledAt: now,
-        boardColumn: null,
       })
       .where(
         and(
@@ -106,7 +93,6 @@ export async function taskRollover(
         parentTaskId: task.parentTaskId,
         dueAt: task.dueAt,
         snoozedUntil: task.snoozedUntil,
-        source: task.source,
       });
     if (rolled.length === 0) return { rolled: 0, notified: 0, escalated: 0 };
 
@@ -157,12 +143,11 @@ export async function taskRollover(
     ]);
     const eventName = new Map(events.map((e) => [e.id, e.name]));
     const eventEndsOn = new Map(events.map((e) => [e.id, e.endsOn]));
-    // The deadline sweep's filters: a permit's own task, snoozed, leftover of a past market, more than 30 days overdue.
+    // The deadline sweep's filters: snoozed, leftover of a past market, more than 30 days overdue.
     const quiet = (r: (typeof rolled)[number]) =>
       !r.dueAt ||
       isRolloverNoticeSuppressed(
         {
-          source: r.source,
           dueAt: r.dueAt,
           snoozedUntil: r.snoozedUntil,
           eventEndsOn: r.eventId ? (eventEndsOn.get(r.eventId) ?? null) : null,

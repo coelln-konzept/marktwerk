@@ -1,4 +1,3 @@
-import { PERMIT_TYPES, type PermitTypeKey } from "../permits/status";
 import { isTaskContactRole, type TaskContactRole } from "./contact";
 import { clockTime, type DayMode, MAX_OFFSET_DAYS } from "./due";
 
@@ -119,8 +118,6 @@ export type TemplateItemFields = {
   requiresAttachment: boolean;
   /** Kernaufgabe: a task every market needs (manual flag, copied to the task). */
   isKey: boolean;
-  /** The permit this item applies for ("Gehört zur Genehmigung"); its task links to the event's permit of that type. */
-  permitType: PermitTypeKey | null;
   /**
    * Default contact of the task (Fahrplan R24): "Behörde" or "Eigentümer" of the Ort, looked up when the task is made
    * (`contactForRole`). Absent or null = none.
@@ -149,7 +146,6 @@ export type ItemIssueCode =
   | "invalid_time"
   | "invalid_estimate"
   | "invalid_parent"
-  | "invalid_permit_type"
   | "invalid_contact_role"
   | "invalid_condition";
 
@@ -165,7 +161,6 @@ export type ItemIssueField =
   | "dueTime"
   | "estimateMinutes"
   | "parentKey"
-  | "permitType"
   | "contactRole"
   | "condition";
 
@@ -209,8 +204,6 @@ export function checkTemplateItem(item: TemplateItemFields): ItemIssue[] {
   if (item.parentKey !== null && (typeof item.parentKey !== "string" || item.parentKey === ""))
     add("invalid_parent", "parentKey");
   if (typeof item.ownDue !== "boolean") add("invalid_parent", "parentKey");
-  if (item.permitType !== null && !isOneOf(PERMIT_TYPES, item.permitType))
-    add("invalid_permit_type", "permitType");
   if (item.contactRole != null && !isTaskContactRole(item.contactRole))
     add("invalid_contact_role", "contactRole");
   const c = item.condition;

@@ -1,8 +1,6 @@
 import "server-only";
 import {
   addDays,
-  type BoardColumn,
-  boardColumnFor,
   businessDate,
   type CapacityContract,
   can,
@@ -42,11 +40,10 @@ import {
   eventDuty,
   eventPreset,
   eventType,
-  permit,
+  type permit,
   staffMember,
   task,
   user,
-  venue,
 } from "@marktwerk/db/schema";
 import {
   and,
@@ -66,7 +63,7 @@ import {
 } from "drizzle-orm";
 import { type Actor, visibleEvents } from "../actor";
 import { db } from "../db";
-import { deadlineScope, notOfPastEvent, notSeasonApplyTask, visibleTasks } from "../task-scope";
+import { deadlineScope, notOfPastEvent, visibleTasks } from "../task-scope";
 import { type DocumentRow, listLinkedDocuments } from "./documents";
 import type { CalendarItem, DueItem } from "./due";
 import { type TaskContactInfo, taskContactInfo } from "./task-contact";
@@ -105,10 +102,7 @@ export type BoardTask = {
   assigneeId: string | null;
   assigneeName: string | null;
   waitingReason: string | null;
-  boardColumn: BoardColumn | null;
   boardSort: number;
-  /** The column the card shows in (override or derived). */
-  column: BoardColumn;
   rolloverCount: number;
   /** Subtasks (ADR 0021): not deleted ones, finished ones, open overdue ones (an overdue one flags the card). */
   subtasksTotal: number;
@@ -177,7 +171,6 @@ function boardFields(today: string) {
     assigneeId: task.assigneeId,
     assigneeName: staffMember.displayName,
     waitingReason: task.waitingReason,
-    boardColumn: task.boardColumn,
     boardSort: task.boardSort,
     createdAt: task.createdAt,
     updatedAt: task.updatedAt,
@@ -226,9 +219,7 @@ function toBoardTask(r: BoardRow, today: string): BoardTask {
     assigneeId: r.assigneeId,
     assigneeName: r.assigneeName,
     waitingReason: r.waitingReason,
-    boardColumn: r.boardColumn,
     boardSort: r.boardSort,
-    column: boardColumnFor(r, today),
     rolloverCount: r.rolloverCount,
     subtasksTotal: r.subtasksTotal,
     subtasksDone: r.subtasksDone,
@@ -248,7 +239,7 @@ function toBoardTask(r: BoardRow, today: string): BoardTask {
  * Top-level tasks only, each with its subtask progress (ADR 0021); one event's board also gets the subtasks of
  * those tasks (one more query for all of them, see `BoardData.subtasks`).
  * One event's board is its Checkliste (user test 2026-11), so there every finished task counts.
- * Within a column they are in display order (`board_sort`, then due date).
+ * In display order (`board_sort`, then due date).
  */
 export async function listBoardTasks(
   actor: Actor,
@@ -979,50 +970,36 @@ export async function getTaskDetail(
   const notifySelf = await getNotifySelf(actor);
   const t = row.t;
 
-  const [subtasks, parent, activity, completedBy, documents, contactInfo, permitOf] =
-    await Promise.all([
-      listSubtasks(taskId, today),
-      t.parentTaskId
-        ? db
-            .select({ id: task.id, title: task.title, status: task.status })
-            .from(task)
-            .where(eq(task.id, t.parentTaskId))
-        : Promise.resolve([]),
-      db
-        .select({
-          id: auditLog.id,
-          action: auditLog.action,
-          at: auditLog.at,
-          actorName: user.name,
-          diff: auditLog.diff,
-        })
-        .from(auditLog)
-        .leftJoin(user, eq(user.id, auditLog.actorId))
-        .where(and(eq(auditLog.entityType, "task"), eq(auditLog.entityId, taskId)))
-        .orderBy(desc(auditLog.at), desc(auditLog.id))
-        .limit(100),
-      t.completedByStaffMemberId
-        ? db
-            .select({ name: staffMember.displayName })
-            .from(staffMember)
-            .where(eq(staffMember.id, t.completedByStaffMemberId))
-        : Promise.resolve([]),
-      listLinkedDocuments(actor, "taskId", [taskId]),
-      taskContactInfo(actor, t),
-      t.permitId && can(actor.role, "permit", "read")
-        ? db
-            .select({
-              id: permit.id,
-              title: permit.title,
-              venueName: venue.name,
-              season: permit.season,
-              status: permit.status,
-            })
-            .from(permit)
-            .leftJoin(venue, eq(venue.id, permit.venueId))
-            .where(eq(permit.id, t.permitId))
-        : Promise.resolve([]),
-    ]);
+  const [subtasks, parent, activity, completedBy, documents, contactInfo] = await Promise.all([
+    listSubtasks(taskId, today),
+    t.parentTaskId
+      ? db
+          .select({ id: task.id, title: task.title, status: task.status })
+          .from(task)
+          .where(eq(task.id, t.parentTaskId))
+      : Promise.resolve([]),
+    db
+      .select({
+        id: auditLog.id,
+        action: auditLog.action,
+        at: auditLog.at,
+        actorName: user.name,
+        diff: auditLog.diff,
+      })
+      .from(auditLog)
+      .leftJoin(user, eq(user.id, auditLog.actorId))
+      .where(and(eq(auditLog.entityType, "task"), eq(auditLog.entityId, taskId)))
+      .orderBy(desc(auditLog.at), desc(auditLog.id))
+      .limit(100),
+    t.completedByStaffMemberId
+      ? db
+          .select({ name: staffMember.displayName })
+          .from(staffMember)
+          .where(eq(staffMember.id, t.completedByStaffMemberId))
+      : Promise.resolve([]),
+    listLinkedDocuments(actor, "taskId", [taskId]),
+    taskContactInfo(actor, t),
+  ]);
   const files = documents.get(taskId) ?? [];
   const evidence = fileEvidenceOf(files.map((f) => f.kind));
 
@@ -1091,7 +1068,7 @@ export async function getTaskDetail(
     removedFromTemplate: t.removedFromTemplate,
     completionNote: typeof completionNote === "string" ? completionNote : null,
     contact: contactInfo,
-    permit: permitOf[0] ?? null,
+    permit: null,
     activity: activity.map((a) => ({ ...a, at: a.at.toISOString() })),
     link: taskLink(t.id, t.eventId),
   };
@@ -1257,7 +1234,6 @@ export async function dueItems(actor: Actor, today: string): Promise<DueItem[]> 
         inArray(task.status, OPEN),
         notSnoozed(today),
         notOfPastEvent(today),
-        notSeasonApplyTask(actor),
         or(and(isNotNull(task.dueAt), lt(task.dueAt, until)), sql`${sub.subtasksOverdue} > 0`),
       ),
     )

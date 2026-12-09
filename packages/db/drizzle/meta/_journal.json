@@ -239,6 +239,20 @@
       "when": 1796216535925,
       "tag": "0033_drop_density_preference",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1796730825140,
+      "tag": "0034_permit_redesign",
+      "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1796750548972,
+      "tag": "0035_drop_kanban_leftovers",
+      "breakpoints": true
     }
   ]
 }

@@ -28,14 +28,14 @@ import {
   eventDuty,
   eventPresetTemplate,
   eventType,
-  permitRequirement,
+  marketPermitBlueprint,
   settings,
   task,
   templateItem,
   templateVersion,
   venue,
 } from "@marktwerk/db";
-import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { audit, type ServiceActor, type Tx } from "./audit";
 
 /** Rows are written in chunks so a season of events does not build one gigantic statement. */
@@ -100,72 +100,70 @@ export type EventContext = {
   contacts?: ContactContext;
 };
 
-/** Key of {@link loadContactContexts}: one Ort for one event type. */
-export const contactContextKey = (venueId: string, eventTypeKey: string) =>
-  `${venueId}|${eventTypeKey}`;
+/** Key of {@link loadContactContexts}: one Ort (and optional Markt). */
+export const contactContextKey = (venueId: string, presetId: string | null = null) =>
+  `${venueId}|${presetId ?? ""}`;
 
 /**
- * What the Orte say about contacts (Fahrplan R24), per Ort and event type: the owner (live contact only, with its
- * kind) and the live permit requirements for that event type or for every type, event-type-specific ones first,
- * each with its Behörde when that is a live contact. Two queries, whatever the number of pairs. Used by the
- * instantiation (default contact roles) and the task drawer ("Vorschlag: …").
+ * What the Ort & Markt say about contacts (Fahrplan R24): the venue's owner and the distinct live
+ * authority contacts from the market's permit blueprints.
  */
 export async function loadContactContexts(
   tx: Pick<Database, "select">,
-  pairs: readonly { venueId: string; eventTypeKey: string }[],
+  pairs: readonly { venueId: string; presetId?: string | null }[],
 ): Promise<Map<string, ContactContext>> {
   const result = new Map<string, ContactContext>();
   const venueIds = [...new Set(pairs.map((p) => p.venueId))];
+  const presetIds = [...new Set(pairs.flatMap((p) => (p.presetId ? [p.presetId] : [])))];
   if (venueIds.length === 0) return result;
   const owners = await tx
     .select({ venueId: venue.id, id: contact.id, kind: contact.kind })
     .from(venue)
     .innerJoin(contact, and(eq(contact.id, venue.landownerContactId), isNull(contact.archivedAt)))
     .where(inArray(venue.id, venueIds));
-  const requirements = await tx
-    .select({
-      venueId: permitRequirement.venueId,
-      eventTypeKey: eventType.key,
-      permitType: permitRequirement.permitType,
-      authorityId: contact.id,
-    })
-    .from(permitRequirement)
-    .leftJoin(eventType, eq(eventType.id, permitRequirement.eventTypeId))
-    .leftJoin(
-      contact,
-      and(eq(contact.id, permitRequirement.authorityContactId), isNull(contact.archivedAt)),
-    )
-    .where(and(inArray(permitRequirement.venueId, venueIds), isNull(permitRequirement.archivedAt)))
-    // Event-type-specific requirements first, then the general ones; stable within.
-    .orderBy(
-      desc(isNotNull(permitRequirement.eventTypeId)),
-      asc(permitRequirement.createdAt),
-      asc(permitRequirement.id),
-    );
+  const blueprints =
+    presetIds.length > 0
+      ? await tx
+          .select({
+            presetId: marketPermitBlueprint.presetId,
+            authorityId: contact.id,
+          })
+          .from(marketPermitBlueprint)
+          .innerJoin(
+            contact,
+            and(
+              eq(contact.id, marketPermitBlueprint.authorityContactId),
+              isNull(contact.archivedAt),
+            ),
+          )
+          .where(
+            and(
+              inArray(marketPermitBlueprint.presetId, presetIds),
+              isNull(marketPermitBlueprint.archivedAt),
+            ),
+          )
+      : [];
   const ownerOf = new Map(owners.map((o) => [o.venueId, { id: o.id, kind: o.kind }]));
-  for (const { venueId, eventTypeKey } of pairs) {
-    result.set(contactContextKey(venueId, eventTypeKey), {
+  for (const { venueId, presetId } of pairs) {
+    result.set(contactContextKey(venueId, presetId ?? null), {
       venueOwner: ownerOf.get(venueId) ?? null,
-      requirements: requirements
-        .filter(
-          (r) =>
-            r.venueId === venueId && (r.eventTypeKey === null || r.eventTypeKey === eventTypeKey),
-        )
-        .map((r) => ({ permitType: r.permitType, authorityId: r.authorityId })),
+      authorityIds: presetId
+        ? blueprints.filter((b) => b.presetId === presetId).map((b) => b.authorityId)
+        : [],
     });
   }
   return result;
 }
 
-/** Adds the Ort's contacts to contexts (one lookup for all of them). */
+/** Adds the Ort's/Markt's contacts to contexts (one lookup for all of them). */
 async function withContacts<C extends EventContext>(tx: Tx, contexts: C[]): Promise<C[]> {
   const map = await loadContactContexts(
     tx,
-    contexts.map((c) => c.facts),
+    contexts.map((c) => ({ venueId: c.facts.venueId, presetId: c.presetId ?? null })),
   );
   return contexts.map((c) => ({
     ...c,
-    contacts: map.get(contactContextKey(c.facts.venueId, c.facts.eventTypeKey)),
+    contacts: map.get(contactContextKey(c.facts.venueId, c.presetId ?? null)),
   }));
 }
 
@@ -347,7 +345,6 @@ export function desiredTask(
     requiresNote: item.requiresNote,
     requiresAttachment: item.requiresAttachment,
     isKey: item.isKey,
-    permitType: item.permitType,
     dutyRoleId: item.dutyRoleId,
     dueAt: dueAt ? dueAt.getTime() : null,
     anchorKey: item.anchorKey,
@@ -358,9 +355,7 @@ export function desiredTask(
       ? (ev.duties.get(item.approverDutyRoleId) ?? null)
       : null,
     contactId:
-      item.contactRole && ev.contacts
-        ? contactForRole(item.contactRole, ev.contacts, item.permitType)
-        : null,
+      item.contactRole && ev.contacts ? contactForRole(item.contactRole, ev.contacts) : null,
     sort: item.sort,
     parentKey: item.parentKey,
   };
@@ -402,7 +397,6 @@ function taskValues(ev: EventContext, checklistId: string, d: DesiredTask, linke
     checklistId,
     templateItemId: linked ? d.itemId : null,
     templateStableKey: d.stableKey,
-    permitType: linked ? null : (d.permitType as (typeof task.$inferInsert)["permitType"]),
     source: "template" as const,
     title: d.title,
     description: d.description,

@@ -8,6 +8,7 @@ export const SETTINGS_PATHS = {
   users: "/einstellungen/benutzer",
   legal: "/einstellungen/rechtliches",
   library: "/einstellungen/bibliothek",
+  permits: "/einstellungen/genehmigungen",
 } as const;
 
 /**
@@ -25,7 +26,7 @@ export async function SettingsHeader({ actions }: { actions?: React.ReactNode })
       />
       <SettingsTabs
         label={t("tabsLabel")}
-        tabs={(["company", "users", "legal", "library"] as const)
+        tabs={(["company", "users", "legal", "library", "permits"] as const)
           .filter((key) => key !== "legal" || isModuleVisible("team"))
           .map((key) => ({
             key,

@@ -322,7 +322,7 @@ test("Besprechung: appears in the Kalender (Monat and Liste) and under Besprechu
   await expect(page.getByRole("link", { name: new RegExp(name) })).toBeVisible();
 
   // Archive from the Vorschau: gone from the Übersicht, back with the undo.
-  await page.goto("/?vorschau=besprechung:" + (await appointmentId(page, name)));
+  await page.goto(`/?vorschau=besprechung:${await appointmentId(page, name)}`);
   await page.getByRole("dialog", { name }).getByRole("button", { name: "Archivieren" }).click();
   await expect(page.getByText(`Besprechung „${name}“ archiviert`)).toBeVisible();
   await expect(group.getByRole("link", { name })).toHaveCount(0);

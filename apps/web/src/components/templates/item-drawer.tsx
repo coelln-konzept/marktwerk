@@ -8,7 +8,6 @@ import {
   type ItemCondition,
   insertPoint,
   normalizeCondition,
-  PERMIT_TYPES,
   STANDARD_ANCHOR_KEYS,
   TASK_CONTACT_ROLES,
   type TemplateItemFields,
@@ -66,7 +65,6 @@ type Form = {
   requiresNote: boolean;
   requiresAttachment: boolean;
   isKey: boolean;
-  permitType: string;
   /** Default contact of the task (Fahrplan R24): "" = none, else "authority" | "landowner". */
   contactRole: string;
   /** Child item (ADR 0021): the key of its parent item; null = top-level. */
@@ -103,7 +101,6 @@ function initialForm(item: ItemView | null, phase: TemplateItemFields["phase"]):
       requiresNote: false,
       requiresAttachment: false,
       isKey: false,
-      permitType: "",
       contactRole: "",
       parentKey: null,
       ownDue: false,
@@ -128,7 +125,6 @@ function initialForm(item: ItemView | null, phase: TemplateItemFields["phase"]):
     requiresNote: item.requiresNote,
     requiresAttachment: item.requiresAttachment,
     isKey: item.isKey,
-    permitType: item.permitType ?? "",
     contactRole: item.contactRole ?? "",
     parentKey: item.parentKey,
     ownDue: item.ownDue,
@@ -162,7 +158,6 @@ function toFields(form: Form): TemplateItemFields {
     requiresNote: form.requiresNote,
     requiresAttachment: form.requiresAttachment,
     isKey: form.isKey,
-    permitType: (form.permitType || null) as TemplateItemFields["permitType"],
     contactRole: (form.contactRole || null) as TemplateItemFields["contactRole"],
     approverDutyRoleId: form.approverDutyRoleId || null,
     parentKey: form.parentKey,
@@ -188,7 +183,6 @@ function newChildFields(parent: ItemView, title: string): TemplateItemFields {
     requiresNote: false,
     requiresAttachment: false,
     isKey: false,
-    permitType: null,
     contactRole: null,
     condition: null,
   };
@@ -230,7 +224,6 @@ export function ItemDrawer({
   closeHref: string;
 }) {
   const t = useTranslations("taskTemplates");
-  const tPermitTypes = useTranslations("permitTypes");
   const tNet = useTranslations("errors");
   const offsetText = useOffsetText();
   const locale = useLocale();
@@ -883,28 +876,6 @@ export function ItemDrawer({
                 </div>
               </div>
               <p className="-mt-2 text-muted-foreground text-tiny">{t("drawer.roleHint")}</p>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="item-permit" optional>
-                  {t("drawer.permitType")}
-                </Label>
-                <select
-                  id="item-permit"
-                  className={SELECT_CLASS}
-                  value={form.permitType}
-                  disabled={disabled}
-                  aria-invalid={invalid("permitType")}
-                  onChange={(e) => set({ permitType: e.target.value })}
-                >
-                  <option value="">{t("drawer.noPermitType")}</option>
-                  {PERMIT_TYPES.map((p) => (
-                    <option key={p} value={p}>
-                      {tPermitTypes(p)}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-muted-foreground text-tiny">{t("drawer.permitTypeHint")}</p>
-              </div>
 
               <div className="flex flex-col gap-1.5">
                 <Label htmlFor="item-contact" optional>

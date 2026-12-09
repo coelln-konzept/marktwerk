@@ -13,31 +13,14 @@ export const HIDDEN_MODULES = {
   finance: true,
   /** Time estimates on tasks and templates (hours per card, column and event). Data stays; needed again with team allocation. */
   estimates: true,
-  /**
-   * The bell and Benachrichtigungen. Back with the company-wide notification center (decision
-   * 2026-10-22): owner and manager see every important item once, no team set-up needed.
-   */
-  notifications: false,
-  /**
-   * Only the bell in the top bar (user test 2026-11: "I don't even need the notification"). The
-   * Benachrichtigungen page is folded into the Übersicht (UX-D11): `/benachrichtigungen` redirects to `/`
-   * (`next.config.ts`) and nothing links to it; notifications are still recorded for the digest and e-mail.
-   */
-  notificationBell: true,
   /** The Aufgaben layer of the Kalender (user test 2026-11): the Kalender shows markets and deadlines only. */
   calendarTasks: true,
   /**
    * Kernaufgaben (user test 2026-11: reduce complexity, add back once needed): the star, the event's
-   * Kernaufgaben panel, the Board Matrix, the toggles in task and template drawers, and their head start
+   * Kernaufgaben panel, the toggles in task and template drawers, and their head start
    * in the due ranking. The `is_key` data stays.
    */
   keyTasks: true,
-  /**
-   * The global Board's sidebar entry (handwritten notes 2026-11: it adds nothing the Übersicht, the
-   * Veranstaltungen list and each event's Checkliste don't show). Nothing links to `/board` any more ("+ Neu
-   * → Aufgabe" and Strg+K open the new-task dialog on the Übersicht); the route shows "noch nicht freigeschaltet" (UX-D7).
-   */
-  globalBoard: true,
   /** Vendor booking (Buchung menu, "Buchung geschlossen" chip): Phase 2. */
   booking: true,
   /** Wissen's sidebar entry (cleanup 2026-11-10): the route shows "noch nicht freigeschaltet" (UX-D7). */
@@ -79,7 +62,6 @@ export function maskHealth(
 export const LOCKED_AREAS = {
   finanzen: { module: "finance", path: "/finanzen" },
   team: { module: "team", path: "/team" },
-  board: { module: "globalBoard", path: "/board" },
   wissen: { module: "knowledgeBase", path: "/wissen" },
   rechtliches: { module: "team", path: "/einstellungen/rechtliches" },
 } as const satisfies Record<string, { module: HiddenModule; path: string }>;

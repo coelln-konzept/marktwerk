@@ -284,3 +284,11 @@ export async function getPresetFormOptions(keep?: {
 }
 
 export type PresetFormOptions = Awaited<ReturnType<typeof getPresetFormOptions>>;
+
+export async function listActivePresetOptions(): Promise<{ id: string; name: string }[]> {
+  return db
+    .select({ id: eventPreset.id, name: eventPreset.name })
+    .from(eventPreset)
+    .where(and(eq(eventPreset.active, true), isNull(eventPreset.archivedAt)))
+    .orderBy(asc(eventPreset.name));
+}

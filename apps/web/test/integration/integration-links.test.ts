@@ -168,9 +168,9 @@ describe("permit and event documents", () => {
     const [row] = await db
       .insert(permit)
       .values({
-        venueId: cat.venue.id,
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
         category: "city",
-        permitType: "water",
         title: "Wasser",
         season: 2026,
       })

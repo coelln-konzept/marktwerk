@@ -1,344 +1,266 @@
 "use client";
 
-import {
-  isUnfiled,
-  type PermitDateField,
-  type PermitStatus,
-  permitDateIssues,
-} from "@marktwerk/core";
+import type { PermitCategory, PermitScope } from "@marktwerk/core";
 import { Pencil } from "lucide-react";
+import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useId, useMemo, useState, useTransition } from "react";
-import { savePermitAction } from "@/app/(app)/genehmigungen/actions";
-import { ContactPicker } from "@/components/contacts/contact-picker";
-import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
+import { useState, useTransition } from "react";
+import { updatePermitAction } from "@/app/(app)/genehmigungen/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { SELECT_CLASS } from "@/components/ui/native-select";
-import { callAction, NETWORK_ERROR, SERVER_ERROR } from "@/lib/call-action";
-import type { PermitPatch } from "@/server/services/permit-edit";
+import { callAction } from "@/lib/call-action";
+import { usePermitErrorText } from "./use-permit-error";
 
-const DATE_FIELDS: readonly PermitDateField[] = [
-  "appliedAt",
-  "expectedDecisionOn",
-  "grantedAt",
-  "validFrom",
-  "validUntil",
-];
-
-export type PermitFormValues = {
-  title: string;
-  referenceNo: string;
-  authorityContactId: string;
-  responsibleStaffMemberId: string;
-  applyBy: string;
-  appliedAt: string;
-  expectedDecisionOn: string;
-  grantedAt: string;
-  validFrom: string;
-  validUntil: string;
-  stickers: string;
-  conditions: string;
-  notes: string;
-};
-
-/** Field error code → the field to mark. */
-const ERROR_FIELD: Record<string, keyof PermitFormValues> = {
-  invalid_title: "title",
-  invalid_contact: "authorityContactId",
-  invalid_staff: "responsibleStaffMemberId",
-  invalid_period: "validUntil",
-  applied_in_future: "appliedAt",
-  decision_before_applied: "expectedDecisionOn",
-  granted_before_applied: "grantedAt",
-  granted_in_future: "grantedAt",
-  invalid_conditions: "conditions",
-  invalid_deliverables: "stickers",
-  invalid_text: "notes",
-};
-
-/** "+ Neu" in the Behörde picker creates an authority. */
-const AUTHORITY_KINDS = ["authority"] as const;
-
-/**
- * "Bearbeiten" in the permit drawer: reference number, dates, validity, stickers received, conditions,
- * notes and who is responsible. The drawer is a record surface, so the form is inline (not a modal).
- * Saving shows an undo toast that writes the previous values back.
- */
 export function PermitEditForm({
   permitId,
-  status,
-  today,
-  initial,
-  deliverables,
+  scope,
+  eventId,
   contacts,
-  canCreateContact,
-  staff,
+  markets,
+  initial,
 }: {
   permitId: string;
-  status: PermitStatus;
-  /** Berlin `YYYY-MM-DD`. */
-  today: string;
-  initial: PermitFormValues;
-  /** The other received deliverables, kept untouched when the sticker count changes. */
-  deliverables: Record<string, number | undefined>;
-  contacts: { id: string; name: string; city: string | null }[];
-  /** `contact:write`: the Behörde picker offers "+ Neu". */
-  canCreateContact: boolean;
-  staff: { id: string; name: string }[];
+  scope: PermitScope;
+  eventId?: string | null;
+  contacts: { id: string; name: string }[];
+  markets: { id: string; name: string }[];
+  initial: {
+    title: string;
+    category: PermitCategory;
+    authorityContactId: string;
+    applyBy: string;
+    appliedAt: string;
+    expectedDecisionOn: string;
+    grantedAt: string;
+    validFrom: string;
+    validUntil: string;
+    referenceNo: string;
+    notes: string;
+    bundleMarketIds: string[];
+  };
 }) {
   const t = useTranslations("permitDrawer");
-  const { showToast, showError } = useShell();
-  const uid = useId();
+  const tCat = useTranslations("permitCategories");
+  const { showToast } = useShell();
+  const errorText = usePermitErrorText();
+  const router = useRouter();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
-  const [values, setValues] = useState<PermitFormValues>(initial);
-  const [error, setError] = useState<{ field: keyof PermitFormValues | null; code: string } | null>(
-    null,
-  );
-  const contactOptions = useMemo(
-    () => contacts.map((c) => ({ id: c.id, label: c.name, hint: c.city })),
-    [contacts],
-  );
-  const fid = (name: string) => `${uid}-${name}`;
-  const set = (name: keyof PermitFormValues) => (value: string) =>
-    setValues((prev) => ({ ...prev, [name]: value }));
-  const errorId = fid("error");
-  const invalid = (field: keyof PermitFormValues) =>
-    error?.field === field ? { "aria-invalid": true as const, "aria-describedby": errorId } : {};
-  const errorText = (code: string) =>
-    code === NETWORK_ERROR
-      ? t("errors.offline")
-      : code === SERVER_ERROR
-        ? t("errors.server")
-        : t.has(`errors.${code}` as never)
-          ? t(`errors.${code}` as never)
-          : t("errors.generic");
-  /** The error sits under its field (UX-047); one without a field above the buttons. */
-  const fieldError = (field: keyof PermitFormValues) =>
-    error?.field === field ? (
-      <p id={errorId} role="alert" className="text-small text-status-critical">
-        {errorText(error.code)}
-      </p>
-    ) : null;
+  const [errorCode, setErrorCode] = useState<string | null>(null);
 
-  function fail(next: { field: keyof PermitFormValues | null; code: string }) {
-    setError(next);
-    if (next.field) document.getElementById(fid(next.field))?.focus();
-  }
-
-  function toPatch(v: PermitFormValues): PermitPatch {
-    const stickers = v.stickers.trim() === "" ? 0 : Number(v.stickers);
-    return {
-      title: v.title,
-      referenceNo: v.referenceNo.trim() === "" ? null : v.referenceNo,
-      authorityContactId: v.authorityContactId === "" ? null : v.authorityContactId,
-      responsibleStaffMemberId:
-        v.responsibleStaffMemberId === "" ? null : v.responsibleStaffMemberId,
-      applyBy: v.applyBy === "" ? null : v.applyBy,
-      appliedAt: v.appliedAt === "" ? null : v.appliedAt,
-      expectedDecisionOn: v.expectedDecisionOn === "" ? null : v.expectedDecisionOn,
-      grantedAt: v.grantedAt === "" ? null : v.grantedAt,
-      validFrom: v.validFrom === "" ? null : v.validFrom,
-      validUntil: v.validUntil === "" ? null : v.validUntil,
-      deliverablesReceived: { ...deliverables, stickers },
-      conditions: v.conditions.split("\n"),
-      notes: v.notes.trim() === "" ? null : v.notes,
-    };
-  }
-
-  function submit() {
-    // Dates that contradict each other are caught here, at the field, before saving (UX-008).
-    const patch = toPatch(values);
-    const changed = DATE_FIELDS.filter((key) => values[key] !== initial[key]);
-    const issue = permitDateIssues(patch, today, changed)[0];
-    if (issue) return fail({ field: issue.field, code: issue.code });
-    setError(null);
-    startTransition(async () => {
-      // No connection or a server error: the form stays open with everything typed (UX-007).
-      const result = await callAction(() => savePermitAction(permitId, patch));
-      if (!result.ok) return fail({ field: ERROR_FIELD[result.error] ?? null, code: result.error });
-      setOpen(false);
-      if (!result.data.changed) return showToast({ message: t("unchanged") });
-      const { previous } = result.data;
-      showToast({
-        message: t("saved"),
-        actionLabel: t("undo"),
-        onAction: async () => {
-          const undone = await callAction(() => savePermitAction(permitId, previous, true));
-          if (undone.ok) showToast({ message: t("savedUndone") });
-          else showError(errorText(undone.error));
-        },
-      });
-    });
-  }
+  const [title, setTitle] = useState(initial.title);
+  const [category, setCategory] = useState<PermitCategory>(initial.category);
+  const [authorityContactId, setAuthorityContactId] = useState(initial.authorityContactId);
+  const [applyBy, setApplyBy] = useState(initial.applyBy);
+  const [appliedAt, setAppliedAt] = useState(initial.appliedAt);
+  const [expectedDecisionOn, setExpectedDecisionOn] = useState(initial.expectedDecisionOn);
+  const [grantedAt, setGrantedAt] = useState(initial.grantedAt);
+  const [validFrom, setValidFrom] = useState(initial.validFrom);
+  const [validUntil, setValidUntil] = useState(initial.validUntil);
+  const [referenceNo, setReferenceNo] = useState(initial.referenceNo);
+  const [notes, setNotes] = useState(initial.notes);
+  const [bundleMarketIds, setBundleMarketIds] = useState<string[]>(initial.bundleMarketIds);
 
   if (!open) {
     return (
       <Button
+        type="button"
+        variant="ghost"
         size="sm"
-        onClick={() => {
-          setValues(initial);
-          setError(null);
-          setOpen(true);
-        }}
+        onClick={() => setOpen(true)}
+        className="h-7 gap-1.5 px-2 text-tiny"
       >
-        <Pencil aria-hidden />
+        <Pencil className="size-3.5" aria-hidden />
         {t("edit")}
       </Button>
     );
   }
 
-  // "Antrag bis" in the past while still to be filed: a hint, not an error (it may be late already).
-  const applyByPast =
-    isUnfiled(status) &&
-    values.applyBy !== "" &&
-    values.applyBy !== initial.applyBy &&
-    values.applyBy < today;
-  const text = (
-    name: keyof PermitFormValues,
-    label: string,
-    type = "text",
-    optional = true,
-    hint?: string,
-  ) => {
-    // The hint stands in for the error: it shows (and is announced) only while the field has none.
-    const showHint = hint && error?.field !== name;
-    return (
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={fid(name)} optional={optional}>
-          {label}
-        </Label>
-        <Input
-          id={fid(name)}
-          type={type}
-          value={values[name]}
-          onChange={(e) => set(name)(e.target.value)}
-          className={type === "date" ? "tabular" : undefined}
-          {...invalid(name)}
-          {...(showHint ? { "aria-describedby": fid(`${name}-hint`) } : {})}
-        />
-        {fieldError(name)}
-        {showHint && (
-          <p id={fid(`${name}-hint`)} className="text-status-warn text-tiny">
-            {hint}
-          </p>
-        )}
-      </div>
+  function toggleMarket(id: string) {
+    setBundleMarketIds((prev) =>
+      prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id],
     );
-  };
+  }
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorCode(null);
+    startTransition(async () => {
+      const res = await callAction(() =>
+        updatePermitAction(
+          permitId,
+          {
+            title,
+            category,
+            authorityContactId: authorityContactId || null,
+            applyBy: applyBy || null,
+            appliedAt: appliedAt || null,
+            expectedDecisionOn: expectedDecisionOn || null,
+            grantedAt: grantedAt || null,
+            validFrom: validFrom || null,
+            validUntil: validUntil || null,
+            referenceNo: referenceNo || null,
+            notes: notes || null,
+            ...(scope === "season_bundle" ? { presetIds: bundleMarketIds } : {}),
+          },
+          eventId,
+        ),
+      );
+      if (!res.ok) {
+        setErrorCode(errorText(res));
+        return;
+      }
+      setOpen(false);
+      router.refresh();
+      showToast({ message: t("savedToast"), key: `permit:${permitId}` });
+    });
+  }
 
   return (
     <form
-      noValidate
-      className="flex flex-col gap-3 rounded-lg border bg-card p-3"
-      onSubmit={(e) => {
-        e.preventDefault();
-        submit();
-      }}
+      onSubmit={handleSubmit}
+      className="flex w-full flex-col gap-3 rounded-md border bg-surface-2 p-3"
     >
-      {text("title", t("form.title"), "text", false)}
-      <div className="grid grid-cols-2 gap-3">
-        {text("referenceNo", t("form.reference"))}
-        {text("stickers", t("form.stickers"))}
-      </div>
-      <div className="grid grid-cols-2 gap-3">
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={fid("authorityContactId")} optional>
-            {t("form.authority")}
-          </Label>
-          <ContactPicker
-            id={fid("authorityContactId")}
-            options={contactOptions}
-            value={values.authorityContactId || null}
-            onChange={(id) => set("authorityContactId")(id ?? "")}
-            allowNone
-            noneLabel={t("form.noAuthority")}
-            placeholder={t("form.noAuthority")}
-            kinds={AUTHORITY_KINDS}
-            canCreate={canCreateContact}
-            {...invalid("authorityContactId")}
-          />
-          {fieldError("authorityContactId")}
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor={fid("responsibleStaffMemberId")} optional>
-            {t("form.responsible")}
-          </Label>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <label htmlFor="pe-title" className="flex flex-col gap-1 text-tiny sm:col-span-2">
+          <span className="font-medium text-foreground-2">{t("fields.title")}</span>
+          <Input id="pe-title" value={title} onChange={(e) => setTitle(e.target.value)} required />
+        </label>
+        <label className="flex flex-col gap-1 text-tiny">
+          <span className="font-medium text-foreground-2">{t("fields.category")}</span>
           <select
-            id={fid("responsibleStaffMemberId")}
-            value={values.responsibleStaffMemberId}
-            onChange={(e) => set("responsibleStaffMemberId")(e.target.value)}
-            className={SELECT_CLASS}
-            {...invalid("responsibleStaffMemberId")}
+            value={category}
+            onChange={(e) => setCategory(e.target.value as PermitCategory)}
+            className="h-9 rounded-md border bg-card px-2.5 text-small"
           >
-            <option value="">{t("form.noResponsible")}</option>
-            {staff.map((s) => (
-              <option key={s.id} value={s.id}>
-                {s.name}
+            <option value="city">{tCat("city")}</option>
+            <option value="external">{tCat("external")}</option>
+          </select>
+        </label>
+        <label className="flex flex-col gap-1 text-tiny">
+          <span className="font-medium text-foreground-2">{t("fields.contact")}</span>
+          <select
+            value={authorityContactId}
+            onChange={(e) => setAuthorityContactId(e.target.value)}
+            className="h-9 rounded-md border bg-card px-2.5 text-small"
+          >
+            <option value="">{t("none")}</option>
+            {contacts.map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
               </option>
             ))}
           </select>
-          {fieldError("responsibleStaffMemberId")}
-        </div>
+        </label>
+        <label htmlFor="pe-apply-by" className="flex flex-col gap-1 text-tiny">
+          <span className="font-medium text-foreground-2">{t("fields.applyBy")}</span>
+          <Input
+            id="pe-apply-by"
+            type="date"
+            value={applyBy}
+            onChange={(e) => setApplyBy(e.target.value)}
+          />
+        </label>
+        <label htmlFor="pe-ref-no" className="flex flex-col gap-1 text-tiny">
+          <span className="font-medium text-foreground-2">{t("fields.referenceNo")}</span>
+          <Input
+            id="pe-ref-no"
+            value={referenceNo}
+            onChange={(e) => setReferenceNo(e.target.value)}
+          />
+        </label>
+        <label htmlFor="pe-applied-at" className="flex flex-col gap-1 text-tiny">
+          <span className="font-medium text-foreground-2">{t("fields.appliedAt")}</span>
+          <Input
+            id="pe-applied-at"
+            type="date"
+            value={appliedAt}
+            onChange={(e) => setAppliedAt(e.target.value)}
+          />
+        </label>
+        <label htmlFor="pe-expected" className="flex flex-col gap-1 text-tiny">
+          <span className="font-medium text-foreground-2">{t("fields.expectedDecisionOn")}</span>
+          <Input
+            id="pe-expected"
+            type="date"
+            value={expectedDecisionOn}
+            onChange={(e) => setExpectedDecisionOn(e.target.value)}
+          />
+        </label>
+        <label htmlFor="pe-granted-at" className="flex flex-col gap-1 text-tiny">
+          <span className="font-medium text-foreground-2">{t("fields.grantedAt")}</span>
+          <Input
+            id="pe-granted-at"
+            type="date"
+            value={grantedAt}
+            onChange={(e) => setGrantedAt(e.target.value)}
+          />
+        </label>
+        <label htmlFor="pe-valid-until" className="flex flex-col gap-1 text-tiny">
+          <span className="font-medium text-foreground-2">{t("fields.validUntil")}</span>
+          <Input
+            id="pe-valid-until"
+            type="date"
+            value={validUntil}
+            onChange={(e) => setValidUntil(e.target.value)}
+          />
+        </label>
+        <label htmlFor="pe-valid-from" className="flex flex-col gap-1 text-tiny sm:col-span-2">
+          <span className="font-medium text-foreground-2">{t("fields.validFrom")}</span>
+          <Input
+            id="pe-valid-from"
+            type="date"
+            value={validFrom}
+            onChange={(e) => setValidFrom(e.target.value)}
+          />
+        </label>
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        {text(
-          "applyBy",
-          t("form.applyBy"),
-          "date",
-          true,
-          applyByPast ? t("applyByPast") : undefined,
-        )}
-        {text("appliedAt", t("form.appliedAt"), "date")}
-        {text("expectedDecisionOn", t("form.decision"), "date")}
-        {text("grantedAt", t("form.grantedAt"), "date")}
-        {text("validFrom", t("form.validFrom"), "date")}
-        {text("validUntil", t("form.validUntil"), "date")}
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={fid("conditions")} optional>
-          {t("form.conditions")}
-        </Label>
-        <textarea
-          id={fid("conditions")}
-          rows={4}
-          value={values.conditions}
-          onChange={(e) => set("conditions")(e.target.value)}
-          className={TEXTAREA_CLASS}
-          {...invalid("conditions")}
-        />
-        {fieldError("conditions")}
-        <p className="text-muted-foreground text-tiny">{t("conditionsHint")}</p>
-      </div>
-      <div className="flex flex-col gap-1.5">
-        <Label htmlFor={fid("notes")} optional>
-          {t("form.notes")}
-        </Label>
-        <textarea
-          id={fid("notes")}
-          rows={3}
-          maxLength={4000}
-          value={values.notes}
-          onChange={(e) => set("notes")(e.target.value)}
-          className={TEXTAREA_CLASS}
-          {...invalid("notes")}
-        />
-        {fieldError("notes")}
-      </div>
-      {error && error.field === null && (
-        <p role="alert" className="text-small text-status-critical">
-          {errorText(error.code)}
-        </p>
+
+      {scope === "season_bundle" && markets.length > 0 && (
+        <fieldset className="m-0 flex flex-col gap-1.5 border-0 p-0">
+          <legend className="mb-1 font-medium text-foreground-2 text-tiny">
+            {t("fields.coveredMarkets")}
+          </legend>
+          <div className="grid max-h-40 grid-cols-2 gap-1.5 overflow-y-auto rounded-md border bg-card p-2">
+            {markets.map((m) => (
+              <label key={m.id} className="flex cursor-pointer items-center gap-2 text-tiny">
+                <input
+                  type="checkbox"
+                  checked={bundleMarketIds.includes(m.id)}
+                  onChange={() => toggleMarket(m.id)}
+                />
+                <span className="truncate">{m.name}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
       )}
-      <div className="flex justify-end gap-2">
-        <Button disabled={pending} onClick={() => setOpen(false)}>
-          {t("form.cancel")}
+
+      <label className="flex flex-col gap-1 text-tiny">
+        <span className="font-medium text-foreground-2">{t("fields.notes")}</span>
+        <textarea
+          value={notes}
+          onChange={(e) => setNotes(e.target.value)}
+          rows={3}
+          className="rounded-md border bg-card px-2.5 py-1.5 text-small"
+        />
+      </label>
+
+      {errorCode && <p className="m-0 text-critical-foreground text-tiny">{errorCode}</p>}
+
+      <div className="flex items-center gap-2">
+        <Button type="submit" size="sm" disabled={pending}>
+          {t("save")}
         </Button>
-        <Button type="submit" variant="default" aria-busy={pending} disabled={pending}>
-          {t("form.save")}
+        <Button
+          type="button"
+          size="sm"
+          variant="ghost"
+          disabled={pending}
+          onClick={() => setOpen(false)}
+        >
+          {t("cancel")}
         </Button>
       </div>
     </form>

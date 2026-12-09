@@ -6,7 +6,7 @@ import { db } from "@/server/db";
 import { searchAs } from "@/server/search-core";
 import { createVehicle } from "@/server/services/company";
 import { createPayable } from "@/server/services/payables";
-import { archivePermit } from "@/server/services/permit-archive";
+import { archivePermit } from "@/server/services/permits";
 import { deleteTask } from "@/server/services/task-undo";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { asStaff, insertEvent, insertTask } from "../helpers/tasks";
@@ -44,9 +44,9 @@ beforeEach(async () => {
   const [p] = await db
     .insert(permit)
     .values({
-      venueId: cat.venue.id,
+      scope: "market_season",
+      presetId: cat.presets.flea.id,
       category: "city",
-      permitType: "water",
       title: "Wassergenehmigung Köln",
       season: 2026,
     })
@@ -118,9 +118,9 @@ describe("searchAs", () => {
     );
   });
 
-  it("finds a vehicle by its plate and a permit by its venue", async () => {
+  it("finds a vehicle by its plate and a permit by its market", async () => {
     expect(kinds(await search(owner, "k-mw 77"))).toContain("vehicle");
-    expect((await search(owner, "messeplatz")).some((h) => h.kind === "permit")).toBe(true);
+    expect((await search(owner, "testflohmarkt")).some((h) => h.kind === "permit")).toBe(true);
   });
 
   it("needs two characters", async () => {
@@ -190,9 +190,9 @@ describe("searchAs", () => {
 
   it("shows permit dates as dates", async () => {
     await db.insert(permit).values({
-      venueId: cat.venue.id,
+      scope: "market_season",
+      presetId: cat.presets.flea.id,
       category: "city",
-      permitType: "water",
       title: "Halteverbot – 2026-04-18",
       season: 2026,
     });
@@ -252,24 +252,24 @@ describe("searchAs", () => {
   it("shows season and state, so same-named hits differ (UX-066)", async () => {
     await db.insert(permit).values([
       {
-        venueId: cat.venue.id,
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
         category: "city",
-        permitType: "market_fixing",
         title: "Festsetzung Wilhelmplatz",
         season: 2026,
         status: "granted",
       },
       {
-        venueId: cat.venue.id,
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
         category: "city",
-        permitType: "market_fixing",
         title: "Festsetzung Wilhelmplatz",
         season: 2027,
       },
     ]);
     const permits = (await search(owner, "festsetzung")).filter((h) => h.kind === "permit");
     expect(permits.map((h) => [h.seasonYear, h.status])).toEqual([
-      [2027, { kind: "permit", key: "missing" }],
+      [2027, { kind: "permit", key: "open" }],
       [2026, { kind: "permit", key: "granted" }],
     ]);
     const hits = await search(owner, "plakate köln drucken");

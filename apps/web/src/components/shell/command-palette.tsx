@@ -107,7 +107,7 @@ function HitStatus({ status }: { status: SearchStatus }) {
     case "task":
       return <TaskStatusBadge status={status.key} />;
     case "permit":
-      return <PermitStateBadge state={status.key} />;
+      return <PermitStateBadge status={status.key} />;
   }
 }
 

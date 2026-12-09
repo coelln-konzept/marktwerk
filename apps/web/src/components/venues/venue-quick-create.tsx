@@ -20,7 +20,6 @@ import {
   type CreatedContact,
 } from "@/components/contacts/contact-quick-create";
 import { SimilarHint, useSimilar } from "@/components/contacts/similar-hint";
-import { VenueNeedsDialog } from "@/components/permits/venue-needs-dialog";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
@@ -70,7 +69,6 @@ export function VenueQuickCreate({
   const [newLandowner, setNewLandowner] = useState<string | null>(null);
   const [error, setError] = useState<{ code: string; field: string | null } | null>(null);
   // The Ort just created, for "Was braucht dieser Ort?".
-  const [needsFor, setNeedsFor] = useState<(CreatedVenue & { kind: VenueKindKey }) | null>(null);
 
   // Each opening starts from what was typed; the Eigentümer are loaded then (not with every page).
   useEffect(() => {
@@ -162,148 +160,136 @@ export function VenueQuickCreate({
       };
       onCreated(created);
       onOpenChange(false);
-      setNeedsFor({ ...created, kind });
     });
   }
 
   return (
-    <>
-      <VenueNeedsDialog
-        open={needsFor !== null}
-        onOpenChange={(next) => !next && setNeedsFor(null)}
-        venueId={needsFor?.id ?? ""}
-        venueName={needsFor?.name ?? ""}
-        kind={needsFor?.kind ?? "municipal"}
-        current={[]}
-        reason="created"
-      />
-      <QuickCreateDialog
-        open={open}
-        onOpenChange={onOpenChange}
-        title={tQuick("title")}
-        description={tQuick("description")}
-        pending={pending}
-        error={
-          error ? (error.code === NETWORK_ERROR ? tErrors("network") : errorText(error.code)) : null
-        }
-        onSubmit={submit}
-      >
-        <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={id("name")} optional>
-              {t("name")}
-            </Label>
-            <Input
-              id={id("name")}
-              value={name}
-              maxLength={120}
-              autoComplete="off"
-              placeholder={derived || undefined}
-              onChange={(e) => setName(e.target.value)}
-              {...invalid("name")}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={id("kind")}>{t("kind")}</Label>
-            <select
-              id={id("kind")}
-              value={kind}
-              className={SELECT_CLASS}
-              onChange={(e) => {
-                const next = e.target.value as VenueKindKey;
-                setKind(next);
-                // An Eigentümer that may not own this kind of Ort (a Behörde for Privat) is dropped.
-                const picked = landowners.find((l) => l.id === landowner);
-                if (picked && !mayOwnVenue(picked.kind ?? "landowner", next)) setLandowner(null);
-              }}
-            >
-              {VENUE_KINDS.map((k) => (
-                <option key={k} value={k}>
-                  {tKinds(k)}
-                </option>
-              ))}
-            </select>
-          </div>
-        </div>
+    <QuickCreateDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={tQuick("title")}
+      description={tQuick("description")}
+      pending={pending}
+      error={
+        error ? (error.code === NETWORK_ERROR ? tErrors("network") : errorText(error.code)) : null
+      }
+      onSubmit={submit}
+    >
+      <div className="grid gap-4 sm:grid-cols-[1fr_10rem]">
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={id("street")} optional>
-            {t("street")}
+          <Label htmlFor={id("name")} optional>
+            {t("name")}
           </Label>
           <Input
-            id={id("street")}
-            value={street}
+            id={id("name")}
+            value={name}
             maxLength={120}
             autoComplete="off"
-            autoFocus
-            onChange={(e) => setStreet(e.target.value)}
-            {...invalid("street")}
+            placeholder={derived || undefined}
+            onChange={(e) => setName(e.target.value)}
+            {...invalid("name")}
           />
         </div>
-        <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={id("postal")} optional>
-              {t("postalCode")}
-            </Label>
-            <Input
-              id={id("postal")}
-              value={postalCode}
-              inputMode="numeric"
-              maxLength={5}
-              autoComplete="off"
-              className="tabular"
-              onChange={(e) => setPostalCode(e.target.value)}
-              {...invalid("postal")}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={id("city")}>{t("city")}</Label>
-            <Input
-              id={id("city")}
-              value={city}
-              maxLength={80}
-              autoComplete="off"
-              onChange={(e) => setCity(e.target.value)}
-              {...invalid("city")}
-            />
-          </div>
-        </div>
-        <SimilarHint
-          title={t("similar.title", { count: similar.length })}
-          note={t("similar.note")}
-          items={similar.map((v) => ({
-            id: v.id,
-            href: `/orte/${v.id}`,
-            label: v.name,
-            reason: [v.city, t(`similar.reason.${v.reason}`)].filter(Boolean).join(" · "),
-          }))}
-        />
         <div className="flex flex-col gap-1.5">
-          <Label htmlFor={id("landowner")} optional>
-            {t("landowner")}
-          </Label>
-          <RecordPicker
-            id={id("landowner")}
-            options={options}
-            value={landowner}
-            onChange={setLandowner}
-            allowNone
-            noneLabel={t("noLandowner")}
-            placeholder={t("noLandowner")}
-            aria-invalid={error?.field === id("landowner")}
-            onCreate={(typed) => setNewLandowner(typed)}
-          />
-          <ContactQuickCreate
-            open={newLandowner !== null}
-            onOpenChange={(next) => !next && setNewLandowner(null)}
-            name={newLandowner ?? ""}
-            kinds={landownerKindsFor(kind)}
-            onCreated={(created) => {
-              setLandowners((prev) => [...prev, created]);
-              setLandowner(created.id);
+          <Label htmlFor={id("kind")}>{t("kind")}</Label>
+          <select
+            id={id("kind")}
+            value={kind}
+            className={SELECT_CLASS}
+            onChange={(e) => {
+              const next = e.target.value as VenueKindKey;
+              setKind(next);
+              // An Eigentümer that may not own this kind of Ort (a Behörde for Privat) is dropped.
+              const picked = landowners.find((l) => l.id === landowner);
+              if (picked && !mayOwnVenue(picked.kind ?? "landowner", next)) setLandowner(null);
             }}
+          >
+            {VENUE_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {tKinds(k)}
+              </option>
+            ))}
+          </select>
+        </div>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={id("street")} optional>
+          {t("street")}
+        </Label>
+        <Input
+          id={id("street")}
+          value={street}
+          maxLength={120}
+          autoComplete="off"
+          autoFocus
+          onChange={(e) => setStreet(e.target.value)}
+          {...invalid("street")}
+        />
+      </div>
+      <div className="grid gap-4 sm:grid-cols-[8rem_1fr]">
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={id("postal")} optional>
+            {t("postalCode")}
+          </Label>
+          <Input
+            id={id("postal")}
+            value={postalCode}
+            inputMode="numeric"
+            maxLength={5}
+            autoComplete="off"
+            className="tabular"
+            onChange={(e) => setPostalCode(e.target.value)}
+            {...invalid("postal")}
           />
         </div>
-      </QuickCreateDialog>
-    </>
+        <div className="flex flex-col gap-1.5">
+          <Label htmlFor={id("city")}>{t("city")}</Label>
+          <Input
+            id={id("city")}
+            value={city}
+            maxLength={80}
+            autoComplete="off"
+            onChange={(e) => setCity(e.target.value)}
+            {...invalid("city")}
+          />
+        </div>
+      </div>
+      <SimilarHint
+        title={t("similar.title", { count: similar.length })}
+        note={t("similar.note")}
+        items={similar.map((v) => ({
+          id: v.id,
+          href: `/orte/${v.id}`,
+          label: v.name,
+          reason: [v.city, t(`similar.reason.${v.reason}`)].filter(Boolean).join(" · "),
+        }))}
+      />
+      <div className="flex flex-col gap-1.5">
+        <Label htmlFor={id("landowner")} optional>
+          {t("landowner")}
+        </Label>
+        <RecordPicker
+          id={id("landowner")}
+          options={options}
+          value={landowner}
+          onChange={setLandowner}
+          allowNone
+          noneLabel={t("noLandowner")}
+          placeholder={t("noLandowner")}
+          aria-invalid={error?.field === id("landowner")}
+          onCreate={(typed) => setNewLandowner(typed)}
+        />
+        <ContactQuickCreate
+          open={newLandowner !== null}
+          onOpenChange={(next) => !next && setNewLandowner(null)}
+          name={newLandowner ?? ""}
+          kinds={landownerKindsFor(kind)}
+          onCreated={(created) => {
+            setLandowners((prev) => [...prev, created]);
+            setLandowner(created.id);
+          }}
+        />
+      </div>
+    </QuickCreateDialog>
   );
 }

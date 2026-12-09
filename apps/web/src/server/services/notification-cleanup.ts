@@ -1,12 +1,12 @@
 import "server-only";
-import { escalationLog, notification, task } from "@marktwerk/db/schema";
+import { escalationLog, notification, permit, task } from "@marktwerk/db/schema";
 import { and, eq, inArray, ne, sql } from "drizzle-orm";
 import type { db } from "../db";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /**
- * Marks the open notifications about these records done (personal and company-wide), when the records
+ * Marks the open notifications about these records done, when the records
  * themselves went away: undone, archived or deleted. `notification.subject_id` has no foreign key (it spans many
  * tables), so the service that removes the record closes them, inside its transaction. Returns how many.
  */
@@ -37,7 +37,7 @@ export async function resolveNotificationsAbout(
 }
 
 /**
- * Removes the notifications (personal and company-wide, in any state) and escalation_log rows about records that
+ * Removes the notifications (in any state) and escalation_log rows about records that
  * are deleted for good, so nothing links to a task or event that no longer exists (AU44). Neither table has a
  * foreign key on `subject_id`, so the deleting service calls this inside its transaction. The audit log keeps the
  * history. Returns how many rows of each went.
@@ -62,21 +62,23 @@ export async function deleteNotificationsAbout(
 
 /**
  * For `deleteEvent`, inside its transaction before the event row goes (AU44): the notifications and escalation rows
- * about the event and about its tasks (which the cascade deletes) are removed; those about the permits archived with
- * it (SAI7) and their cancelled tasks are marked done, since those records still exist and can be restored.
+ * about the event, its tasks and its own permits (scope `event`, ADR 0026), which the cascades delete, are removed.
  */
-export async function forgetNotificationsOfDeletedEvent(
-  tx: Tx,
-  eventId: string,
-  archived: { permitIds: readonly string[]; cancelledTaskIds: readonly string[] },
-): Promise<void> {
+export async function forgetNotificationsOfDeletedEvent(tx: Tx, eventId: string): Promise<void> {
   const tasks = await tx.select({ id: task.id }).from(task).where(eq(task.eventId, eventId));
+  const permits = await tx
+    .select({ id: permit.id })
+    .from(permit)
+    .where(eq(permit.eventId, eventId));
   await deleteNotificationsAbout(tx, "event", [eventId]);
   await deleteNotificationsAbout(
     tx,
     "task",
     tasks.map((t) => t.id),
   );
-  await resolveNotificationsAbout(tx, "permit", archived.permitIds);
-  await resolveNotificationsAbout(tx, "task", archived.cancelledTaskIds);
+  await deleteNotificationsAbout(
+    tx,
+    "permit",
+    permits.map((p) => p.id),
+  );
 }
