@@ -6,7 +6,6 @@ import {
   FilterBar,
   FilterChip,
   FilterChips,
-  FilterDisclosure,
   FilterGroup,
   Segments,
 } from "@/components/ui/filter-bar";
@@ -94,17 +93,15 @@ export async function BoardScreen({
   ) : null;
 
   const newTask = canWrite ? (
-    <div className="hidden sm:block">
-      <NewTaskButton
-        eventId={eventId}
-        carryMarket={await carryForwardMarketOf(actor, eventId)}
-        events={[]}
-        staff={staff}
-        notifySelf={await getNotifySelf(actor)}
-        canAssign={canAssign}
-        today={today}
-      />
-    </div>
+    <NewTaskButton
+      eventId={eventId}
+      carryMarket={await carryForwardMarketOf(actor, eventId)}
+      events={[]}
+      staff={staff}
+      notifySelf={await getNotifySelf(actor)}
+      canAssign={canAssign}
+      today={today}
+    />
   ) : null;
 
   const canImport = canWrite && can(actor.role, "template", "read");
@@ -159,31 +156,25 @@ export async function BoardScreen({
               />
             </FilterGroup>
           )}
-          <FilterDisclosure
-            inline
-            label={t("filter.button")}
-            summary={category ? tTasks(`categories.${category}`) : null}
-          >
-            <FilterGroup label={t("filter.category")}>
-              <FilterChips>
-                <FilterChip href={href({ kategorie: undefined })} active={category === undefined}>
-                  {t("filter.allCategories")}
-                </FilterChip>
-                {categories
-                  .filter((c) => byCategory.has(c) || c === category)
-                  .map((c) => (
-                    <FilterChip
-                      key={c}
-                      href={href({ kategorie: TASK_CATEGORY_SLUGS[c] })}
-                      active={category === c}
-                      count={byCategory.get(c) ?? 0}
-                    >
-                      {tTasks(`categories.${c}`)}
-                    </FilterChip>
-                  ))}
-              </FilterChips>
-            </FilterGroup>
-          </FilterDisclosure>
+          <FilterGroup label={t("filter.category")}>
+            <FilterChips>
+              <FilterChip href={href({ kategorie: undefined })} active={category === undefined}>
+                {t("filter.allCategories")}
+              </FilterChip>
+              {categories
+                .filter((c) => byCategory.has(c) || c === category)
+                .map((c) => (
+                  <FilterChip
+                    key={c}
+                    href={href({ kategorie: TASK_CATEGORY_SLUGS[c] })}
+                    active={category === c}
+                    count={byCategory.get(c) ?? 0}
+                  >
+                    {tTasks(`categories.${c}`)}
+                  </FilterChip>
+                ))}
+            </FilterChips>
+          </FilterGroup>
         </FilterBar>
         <div className="flex items-start gap-2">
           {newTask}

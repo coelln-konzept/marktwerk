@@ -32,6 +32,7 @@ import {
 } from "@marktwerk/core";
 import {
   CalendarDays,
+  CalendarPlus,
   ChevronLeft,
   ChevronRight,
   CircleAlert,
@@ -41,6 +42,7 @@ import {
   TriangleAlert,
   X,
 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useMemo, useRef, useState, useTransition } from "react";
@@ -219,7 +221,7 @@ export function GenerateSheet({
           p.venueName.toLocaleLowerCase(locale).includes(needle),
       )
     : all;
-  const [mode, setMode] = useState<"click" | "rule">("rule");
+  const [mode, setMode] = useState<"click" | "rule">("click");
   const [start] = useState(() => startFor(preset, nextYear, today));
   const [rule, setRule] = useState<PlanRule>(start.rule);
   const [ruleSource, setRuleSource] = useState<RuleSource>(start.source);
@@ -768,6 +770,15 @@ export function GenerateSheet({
                       </span>
                     </button>
                   )}
+                  <Link
+                    href={"/veranstaltungen/neu" as never}
+                    className="flex items-center gap-3 rounded-lg border border-dashed px-3 py-2 text-left text-foreground-2 hover:bg-hover hover:text-foreground"
+                  >
+                    <CalendarPlus aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+                    <span className="min-w-0 flex-1">
+                      <span className="block font-medium">{t("singleWithoutMarket")}</span>
+                    </span>
+                  </Link>
                   {shown.length === 0 && (
                     <p className="px-1 py-2 text-muted-foreground">
                       {all.length === 0 ? t("noMarkets") : t("noMatch", { query: query.trim() })}
@@ -786,7 +797,10 @@ export function GenerateSheet({
                         name="preset"
                         value={p.id}
                         checked={presetId === p.id}
-                        onChange={() => choosePreset(p.id)}
+                        onChange={() => {
+                          choosePreset(p.id);
+                          setStep(2);
+                        }}
                         className="mt-1 size-4 shrink-0 accent-(--primary)"
                       />
                       <span className="min-w-0 flex-1">

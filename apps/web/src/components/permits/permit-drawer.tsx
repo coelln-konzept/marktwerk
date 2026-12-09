@@ -17,7 +17,7 @@ import { ArchivePermitButton } from "./archive-permit-button";
 import { CopyDatesButton } from "./copy-dates-button";
 import { DrawerFrame } from "./drawer-frame";
 import { PermitEditForm } from "./permit-edit-form";
-import { DatesChangedBadge, PermitStateBadge } from "./permit-state-badge";
+import { PermitStateBadge } from "./permit-state-badge";
 import { PermitStatusFlow } from "./permit-status-flow";
 import { RestorePermitButton } from "./restore-permit-button";
 
@@ -88,7 +88,6 @@ export async function PermitDrawer({
       badges={
         <>
           <PermitStateBadge status={permit.status} category={permit.category} />
-          {permit.datesChangedAt && <DatesChangedBadge />}
           <span className="text-muted-foreground text-tiny">
             {tScope(permit.scope)}
             {permit.season ? ` · ${permit.season}` : ""}
@@ -118,105 +117,140 @@ export async function PermitDrawer({
       />
 
       <section aria-labelledby="permit-facts-title" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 id="permit-facts-title" className="m-0 font-semibold text-foreground-2 text-small">
-            {t("facts")}
-          </h3>
-          {canWrite && (
-            <PermitEditForm
-              key={permit.id}
-              permitId={permit.id}
-              scope={permit.scope}
-              eventId={permit.eventId}
-              contacts={contacts}
-              markets={markets}
-              initial={{
-                title: permit.title,
-                category: permit.category,
-                authorityContactId: permit.authorityContactId ?? "",
-                applyBy: permit.applyBy ?? "",
-                appliedAt: permit.appliedAt ?? "",
-                expectedDecisionOn: permit.expectedDecisionOn ?? "",
-                grantedAt: permit.grantedAt ?? "",
-                validFrom: permit.validFrom ?? "",
-                validUntil: permit.validUntil ?? "",
-                referenceNo: permit.referenceNo ?? "",
-                notes: permit.notes ?? "",
-                bundleMarketIds: permit.bundleMarketIds,
-              }}
+        {canWrite ? (
+          <PermitEditForm
+            key={permit.id}
+            permitId={permit.id}
+            scope={permit.scope}
+            eventId={permit.eventId}
+            contacts={contacts}
+            markets={markets}
+            titleId="permit-facts-title"
+            heading={t("facts")}
+            initial={{
+              title: permit.title,
+              category: permit.category,
+              authorityContactId: permit.authorityContactId ?? "",
+              applyBy: permit.applyBy ?? "",
+              appliedAt: permit.appliedAt ?? "",
+              expectedDecisionOn: permit.expectedDecisionOn ?? "",
+              grantedAt: permit.grantedAt ?? "",
+              validFrom: permit.validFrom ?? "",
+              validUntil: permit.validUntil ?? "",
+              referenceNo: permit.referenceNo ?? "",
+              notes: permit.notes ?? "",
+              bundleMarketIds: permit.bundleMarketIds,
+            }}
+          >
+            <Facts
+              items={[
+                ...(permit.presetName
+                  ? [{ label: t("fields.market"), value: permit.presetName }]
+                  : []),
+                {
+                  label: t("fields.contact"),
+                  value: permit.authority ? (
+                    <div className="flex flex-col gap-0.5">
+                      <span className="font-medium">{permit.authority.name}</span>
+                      {permit.authority.contactPerson && (
+                        <span className="text-muted-foreground text-tiny">
+                          {permit.authority.contactPerson}
+                        </span>
+                      )}
+                      <div className="flex flex-wrap gap-2 text-tiny">
+                        {permit.authority.email && (
+                          <a
+                            href={`mailto:${permit.authority.email}`}
+                            className="text-primary hover:underline"
+                          >
+                            {permit.authority.email}
+                          </a>
+                        )}
+                        {permit.authority.phoneE164 && (
+                          <a
+                            href={`tel:${permit.authority.phoneE164}`}
+                            className="text-primary hover:underline"
+                          >
+                            {permit.authority.phoneE164}
+                          </a>
+                        )}
+                      </div>
+                    </div>
+                  ) : (
+                    none
+                  ),
+                },
+                ...(permit.applyBy
+                  ? [
+                      {
+                        label: t("fields.applyBy"),
+                        value: <DueBadge dueOn={permit.applyBy} today={today} withDate />,
+                      },
+                    ]
+                  : []),
+                ...(permit.appliedAt
+                  ? [{ label: t("fields.appliedAt"), value: dateCell(permit.appliedAt) }]
+                  : []),
+                ...(permit.expectedDecisionOn
+                  ? [
+                      {
+                        label: t("fields.expectedDecisionOn"),
+                        value: dateCell(permit.expectedDecisionOn),
+                      },
+                    ]
+                  : []),
+                ...(permit.grantedAt
+                  ? [{ label: t("fields.grantedAt"), value: dateCell(permit.grantedAt) }]
+                  : []),
+                ...(validity ? [{ label: t("fields.validity"), value: validity }] : []),
+                ...(permit.referenceNo
+                  ? [{ label: t("fields.referenceNo"), value: permit.referenceNo }]
+                  : []),
+              ]}
             />
-          )}
-        </div>
 
-        <Facts
-          items={[
-            ...(permit.presetName ? [{ label: t("fields.market"), value: permit.presetName }] : []),
-            {
-              label: t("fields.contact"),
-              value: permit.authority ? (
-                <div className="flex flex-col gap-0.5">
-                  <span className="font-medium">{permit.authority.name}</span>
-                  {permit.authority.contactPerson && (
-                    <span className="text-muted-foreground text-tiny">
-                      {permit.authority.contactPerson}
-                    </span>
-                  )}
-                  <div className="flex flex-wrap gap-2 text-tiny">
-                    {permit.authority.email && (
-                      <a
-                        href={`mailto:${permit.authority.email}`}
-                        className="text-primary hover:underline"
-                      >
-                        {permit.authority.email}
-                      </a>
-                    )}
-                    {permit.authority.phoneE164 && (
-                      <a
-                        href={`tel:${permit.authority.phoneE164}`}
-                        className="text-primary hover:underline"
-                      >
-                        {permit.authority.phoneE164}
-                      </a>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                none
-              ),
-            },
-            ...(permit.applyBy
-              ? [
-                  {
-                    label: t("fields.applyBy"),
-                    value: <DueBadge dueOn={permit.applyBy} today={today} withDate />,
-                  },
-                ]
-              : []),
-            ...(permit.appliedAt
-              ? [{ label: t("fields.appliedAt"), value: dateCell(permit.appliedAt) }]
-              : []),
-            ...(permit.expectedDecisionOn
-              ? [
-                  {
-                    label: t("fields.expectedDecisionOn"),
-                    value: dateCell(permit.expectedDecisionOn),
-                  },
-                ]
-              : []),
-            ...(permit.grantedAt
-              ? [{ label: t("fields.grantedAt"), value: dateCell(permit.grantedAt) }]
-              : []),
-            ...(validity ? [{ label: t("fields.validity"), value: validity }] : []),
-            ...(permit.referenceNo
-              ? [{ label: t("fields.referenceNo"), value: permit.referenceNo }]
-              : []),
-          ]}
-        />
-
-        {permit.notes && (
-          <p className="m-0 whitespace-pre-wrap rounded-md border bg-surface-2 px-3 py-2 text-small">
-            {permit.notes}
-          </p>
+            {permit.notes && (
+              <p className="m-0 whitespace-pre-wrap rounded-md border bg-surface-2 px-3 py-2 text-small">
+                {permit.notes}
+              </p>
+            )}
+          </PermitEditForm>
+        ) : (
+          <>
+            <h3 id="permit-facts-title" className="m-0 font-semibold text-foreground-2 text-small">
+              {t("facts")}
+            </h3>
+            <Facts
+              items={[
+                ...(permit.presetName
+                  ? [{ label: t("fields.market"), value: permit.presetName }]
+                  : []),
+                ...(permit.applyBy
+                  ? [
+                      {
+                        label: t("fields.applyBy"),
+                        value: <DueBadge dueOn={permit.applyBy} today={today} withDate />,
+                      },
+                    ]
+                  : []),
+                ...(permit.appliedAt
+                  ? [{ label: t("fields.appliedAt"), value: dateCell(permit.appliedAt) }]
+                  : []),
+                ...(permit.grantedAt
+                  ? [{ label: t("fields.grantedAt"), value: dateCell(permit.grantedAt) }]
+                  : []),
+                ...(validity ? [{ label: t("fields.validity"), value: validity }] : []),
+                ...(permit.referenceNo
+                  ? [{ label: t("fields.referenceNo"), value: permit.referenceNo }]
+                  : []),
+              ]}
+            />
+            {permit.notes && (
+              <p className="m-0 whitespace-pre-wrap rounded-md border bg-surface-2 px-3 py-2 text-small">
+                {permit.notes}
+              </p>
+            )}
+          </>
         )}
       </section>
 

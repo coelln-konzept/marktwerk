@@ -102,7 +102,7 @@ export async function AppSidebar({
       href: "/aussteller",
       label: t("vendors"),
       icon: <Store />,
-      visible: can(r, "vendor", "read"),
+      visible: isModuleVisible("booking") && can(r, "vendor", "read"),
     },
     {
       href: "/wissen",

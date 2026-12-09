@@ -23,6 +23,7 @@ import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
 import { callAction } from "@/lib/call-action";
+import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 import { FieldError, FormErrorSummary, useFieldErrors } from "./field-errors";
 import { useErrorText } from "./shared";
@@ -511,33 +512,37 @@ export function ObligationForm({
           <fieldset className={FORM_SECTION}>
             <legend className={FORM_SECTION_TITLE}>{tf("responsibleSection")}</legend>
             <div className="grid gap-4 sm:grid-cols-2">
-              <div className={cell}>
-                <Label htmlFor={f("responsible")}>{tf("responsible")}</Label>
-                <select
-                  id={f("responsible")}
-                  value={responsible}
-                  className={SELECT_CLASS}
-                  onChange={(e) => setResponsible(e.target.value)}
-                  {...invalid("responsible")}
-                >
-                  <option value="">{tf("choose")}</option>
-                  {staff.map((s) => (
-                    <option key={s.id} value={s.id}>
-                      {s.name}
-                    </option>
-                  ))}
-                </select>
-                <FieldError id={f("responsible")} text={errors.responsible} />
-              </div>
-              <label className="flex items-start gap-2 self-end pb-2 text-body">
-                <input
-                  type="checkbox"
-                  checked={createsPayable}
-                  onChange={(e) => setCreatesPayable(e.target.checked)}
-                  className="mt-1 size-4 accent-primary"
-                />
-                {tf("createsPayable")}
-              </label>
+              {isModuleVisible("team") && (
+                <div className={cell}>
+                  <Label htmlFor={f("responsible")}>{tf("responsible")}</Label>
+                  <select
+                    id={f("responsible")}
+                    value={responsible}
+                    className={SELECT_CLASS}
+                    onChange={(e) => setResponsible(e.target.value)}
+                    {...invalid("responsible")}
+                  >
+                    <option value="">{tf("choose")}</option>
+                    {staff.map((s) => (
+                      <option key={s.id} value={s.id}>
+                        {s.name}
+                      </option>
+                    ))}
+                  </select>
+                  <FieldError id={f("responsible")} text={errors.responsible} />
+                </div>
+              )}
+              {isModuleVisible("finance") && (
+                <label className="flex items-start gap-2 self-end pb-2 text-body">
+                  <input
+                    type="checkbox"
+                    checked={createsPayable}
+                    onChange={(e) => setCreatesPayable(e.target.checked)}
+                    className="mt-1 size-4 accent-primary"
+                  />
+                  {tf("createsPayable")}
+                </label>
+              )}
               <div className={cn(cell, "sm:col-span-2")}>
                 <Label htmlFor={f("notes")} optional>
                   {tf("notes")}

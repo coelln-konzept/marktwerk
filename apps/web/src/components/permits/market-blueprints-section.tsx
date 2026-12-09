@@ -41,6 +41,26 @@ const EMPTY_DRAFT: Draft = {
   notes: "",
 };
 
+/** Convert stored `MM-DD` into German `DD.MM.` for the input field. */
+function mdToGerman(md: string | null): string {
+  if (!md) return "";
+  const m = /^(\d{2})-(\d{2})$/.exec(md.trim());
+  return m ? `${m[2]}.${m[1]}.` : md;
+}
+
+/** Accept German `DD.MM.` (or `D.M.`) as well as `MM-DD` and normalize to `MM-DD`. */
+function germanToMd(raw: string): string | null {
+  const s = raw.trim();
+  if (!s) return null;
+  const de = /^(\d{1,2})\.(\d{1,2})\.?$/.exec(s);
+  if (de) {
+    const day = de[1]?.padStart(2, "0");
+    const month = de[2]?.padStart(2, "0");
+    return `${month}-${day}`;
+  }
+  return s;
+}
+
 /**
  * "Genehmigungen & Buchungen" manager on the Markt page (`/vorlagen/[id]`, ADR 0026).
  */
@@ -79,7 +99,7 @@ export function MarketBlueprintsSection({
       scope: r.scope,
       authorityContactId: r.authorityContactId ?? "",
       leadTimeDays: String(r.leadTimeDays),
-      applyByMd: r.applyByMd ?? "",
+      applyByMd: mdToGerman(r.applyByMd),
       notes: r.notes ?? "",
     });
     setErrorCode(null);
@@ -95,7 +115,7 @@ export function MarketBlueprintsSection({
       scope: draft.scope,
       authorityContactId: draft.authorityContactId || null,
       leadTimeDays: Number(draft.leadTimeDays) || 0,
-      applyByMd: draft.applyByMd.trim() || null,
+      applyByMd: germanToMd(draft.applyByMd),
       notes: draft.notes.trim() || null,
     };
     startTransition(async () => {
@@ -204,7 +224,7 @@ export function MarketBlueprintsSection({
                     id="bp-apply-md"
                     value={draft.applyByMd}
                     onChange={(e) => setDraft({ ...draft, applyByMd: e.target.value })}
-                    placeholder="MM-DD (z. B. 11-30)"
+                    placeholder="TT.MM. (z. B. 30.11.)"
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-tiny sm:col-span-2">

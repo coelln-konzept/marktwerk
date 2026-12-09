@@ -56,8 +56,7 @@ export async function CompanyHeader({
       label: t("tabs.obligations"),
       count: obligationCount,
     },
-    { key: "vehicles", href: "/firma/fahrzeuge", label: t("tabs.vehicles") },
-    { key: "issues", href: "/firma/maengel", label: t("tabs.issues"), count: issueCount },
+    { key: "vehicles", href: "/firma/fahrzeuge", label: t("tabs.vehicles"), count: issueCount },
   ];
 
   return (

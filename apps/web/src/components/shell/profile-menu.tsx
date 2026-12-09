@@ -31,7 +31,7 @@ export function ProfileMenu({ name, role, theme }: { name: string; role: string;
   const router = useRouter();
   const [, startTransition] = useTransition();
   const safe = useSafeAction();
-  const { singleKeys, setSingleKeys } = useShell();
+  const { singleKeys } = useShell();
 
   const themeLabel = (value: string) => t(`theme.${value as "system" | "light" | "dark"}`);
 
@@ -106,20 +106,6 @@ export function ProfileMenu({ name, role, theme }: { name: string; role: string;
               {t("shortcuts")}
               {singleKeys && <Kbd className="ml-auto touch:hidden">?</Kbd>}
             </Menu.Item>
-            {/* WCAG 2.1.4 (UX-054): J/K, E, C, T … can be turned off; Strg+K and Strg+Z stay. */}
-            <Menu.CheckboxItem
-              checked={singleKeys}
-              onCheckedChange={setSingleKeys}
-              closeOnClick={false}
-              className={item}
-            >
-              <span className="w-4">
-                <Menu.CheckboxItemIndicator>
-                  <Check className="size-4" />
-                </Menu.CheckboxItemIndicator>
-              </span>
-              {t("singleKeys")}
-            </Menu.CheckboxItem>
             <Menu.Item
               className={item}
               onClick={async () => {

@@ -162,11 +162,11 @@ describe("Heute fällig", () => {
 
   it('"Heute & überfällig" holds every overdue and due-today item, "Nächste Tage" the rest, in ranking order', async () => {
     const { due } = await getOverview(owner, TODAY);
-    expect(due.total).toBe(6);
+    // Permits have their own panel on the Übersicht, so the due list leaves them out.
+    expect(due.total).toBe(5);
     expect(due.items.map((i) => i.title)).toEqual([
       "Toiletten",
       "Überfällige Aufgabe",
-      "Wassergenehmigung",
       "Sicherheitsdienst",
       "Heutige Aufgabe",
       expect.any(String), // the hours deadline
@@ -314,7 +314,7 @@ describe("Pflichten reminders (research 10)", () => {
     expect(kinds.slice(-2)).toEqual(["obligation", "obligation"]);
     // Both without a market: the Pflicht three weeks late before the permit two days late.
     expect(
-      due.items
+      (await listDueItems(owner, TODAY))
         .filter((i) => i.urgency === "overdue" && !i.eventStartsOn)
         .map((i) => `${i.kind}:${i.title}`),
     ).toEqual(["obligation:KSK-Meldung", "permit:Wassergenehmigung"]);
@@ -467,14 +467,15 @@ describe('"Weitere Aufgaben" (UX-013)', () => {
 describe("Heute & überfällig counts", () => {
   it("counts what is overdue and what is due today, from the same list", async () => {
     const { due } = await getOverview(owner, TODAY);
-    expect(due.overdue).toBe(3);
+    // The overdue permit is left out: it is in the Übersicht's own permit panel.
+    expect(due.overdue).toBe(2);
     // Today: the rate "Sicherheitsdienst", the task "Heutige Aufgabe" and the shift without times.
     expect(due.dueToday).toBe(3);
   });
 
   it("staff count only their own items", async () => {
     const { due } = await getOverview(staffActor, TODAY);
-    expect(due.overdue).toBe(2); // the permit and Anna's overdue task
+    expect(due.overdue).toBe(1); // Anna's overdue task (permits have their own panel)
     expect(due.dueToday).toBe(1);
   });
 });

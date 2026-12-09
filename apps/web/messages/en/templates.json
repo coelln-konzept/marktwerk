@@ -191,7 +191,14 @@
       "search": "Name, code, venue or type",
       "searchResult": "{count, plural, one {# match} other {# matches}} for “{query}”",
       "resetSearch": "Clear search",
-      "emptySearch": "No market matches this search."
+      "emptySearch": "No market matches this search.",
+      "tplEdit": "Edit template",
+      "tplView": "View template",
+      "tabs": {
+        "stammdaten": "Details & place",
+        "checkliste": "Checklist (template)",
+        "genehmigungen": "Permits"
+      }
     },
     "others": {
       "title": "Unused timeline templates",
@@ -225,6 +232,10 @@
       "promote": "Use as type template",
       "promoteLabel": "Use “{name}” as type template",
       "promoted": "“{name}” is now the type template of its type"
+    },
+    "folded": {
+      "title": "Standard checklists & templates",
+      "summary": "{master} · {types, plural, one {# type template} other {# type templates}} · {others} more"
     }
   }
 }

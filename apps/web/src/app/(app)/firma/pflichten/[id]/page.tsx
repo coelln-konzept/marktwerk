@@ -16,6 +16,7 @@ import { Panel, PanelBody } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { Facts } from "@/components/ui/vorschau";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
+import { isModuleVisible } from "@/lib/modules";
 import { getActor } from "@/server/actor";
 import { getObligation } from "@/server/queries/company";
 import { requirePermission } from "@/server/session";
@@ -149,15 +150,21 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
                 ),
               },
               { label: td("leadDays"), value: td("leadDaysValue", { days: o.leadDays }) },
-              { label: td("responsible"), value: o.responsibleName },
+              ...(isModuleVisible("team")
+                ? [{ label: td("responsible"), value: o.responsibleName }]
+                : []),
               {
                 label: td("lastDone"),
                 value: o.lastDoneOn ? formatDate(o.lastDoneOn, locale) : t("none"),
               },
-              {
-                label: td("payable"),
-                value: o.createsPayable ? td("payableYes") : td("payableNo"),
-              },
+              ...(isModuleVisible("finance")
+                ? [
+                    {
+                      label: td("payable"),
+                      value: o.createsPayable ? td("payableYes") : td("payableNo"),
+                    },
+                  ]
+                : []),
               ...(o.notes
                 ? [
                     {
@@ -181,7 +188,9 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
               <tr>
                 <TH>{td("historyCols.doneOn")}</TH>
                 {showKm && <TH className="text-right">{td("historyCols.km")}</TH>}
-                <TH className="text-right">{td("historyCols.cost")}</TH>
+                {isModuleVisible("finance") && (
+                  <TH className="text-right">{td("historyCols.cost")}</TH>
+                )}
                 <TH>{td("historyCols.by")}</TH>
                 {showChecker && <TH>{td("historyCols.checker")}</TH>}
                 <TH>{td("historyCols.notes")}</TH>
@@ -199,9 +208,11 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
                       {c.doneKm === null ? t("none") : `${formatNumber(c.doneKm, locale, 0)} km`}
                     </TD>
                   )}
-                  <TD className="tabular whitespace-nowrap text-right">
-                    {c.costCents === null ? t("none") : formatMoney(c.costCents, locale)}
-                  </TD>
+                  {isModuleVisible("finance") && (
+                    <TD className="tabular whitespace-nowrap text-right">
+                      {c.costCents === null ? t("none") : formatMoney(c.costCents, locale)}
+                    </TD>
+                  )}
                   <TD className="whitespace-nowrap">{c.doneByName ?? t("none")}</TD>
                   {showChecker && (
                     <TD className="whitespace-nowrap">{c.checkerName ?? t("none")}</TD>

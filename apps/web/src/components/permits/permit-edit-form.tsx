@@ -19,12 +19,18 @@ export function PermitEditForm({
   contacts,
   markets,
   initial,
+  titleId,
+  heading,
+  children,
 }: {
   permitId: string;
   scope: PermitScope;
   eventId?: string | null;
   contacts: { id: string; name: string }[];
   markets: { id: string; name: string }[];
+  titleId?: string;
+  heading?: string;
+  children?: React.ReactNode;
   initial: {
     title: string;
     category: PermitCategory;
@@ -64,16 +70,26 @@ export function PermitEditForm({
 
   if (!open) {
     return (
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={() => setOpen(true)}
-        className="h-7 gap-1.5 px-2 text-tiny"
-      >
-        <Pencil className="size-3.5" aria-hidden />
-        {t("edit")}
-      </Button>
+      <>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {heading && (
+            <h3 id={titleId} className="m-0 font-semibold text-foreground-2 text-small">
+              {heading}
+            </h3>
+          )}
+          <Button
+            type="button"
+            variant="ghost"
+            size="sm"
+            onClick={() => setOpen(true)}
+            className="h-7 gap-1.5 px-2 text-tiny"
+          >
+            <Pencil className="size-3.5" aria-hidden />
+            {t("edit")}
+          </Button>
+        </div>
+        {children}
+      </>
     );
   }
 

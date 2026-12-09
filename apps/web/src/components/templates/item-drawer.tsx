@@ -9,7 +9,6 @@ import {
   insertPoint,
   normalizeCondition,
   STANDARD_ANCHOR_KEYS,
-  TASK_CONTACT_ROLES,
   type TemplateItemFields,
 } from "@marktwerk/core";
 import { ArrowDown, ArrowUp, CornerLeftUp, Plus, Trash2, X } from "lucide-react";
@@ -28,13 +27,13 @@ import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Label, OptionalMark } from "@/components/ui/label";
+import { Label } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { formatDateWithWeekday } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
-import { PHASES, VENUE_KINDS } from "./labels";
+import { PHASES } from "./labels";
 import { useOffsetText } from "./offset-text";
 import type { ItemView, RoleChoice, TypeChoice } from "./types";
 
@@ -202,9 +201,9 @@ export function ItemDrawer({
   newPhase,
   items,
   roles,
-  eventTypes,
+  eventTypes: _eventTypes,
   extraAnchors,
-  defaultDueTime,
+  defaultDueTime: _defaultDueTime,
   exampleDay,
   closeHref,
 }: {
@@ -256,8 +255,6 @@ export function ItemDrawer({
         ? t(`errors.${code}` as never)
         : t("errors.generic");
   const close = () => router.replace(closeHref as never, { scroll: false });
-  const toggle = (list: string[], value: string) =>
-    list.includes(value) ? list.filter((v) => v !== value) : [...list, value];
 
   const anchorOptions = [...new Set([...STANDARD_ANCHOR_KEYS, ...extraAnchors, form.anchorKey])];
   const anchorName = (key: string) =>
@@ -789,39 +786,6 @@ export function ItemDrawer({
                     </p>
                   )}
                   <p className="text-muted-foreground text-tiny">{t("drawer.offsetHint")}</p>
-                  <div className="grid grid-cols-2 gap-3">
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="item-daymode">{t("drawer.dayMode")}</Label>
-                      <select
-                        id="item-daymode"
-                        className={SELECT_CLASS}
-                        value={form.dayMode}
-                        disabled={disabled}
-                        onChange={(e) => set({ dayMode: e.target.value as Form["dayMode"] })}
-                      >
-                        <option value="calendar">{t("dayModes.calendar")}</option>
-                        <option value="business">{t("dayModes.business")}</option>
-                      </select>
-                    </div>
-                    <div className="flex flex-col gap-1.5">
-                      <Label htmlFor="item-time" optional>
-                        {t("drawer.time")}
-                      </Label>
-                      <Input
-                        id="item-time"
-                        type="time"
-                        value={form.dueTime}
-                        disabled={disabled}
-                        className="tabular"
-                        aria-invalid={invalid("dueTime")}
-                        onChange={(e) => set({ dueTime: e.target.value })}
-                      />
-                    </div>
-                  </div>
-                  {fieldError("dueTime")}
-                  <p className="text-muted-foreground text-tiny">
-                    {t("drawer.timeHint", { time: defaultDueTime })}
-                  </p>
                   <p className="rounded-md bg-sunken px-3 py-2 text-small" aria-live="polite">
                     {example
                       ? t("drawer.example", {
@@ -833,7 +797,7 @@ export function ItemDrawer({
                 </fieldset>
               )}
 
-              <div className="grid grid-cols-2 gap-3">
+              {isModuleVisible("team") && (
                 <div className="flex flex-col gap-1.5">
                   <Label htmlFor="item-role" optional>
                     {t("drawer.role")}
@@ -855,157 +819,7 @@ export function ItemDrawer({
                     ))}
                   </select>
                 </div>
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="item-approver" optional>
-                    {t("drawer.approver")}
-                  </Label>
-                  <select
-                    id="item-approver"
-                    className={SELECT_CLASS}
-                    value={form.approverDutyRoleId}
-                    disabled={disabled}
-                    onChange={(e) => set({ approverDutyRoleId: e.target.value })}
-                  >
-                    <option value="">{t("drawer.noApprover")}</option>
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-              <p className="-mt-2 text-muted-foreground text-tiny">{t("drawer.roleHint")}</p>
-
-              <div className="flex flex-col gap-1.5">
-                <Label htmlFor="item-contact" optional>
-                  {t("drawer.contactRole")}
-                </Label>
-                <select
-                  id="item-contact"
-                  className={SELECT_CLASS}
-                  value={form.contactRole}
-                  disabled={disabled}
-                  aria-invalid={invalid("contactRole")}
-                  onChange={(e) => set({ contactRole: e.target.value })}
-                >
-                  <option value="">{t("drawer.noContactRole")}</option>
-                  {TASK_CONTACT_ROLES.map((role) => (
-                    <option key={role} value={role}>
-                      {t(`drawer.contactRoles.${role}`)}
-                    </option>
-                  ))}
-                </select>
-                <p className="text-muted-foreground text-tiny">{t("drawer.contactRoleHint")}</p>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
-                  <Label htmlFor="item-priority">{t("drawer.priority")}</Label>
-                  <select
-                    id="item-priority"
-                    className={SELECT_CLASS}
-                    value={form.priority}
-                    disabled={disabled}
-                    onChange={(e) => set({ priority: e.target.value as Form["priority"] })}
-                  >
-                    {(["low", "normal", "high"] as const).map((p) => (
-                      <option key={p} value={p}>
-                        {t(`priorities.${p}`)}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {isModuleVisible("estimates") && (
-                  <div className="flex flex-col gap-1.5">
-                    <Label htmlFor="item-estimate">{t("drawer.estimate")}</Label>
-                    <Input
-                      id="item-estimate"
-                      inputMode="numeric"
-                      value={form.estimateMinutes}
-                      disabled={disabled}
-                      className="tabular"
-                      aria-invalid={invalid("estimateMinutes")}
-                      onChange={(e) => set({ estimateMinutes: e.target.value })}
-                    />
-                  </div>
-                )}
-              </div>
-              {isModuleVisible("estimates") && fieldError("estimateMinutes")}
-
-              <fieldset className="flex flex-col gap-2">
-                <legend className="mb-1 flex gap-2 font-semibold text-small">
-                  {t("drawer.evidence")}
-                  <OptionalMark />
-                </legend>
-                {(
-                  [
-                    ["requiresPhoto", "photo"],
-                    ["requiresNote", "note"],
-                    ["requiresAttachment", "attachment"],
-                  ] as const
-                ).map(([field, label]) => (
-                  <label key={field} className="flex items-center gap-2">
-                    <input
-                      type="checkbox"
-                      className="size-4 accent-(--primary)"
-                      checked={form[field]}
-                      disabled={disabled}
-                      onChange={(e) => set({ [field]: e.target.checked })}
-                    />
-                    {t(`evidence.${label}`)}
-                  </label>
-                ))}
-              </fieldset>
-
-              <fieldset className="flex flex-col gap-2 rounded-lg border p-3">
-                <legend className="flex gap-2 px-1 font-semibold text-small">
-                  {t("drawer.conditionLegend")}
-                  <OptionalMark />
-                </legend>
-                <p className="text-muted-foreground text-tiny">{t("drawer.conditionHint")}</p>
-                <div className="flex flex-col gap-1">
-                  <span className="font-medium text-small">{t("drawer.conditionTypes")}</span>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    {eventTypes.map((type) => (
-                      <label key={type.key} className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-(--primary)"
-                          checked={form.eventTypeKeys.includes(type.key)}
-                          disabled={disabled}
-                          onChange={() =>
-                            set({ eventTypeKeys: toggle(form.eventTypeKeys, type.key) })
-                          }
-                        />
-                        {type.name}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex flex-col gap-1">
-                  <span className="font-medium text-small">{t("drawer.conditionVenues")}</span>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    {VENUE_KINDS.map((kind) => (
-                      <label key={kind} className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          className="size-4 accent-(--primary)"
-                          checked={form.venueKinds.includes(kind)}
-                          disabled={disabled}
-                          onChange={() => set({ venueKinds: toggle(form.venueKinds, kind) })}
-                        />
-                        {t(`venueKinds.${kind}`)}
-                      </label>
-                    ))}
-                  </div>
-                </div>
-                {form.venueIds.length > 0 && (
-                  <p className="text-muted-foreground text-tiny">
-                    {t("drawer.conditionVenueIds", { count: form.venueIds.length })}
-                  </p>
-                )}
-              </fieldset>
+              )}
 
               {error && !error.field && (
                 <p role="alert" className="text-small text-status-critical">

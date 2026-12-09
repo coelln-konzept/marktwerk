@@ -258,12 +258,6 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
               </FilterChip>
             )}
             <FilterChip
-              href={hrefWith(PATH, sp, { status: "open", fokus: undefined })}
-              active={status === "open"}
-            >
-              {tStatus("open")} ({hub.counts.open})
-            </FilterChip>
-            <FilterChip
               href={hrefWith(PATH, sp, { status: "applied", fokus: undefined })}
               active={status === "applied"}
             >
@@ -274,26 +268,6 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
               active={status === "granted"}
             >
               {tStatus("granted")} ({hub.counts.granted})
-            </FilterChip>
-          </FilterChips>
-        </FilterGroup>
-
-        <FilterGroup label={t("categoryLabel")}>
-          <FilterChips>
-            <FilterChip href={hrefWith(PATH, sp, { kategorie: undefined })} active={!category}>
-              {t("allCategories")}
-            </FilterChip>
-            <FilterChip
-              href={hrefWith(PATH, sp, { kategorie: "city" })}
-              active={category === "city"}
-            >
-              {tCat("city")}
-            </FilterChip>
-            <FilterChip
-              href={hrefWith(PATH, sp, { kategorie: "external" })}
-              active={category === "external"}
-            >
-              {tCat("external")}
             </FilterChip>
           </FilterChips>
         </FilterGroup>

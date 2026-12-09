@@ -39,10 +39,15 @@ export function DrawerFrame({
   useEffect(() => {
     function onKey(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented) return;
-      // Esc inside an open list box, menu or modal dialog belongs to that.
+      // Esc inside an open list box, menu, alertdialog, inline editor or modal dialog belongs to that.
       const target = event.target as HTMLElement | null;
-      if (target?.closest("[role=listbox]")) return;
-      if (document.querySelector('[role="menu"], [role="dialog"][aria-modal="true"]')) return;
+      if (target?.closest("[role=listbox], [data-editing='true']")) return;
+      if (
+        document.querySelector(
+          '[role="menu"], [role="alertdialog"], [role="dialog"][aria-modal="true"], [data-editing="true"]',
+        )
+      )
+        return;
       event.preventDefault();
       router.replace(closeHref as never, { scroll: false });
     }

@@ -1,5 +1,5 @@
 import { addDays, businessDate, can, weekday } from "@marktwerk/core";
-import { Info, Layers, Shapes } from "lucide-react";
+import { Layers, Shapes } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -12,11 +12,10 @@ import { PHASES } from "@/components/templates/labels";
 import { PresetLinks } from "@/components/templates/preset-links";
 import { PushSheet } from "@/components/templates/push-sheet";
 import { TemplateSettingsButton } from "@/components/templates/template-dialogs";
-import { TimelineRuler } from "@/components/templates/timeline-ruler";
 import type { ItemView } from "@/components/templates/types";
 import { VersionBar } from "@/components/templates/version-bar";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
-import { Panel, PanelBody } from "@/components/ui/panel";
+import { Panel } from "@/components/ui/panel";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { isModuleVisible } from "@/lib/modules";
 import { param } from "@/lib/url";
@@ -80,7 +79,7 @@ export default async function TemplateEditorPage({
   if (!selected) notFound();
   const editable = canWrite && selected.status === "draft";
 
-  const [rows, options, defaults, marketCount] = await Promise.all([
+  const [rows, options, defaults, _marketCount] = await Promise.all([
     getVersionItems(selected.id),
     getTemplateOptions(),
     loadDueDefaults(db),
@@ -192,47 +191,6 @@ export default async function TemplateEditorPage({
         }
       />
 
-      {template.isMaster ? (
-        <p
-          role="note"
-          className="m-0 flex flex-wrap items-start gap-2 rounded-lg bg-status-info-bg px-3 py-2 text-small text-status-info"
-        >
-          <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-          <span>
-            {t("editor.masterBanner", { count: marketCount })}{" "}
-            <Link
-              href={"/einstellungen/bibliothek" as never}
-              className="font-medium underline underline-offset-2"
-            >
-              {t("editor.masterBannerLink")}
-            </Link>
-          </span>
-        </p>
-      ) : isTypeTemplate ? (
-        <p
-          role="note"
-          className="m-0 flex flex-wrap items-start gap-2 rounded-lg bg-status-info-bg px-3 py-2 text-small text-status-info"
-        >
-          <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-          <span>{t("editor.typeBanner", { type: typeName ?? "" })}</span>
-        </p>
-      ) : (
-        template.presets.length > 0 && (
-          <p
-            role="note"
-            className="m-0 flex flex-wrap items-start gap-2 rounded-lg bg-status-info-bg px-3 py-2 text-small text-status-info"
-          >
-            <Info aria-hidden className="mt-0.5 size-4 shrink-0" />
-            <span>
-              {t("editor.usedBanner", {
-                count: template.presets.length,
-                names: template.presets.map((p) => p.name).join(", "),
-              })}
-            </span>
-          </p>
-        )
-      )}
-
       <VersionBar
         templateId={template.id}
         versions={template.versions.map((v) => ({
@@ -253,27 +211,6 @@ export default async function TemplateEditorPage({
         canPush={canPush}
       />
 
-      {items.length > 0 && (
-        <Panel>
-          <PanelBody>
-            <TimelineRuler
-              // Child items without their own due date sit on their parent's spot (ADR 0021).
-              items={items
-                .filter((i) => i.parentKey === null || i.ownDue)
-                .map((i) => ({
-                  key: i.key,
-                  title: i.title,
-                  phase: i.phase,
-                  offsetDays: i.offsetDays,
-                  dayMode: i.dayMode,
-                  anchorKey: i.anchorKey,
-                }))}
-              baseHref={baseHref}
-            />
-          </PanelBody>
-        </Panel>
-      )}
-
       <Panel
         title={t("grid.title")}
         meta={editable ? t("grid.editHint") : t("grid.readOnlyHint")}
@@ -293,46 +230,24 @@ export default async function TemplateEditorPage({
         )}
       </Panel>
 
-      <div className="grid gap-4 lg:grid-cols-2">
-        {template.isMaster ||
+      {!(
+        template.isMaster ||
         template.ownerPresetId ||
-        (isTypeTemplate && template.presets.length === 0) ? (
-          <Panel title={t("links.title")}>
-            <PanelBody>
-              <p className="m-0 text-small text-foreground-2">
-                {template.isMaster
-                  ? t("links.master")
-                  : template.ownerPresetId
-                    ? t("links.owned", { name: template.ownerPresetName ?? "" })
-                    : t("links.typeTemplate", { type: typeName ?? "" })}
-              </p>
-            </PanelBody>
-          </Panel>
-        ) : (
-          <PresetLinks
-            templateId={template.id}
-            canWrite={canWrite}
-            linkedIds={template.presets.map((p) => p.id)}
-            presets={options.presets.map((p) => ({
-              id: p.id,
-              name: p.name,
-              typeKey: p.typeKey,
-              typeName: locale === "en" ? p.typeNameEn : p.typeNameDe,
-              active: p.active,
-            }))}
-          />
-        )}
-        <Panel title={t("rules.title")}>
-          <PanelBody>
-            <ul className="flex list-disc flex-col gap-1.5 pl-5 text-small text-foreground-2">
-              <li>{t("rules.published")}</li>
-              <li>{t("rules.newEvents")}</li>
-              <li>{t("rules.apply")}</li>
-              <li>{t("rules.followAnchors", { time: defaults.defaultDueTime })}</li>
-            </ul>
-          </PanelBody>
-        </Panel>
-      </div>
+        (isTypeTemplate && template.presets.length === 0)
+      ) && (
+        <PresetLinks
+          templateId={template.id}
+          canWrite={canWrite}
+          linkedIds={template.presets.map((p) => p.id)}
+          presets={options.presets.map((p) => ({
+            id: p.id,
+            name: p.name,
+            typeKey: p.typeKey,
+            typeName: locale === "en" ? p.typeNameEn : p.typeNameDe,
+            active: p.active,
+          }))}
+        />
+      )}
 
       {drawerOpen && (
         <ItemDrawer

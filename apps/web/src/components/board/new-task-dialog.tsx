@@ -400,29 +400,31 @@ export function NewTaskButton({
               </div>
             )}
           </div>
-          <NotifyFields
-            value={notify}
-            onChange={(next) => {
-              setNotify(next);
-              if (error?.field === "notify") setError(null);
-            }}
-            recipient={
-              isModuleVisible("team")
-                ? recipient
-                  ? {
-                      kind: "person",
-                      name: recipient.displayName,
-                      hasEmail: recipient.hasEmail,
-                      hasPhone: recipient.hasPhone,
-                    }
-                  : null
-                : { kind: "self", email: notifySelf.email, hasPhone: notifySelf.hasPhone }
-            }
-            hasDue={due !== ""}
-            whenRef={whenRef}
-            invalid={error?.field === "notify"}
-            describedBy={error?.field === "notify" ? `${uid}-error` : undefined}
-          />
+          {isModuleVisible("notifications") && (
+            <NotifyFields
+              value={notify}
+              onChange={(next) => {
+                setNotify(next);
+                if (error?.field === "notify") setError(null);
+              }}
+              recipient={
+                isModuleVisible("team")
+                  ? recipient
+                    ? {
+                        kind: "person",
+                        name: recipient.displayName,
+                        hasEmail: recipient.hasEmail,
+                        hasPhone: recipient.hasPhone,
+                      }
+                    : null
+                  : { kind: "self", email: notifySelf.email, hasPhone: notifySelf.hasPhone }
+              }
+              hasDue={due !== ""}
+              whenRef={whenRef}
+              invalid={error?.field === "notify"}
+              describedBy={error?.field === "notify" ? `${uid}-error` : undefined}
+            />
+          )}
           <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${uid}-desc`} optional>
               {t("fields.description")}

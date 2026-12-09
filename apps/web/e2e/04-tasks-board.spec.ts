@@ -7,9 +7,7 @@ import { toastUndo } from "./helpers";
  * docs/development/testing.md).
  */
 
-test("Task drawer: Erledigt and Wartet are buttons, the status badge opens every state", async ({
-  page,
-}) => {
+test("Task drawer: Erledigt and Wartet are buttons, no status menu", async ({ page }) => {
   // Any open task the Übersicht lists (the seed always has some due this week); it opens the same drawer.
   await page.goto("/");
   await page
@@ -24,33 +22,8 @@ test("Task drawer: Erledigt and Wartet are buttons, the status badge opens every
   // An open task is not shown as finished: its Erledigt toggle is not pressed (only a finished task's toggle
   // reads "… wieder öffnen"; a finished subtask's tick in the list may, which is fine).
   await expect(done).toHaveAttribute("aria-pressed", "false");
-  // The status badge itself opens every status; the current one is marked and can't be picked again.
-  // The seeded task may be Offen or already In Arbeit: switch to the other one and back.
-  const statusBadge = drawer.getByRole("button", { name: /^Status ändern \(jetzt: / });
-  const current = /jetzt: ([^)]+)\)/.exec(
-    (await statusBadge.getAttribute("aria-label")) ?? "",
-  )?.[1];
-  expect(["Offen", "In Arbeit"]).toContain(current);
-  const other = current === "Offen" ? "In Arbeit" : "Offen";
-  await statusBadge.click();
-  const menu = page.getByRole("menu");
-  for (const entry of ["Offen", "In Arbeit", "Wartet", "Blockiert", "Übersprungen", "Erledigt"])
-    await expect(menu.getByRole("menuitem", { name: entry, exact: true })).toBeVisible();
-  // The current one is marked and can't be picked again.
-  await expect(menu.getByRole("menuitem", { name: current as string, exact: true })).toBeDisabled();
-  // Picking one applies it at once; the badge then names it, and the menu takes it back.
-  await menu.getByRole("menuitem", { name: other, exact: true }).click();
-  const badge = drawer.getByRole("button", { name: `Status ändern (jetzt: ${other})` });
-  await expect(badge).toBeVisible();
-  await badge.click();
-  await page
-    .getByRole("menu")
-    .getByRole("menuitem", { name: current as string, exact: true })
-    .click();
-  await expect(
-    drawer.getByRole("button", { name: `Status ändern (jetzt: ${current})` }),
-  ).toBeVisible();
-  await page.keyboard.press("Escape");
+  // No status menu in the drawer (simplification blueprint): Erledigt and Wartet are the ways to change it.
+  await expect(drawer.getByRole("button", { name: /^Status ändern/ })).toHaveCount(0);
   // The carried-over count and the origin are not shown; the footer hint is gone.
   await expect(drawer.getByText("übertragen")).toHaveCount(0);
   await expect(drawer.getByText("Herkunft")).toHaveCount(0);
@@ -143,78 +116,6 @@ test("Verlauf: Wiederherstellen reopens a task ticked off on the Checkliste", as
   await expect(restore).toHaveCount(0);
 });
 
-test("Checkliste: Unteraufgabe von … nests a task under another, Aus Hauptaufgabe lösen lifts it out, Rückgängig nests it again", async ({
-  page,
-}) => {
-  await page.goto("/veranstaltungen");
-  const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
-  await page.goto(`${href}/board`);
-  await page.waitForLoadState("networkidle");
-
-  // An open top-level task without subtasks of its own.
-  const childId = await page.locator("li[data-row][data-task]").evaluateAll((rows) => {
-    const parents = new Set(rows.map((r) => r.getAttribute("data-subtask-of")).filter(Boolean));
-    const row = rows.find(
-      (r) =>
-        !r.hasAttribute("data-subtask-of") &&
-        !parents.has(r.getAttribute("data-task")) &&
-        r.querySelector('button[aria-pressed="false"]') !== null,
-    );
-    return row?.getAttribute("data-task") ?? null;
-  });
-  expect(childId).not.toBeNull();
-  const child = page.locator(`li[data-task="${childId}"]`);
-  const title = ((await child.locator("a").first().textContent()) ?? "").trim();
-
-  // Menu › Unteraufgabe von … › the first task offered. No "Verschieben nach …": the Checkliste has no
-  // columns to move to (UX-024).
-  await child.getByRole("button", { name: `Aktionen für „${title}“` }).click();
-  await expect(page.getByRole("menuitem", { name: /^Verschieben nach/ })).toHaveCount(0);
-  await page.getByRole("menuitem", { name: "Unteraufgabe von …" }).click();
-  const dialog = page.getByRole("dialog", { name: "Unteraufgabe von …" });
-  const option = dialog
-    .getByRole("list", { name: "Aufgaben dieser Veranstaltung" })
-    .getByRole("button")
-    .first();
-  const parentId = await option.getAttribute("data-task");
-  const parentTitle = ((await option.locator("span").first().textContent()) ?? "").trim();
-  await option.click();
-  await expect(dialog).toHaveCount(0);
-  await expect(
-    page.getByText(`„${title}“ ist jetzt Unteraufgabe von „${parentTitle}“`),
-  ).toBeVisible();
-
-  // Right under its parent, indented; the parent counts it ("n/m").
-  await expect(child).toHaveAttribute("data-subtask-of", parentId ?? "");
-  const parentRow = page.locator(`li[data-task="${parentId}"]`);
-  await expect(parentRow).toContainText(/\d+\/\d+/);
-  const followsParent = await parentRow.evaluate((row, id) => {
-    let next = row.nextElementSibling;
-    while (next && next.getAttribute("data-subtask-of") === row.getAttribute("data-task")) {
-      if (next.getAttribute("data-task") === id) return true;
-      next = next.nextElementSibling;
-    }
-    return false;
-  }, childId);
-  expect(followsParent).toBe(true);
-
-  // Menu › Aus Hauptaufgabe lösen: top-level again.
-  await child.getByRole("button", { name: `Aktionen für „${title}“` }).click();
-  await page.getByRole("menuitem", { name: "Aus Hauptaufgabe lösen" }).click();
-  await expect(page.getByText(`„${title}“ aus „${parentTitle}“ gelöst`)).toBeVisible();
-  await expect(child).not.toHaveAttribute("data-subtask-of", /.+/);
-
-  // Rückgängig (the newest toast) nests it again.
-  await toastUndo(page).last().click();
-  await expect(page.getByText("Rückgängig gemacht")).toBeVisible();
-  await expect(child).toHaveAttribute("data-subtask-of", parentId ?? "");
-
-  // Clean up: lift it out again, so other tests find the list as it was.
-  await child.getByRole("button", { name: `Aktionen für „${title}“` }).click();
-  await page.getByRole("menuitem", { name: "Aus Hauptaufgabe lösen" }).click();
-  await expect(child).not.toHaveAttribute("data-subtask-of", /.+/);
-});
-
 test('Task drawer: subtasks are added with Enter, ticked off, and "Hauptaufgabe auch erledigen?" completes the parent', async ({
   page,
 }) => {
@@ -264,9 +165,10 @@ test('Task drawer: subtasks are added with Enter, ticked off, and "Hauptaufgabe 
 
   // The parent is done, with the usual undo toast.
   await expect(toasts.getByText(`„${title}“ erledigt`, { exact: true })).toBeVisible();
-  await expect(
-    drawer.getByRole("button", { name: "Status ändern (jetzt: Erledigt)" }),
-  ).toBeVisible();
+  await expect(drawer.getByRole("button", { name: `„${title}“ wieder öffnen` })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 
   // Clean up: delete the throwaway task.
   await drawer.getByRole("button", { name: `„${title}“ löschen` }).click();

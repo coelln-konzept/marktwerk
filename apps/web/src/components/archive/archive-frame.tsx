@@ -2,8 +2,8 @@ import { getTranslations } from "next-intl/server";
 import { Page, PageHeader } from "@/components/shell/page";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
 
-export const ARCHIVE_SECTIONS = ["events", "documents", "activity", "permits"] as const;
-export type ArchiveSection = (typeof ARCHIVE_SECTIONS)[number];
+export const ARCHIVE_SECTIONS = ["documents", "events", "permits"] as const;
+export type ArchiveSection = (typeof ARCHIVE_SECTIONS)[number] | "activity";
 
 /** Each section has its own URL under `/archiv` (classic screens, ADR 0019). */
 export const ARCHIVE_PATHS: Record<ArchiveSection, string> = {
@@ -28,7 +28,7 @@ export async function ArchiveFrame({
   return (
     <Page
       crumbs={[
-        { label: t("title"), href: ARCHIVE_PATHS.events },
+        { label: t("title"), href: ARCHIVE_PATHS.documents },
         { label: t(`sections.${section}`) },
       ]}
     >

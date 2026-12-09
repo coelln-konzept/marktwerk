@@ -13,6 +13,7 @@ import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { callAction } from "@/lib/call-action";
 import { formatDate, formatNumber } from "@/lib/format";
+import { isModuleVisible } from "@/lib/modules";
 import { FieldError, FormErrorSummary, useFieldErrors } from "./field-errors";
 import { useErrorText } from "./shared";
 
@@ -286,28 +287,30 @@ export function CompleteButton({
                 <p className="text-faint-foreground text-small">{tc("checkerHint")}</p>
               </div>
             )}
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor={f("cost")} optional>
-                {tc("cost")}
-              </Label>
-              <div className="relative">
-                <Input
-                  id={f("cost")}
-                  value={cost}
-                  inputMode="decimal"
-                  autoComplete="off"
-                  onChange={(e) => setCost(e.target.value)}
-                  className="tabular pr-8"
-                  {...invalid("cost")}
-                />
-                <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
-                  €
-                </span>
+            {isModuleVisible("finance") && (
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor={f("cost")} optional>
+                  {tc("cost")}
+                </Label>
+                <div className="relative">
+                  <Input
+                    id={f("cost")}
+                    value={cost}
+                    inputMode="decimal"
+                    autoComplete="off"
+                    onChange={(e) => setCost(e.target.value)}
+                    className="tabular pr-8"
+                    {...invalid("cost")}
+                  />
+                  <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
+                    €
+                  </span>
+                </div>
+                <FieldError id={f("cost")} text={errors.cost} />
               </div>
-              <FieldError id={f("cost")} text={errors.cost} />
-            </div>
+            )}
             {target.onVehicle && <p className="text-faint-foreground text-small">{tc("kmHint")}</p>}
-            {target.createsPayable && (
+            {isModuleVisible("finance") && target.createsPayable && (
               <p className="text-faint-foreground text-small">{tc("payableHint")}</p>
             )}
           </div>

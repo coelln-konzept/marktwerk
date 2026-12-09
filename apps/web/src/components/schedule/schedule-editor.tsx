@@ -17,6 +17,7 @@ import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { NativeSelect } from "@/components/ui/native-select";
+import { isModuleVisible } from "@/lib/modules";
 import { cn } from "@/lib/utils";
 
 /** A row as edited: times as typed, plus a stable key for the list. */
@@ -119,7 +120,7 @@ export function ScheduleEditor({
     if (full) return;
     const row: ScheduleDraftRow = {
       key: newKey(),
-      audience: "team",
+      audience: isModuleVisible("team") ? "team" : "vendors",
       kind: "setup",
       day: "first",
       from: "",

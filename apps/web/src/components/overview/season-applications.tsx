@@ -63,6 +63,16 @@ export async function SeasonApplicationsGroup({
           );
         })}
       </ul>
+      {items.length > 8 && (
+        <div className="border-border-subtle border-t bg-surface-2/40 px-4 py-2 text-small">
+          <Link
+            href={"/genehmigungen?fokus=actionable" as never}
+            className="font-medium text-accent-soft-foreground hover:underline"
+          >
+            + {items.length - 8} weitere →
+          </Link>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,7 +1,6 @@
 "use client";
 
 import { canMoveEvent, daysBetween, isoWeek } from "@marktwerk/core";
-import { Eye, MapPin } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
 import { Fragment } from "react";
@@ -123,26 +122,16 @@ export function EventRows({
               scroll={false}
               tabIndex={-1}
               title={t("venueOnly", { name: r.venueName })}
-              className="inline-flex max-w-full items-center gap-1 rounded-md bg-surface-2 px-1.5 py-0.5 text-small hover:bg-hover hover:underline max-sm:bg-transparent max-sm:p-0"
+              className="inline-flex max-w-full items-center gap-1 text-foreground-2 text-small hover:text-foreground hover:underline"
             >
-              <MapPin aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
               <span className="truncate">{r.venueName}</span>
             </Link>
           </TD>
           <TD className="max-sm:col-start-4 max-sm:row-start-1 max-sm:h-auto max-sm:p-0">
             <EventStatusBadge status={r.status} />
           </TD>
-          <TD className="w-24 max-sm:hidden">
+          <TD className="w-12 max-sm:hidden">
             <RowActions>
-              <Link
-                href={peek as never}
-                scroll={false}
-                tabIndex={-1}
-                aria-label={t("preview", { name: r.name })}
-                className="grid size-7 place-items-center rounded-md hover:bg-hover"
-              >
-                <Eye className="size-4" />
-              </Link>
               {actions && (
                 <EventActions
                   eventId={r.id}

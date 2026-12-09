@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { CompanyHeader } from "@/components/company/company-header";
+import { IssuesTable } from "@/components/company/issues-table";
 import { Page } from "@/components/shell/page";
 import { buttonVariants } from "@/components/ui/button";
 import { HealthShape } from "@/components/ui/health";
@@ -12,7 +13,7 @@ import { EmptyState } from "@/components/ui/states";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDate, formatNumber } from "@/lib/format";
 import { getActor } from "@/server/actor";
-import { listVehicles } from "@/server/queries/company";
+import { listIssues, listVehicles } from "@/server/queries/company";
 import { requirePermission } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -27,7 +28,10 @@ export default async function VehiclesPage() {
   const tv = await getTranslations("company.vehicles");
   const locale = await getLocale();
   const canWrite = can(actor.role, "company", "write");
-  const rows = await listVehicles(businessDate());
+  const [rows, openIssues] = await Promise.all([
+    listVehicles(businessDate()),
+    listIssues({ status: "open" }),
+  ]);
 
   return (
     <Page crumbs={[{ label: t("title") }]}>
@@ -45,6 +49,12 @@ export default async function VehiclesPage() {
           ) : undefined
         }
       />
+
+      {openIssues.length > 0 && (
+        <Panel title={t("tabs.issues")} cardClassName="overflow-hidden">
+          <IssuesTable rows={openIssues} canWrite={canWrite} showVehicle />
+        </Panel>
+      )}
 
       <Panel className="overflow-hidden">
         {rows.length === 0 ? (

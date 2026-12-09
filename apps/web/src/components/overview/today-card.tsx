@@ -149,20 +149,17 @@ async function AppointmentsToday({
  * A group without entries is left out; both empty → one line.
  */
 export async function PermitsCard({
-  due,
   overviewPermits,
   today,
-  canSnooze,
   className,
 }: {
-  due: OverviewDue;
+  due?: OverviewDue;
   overviewPermits: OverviewPermitItem[];
   today: string;
-  canSnooze: boolean;
+  canSnooze?: boolean;
   className?: string;
 }) {
   const t = await getTranslations("overview.due");
-  const upcoming = due.later.filter((i) => i.urgency === "upcoming" && i.kind !== "permit");
   return (
     <Panel
       title={
@@ -180,15 +177,10 @@ export async function PermitsCard({
       className={className}
       cardClassName="overflow-hidden"
     >
-      {upcoming.length === 0 && overviewPermits.length === 0 ? (
+      {overviewPermits.length === 0 ? (
         <p className="m-0 px-4 py-3 text-muted-foreground text-small">{t("upcomingEmpty")}</p>
       ) : (
-        <>
-          <SeasonApplicationsGroup items={overviewPermits} today={today} />
-          {upcoming.length > 0 && (
-            <DueGroups items={upcoming} groups={["upcoming"]} today={today} canSnooze={canSnooze} />
-          )}
-        </>
+        <SeasonApplicationsGroup items={overviewPermits} today={today} />
       )}
     </Panel>
   );

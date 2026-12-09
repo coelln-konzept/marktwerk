@@ -140,7 +140,7 @@ function AppointmentForm({
 
   const [title, setTitle] = useState(existing?.title ?? "");
   const [date, setDate] = useState(existing?.onDate ?? day ?? data.today);
-  const [allDay, setAllDay] = useState(existing ? existing.startsAt === null : true);
+  const [allDay, setAllDay] = useState(existing ? existing.startsAt === null : false);
   const [start, setStart] = useState(existing?.startsAt ?? "");
   const [end, setEnd] = useState(existing?.endsAt ?? "");
   const [venueId, setVenueId] = useState(existing?.venueId ?? "");
@@ -165,6 +165,7 @@ function AppointmentForm({
   );
   const [saveContact, setSaveContact] = useState(!existing?.contact || !!existing.contact.id);
   const [query, setQuery] = useState("");
+  const [contactOpen, setContactOpen] = useState(false);
   const [error, setError] = useState<{ code: string; field?: Field } | null>(
     notFound ? { code: "not_found" } : null,
   );
@@ -438,42 +439,52 @@ function AppointmentForm({
               aria-label={t("contactSearch")}
               placeholder={t("contactSearch")}
               value={query}
-              onChange={(e) => setQuery(e.target.value)}
+              onFocus={() => setContactOpen(true)}
+              onChange={(e) => {
+                setQuery(e.target.value);
+                setContactOpen(true);
+              }}
               aria-invalid={invalid("contact")}
               aria-describedby={hint("contact")}
             />
-            <ul className="flex flex-col rounded-lg border">
-              {matches.map((option) => (
-                <li key={option.id}>
+            {(contactOpen || query.trim() !== "") && (
+              <ul className="flex flex-col rounded-lg border">
+                {matches.map((option) => (
+                  <li key={option.id}>
+                    <button
+                      type="button"
+                      className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-3 px-3 py-1 text-left hover:bg-hover"
+                      onClick={() => {
+                        pick(option);
+                        setContactOpen(false);
+                      }}
+                    >
+                      <span className="truncate">{option.name}</span>
+                      <span className="shrink-0 text-muted-foreground text-tiny">
+                        {tKind(option.kind)}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+                {matches.length === 0 && query.trim() !== "" && (
+                  <li className="px-3 py-2 text-muted-foreground text-small">{t("contactNone")}</li>
+                )}
+                <li className="border-border-subtle border-t first:border-t-0">
                   <button
                     type="button"
-                    className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-3 px-3 py-1 text-left hover:bg-hover"
-                    onClick={() => pick(option)}
+                    className="flex min-h-9 w-full cursor-pointer items-center px-3 py-1 text-left font-medium text-accent-soft-foreground hover:bg-hover"
+                    onClick={() => {
+                      setContact({ mode: "new" });
+                      setContactName(query.trim());
+                      setQuery("");
+                      setContactOpen(false);
+                    }}
                   >
-                    <span className="truncate">{option.name}</span>
-                    <span className="shrink-0 text-muted-foreground text-tiny">
-                      {tKind(option.kind)}
-                    </span>
+                    {t("contactNew")}
                   </button>
                 </li>
-              ))}
-              {matches.length === 0 && query.trim() !== "" && (
-                <li className="px-3 py-2 text-muted-foreground text-small">{t("contactNone")}</li>
-              )}
-              <li className="border-border-subtle border-t first:border-t-0">
-                <button
-                  type="button"
-                  className="flex min-h-9 w-full cursor-pointer items-center px-3 py-1 text-left font-medium text-accent-soft-foreground hover:bg-hover"
-                  onClick={() => {
-                    setContact({ mode: "new" });
-                    setContactName(query.trim());
-                    setQuery("");
-                  }}
-                >
-                  {t("contactNew")}
-                </button>
-              </li>
-            </ul>
+              </ul>
+            )}
           </>
         )}
         {contact.mode === "new" && (

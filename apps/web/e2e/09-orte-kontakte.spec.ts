@@ -6,7 +6,7 @@ import { expect, test } from "@playwright/test";
  * docs/development/testing.md).
  */
 
-test("Ort page: address first, then events and markets above the zones; Alle Veranstaltungen opens the filtered list", async ({
+test("Ort page: address first, then events and markets; no zones while booking is hidden; Alle Veranstaltungen opens the filtered list", async ({
   page,
 }) => {
   await page.goto("/orte");
@@ -18,18 +18,16 @@ test("Ort page: address first, then events and markets above the zones; Alle Ver
   const owner = page.getByRole("heading", { name: "Eigentümer & Ansprechpartner" });
   const events = page.getByRole("heading", { name: /^Veranstaltungen an diesem Ort/ });
   const markets = page.getByRole("heading", { name: /^Märkte an diesem Ort/ });
-  const zones = page.getByRole("heading", { name: "Zonen & Reihen" });
   await expect(address).toBeVisible();
   await expect(owner).toBeVisible();
   await expect(events).toBeVisible();
   await expect(markets).toBeVisible();
-  await expect(zones).toBeVisible();
+  // Zonen & Reihen belong to the hidden booking module (lib/modules.ts `booking`).
+  await expect(page.getByRole("heading", { name: "Zonen & Reihen" })).toHaveCount(0);
   const y = async (l: typeof address) => (await l.boundingBox())?.y ?? Number.NaN;
-  // Address and Eigentümer come first (UX-016), then events and markets, all above the zones.
+  // Address and Eigentümer come first (UX-016), then events and markets.
   expect(await y(address)).toBeLessThan(await y(events));
   expect(await y(owner)).toBeLessThan(await y(events));
-  expect(await y(events)).toBeLessThan(await y(zones));
-  expect(await y(markets)).toBeLessThan(await y(zones));
   await page.getByRole("link", { name: "Alle Veranstaltungen" }).click();
   await expect(page).toHaveURL(
     /\/veranstaltungen\?ort=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}&status=alle/,

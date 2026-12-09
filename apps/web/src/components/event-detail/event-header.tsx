@@ -223,10 +223,6 @@ export async function EventHeader({ event, actor }: { event: EventDetail; actor:
           ? { text: String(documentCount), sr: t("documents.count", { count: documentCount }) }
           : undefined,
     },
-  ];
-
-  const more: EventTab[] = [
-    { key: "notes", href: `${base}/notizen`, label: t("tabs.notes") },
     ...(can(actor.role, "audit", "read")
       ? [{ key: "history", href: `${base}/verlauf`, label: t("tabs.history") }]
       : []),
@@ -334,7 +330,7 @@ export async function EventHeader({ event, actor }: { event: EventDetail; actor:
         />
       )}
 
-      <EventTabs tabs={tabs} more={more} moreLabel={t("tabs.more")} label={t("tabs.label")} />
+      <EventTabs tabs={tabs} label={t("tabs.label")} />
     </header>
   );
 }

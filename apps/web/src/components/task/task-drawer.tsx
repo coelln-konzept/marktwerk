@@ -1,13 +1,11 @@
 "use client";
 
-import { Menu } from "@base-ui/react/menu";
 import type { TaskStatusKey } from "@marktwerk/core";
 import { businessDate } from "@marktwerk/core";
 import {
   AlarmClockOff,
   Camera,
   Check,
-  ChevronDown,
   ChevronRight,
   CircleAlert,
   FileX,
@@ -40,7 +38,6 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Drawer } from "@/components/ui/drawer";
 import { Input } from "@/components/ui/input";
-import { OptionalMark } from "@/components/ui/label";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { callAction } from "@/lib/call-action";
@@ -90,16 +87,6 @@ function patchSubtasks(rows: SubtaskRow[], patch: OptimisticPatch): SubtaskRow[]
 }
 
 const WaitingIcon = TASK_STATUS_UI.waiting_external.icon;
-
-/** Every status a person sets, in the status badge's menu (Erledigt and Wartet also have their own buttons). */
-const MENU_STATUSES = [
-  "todo",
-  "in_progress",
-  "waiting_external",
-  "blocked",
-  "skipped",
-  "done",
-] as const;
 
 function Section({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
   return (
@@ -609,42 +596,7 @@ function TaskDrawerBody({
             {t("statusToggle.waiting")}
           </button>
         )}
-        {writable ? (
-          <Menu.Root>
-            <Menu.Trigger
-              aria-label={t("statusChange", { status: tStatus(task.status) })}
-              className="inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg px-1.5 text-muted-foreground text-small hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring data-[popup-open]:bg-hover"
-            >
-              {t("statusLabel")}:
-              <StatusBadge tone={TASK_STATUS_UI[task.status].tone} icon={StatusIcon}>
-                {tStatus(task.status)}
-              </StatusBadge>
-              <ChevronDown aria-hidden className="size-4" />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
-                <Menu.Popup className="flex min-w-[200px] flex-col rounded-[10px] border bg-popover p-1 text-popover-foreground shadow-pop outline-hidden">
-                  {MENU_STATUSES.map((status) => {
-                    const Icon = TASK_STATUS_UI[status].icon;
-                    const on = task.status === status;
-                    return (
-                      <Menu.Item
-                        key={status}
-                        disabled={on}
-                        onClick={() => pickStatus(status)}
-                        className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-small outline-hidden data-[disabled]:cursor-default data-[highlighted]:bg-hover"
-                      >
-                        <Icon aria-hidden className="size-4 text-muted-foreground" />
-                        {t(`statusLong.${status}`)}
-                        {on && <Check aria-hidden className="ml-auto size-4" />}
-                      </Menu.Item>
-                    );
-                  })}
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
-        ) : (
+        {!writable && (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground text-small">
             {t("statusLabel")}:
             <StatusBadge tone={TASK_STATUS_UI[task.status].tone} icon={StatusIcon}>
@@ -938,18 +890,22 @@ function TaskDrawerBody({
             </>
           )}
 
-          <dt className="text-muted-foreground text-small">{tNotify("title")}</dt>
-          <dd className="m-0">
-            <NotifySection
-              key={isOpen ? "open" : "closed"}
-              saved={task.notify}
-              recipient={recipient}
-              hasDue={task.dueOn !== null}
-              canWrite={writable && !finished}
-              onEditingChange={setNotifyEditing}
-              onSave={saveNotify}
-            />
-          </dd>
+          {isModuleVisible("notifications") && (
+            <>
+              <dt className="text-muted-foreground text-small">{tNotify("title")}</dt>
+              <dd className="m-0">
+                <NotifySection
+                  key={isOpen ? "open" : "closed"}
+                  saved={task.notify}
+                  recipient={recipient}
+                  hasDue={task.dueOn !== null}
+                  canWrite={writable && !finished}
+                  onEditingChange={setNotifyEditing}
+                  onSave={saveNotify}
+                />
+              </dd>
+            </>
+          )}
 
           {isModuleVisible("team") && task.dutyRoleName && (
             <>
@@ -1108,38 +1064,43 @@ function TaskDrawerBody({
           />
         )}
 
-        {(task.requiresPhoto || task.requiresAttachment) && (
+        {(task.requiresPhoto ||
+          task.requiresAttachment ||
+          task.documents.length > 0 ||
+          writable) && (
           <Section title={t("evidence.title")}>
-            <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
-              {task.requiresPhoto && (
-                <li className="flex items-center gap-2">
-                  <Camera aria-hidden className="size-4 text-muted-foreground" />
-                  {t("evidence.photo")}:{" "}
-                  <b
-                    className={cn(
-                      "font-semibold",
-                      task.hasPhoto ? "text-status-ok" : "text-status-warn",
-                    )}
-                  >
-                    {task.hasPhoto ? t("evidence.given") : t("evidence.missing")}
-                  </b>
-                </li>
-              )}
-              {task.requiresAttachment && (
-                <li className="flex items-center gap-2">
-                  <Paperclip aria-hidden className="size-4 text-muted-foreground" />
-                  {t("evidence.attachment")}:{" "}
-                  <b
-                    className={cn(
-                      "font-semibold",
-                      task.hasAttachment ? "text-status-ok" : "text-status-warn",
-                    )}
-                  >
-                    {task.hasAttachment ? t("evidence.given") : t("evidence.missing")}
-                  </b>
-                </li>
-              )}
-            </ul>
+            {(task.requiresPhoto || task.requiresAttachment) && (
+              <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
+                {task.requiresPhoto && (
+                  <li className="flex items-center gap-2">
+                    <Camera aria-hidden className="size-4 text-muted-foreground" />
+                    {t("evidence.photo")}:{" "}
+                    <b
+                      className={cn(
+                        "font-semibold",
+                        task.hasPhoto ? "text-status-ok" : "text-status-warn",
+                      )}
+                    >
+                      {task.hasPhoto ? t("evidence.given") : t("evidence.missing")}
+                    </b>
+                  </li>
+                )}
+                {task.requiresAttachment && (
+                  <li className="flex items-center gap-2">
+                    <Paperclip aria-hidden className="size-4 text-muted-foreground" />
+                    {t("evidence.attachment")}:{" "}
+                    <b
+                      className={cn(
+                        "font-semibold",
+                        task.hasAttachment ? "text-status-ok" : "text-status-warn",
+                      )}
+                    >
+                      {task.hasAttachment ? t("evidence.given") : t("evidence.missing")}
+                    </b>
+                  </li>
+                )}
+              </ul>
+            )}
             {task.documents.length > 0 && (
               <ul className="m-0 flex list-none flex-col gap-1.5 p-0 text-small">
                 {task.documents.map((d) => (
@@ -1161,7 +1122,7 @@ function TaskDrawerBody({
                 ))}
               </ul>
             )}
-            {writable && (task.requiresPhoto || task.requiresAttachment) && (
+            {writable && (
               <div className="flex flex-wrap gap-2">
                 {task.requiresPhoto && (
                   <DocumentUpload
@@ -1171,36 +1132,14 @@ function TaskDrawerBody({
                     label={t("evidence.addPhoto")}
                   />
                 )}
-                {task.requiresAttachment && (
-                  <DocumentUpload
-                    link={{ taskId: task.id }}
-                    kind="other"
-                    compact
-                    label={t("evidence.addAttachment")}
-                  />
-                )}
+                <DocumentUpload
+                  link={{ taskId: task.id }}
+                  kind="other"
+                  compact
+                  label={t("evidence.addAttachment")}
+                />
               </div>
             )}
-          </Section>
-        )}
-
-        {writable && !finished && (
-          <Section
-            title={
-              <>
-                {t("completionNote.label")} <OptionalMark />
-              </>
-            }
-          >
-            <textarea
-              aria-label={t("completionNote.label")}
-              rows={2}
-              value={note}
-              maxLength={4000}
-              onChange={(e) => setNote(e.target.value)}
-              className={TEXTAREA_CLASS}
-            />
-            <p className="text-muted-foreground text-tiny">{t("completionNote.hint")}</p>
           </Section>
         )}
 

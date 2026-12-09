@@ -1,10 +1,9 @@
 "use client";
 
-import { ChevronRight, PanelLeftClose } from "lucide-react";
+import { PanelLeftClose } from "lucide-react";
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from "react";
-import { UI_STATE_COOKIES, writeUiState } from "@/lib/ui-state";
+import { useEffect, useId, useRef, useSyncExternalStore } from "react";
 import { cn } from "@/lib/utils";
 import { useShell } from "./shell-context";
 
@@ -131,10 +130,6 @@ export function SidebarNav({
   const pathname = usePathname();
   const { navOpen, setNavOpen, sidebarHidden, setSidebarHidden } = useShell();
   const groupId = useId();
-  const inGroup = group?.items.some((i) => isActive(pathname, i)) ?? false;
-  const [groupOpen, setGroupOpen] = useState(group?.defaultOpen ?? false);
-  // The group is collapsed but the page you are on is inside it: the group row says so.
-  const collapsedActive = inGroup && !groupOpen;
   const isDesktop = useIsDesktop();
   const mobileOpen = navOpen && !isDesktop;
   const panelRef = useRef<HTMLDivElement>(null);
@@ -142,10 +137,6 @@ export function SidebarNav({
   // Close the mobile navigation after navigating.
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs on route change only
   useEffect(() => setNavOpen(false), [pathname]);
-  // Arriving on a page of the group (link, palette, back button) shows where you are.
-  useEffect(() => {
-    if (inGroup) setGroupOpen(true);
-  }, [inGroup]);
 
   // Opening the panel moves focus in and keeps it there; Esc or closing hands it back to the menu button.
   useEffect(() => {
@@ -183,12 +174,6 @@ export function SidebarNav({
       if (opener?.isConnected) opener.focus({ preventScroll: true });
     };
   }, [mobileOpen, setNavOpen]);
-
-  function toggleGroup() {
-    const next = !groupOpen;
-    setGroupOpen(next);
-    writeUiState(UI_STATE_COOKIES.navMasterData, next);
-  }
 
   return (
     <>
@@ -270,37 +255,11 @@ export function SidebarNav({
             <NavLink key={item.href} item={item} pathname={pathname} />
           ))}
           {group && group.items.length > 0 && (
-            <div className="mt-3 flex flex-col gap-0.5 border-sidebar-border border-t pt-2">
-              <button
-                type="button"
-                onClick={toggleGroup}
-                aria-expanded={groupOpen}
-                aria-controls={groupId}
-                className={cn(
-                  "flex min-h-8 w-full cursor-pointer items-center gap-3 rounded-lg px-2 py-1 text-left font-medium text-foreground-2 hover:bg-hover",
-                  collapsedActive &&
-                    "bg-card font-semibold text-foreground shadow-[0_0_0_1px_var(--border)]",
-                )}
-              >
-                <ChevronRight
-                  aria-hidden
-                  className={cn(
-                    "size-4 text-muted-foreground transition-transform",
-                    groupOpen && "rotate-90",
-                  )}
-                />
-                <span className="truncate">{group.label}</span>
-                {collapsedActive && (
-                  <>
-                    <span
-                      aria-hidden
-                      className="ml-auto size-1.5 shrink-0 rounded-full bg-accent-soft-foreground"
-                    />
-                    <span className="sr-only">{group.activeLabel}</span>
-                  </>
-                )}
-              </button>
-              <div id={groupId} className={cn("flex-col gap-0.5", groupOpen ? "flex" : "hidden")}>
+            <div className="mt-3 flex flex-col gap-0.5 border-sidebar-border border-t pt-2.5">
+              <div className="px-2 pb-1 font-medium text-muted-foreground text-tiny">
+                {group.label}
+              </div>
+              <div id={groupId} className="flex flex-col gap-0.5">
                 {group.items.map((item) => (
                   <NavLink key={item.href} item={item} pathname={pathname} />
                 ))}

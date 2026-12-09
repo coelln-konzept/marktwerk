@@ -1,6 +1,6 @@
 import { businessDate, can } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
-import { CalendarPlus, CalendarRange, History, SearchX } from "lucide-react";
+import { CalendarPlus, History, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -21,7 +21,7 @@ import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { Table, TH, THead } from "@/components/ui/table";
 import { isModuleHidden } from "@/lib/modules";
-import { EVENT_STATUS, EVENT_STATUSES } from "@/lib/status";
+import { EVENT_STATUSES } from "@/lib/status";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
 import { listEventTypeOptions } from "@/server/queries/event-form";
@@ -43,7 +43,6 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 const PATH = "/veranstaltungen";
-const CancelledIcon = EVENT_STATUS.cancelled.icon;
 
 /** Sortable columns (`?sortierung=`; Datum is the default and the only one with month headers). */
 const SORT_KEYS = ["datum", "name", "art", "ort", "status"] as const;
@@ -60,7 +59,6 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   const actor = await getActor();
   const sp = await searchParams;
   const t = await getTranslations("events");
-  const tSeason = await getTranslations("seasonPlan");
   const tNav = await getTranslations("nav");
   const tStatus = await getTranslations("status.event");
   const locale = await getLocale();
@@ -276,23 +274,14 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
         }
         actions={
           canWrite && (
-            <>
-              <Link
-                href={"/veranstaltungen/saison-planen" as never}
-                className="inline-flex min-h-8 items-center gap-2 rounded-lg border border-input bg-card px-3 font-medium hover:bg-hover"
-              >
-                <CalendarRange aria-hidden className="size-4" />
-                {tSeason("entry")}
-              </Link>
-              <Link
-                href={hrefWith(PATH, sp, { erzeugen: 1, vorschau: undefined }) as never}
-                scroll={false}
-                className="inline-flex min-h-8 items-center gap-2 rounded-lg border border-primary bg-primary px-3 font-medium text-primary-foreground hover:bg-primary-hover"
-              >
-                <CalendarPlus aria-hidden className="size-4" />
-                {t("generate")}
-              </Link>
-            </>
+            <Link
+              href={hrefWith(PATH, sp, { erzeugen: 1, vorschau: undefined }) as never}
+              scroll={false}
+              className="inline-flex min-h-8 items-center gap-2 rounded-lg border border-primary bg-primary px-3 font-medium text-primary-foreground hover:bg-primary-hover"
+            >
+              <CalendarPlus aria-hidden className="size-4" />
+              {t("generate")}
+            </Link>
           )
         }
       />
@@ -383,24 +372,6 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
                     active
                   >
                     {venueFilterName ?? t("venueUnknown")}
-                  </FilterChip>
-                </FilterChips>
-              </FilterGroup>
-            )}
-            {(withCancelled || cancelledCount > 0) && (
-              <FilterGroup label={t("cancelled.label")}>
-                <FilterChips>
-                  <FilterChip
-                    href={hrefWith(PATH, sp, {
-                      abgesagte: withCancelled ? undefined : 1,
-                      anzahl: undefined,
-                      vorschau: undefined,
-                    })}
-                    active={withCancelled}
-                    title={withCancelled ? t("cancelled.hide") : t("cancelled.show")}
-                  >
-                    <CancelledIcon aria-hidden className="size-3.5 shrink-0" />
-                    {t("cancelled.chip", { count: cancelledCount })}
                   </FilterChip>
                 </FilterChips>
               </FilterGroup>
@@ -558,9 +529,6 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
       )}
 
       <SearchHotkey inputId="q" />
-      <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-tiny touch:hidden">
-        <span>{t("keys")}</span>
-      </p>
 
       {vorschauId && (
         <EventVorschau id={vorschauId} closeHref={hrefWith(PATH, sp, { vorschau: undefined })} />
