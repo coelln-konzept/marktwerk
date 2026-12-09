@@ -50,7 +50,7 @@ counts). The seed script (M1) loads these files in dependency order: `settings`,
 | `legalParameters` | 8 | Minimum wage, Minijob limit (2026 and 2027), HU intervals |
 | `eventTypes` | 4 | `flea`, `antique`, `city_festival`, `food_wine` (exactly these) |
 | `venues` | 10 | 8 places in Köln, Kerpen Innenstadt, Rösrath-Hoffnungsthal; `kind` municipal (8) or private (Stadion, Südbrücke). Shared places have named zones (Stadion: Vorplatz + P6; Rodenkirchen: Hauptstraße + Maternusplatz), names derived from the address where the client only gives one |
-| `contacts` | 27 | Stadt Köln (Ordnungsamt, Straßen und Verkehr), Kerpen, Rösrath; the partners the sheets name: Ortsring Hoffnungsthal, DRK, the school's Hausmeister, Signalbau Lindner (Verkehrssicherung), Elektro Wendler, Schilder Reuter (banners, letters, signs), standpipe suppliers for Köln, Kerpen and Rösrath; other service providers, suppliers, two landowners |
+| `contacts` | 27 | Stadt Köln (Ordnungsamt, Straßen und Verkehr), Kerpen, Rösrath; the partners the sheets name: Ortsring Hoffnungsthal, DRK, the school's Hausmeister, Sila Signalbau (Verkehrssicherung), Elektro Klein, Dobner (banners, letters, signs), standpipe suppliers for Köln, Kerpen and Rösrath; other service providers, suppliers, two landowners |
 | `staffMembers` | 14 | Owner, office manager, two office staff (logins), logistics lead, nine field crew |
 | `employmentContracts` | 14 | Minijob rates 1390–1600 ct/h |
 | `dutyRoles` | 11 | Marktleitung … Wasser/Strom, plus the sheets' market-day roles Einweisung, Tageswache (Ordner), Nachtwache and Verkehr. Each has a default holder (field crew for Einweisung, Ordner, Nachtwache; the logistics lead for Verkehr); the Ordner rotates through the Minijob crew per market |

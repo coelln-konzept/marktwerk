@@ -1314,9 +1314,9 @@ describe("contacts and duty roles (research 13 §4)", () => {
       /^Ortsring Hoffnungsthal/,
       /^DRK/,
       /Hausmeister/,
-      /^Signalbau Lindner/,
-      /^Elektro Wendler/,
-      /^Schilder Reuter/,
+      /^Sila Signalbau/,
+      /^Elektro Klein/,
+      /^Dobner/,
       /Rösrath.*Standrohr|Standrohr.*Rösrath/,
     ]) {
       expect(
@@ -1326,7 +1326,7 @@ describe("contacts and duty roles (research 13 §4)", () => {
     }
     // every firm a template item names is a contact
     const itemText = data.checklistTemplates.flatMap((t) => t.items.map((i) => i.title)).join(" ");
-    for (const firm of ["Signalbau Lindner", "Elektro Wendler", "Schilder Reuter"]) {
+    for (const firm of ["Sila Signalbau", "Elektro Klein", "Dobner"]) {
       expect(itemText).toContain(firm);
       expect(names.some((name) => name.startsWith(firm))).toBe(true);
     }
