@@ -1,5 +1,5 @@
 import { defaultAnchors, type ScheduleRow, validateSchedule } from "@marktwerk/core";
-import { MAX_EVENTS_PER_DAY } from "../constants";
+import { BOOKING_FEE_CENTS, MAX_EVENTS_PER_DAY } from "../constants";
 import type { PresetBlueprint } from "../dictionaries/presets";
 import { EVENT_NOTES, PUBLIC_TEXT_SENTENCES } from "../dictionaries/texts";
 import type { VenueBlueprint } from "../dictionaries/venues";
@@ -73,7 +73,7 @@ export function buildEventPresets(
       publicTitle: blueprint.name,
       publicText: sentences.join(" "),
       pricePerMCents: blueprint.pricePerMCents,
-      bookingFeeCents: 250,
+      bookingFeeCents: type.rules.defaultBookingFeeCents ?? BOOKING_FEE_CENTS,
       schedule,
       rules: {
         ...structuredClone(type.rules),
@@ -84,7 +84,7 @@ export function buildEventPresets(
       rrule: blueprint.rrule,
       durationDays: blueprint.durationDays,
       defaultDuties: { ...ctx.dutyDefaults },
-      active: true,
+      active: blueprint.active ?? true,
     };
   });
 }
@@ -119,20 +119,24 @@ export function scheduleSeason(
   );
 
   const load = new Map<string, number>();
-  const venueDays = new Set<string>();
+  // Markets on a place per day; a place is free for a market when nobody is there or only markets it shares with.
+  const venueDays = new Map<string, string[]>();
+  const placeFree = (blueprint: PresetBlueprint, day: string) =>
+    (venueDays.get(`${blueprint.venueKey}|${day}`) ?? []).every((key) =>
+      blueprint.sharesPlaceWith?.includes(key),
+    );
   const placed: ScheduledDate[] = [];
   for (const { blueprint, date } of wanted) {
     const start = date.candidates.find((candidate) =>
       daysOf(candidate, date.days).every(
-        (day) =>
-          (load.get(day) ?? 0) < MAX_EVENTS_PER_DAY &&
-          !venueDays.has(`${blueprint.venueKey}|${day}`),
+        (day) => (load.get(day) ?? 0) < MAX_EVENTS_PER_DAY && placeFree(blueprint, day),
       ),
     );
     if (start === undefined) continue;
     for (const day of daysOf(start, date.days)) {
       load.set(day, (load.get(day) ?? 0) + 1);
-      venueDays.add(`${blueprint.venueKey}|${day}`);
+      const key = `${blueprint.venueKey}|${day}`;
+      venueDays.set(key, [...(venueDays.get(key) ?? []), blueprint.key]);
     }
     placed.push({
       presetKey: blueprint.key,

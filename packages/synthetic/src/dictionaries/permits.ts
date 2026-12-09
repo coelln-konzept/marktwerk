@@ -252,26 +252,24 @@ export const VENUE_PERMITS: Readonly<Record<string, readonly RequirementSpec[]>>
     FESTSETZUNG,
     { ...PVBT, notes: "PVBT und Werbung sechs Tage vorher aufhängen." },
     { ...PLAKATIERUNG, notes: "Hohlkammerplatten mit den Aufklebern der Stadt." },
-    { ...SPERRUNG, notes: "Straße ab 05:00 Uhr gesperrt; Abflattern und Verkehr am Vortag." },
+    { ...SPERRUNG, notes: "Abflattern und Verkehr am Vortag." },
   ],
   nippes: [MARKET_PERMIT, FESTSETZUNG],
-  stadion: [{ ...LANDOWNER, window: STADION_WINDOW }, FESTSETZUNG],
+  stadion: [
+    { ...LANDOWNER, window: STADION_WINDOW },
+    FESTSETZUNG,
+    {
+      ...AUSSCHANK,
+      eventType: "food_wine",
+      notes: "Weintage am RheinEnergieStadion: Wein und Streetfood.",
+    },
+    { ...GEMA, eventType: "food_wine", notes: "Musik bei den Weintagen." },
+  ],
+  // Cancelled until further notice (research 14): the records stay for when it comes back.
   suedstadt: [MARKET_PERMIT, FESTSETZUNG, { ...PVBT, notes: ASSUMED }],
   suedbruecke: [LANDOWNER, FESTSETZUNG],
-  rudolfplatz: [
-    MARKET_PERMIT,
-    FESTSETZUNG,
-    AUSSCHANK,
-    { ...GEMA, notes: "Livemusik an jedem Termin." },
-  ],
-  rodenkirchen: [
-    MARKET_PERMIT,
-    FESTSETZUNG,
-    { ...AUSSCHANK, eventType: "city_festival", notes: "Getränkestände beim Straßenfest." },
-    { ...SPERRUNG, eventType: "city_festival", notes: "Hauptstraße für das Straßenfest gesperrt." },
-    { ...PVBT, eventType: "city_festival", notes: ASSUMED },
-    { ...GEMA, eventType: "city_festival", notes: "Bühne beim Straßenfest." },
-  ],
+  rudolfplatz: [MARKET_PERMIT, FESTSETZUNG],
+  rodenkirchen: [MARKET_PERMIT, FESTSETZUNG],
   // Kerpen: one Ausschankgenehmigung per season for all markets there (Stadtfest, Weintage,
   // Bauernmarkt, the Trödelmarkt's drinks stand); GEMA per date where there is music.
   kerpen: [
@@ -306,6 +304,41 @@ export const VENUE_PERMITS: Readonly<Record<string, readonly RequirementSpec[]>>
       fee: [0, 0],
       authority: "city",
       notes: "Liste der aktuellen Schausteller zwei Monate vorher an die Stadt.",
+    },
+  ],
+  // Antique and lifestyle markets outside Köln (research 14 §3): the town's Erlaubnis and Festsetzung; drinks and
+  // a road closure only where the website shows streetfood or a whole old town.
+  bonn: [MARKET_PERMIT, FESTSETZUNG],
+  siegburg: [MARKET_PERMIT, FESTSETZUNG],
+  "bad-honnef": [MARKET_PERMIT, FESTSETZUNG],
+  linz: [MARKET_PERMIT, FESTSETZUNG, { ...SPERRUNG, notes: ASSUMED }],
+  duisburg: [
+    MARKET_PERMIT,
+    FESTSETZUNG,
+    {
+      ...SPERRUNG,
+      notes: "Einfahrt der Händler in die Fußgängerzone über die Landgerichtsstraße.",
+    },
+  ],
+  "bad-muenstereifel": [
+    MARKET_PERMIT,
+    FESTSETZUNG,
+    { ...AUSSCHANK, notes: "Streetfood und Getränke." },
+  ],
+  kornelimuenster: [
+    MARKET_PERMIT,
+    FESTSETZUNG,
+    AUSSCHANK,
+    { ...SPERRUNG, notes: "Historischer Ortskern fünf Tage gesperrt." },
+    { ...GEMA, notes: "Musik bei den Fahrgeschäften und auf dem Markt." },
+    {
+      permitType: "other",
+      category: "city",
+      cadence: "per_event",
+      leadTimeDays: 60,
+      fee: [0, 0],
+      authority: "city",
+      notes: "Liste der Schausteller und Fahrgeschäfte an die Stadt.",
     },
   ],
 };

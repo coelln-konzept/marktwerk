@@ -2,7 +2,7 @@ import { isMarketColor, isMarketShortCode, parseRRule, validateSchedule } from "
 import { beforeAll, describe, expect, it } from "vitest";
 import { MAX_EVENTS_PER_DAY, minijobLimitCents, REFERENCE_DATE } from "./constants";
 import { generateDataset } from "./dataset";
-import { CLIENT_MARKET_PRESET_KEYS } from "./dictionaries/checklist-items";
+import { CLIENT_MARKET_PRESET_KEYS, WEBSITE_ASSUMPTION_KEYS } from "./dictionaries/checklist-items";
 import { PRESET_BLUEPRINTS } from "./dictionaries/presets";
 import { scheduleSeason } from "./generators/events";
 import { DECISION_OVERDUE, linkedPermit } from "./generators/permits";
@@ -142,10 +142,21 @@ describe("catalogue", () => {
     expect(keys).toEqual(["antique", "city_festival", "flea", "food_wine"]);
   });
 
-  it("has the 10 places of the markets (Köln, Kerpen, Rösrath) with zones and rows", () => {
-    expect(data.venues).toHaveLength(10);
+  it("has the 17 places of the markets (Köln, Kerpen, Rösrath and the towns outside) with zones and rows", () => {
+    expect(data.venues).toHaveLength(17);
     expect(new Set(data.venues.map((venue) => venue.city))).toEqual(
-      new Set(["Köln", "Kerpen", "Rösrath"]),
+      new Set([
+        "Köln",
+        "Kerpen",
+        "Rösrath",
+        "Bonn",
+        "Siegburg",
+        "Bad Honnef",
+        "Linz am Rhein",
+        "Duisburg",
+        "Bad Münstereifel",
+        "Aachen",
+      ]),
     );
     expect(new Set(data.venues.map((venue) => venue.kind))).toEqual(
       new Set(["municipal", "private"]),
@@ -473,15 +484,19 @@ describe("events and scheduling", () => {
     expect(Math.max(...loadPerDay(data.events).values())).toBeLessThanOrEqual(MAX_EVENTS_PER_DAY);
   });
 
-  it("never double-books a venue on the same day", () => {
+  it("never double-books a venue on the same day, except markets held together", () => {
+    const keyOfPreset = new Map(data.eventPresets.map((p) => [p.id, p.key]));
+    const shares = new Map(PRESET_BLUEPRINTS.map((p) => [p.key, p.sharesPlaceWith ?? []]));
     const seen = new Map<string, string>();
     const clashes: string[] = [];
     for (const event of data.events) {
+      const key = keyOfPreset.get(event.presetId) ?? "";
       for (const day of eventDays(event)) {
-        const key = `${event.venueId}|${day}`;
-        const other = seen.get(key);
-        if (other !== undefined) clashes.push(`${event.id} and ${other} on ${day}`);
-        seen.set(key, event.id);
+        const place = `${event.venueId}|${day}`;
+        const other = seen.get(place);
+        if (other !== undefined && !shares.get(key)?.includes(other))
+          clashes.push(`${key} and ${other} on ${day}`);
+        seen.set(place, key);
       }
     }
     expect(clashes).toEqual([]);
@@ -529,8 +544,11 @@ describe("events and scheduling", () => {
 
 /* ------------------------------------------------- markets and wall calendar */
 
-/** The 2027 dates read from the office's wall calendar (research 13 §2.2): [first day, last day]. */
-const WALL_CALENDAR_2027: Record<string, [string, string][]> = {
+/**
+ * The 2027 dates on the public website (research 14), which win over the wall calendar (research 13 §2.2) where they
+ * differ: [first day, last day]. Series without published dates (Altstadt Lifestyle, Bauernmarkt) are not listed.
+ */
+const WEBSITE_2027: Record<string, [string, string][]> = {
   nippes: [
     "01-17",
     "02-21",
@@ -547,7 +565,7 @@ const WALL_CALENDAR_2027: Record<string, [string, string][]> = {
   "riehler-guertel": ["04-11", "05-09", "06-13", "07-11", "08-08", "09-05", "10-03", "11-07"].map(
     (d) => [d, d],
   ),
-  suedbruecke: ["03-07", "04-11", "05-09", "06-06", "07-04", "08-08", "09-12", "10-10"].map((d) => [
+  suedbruecke: ["03-07", "04-11", "05-09", "06-06", "07-11", "08-08", "09-12", "10-10"].map((d) => [
     d,
     d,
   ]),
@@ -562,28 +580,49 @@ const WALL_CALENDAR_2027: Record<string, [string, string][]> = {
   ],
   stadion: ["03-14", "04-18", "05-30"].map((d) => [d, d]),
   "stadion-p6": ["04-04", "05-06", "06-13", "07-18"].map((d) => [d, d]),
-  suedstadt: ["04-18", "05-27", "06-20"].map((d) => [d, d]),
+  suedstadt: [],
   rudolfplatz: [
     ["03-05", "03-07"],
     ["09-17", "09-19"],
   ],
-  "kerpen-weintage": [["07-22", "07-25"]],
-  "rodenkirchen-hauptstrasse": [["05-15", "05-16"]],
+  "rodenkirchen-martinsmarkt": [["11-07", "11-07"]],
+  "kerpen-stadtfest": [["07-03", "07-04"]],
+  "kerpen-weintage": [["04-30", "05-02"]],
+  "kerpen-troedelmarkt": [["05-02", "05-02"]],
+  "weintage-stadion": [["07-22", "07-25"]],
+  maedchenkram: [["07-25", "07-25"]],
+  "antik-bonn": ["04-04", "06-20", "08-22", "10-03"].map((d) => [d, d]),
+  "antik-siegburg": ["07-04", "10-17"].map((d) => [d, d]),
+  "antik-bad-honnef": ["04-25", "07-11"].map((d) => [d, d]),
+  "antik-linz": [
+    ["05-22", "05-23"],
+    ["08-07", "08-08"],
+  ],
+  "zeitreise-duisburg": [
+    ["04-23", "04-24"],
+    ["10-15", "10-16"],
+  ],
+  "lifestyle-bad-muenstereifel": [["06-05", "06-06"]],
+  "jahrmarkt-kornelimuenster": [["05-26", "05-30"]],
   hoffnungsthal: [["09-12", "09-12"]],
 };
 
 describe("markets and the wall calendar", () => {
-  it("has the 16 Coelln Konzept series plus Hoffnungsthal, with the keys other parts rely on", () => {
-    expect(data.eventPresets).toHaveLength(17);
+  it("has the Coelln Konzept series of the wall calendar and the website, with the keys other parts rely on", () => {
+    expect(data.eventPresets).toHaveLength(24);
     const keys = data.eventPresets.map((p) => p.key);
     expect(new Set(keys).size).toBe(keys.length);
     for (const key of ["altstadt", "riehler-guertel", "nippes", "hoffnungsthal"])
       expect(keys).toContain(key);
-    // Shared places: Stadion (Vorplatz + P6), Altstadt (+ Lifestyle), Rodenkirchen (3), Kerpen (4).
+    // Shared places: Stadion (Vorplatz, P6, Weintage, Mädchenkram), Altstadt (+ Lifestyle), Kerpen (4).
     const perVenue = new Map<string, number>();
     for (const preset of data.eventPresets)
       perVenue.set(preset.venueId, (perVenue.get(preset.venueId) ?? 0) + 1);
-    expect([...perVenue.values()].sort()).toEqual([1, 1, 1, 1, 1, 1, 2, 2, 3, 4]);
+    expect([...perVenue.values()].sort()).toEqual([...Array(14).fill(1), 2, 4, 4]);
+    // Südstadt is paused ("fällt bis auf Weiteres aus"): kept, inactive, without dates.
+    const suedstadt = data.eventPresets.find((p) => p.key === "suedstadt");
+    expect(suedstadt?.active).toBe(false);
+    expect(data.events.some((e) => e.presetId === suedstadt?.id)).toBe(false);
   });
 
   it("gives every market its own valid Kürzel, the wall's letters where they are unique", () => {
@@ -634,9 +673,9 @@ describe("markets and the wall calendar", () => {
     }
   });
 
-  it("reproduces every 2027 date of the wall calendar", () => {
+  it("reproduces every 2027 date of the website", () => {
     const placed = scheduleSeason(PRESET_BLUEPRINTS, 2027);
-    for (const [key, dates] of Object.entries(WALL_CALENDAR_2027)) {
+    for (const [key, dates] of Object.entries(WEBSITE_2027)) {
       const actual = placed
         .filter((date) => date.presetKey === key)
         .map((date) => [date.startsOn.slice(5), date.endsOn.slice(5)]);
@@ -648,40 +687,45 @@ describe("markets and the wall calendar", () => {
       data.events
         .filter((e) => e.presetId === nippes?.id && e.season === 2027)
         .map((e) => e.startsOn.slice(5)),
-    ).toEqual(WALL_CALENDAR_2027.nippes?.map(([start]) => start));
+    ).toEqual(WEBSITE_2027.nippes?.map(([start]) => start));
   });
 
   it.each([2026, 2027, 2028, 2029, 2030])("plans a realistic season %i", (year) => {
     const placed = scheduleSeason(PRESET_BLUEPRINTS, year);
-    // Every rule's date finds a place, 60–70 events, January to November.
+    // Every rule's date finds a place, 65–75 events, January to November.
     const wanted = PRESET_BLUEPRINTS.reduce((sum, p) => sum + p.dates.length, 0);
     expect(placed).toHaveLength(wanted);
-    expect(placed.length).toBeGreaterThanOrEqual(60);
-    expect(placed.length).toBeLessThanOrEqual(70);
+    expect(placed.length).toBeGreaterThanOrEqual(65);
+    expect(placed.length).toBeLessThanOrEqual(75);
     for (const date of placed) {
       expect(date.endsOn.slice(0, 4)).toBe(String(year));
       expect(date.endsOn.slice(5, 7) <= "11").toBe(true);
     }
-    // 1–3 markets per day, most dates start on a Sunday, Thursdays only on holidays or Do–So.
+    // 1–3 markets per day, most dates start on a Sunday (the rest are Fr–So, Sa–So, Do–So weekends and holidays),
+    // a Wednesday only for the five-day Jahrmarkt.
     expect(Math.max(...loadPerDay(placed).values())).toBeLessThanOrEqual(MAX_EVENTS_PER_DAY);
     const weekdays = placed.map((date) => new Date(`${date.startsOn}T00:00:00Z`).getUTCDay());
-    expect(weekdays.filter((day) => day === 0).length / placed.length).toBeGreaterThan(0.75);
-    expect(weekdays.every((day) => [0, 4, 5, 6].includes(day))).toBe(true);
-    // The same market and the same place never twice on one day.
-    const venueOf = new Map(PRESET_BLUEPRINTS.map((p) => [p.key, p.venueKey]));
-    const seen = new Set<string>();
+    expect(weekdays.filter((day) => day === 0).length / placed.length).toBeGreaterThan(0.65);
+    expect(weekdays.every((day) => [0, 4, 5, 6].includes(day))).toBe(
+      placed.every((date) => date.presetKey !== "jahrmarkt-kornelimuenster"),
+    );
+    // The same place never twice on one day, except markets held together (sharesPlaceWith).
+    const blueprintOf = new Map(PRESET_BLUEPRINTS.map((p) => [p.key, p]));
+    const seen = new Map<string, string>();
     for (const date of placed)
       for (const day of eventDays(date)) {
-        const key = `${venueOf.get(date.presetKey)}|${day}`;
-        expect(seen.has(key), key).toBe(false);
-        seen.add(key);
+        const blueprint = blueprintOf.get(date.presetKey);
+        const key = `${blueprint?.venueKey}|${day}`;
+        const other = seen.get(key);
+        if (other !== undefined) expect(blueprint?.sharesPlaceWith, key).toContain(other);
+        seen.set(key, date.presetKey);
       }
   });
 
   it("keeps markets off Whit Sunday, Volkstrauertag and Totensonntag unless the holiday is the point", () => {
     // 2026: Whit Sunday 24 May, Volkstrauertag 15 Nov, Totensonntag 22 Nov; 2027: 16 May, 14 Nov, 21 Nov.
     const blocked = ["2026-05-24", "2026-11-15", "2026-11-22", "2027-11-14", "2027-11-21"];
-    const holidayMarkets = new Set(["altstadt", "rodenkirchen-hauptstrasse"]);
+    const holidayMarkets = new Set(["altstadt"]);
     for (const year of [2026, 2027])
       for (const date of scheduleSeason(PRESET_BLUEPRINTS, year))
         if (!holidayMarkets.has(date.presetKey))
@@ -878,9 +922,42 @@ describe("templates and subtasks (ADR 0021)", () => {
       expect(added.length).toBeGreaterThan(0);
       for (const item of added) {
         if (client) expect(item.description ?? "").not.toMatch(/^Annahme/);
-        else expect(item.description).toBe("Annahme – vom Team noch nicht bestätigt");
+        else expect(item.description).toMatch(/^Annahme – vom Team noch nicht bestätigt/);
       }
     }
+  });
+
+  it("adjusts the assumed lists of markets without a sheet to the website (research 14)", () => {
+    const keysOf = (presetKey: string) => itemsOf(presetKey).map((i) => i.stableKey);
+    // Private ground with free parking: no PVBT; the website rents out Leihstände.
+    for (const key of ["stadion", "stadion-p6", "suedbruecke"]) {
+      expect(keysOf(key), key).not.toContain("pvbt_werbung_aufhaengen");
+      expect(keysOf(key), key).toContain("leihstaende_aufbauen");
+    }
+    const leihstand = itemsOf("stadion").find((i) => i.stableKey === "leihstaende_aufbauen");
+    expect(leihstand?.description).toMatch(/\(Website: /);
+    // The Bauernmarkt has no Leihstände; the Jahrmarkt sends a Schaustellerliste; towns outside Köln need transport.
+    expect(keysOf("kerpen-bauernmarkt")).not.toContain("leihstaende_aufbauen");
+    expect(keysOf("jahrmarkt-kornelimuenster")).toContain("schaustellerliste");
+    expect(keysOf("antik-bonn")).toContain("material_transport");
+    expect(keysOf("kerpen-troedelmarkt")).toContain("bewerbungen_pruefen");
+    const presetKeys = new Set(data.eventPresets.map((p) => p.key));
+    for (const key of WEBSITE_ASSUMPTION_KEYS) expect(presetKeys.has(key), key).toBe(true);
+  });
+
+  it("times the market-day lines by the market's Zeitplan", () => {
+    // Nippes: the team marks out from 08:00, vendors drive in at 09:30 and are in by 10:30, teardown until 19:00.
+    const nippes = new Map(itemsOf("nippes").map((i) => [i.stableKey, i.dueTime]));
+    expect(nippes.get("einzeichnen")).toBe("08:00");
+    expect(nippes.get("einweisen")).toBe("09:30");
+    expect(nippes.get("verkehr_regeln")).toBe("09:30");
+    expect(nippes.get("nachkassieren")).toBe("10:30");
+    expect(nippes.get("tageswache_ordner")).toBe("10:30");
+    expect(nippes.get("reinigung")).toBe("19:00");
+    // Altstadt: vehicles from 05:30 on the first day; cleaning after the last day's teardown.
+    const altstadt = new Map(itemsOf("altstadt").map((i) => [i.stableKey, i.dueTime]));
+    expect(altstadt.get("einweisen")).toBe("05:30");
+    expect(altstadt.get("reinigung")).toBe("22:00");
   });
 
   it("puts market-day lines in the live phase, on a market day", () => {
@@ -1064,10 +1141,10 @@ describe("permits per market (research 13 §4)", () => {
     expect(new Set(keys).size).toBe(keys.length);
     for (const permit of seasonal)
       expect(permit.title).toBe(requirementById.get(permit.requirementId)?.title);
-    // Rodenkirchen hosts three markets: they share one Festsetzung per season
-    const rodenkirchen = data.eventPresets.filter((p) => p.key.startsWith("rodenkirchen-"));
-    expect(rodenkirchen).toHaveLength(3);
-    const ids = rodenkirchen.map((preset) =>
+    // Kerpen hosts four markets: they share one Festsetzung per season
+    const kerpen = data.eventPresets.filter((p) => p.key.startsWith("kerpen-"));
+    expect(kerpen).toHaveLength(4);
+    const ids = kerpen.map((preset) =>
       permitsOf(preset.key, "market_fixing")
         .map((p) => p.id)
         .sort(),
@@ -1154,9 +1231,11 @@ describe("permits per market (research 13 §4)", () => {
     // Hoffnungsthal's Schaustellerliste and the festivals' GEMA find their per-date permits
     for (const [key, presetKey] of [
       ["schaustellerliste", "hoffnungsthal"],
-      ["gema_anmelden", "rodenkirchen-hauptstrasse"],
-      ["gema_anmelden", "rudolfplatz"],
+      ["gema_anmelden", "kerpen-stadtfest"],
+      ["gema_anmelden", "weintage-stadion"],
       ["gema_anmelden", "kerpen-weintage"],
+      ["schaustellerliste", "jahrmarkt-kornelimuenster"],
+      ["gema_anmelden", "jahrmarkt-kornelimuenster"],
     ] as const) {
       const tasks = data.tasks.filter(
         (t) =>

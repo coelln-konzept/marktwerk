@@ -1,3 +1,4 @@
+import { rowsForDay, type ScheduleRow } from "@marktwerk/core";
 import {
   assumedChecklist,
   CLIENT_CHECKLISTS,
@@ -5,6 +6,7 @@ import {
   type ClientMarketKey,
   GRUNDVORLAGE,
   type ItemBlueprint,
+  timeline,
 } from "../dictionaries/checklist-items";
 import type { Clock } from "../lib/clock";
 import { addDays, berlinInstant } from "../lib/dates";
@@ -156,6 +158,66 @@ export function clientMarketByPresetKey(
   return result;
 }
 
+/** Times of one market day, read from the market's Zeitplan. */
+interface DayTimes {
+  team: string | null;
+  vendorsIn: string | null;
+  vendorsDone: string | null;
+  opens: string | null;
+  cleared: string | null;
+}
+
+function dayTimes(schedule: readonly ScheduleRow[], dayIndex: number, days: number): DayTimes {
+  const rows = rowsForDay(schedule, dayIndex, days);
+  const pick = (audience: ScheduleRow["audience"], kind: ScheduleRow["kind"]) =>
+    rows.filter((row) => row.audience === audience && row.kind === kind);
+  const vendorSetup = pick("vendors", "setup");
+  const teardown = rows.filter((row) => row.kind === "teardown").map((row) => row.to);
+  return {
+    team: pick("team", "setup")[0]?.from ?? null,
+    vendorsIn: vendorSetup[0]?.from ?? null,
+    vendorsDone: vendorSetup.at(-1)?.to ?? null,
+    opens: pick("visitors", "open")[0]?.from ?? null,
+    cleared: teardown.sort().at(-1) ?? null,
+  };
+}
+
+/**
+ * Which time of the market day a market-day line is due at. The client's sheets give no times; the lines follow
+ * the market's Zeitplan instead (research 14): marking out before the vendors come, briefing and traffic when they
+ * arrive, collecting once their plots are taken, stewards and flyers from opening; cleaning, Leihstände and power come down
+ * after teardown.
+ */
+const DUE_AT: Readonly<Record<string, keyof DayTimes>> = {
+  einzeichnen: "team",
+  einweisen: "vendorsIn",
+  verkehr_regeln: "vendorsIn",
+  nachkassieren: "vendorsDone",
+  tageswache_ordner: "opens",
+  flyer_verteilen: "opens",
+  pvbt_werbung_abhaengen: "cleared",
+  reinigung: "cleared",
+  leihstaende_abbauen: "cleared",
+  strom_wasser_abbauen: "cleared",
+};
+
+/** A market's template items with the due times of their market-day lines taken from its Zeitplan. */
+export function alignToSchedule(
+  items: readonly ItemBlueprint[],
+  schedule: readonly ScheduleRow[],
+  durationDays: number,
+): ItemBlueprint[] {
+  const first = dayTimes(schedule, 0, durationDays);
+  const last = dayTimes(schedule, durationDays - 1, durationDays);
+  const aligned = items.map((blueprint) => {
+    if (blueprint.phase !== "live") return blueprint;
+    const field = DUE_AT[blueprint.key.replace(/_letzter_tag$/, "")];
+    const time = field && (blueprint.anchorKey === "teardownDay" ? last : first)[field];
+    return time ? { ...blueprint, dueTime: time } : blueprint;
+  });
+  return timeline(aligned);
+}
+
 export interface MarketTemplates {
   templates: ChecklistTemplate[];
   templateIdByPresetId: Map<string, string>;
@@ -193,7 +255,11 @@ export function buildMarketTemplates(
         ownerPresetId: preset.id,
         source,
       },
-      client ? CLIENT_CHECKLISTS[client] : assumedChecklist(typeKey),
+      alignToSchedule(
+        client ? CLIENT_CHECKLISTS[client] : assumedChecklist(typeKey, preset.key),
+        preset.schedule,
+        preset.durationDays,
+      ),
     );
     templates.push(created);
     templateIdByPresetId.set(preset.id, created.id);

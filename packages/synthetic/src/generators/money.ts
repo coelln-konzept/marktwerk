@@ -533,7 +533,7 @@ export function buildPayablesAndInstallments(
     });
   }
 
-  // Toilet framework contracts (one per venue and season; Hoffnungsthal uses the school's toilets). The Südstadt's
+  // Toilet framework contracts (one per venue and season; Hoffnungsthal uses the school's toilets). The Südbrücke's
   // current invoice is overdue (a deliberate example), Rudolfplatz's falls due within the next two weeks.
   ctx.venues.forEach((venue, index) => {
     const venueKey = ctx.venueBlueprintByName.get(venue.name)?.key;
@@ -541,7 +541,7 @@ export function buildPayablesAndInstallments(
     for (const season of seasons) {
       const current = season === currentSeason;
       const schedule: Schedule[] =
-        current && venueKey === "suedstadt"
+        current && venueKey === "suedbruecke"
           ? [{ dueOn: addDays(today, -12), share: 100, paid: "open" }]
           : current && venueKey === "rudolfplatz"
             ? [{ dueOn: addDays(today, 6), share: 100 }]
