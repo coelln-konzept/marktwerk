@@ -193,6 +193,7 @@
 | 2026-12-08 (product owner) | Adopting the simplified version: archived permits | **Archiv › Alte Genehmigungen lists archived permits too**, and their drawer offers "Wiederherstellen" |
 | 2026-12-08 (product owner) | Adopting the simplified version: Kanban leftovers in the schema | **Dropped in a migration** (board columns/sort, permit task sources, notification recipient leftovers) |
 | 2026-12-09 (product owner) | The simplified UX (the :3007 version) becomes main | **Adopted as is** (#156, on top of #155): always-open Stammdaten group, no desktop back arrow, no "Mangel melden" in + Neu, flat event tabs (Verlauf a tab, Notizen on the Überblick), task status via Erledigt/Wartet only, no nesting menu in the Checkliste, Markt planen straight to the dates, Märkte & Vorlagen split view, Ebenen not remembered, Archiv opens on Dokumente, zones and Aussteller hidden with the booking module, permits out of the Übersicht due list (own panel). |
+| 2026-12-09 (product owner) | Audit pass on the simplified version (`feat/audit-pass`) | **Finished and kept**, except: **no search on /genehmigungen** (not needed; sort and status chips stay). The flat event tabs stay (Notizen reached from the Überblick's notes panel). |
 
 ## Open: product owner
 1. **Backup copy target:** what is the company's own server (NAS model, reachable from the internet/VPN?), for the

@@ -32,6 +32,11 @@
 - Feature components live next to their route or in `src/components/<feature>/`.
 - Status colours: use the `status-ok / status-warn / status-critical / status-info` theme tokens.
 - Dense, keyboard-friendly back office. Field screens: min 48 px touch targets, high contrast.
+- Sticky headers (table `THead`, Kalender weekdays, Checkliste phases) stick at `top-[var(--sticky-top,0px)]`.
+  `<main>` sets `--sticky-top` to the top bar's height; drawers, Vorschau and sideways scrollers reset it to 0.
+  Wrap tables in `overflow-clip`, never `overflow-hidden`: that makes the wrapper a scroll container and pins the
+  header 56 px down over the first row. A table wider than the page takes `<Table scrollX>` (its header then
+  stays at the top of the table instead of sticking).
 
 ## Testing
 - `packages/core`: unit tests for every rule (Vitest). Test DST and edge dates for anything date-related.
