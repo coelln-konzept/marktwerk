@@ -256,6 +256,8 @@ test('"+ Neu" › Besprechung: name and today, saved with a toast; the dialog cl
   const name = `E2E-Besprechung ${Date.now()}`;
   await dialog.getByLabel("Name", { exact: true }).fill(name);
   await expect(dialog.getByLabel("Datum")).not.toHaveValue("");
+  // No start time: say it is all day (an empty "Von" is no longer saved as all-day silently).
+  await dialog.getByLabel("Ganztägig").check();
   await dialog.getByRole("button", { name: "Anlegen" }).click();
   // The toast names the Besprechung (UX-031), so two in a row stay apart.
   await expect(page.getByText(`Besprechung „${name}“ angelegt`)).toBeVisible();
@@ -292,6 +294,7 @@ test("Besprechung: appears in the Kalender (Monat and Liste) and under Besprechu
   await dialog.getByLabel("Telefon").fill("+49 221 1234567");
   await dialog.getByLabel("E-Mail").fill("e2e.kontakt@example.com");
   await dialog.getByLabel("Als Kontakt speichern").uncheck(); // stays on the Besprechung, no Kontakte entry left over
+  await dialog.getByLabel("Ganztägig").check();
   await dialog.getByRole("button", { name: "Anlegen" }).click();
   await expect(page.getByText(`Besprechung „${name}“ angelegt`)).toBeVisible();
   await expect(dialog).toBeHidden();

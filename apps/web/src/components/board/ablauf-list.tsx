@@ -360,46 +360,49 @@ export function AblaufList({
                   aria-label={label}
                   className="border-border-subtle border-t first:border-t-0"
                 >
-                  <button
-                    type="button"
-                    aria-expanded={!isCollapsed}
-                    onClick={() => togglePhase(phase)}
-                    onDragOver={
-                      draggedParent
-                        ? (e) => {
-                            e.preventDefault();
-                            e.dataTransfer.dropEffect = "move";
-                            if (overTarget?.kind !== "unnest") setOverTarget({ kind: "unnest" });
-                          }
-                        : undefined
-                    }
-                    onDrop={draggedParent ? handleUnnestDrop : undefined}
-                    className={cn(
-                      "sticky top-[var(--sticky-top,0px)] z-[1] m-0 flex min-h-10 w-full cursor-pointer flex-wrap items-baseline gap-x-2 border-border-subtle bg-card px-4 py-2 text-left hover:bg-hover/60",
-                      !isCollapsed && "border-b",
-                      groupIndex === 0 && "rounded-t-xl sm:rounded-none",
-                      phase === "now" && "text-status-critical",
-                    )}
-                  >
-                    <ChevronDown
-                      aria-hidden
+                  {/* A heading per phase (outline, screen readers); the button inside folds it. */}
+                  <h2 className="sticky top-[var(--sticky-top,0px)] z-[1] m-0 font-normal text-[length:inherit]">
+                    <button
+                      type="button"
+                      aria-expanded={!isCollapsed}
+                      onClick={() => togglePhase(phase)}
+                      onDragOver={
+                        draggedParent
+                          ? (e) => {
+                              e.preventDefault();
+                              e.dataTransfer.dropEffect = "move";
+                              if (overTarget?.kind !== "unnest") setOverTarget({ kind: "unnest" });
+                            }
+                          : undefined
+                      }
+                      onDrop={draggedParent ? handleUnnestDrop : undefined}
                       className={cn(
-                        "size-4 self-center text-muted-foreground transition-transform",
-                        isCollapsed && "-rotate-90",
+                        "flex min-h-10 w-full cursor-pointer flex-wrap items-baseline gap-x-2 border-border-subtle bg-card px-4 py-2 text-left hover:bg-hover/60",
+                        !isCollapsed && "border-b",
+                        groupIndex === 0 && "rounded-t-xl sm:rounded-none",
+                        phase === "now" && "text-status-critical",
                       )}
-                    />
-                    <span className="font-semibold text-body">{label}</span>
-                    {rangeOf(phase) && (
-                      <span className="tabular text-muted-foreground text-small">
-                        {rangeOf(phase)}
+                    >
+                      <ChevronDown
+                        aria-hidden
+                        className={cn(
+                          "size-4 self-center text-muted-foreground transition-transform",
+                          isCollapsed && "-rotate-90",
+                        )}
+                      />
+                      <span className="font-semibold text-body">{label}</span>
+                      {rangeOf(phase) && (
+                        <span className="tabular text-muted-foreground text-small">
+                          {rangeOf(phase)}
+                        </span>
+                      )}
+                      <span className="tabular ml-auto text-muted-foreground text-small">
+                        {done(rows) > 0
+                          ? t("countDone", { done: done(rows), count: rows.length })
+                          : t("count", { count: rows.length })}
                       </span>
-                    )}
-                    <span className="tabular ml-auto text-muted-foreground text-small">
-                      {done(rows) > 0
-                        ? t("countDone", { done: done(rows), count: rows.length })
-                        : t("count", { count: rows.length })}
-                    </span>
-                  </button>
+                    </button>
+                  </h2>
                   {!isCollapsed && renderTaskGroup(rows)}
                 </section>
               );

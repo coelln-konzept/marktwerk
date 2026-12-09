@@ -497,7 +497,8 @@ test("Verschieben: a week later, the preview names the new „Antrag bis“ of t
     await page.getByRole("menuitem", { name: "Verschieben" }).click();
     const dialog = page.getByRole("dialog", { name: "Veranstaltung verschieben" });
     const day = dialog.getByLabel("Neuer erster Tag");
-    return { dialog, day, from: await day.inputValue() };
+    // A DateField: German text, committed on blur or Enter.
+    return { dialog, day, from: isoOf(await day.inputValue()) };
   };
 
   const before = await applyBy();
@@ -506,7 +507,8 @@ test("Verschieben: a week later, the preview names the new „Antrag bis“ of t
 
   const first = await openMove();
   try {
-    await first.day.fill(plusWeek(first.from));
+    await first.day.fill(deDate(plusWeek(first.from)));
+    await first.day.blur();
     const moving = first.dialog.locator("[data-permits-moving]");
     await expect(moving).toContainText(
       /„Antrag bis“ (von \d+ Genehmigungen )?verschiebt sich mit:/,
@@ -523,7 +525,8 @@ test("Verschieben: a week later, the preview names the new „Antrag bis“ of t
 
     // Moved again, without undo: the permit's "Antrag bis" follows.
     const again = await openMove();
-    await again.day.fill(plusWeek(first.from));
+    await again.day.fill(deDate(plusWeek(first.from)));
+    await again.day.blur();
     await expect(again.dialog.locator("[data-permits-moving]")).toBeVisible();
     await again.dialog.getByRole("button", { name: "Verschieben", exact: true }).click();
     await expect(page.getByText(/\d+ „Antrag bis“ verschoben/)).toBeVisible();
@@ -532,7 +535,8 @@ test("Verschieben: a week later, the preview names the new „Antrag bis“ of t
     // Back to the seeded day, so later tests see the seed.
     const back = await openMove();
     if (back.from !== first.from) {
-      await back.day.fill(first.from);
+      await back.day.fill(deDate(first.from));
+      await back.day.blur();
       await back.dialog.getByRole("button", { name: "Verschieben", exact: true }).click();
       await expect(page.getByText(/verschoben/).first()).toBeVisible();
     } else await page.keyboard.press("Escape");

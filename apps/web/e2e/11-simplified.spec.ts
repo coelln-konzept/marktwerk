@@ -32,7 +32,7 @@ test("Märkte & Vorlagen: the list picks a market, its three tabs show its detai
     "page",
   );
   const edit = page.getByRole("link", { name: "Vorlage bearbeiten" }).first();
-  await expect(edit).toHaveAttribute("href", /^\/vorlagen\/ablauf\/[0-9a-f-]{36}$/);
+  await expect(edit).toHaveAttribute("href", /^\/vorlagen\/ablauf\/[0-9a-f-]{36}(\?v=\d+)?$/);
 
   // Genehmigungen: the tab keeps the market selected.
   await tabs.getByRole("link", { name: "Genehmigungen" }).click();
