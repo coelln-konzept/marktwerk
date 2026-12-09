@@ -1,13 +1,11 @@
 "use client";
 
-import { Menu } from "@base-ui/react/menu";
 import type { TaskStatusKey } from "@marktwerk/core";
 import { businessDate } from "@marktwerk/core";
 import {
   AlarmClockOff,
   Camera,
   Check,
-  ChevronDown,
   ChevronRight,
   CircleAlert,
   FileX,
@@ -48,7 +46,6 @@ import { isModuleVisible } from "@/lib/modules";
 import {
   formatEstimate,
   REASON_STATUSES,
-  SETTABLE_STATUSES,
   TASK_CATEGORIES,
   TASK_STATUS_UI,
   type TaskCategory,
@@ -605,45 +602,7 @@ function TaskDrawerBody({
             {t("statusToggle.waiting")}
           </button>
         )}
-        {writable ? (
-          <Menu.Root>
-            <Menu.Trigger
-              aria-label={t("statusChange", { status: tStatus(task.status) })}
-              className="inline-flex min-h-8 cursor-pointer items-center gap-1 rounded-lg border border-input bg-card px-2.5 text-small hover:bg-hover focus-visible:outline-2 focus-visible:outline-ring"
-            >
-              <StatusBadge tone={TASK_STATUS_UI[task.status].tone} icon={StatusIcon}>
-                {tStatus(task.status)}
-              </StatusBadge>
-              <ChevronDown aria-hidden className="size-3.5 text-muted-foreground" />
-            </Menu.Trigger>
-            <Menu.Portal>
-              <Menu.Positioner side="bottom" align="start" sideOffset={4} className="z-50">
-                <Menu.Popup className="flex min-w-[200px] flex-col rounded-[10px] border bg-popover p-1 text-popover-foreground shadow-pop outline-hidden">
-                  {SETTABLE_STATUSES.map((st) => {
-                    const StIcon = TASK_STATUS_UI[st].icon;
-                    return (
-                      <Menu.Item
-                        key={st}
-                        disabled={st === task.status}
-                        onClick={() => pickStatus(st)}
-                        className="flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-small outline-hidden data-[disabled]:cursor-default data-[disabled]:opacity-50 data-[highlighted]:bg-hover"
-                      >
-                        <StIcon aria-hidden className="size-4 text-muted-foreground" />
-                        <span>{tStatus(st)}</span>
-                        {(REASON_STATUSES as readonly string[]).includes(st) && (
-                          <span aria-hidden className="text-muted-foreground">
-                            …
-                          </span>
-                        )}
-                        {st === task.status && <Check aria-hidden className="ml-auto size-4" />}
-                      </Menu.Item>
-                    );
-                  })}
-                </Menu.Popup>
-              </Menu.Positioner>
-            </Menu.Portal>
-          </Menu.Root>
-        ) : (
+        {!writable && (
           <span className="inline-flex items-center gap-1.5 text-muted-foreground text-small">
             {t("statusLabel")}:
             <StatusBadge tone={TASK_STATUS_UI[task.status].tone} icon={StatusIcon}>

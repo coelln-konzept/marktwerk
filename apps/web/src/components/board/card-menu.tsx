@@ -7,10 +7,8 @@ import {
   CalendarSearch,
   Check,
   ChevronRight,
-  CornerLeftUp,
   Ellipsis,
   ExternalLink,
-  ListTree,
   Trash2,
   UserMinus,
 } from "lucide-react";
@@ -48,18 +46,8 @@ export function CardMenu({
   const t = useTranslations("board");
   const tTasks = useTranslations("tasks");
   const router = useRouter();
-  const {
-    staff,
-    canWrite,
-    canAssign,
-    canDelete,
-    actions,
-    askReason,
-    askSnoozeDate,
-    askParent,
-    taskById,
-    today,
-  } = useBoard();
+  const { staff, canWrite, canAssign, canDelete, actions, askReason, askSnoozeDate, today } =
+    useBoard();
   const tSnooze = useTranslations("tasks.snooze");
   // The A and E hints are single keys on the card: not shown while those are off (UX-054).
   const { singleKeys } = useShell();
@@ -219,31 +207,6 @@ export function CardMenu({
                   </Menu.Positioner>
                 </Menu.Portal>
               </Menu.SubmenuRoot>
-            )}
-
-            {canWrite && !finished && (task.parentId || task.subtasksTotal === 0) && (
-              <Menu.Item
-                className={item}
-                onClick={() => {
-                  if (task.parentId) actions.setParent(task, null);
-                  else askParent(task);
-                }}
-              >
-                {task.parentId ? (
-                  <>
-                    <CornerLeftUp aria-hidden className="size-4 text-muted-foreground" />
-                    <span className="truncate">
-                      {t("nest.menuUnnest")}
-                      {taskById(task.parentId)?.title ? ` (${taskById(task.parentId)?.title})` : ""}
-                    </span>
-                  </>
-                ) : (
-                  <>
-                    <ListTree aria-hidden className="size-4 text-muted-foreground" />
-                    {t("nest.menuNest")}
-                  </>
-                )}
-              </Menu.Item>
             )}
 
             {canWrite && (

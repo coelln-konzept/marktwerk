@@ -99,7 +99,6 @@ import {
 import { getCalendarYear, listLegendMarkets } from "@/server/queries/kalender-year";
 import { getMarketShortCodes } from "@/server/queries/market-short-codes";
 import { requirePermission } from "@/server/session";
-import { getUiState } from "@/server/ui-state";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: (await getTranslations("nav"))("calendar") };
@@ -214,40 +213,31 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   // panel says how many entries the layer has whether or not it is on (UX-051: an off layer read "0").
   const appointmentsAllowed = !isYear && available.includes("appointments") && !layers.critical;
   const showAppointments = appointmentsAllowed && layers.deadlines.includes("appointments");
-  const [
-    eventRows,
-    allDeadlines,
-    venues,
-    allAppointments,
-    shortCodes,
-    yearData,
-    markets,
-    layersDefaultOpen,
-  ] = await Promise.all([
-    isYear ? Promise.resolve([]) : listCalendarEvents(actor, { from, to }, layers),
-    isYear
-      ? Promise.resolve([])
-      : listCalendarDeadlines(
-          actor,
-          { from, to },
-          { ...layers, deadlines: available },
-          today,
-          HIDDEN_MODULES,
-          // A permit entry sorts as "Antrag: Genehmigung · Ort", among the other layers' titles.
-          (item) =>
-            item.permitStep
-              ? t(`permitTitle.${item.permitStep}`, {
-                  title: [item.title, item.meta].filter(Boolean).join(" · "),
-                })
-              : item.title,
-        ),
-    listVenueOptions(actor),
-    appointmentsAllowed ? listAppointmentsBetween(from, to) : Promise.resolve([]),
-    getMarketShortCodes(),
-    isYear ? getCalendarYear(actor, year, layers) : Promise.resolve(null),
-    isYear ? Promise.resolve([]) : listLegendMarkets(),
-    getUiState("calendarLayers"),
-  ]);
+  const [eventRows, allDeadlines, venues, allAppointments, shortCodes, yearData, markets] =
+    await Promise.all([
+      isYear ? Promise.resolve([]) : listCalendarEvents(actor, { from, to }, layers),
+      isYear
+        ? Promise.resolve([])
+        : listCalendarDeadlines(
+            actor,
+            { from, to },
+            { ...layers, deadlines: available },
+            today,
+            HIDDEN_MODULES,
+            // A permit entry sorts as "Antrag: Genehmigung · Ort", among the other layers' titles.
+            (item) =>
+              item.permitStep
+                ? t(`permitTitle.${item.permitStep}`, {
+                    title: [item.title, item.meta].filter(Boolean).join(" · "),
+                  })
+                : item.title,
+          ),
+      listVenueOptions(actor),
+      appointmentsAllowed ? listAppointmentsBetween(from, to) : Promise.resolve([]),
+      getMarketShortCodes(),
+      isYear ? getCalendarYear(actor, year, layers) : Promise.resolve(null),
+      isYear ? Promise.resolve([]) : listLegendMarkets(),
+    ]);
   const q = param(sp.q)?.trim() || undefined;
   const queryTokens = q ? tokenize(q) : [];
   const matchesQuery = (...parts: (string | null | undefined)[]) => {
@@ -870,7 +860,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
 
       <LayerPanel
         toolbar={toolbar}
-        defaultOpen={layersDefaultOpen}
+        defaultOpen={false}
         layers={layers}
         counts={counts}
         typeKeys={[...EVENT_TYPE_KEYS]}
