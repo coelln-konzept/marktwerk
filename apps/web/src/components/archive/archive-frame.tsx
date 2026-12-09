@@ -4,18 +4,15 @@ import { Page, PageHeader } from "@/components/shell/page";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
 import { getActor } from "@/server/actor";
 
-/** The tabs. Aktivität has none (simplification blueprint, kept 2026-12-09); its page stays reachable by URL. */
+/** The tabs. Aktivität lives under Einstellungen (2026-12-09). */
 export const ARCHIVE_SECTIONS = ["documents", "events", "permits"] as const;
-export type ArchiveSection = (typeof ARCHIVE_SECTIONS)[number] | "activity";
+export type ArchiveSection = (typeof ARCHIVE_SECTIONS)[number];
 
 /**
  * Who sees a section's tab: the same grant its page checks. Dokumente has no tab check (the page itself shows
  * what each role may read); Aktivität is owner and management only (`audit:read`).
  */
-const SECTION_ALLOWED: Record<
-  (typeof ARCHIVE_SECTIONS)[number],
-  (role: Parameters<typeof can>[0]) => boolean
-> = {
+const SECTION_ALLOWED: Record<ArchiveSection, (role: Parameters<typeof can>[0]) => boolean> = {
   documents: () => true,
   events: (role) => can(role, "event", "read"),
   permits: (role) => can(role, "permit", "read"),
@@ -25,13 +22,12 @@ const SECTION_ALLOWED: Record<
 export const ARCHIVE_PATHS: Record<ArchiveSection, string> = {
   events: "/archiv/veranstaltungen",
   documents: "/archiv/dokumente",
-  activity: "/archiv/aktivitaet",
   permits: "/archiv/genehmigungen",
 };
 
 /**
  * The Archiv (decision 2026-11-03): everything past in one place, one section per URL. Vergangene
- * Veranstaltungen has "Als Vorlage speichern". Aktivität (the company log) has no tab; it is reached by URL.
+ * Veranstaltungen has "Als Vorlage speichern". Aktivität (the company log) is under Einstellungen.
  */
 export async function ArchiveFrame({
   section,

@@ -11,6 +11,7 @@ export const SETTINGS_PATHS = {
   legal: "/einstellungen/rechtliches",
   library: "/einstellungen/bibliothek",
   permits: "/einstellungen/genehmigungen",
+  activity: "/einstellungen/aktivitaet",
 } as const;
 
 /** The tabs of Einstellungen, in order, with the permission their page asks for. */
@@ -19,6 +20,7 @@ const SETTINGS_TABS = [
   { key: "users", resource: "user" },
   { key: "legal", resource: "settings" },
   { key: "permits", resource: "permit" },
+  { key: "activity", resource: "audit" },
 ] as const satisfies readonly { key: keyof typeof SETTINGS_PATHS; resource: Resource }[];
 
 /**

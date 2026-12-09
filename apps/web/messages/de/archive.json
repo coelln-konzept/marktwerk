@@ -6,7 +6,6 @@
       "label": "Archivbereich",
       "events": "Vergangene Veranstaltungen",
       "documents": "Dokumente",
-      "activity": "Aktivität",
       "permits": "Alte Genehmigungen"
     },
     "events": {
@@ -100,7 +99,6 @@
       },
       "system": "System",
       "empty": "Noch keine Änderungen.",
-      "noAccess": "Das Firmenprotokoll sehen Geschäftsführung und Büroleitung.",
       "actions": {
         "task_status": "Aufgabe: Status → {status}",
         "task_undo": "Aufgabe: rückgängig gemacht",
