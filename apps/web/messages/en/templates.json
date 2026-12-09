@@ -217,8 +217,6 @@
         "checkliste": "Checklist (template)",
         "genehmigungen": "Permits"
       },
-      "typeFilter": "Filter by type",
-      "allTypes": "All",
       "filteredCount": "{shown} of {total, plural, one {# market} other {# markets}}",
       "resetFilters": "Clear search and filter",
       "emptySearchHint": "Change the search or the type on the left to see a market again."

@@ -160,8 +160,10 @@ export function LiveSearch({
           onKeyDown?.(event);
         }}
         className={cn(
-          "min-h-(--control-h) w-full rounded-lg border border-input bg-card pr-8 pl-9 placeholder:text-faint-foreground [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
+          "min-h-(--control-h) w-full rounded-lg border border-input bg-card placeholder:text-faint-foreground [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
           className,
+          // Last, so a caller's `px-3` can't put the text under the search icon or the clear button.
+          "pr-8 pl-9",
         )}
       />
       {pending ? (

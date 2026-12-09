@@ -217,8 +217,6 @@
         "checkliste": "Checkliste (Vorlage)",
         "genehmigungen": "Genehmigungen"
       },
-      "typeFilter": "Nach Art filtern",
-      "allTypes": "Alle",
       "filteredCount": "{shown} von {total, plural, one {# Markt} other {# Märkten}}",
       "resetFilters": "Suche und Filter zurücksetzen",
       "emptySearchHint": "Ändere die Suche oder die Art links, um wieder einen Markt zu sehen."

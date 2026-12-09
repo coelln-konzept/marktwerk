@@ -36,7 +36,6 @@ import type { ItemView } from "@/components/templates/types";
 import { VersionBar } from "@/components/templates/version-bar";
 import { buttonVariants } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
-import { FilterChip, FilterChips, FilterGroup } from "@/components/ui/filter-bar";
 import { LiveSearch } from "@/components/ui/live-search";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { Panel, PanelBody, PanelHeading } from "@/components/ui/panel";
@@ -109,8 +108,6 @@ export default async function LibraryPage({
 
   const sp = await searchParams;
   const q = param(sp.q)?.trim().slice(0, 100) || undefined;
-  /** Art filter of the market list (`?art=<event type key>`). */
-  const art = param(sp.art);
   const rawTab = param(sp.tab);
   const activeTab: MarketTab =
     rawTab === "checkliste" || rawTab === "genehmigungen" ? rawTab : "stammdaten";
@@ -134,22 +131,9 @@ export default async function LibraryPage({
 
   const inUse = templates.filter((tpl) => tpl.presets.length > 0);
   const unused = templates.filter((tpl) => tpl.presets.length === 0);
-  // The search first, then the Art: the Art chips count what the search left.
-  const searchedMarkets = filterMarkets(markets, q);
-  const marketTypes = [
-    ...new Map(
-      markets.map((m) => [
-        m.typeKey,
-        { key: m.typeKey, name: locale === "en" ? m.typeNameEn : m.typeNameDe },
-      ]),
-    ).values(),
-  ];
-  const activeArt = marketTypes.some((type) => type.key === art) ? art : undefined;
-  const shownMarkets = activeArt
-    ? searchedMarkets.filter((m) => m.typeKey === activeArt)
-    : searchedMarkets;
-  const filtered = Boolean(q || activeArt);
-  /** Params a new market, Art or search leaves behind (the checklist's version, row, sheets). */
+  const shownMarkets = filterMarkets(markets, q);
+  const filtered = Boolean(q);
+  /** Params a new market or search leaves behind (the checklist's version, row, sheets). */
   const detailReset = {
     vorschau: undefined,
     v: undefined,
@@ -345,7 +329,6 @@ export default async function LibraryPage({
                   hidden: {
                     markt: activeListMarket?.id,
                     tab: activeTab === "stammdaten" ? undefined : activeTab,
-                    art: activeArt,
                   },
                   className: "flex",
                 }}
@@ -355,31 +338,6 @@ export default async function LibraryPage({
                 maxQueryLength={100}
                 resetKeys={Object.keys(detailReset)}
               />
-              {marketTypes.length > 1 && (
-                <FilterGroup label={t("markets.typeFilter")} hideLabel>
-                  <FilterChips variant="toggles" className="gap-1.5">
-                    <FilterChip
-                      variant="toggle"
-                      href={hrefWith(PATH, sp, { ...detailReset, art: undefined })}
-                      active={!activeArt}
-                      count={searchedMarkets.length}
-                    >
-                      {t("markets.allTypes")}
-                    </FilterChip>
-                    {marketTypes.map((type) => (
-                      <FilterChip
-                        key={type.key}
-                        variant="toggle"
-                        href={hrefWith(PATH, sp, { ...detailReset, art: type.key })}
-                        active={activeArt === type.key}
-                        count={searchedMarkets.filter((m) => m.typeKey === type.key).length}
-                      >
-                        {type.name}
-                      </FilterChip>
-                    ))}
-                  </FilterChips>
-                </FilterGroup>
-              )}
               <p className="tabular m-0 text-muted-foreground text-tiny" aria-live="polite">
                 {filtered
                   ? t("markets.filteredCount", {
@@ -398,9 +356,7 @@ export default async function LibraryPage({
                 <SearchX aria-hidden className="mx-auto mb-1.5 size-5" />
                 <p className="m-0">{t("markets.emptySearch")}</p>
                 <Link
-                  href={
-                    hrefWith(PATH, sp, { ...detailReset, q: undefined, art: undefined }) as never
-                  }
+                  href={hrefWith(PATH, sp, { ...detailReset, q: undefined }) as never}
                   className="mt-2 inline-block font-medium text-accent-soft-foreground hover:underline"
                 >
                   {t("markets.resetFilters")}

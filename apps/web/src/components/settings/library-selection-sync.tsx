@@ -4,7 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect } from "react";
 
 /**
- * Einstellungen → Bibliothek: when the search or the Art filter hides the market in `?markt=` (or the legacy
+ * Einstellungen → Bibliothek: when the search hides the market in `?markt=` (or the legacy
  * `?vorschau=`), the page shows the first market that still matches. This writes that one into the URL
  * (`replace`), so the link says what is shown and clearing the search does not jump back to the hidden one.
  */
