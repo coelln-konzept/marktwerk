@@ -17,7 +17,7 @@ import type {
  * ADR 0021, one level), which take the parent's duty role and due date unless the sheet says otherwise. Every
  * market-day line is its own task (phase `live`, on that market day, with its own duty role).
  * Units: months are 30-day steps; hours become a day offset plus a due time (research 13 §1.2).
- * Privacy: authority types (Stadt, DRK, Ortsring) are kept; private firms named in the sheets get fictional names.
+ * Privacy: authority types (Stadt, DRK, Ortsring) are kept; the firms the sheets name keep their real names (decided 2026-12-09); their addresses and numbers are fictional.
  */
 
 /**
@@ -436,7 +436,7 @@ const ALTSTADT = fromMaster({
   add: [
     item({
       key: "elektriker_termin",
-      title: "Termin an den Elektriker (Elektro Wendler) weitergeben",
+      title: "Termin an den Elektriker (Elektro Klein) weitergeben",
       description: "Zeitpunkt steht nicht in der Checkliste; angenommen drei Monate vorher.",
       phase: "pre",
       category: "logistics",
@@ -536,7 +536,7 @@ const HOFFNUNGSTHAL = fromMaster({
       dutyRoleKey: CLIENT_DUTY.traffic,
       estimateMinutes: 30,
       children: [
-        { key: "anfragen", title: "Signalbau Lindner anfragen", estimateMinutes: 15 },
+        { key: "anfragen", title: "Sila Signalbau anfragen", estimateMinutes: 15 },
         { key: "bestaetigung", title: "Auftragsbestätigung anfordern", estimateMinutes: 10 },
       ],
     }),
@@ -592,7 +592,7 @@ const HOFFNUNGSTHAL = fromMaster({
         },
         {
           key: "bannerdatum",
-          title: "Buchstaben fürs Banner-Datum bei Schilder Reuter bestellen (Versalhöhe)",
+          title: "Buchstaben fürs Banner-Datum bei Dobner bestellen (Versalhöhe)",
           estimateMinutes: 20,
         },
       ],

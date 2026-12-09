@@ -296,7 +296,7 @@ export const VENUE_PERMITS: Readonly<Record<string, readonly RequirementSpec[]>>
     {
       ...SPERRUNG,
       notes:
-        "Den Verkehrszeichenplan stellt Signalbau Lindner; Verkehrssicherung ab 09:00 Uhr nach dem Feuerwehreinsatz.",
+        "Den Verkehrszeichenplan stellt Sila Signalbau; Verkehrssicherung ab 09:00 Uhr nach dem Feuerwehreinsatz.",
     },
     {
       permitType: "other",
