@@ -1,17 +1,17 @@
 "use client";
 
 import { businessDate, parseWholeNumber } from "@marktwerk/core";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useId, useState, useTransition } from "react";
 import { createVehicleAction, updateVehicleAction } from "@/app/(app)/firma/actions";
 import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
 import { useShell } from "@/components/shell/shell-context";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { FORM_SECTION, FORM_SECTION_TITLE } from "@/components/ui/form-section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DiscardBar, useBeforeUnload } from "@/components/ui/leave-guard";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
 import { callAction } from "@/lib/call-action";
 import { cn } from "@/lib/utils";
@@ -117,6 +117,23 @@ export function VehicleForm({
   const [insurer, setInsurer] = useState(initial.insurer ?? "");
   const [policy, setPolicy] = useState(initial.policyNumber ?? "");
   const [notes, setNotes] = useState(initial.notes ?? "");
+  const [leaving, setLeaving] = useState(false);
+
+  // Unsaved changes (UX-002): the browser asks on close/reload, "Abbrechen" asks inline.
+  const dirty =
+    name !== initial.name ||
+    plate !== initial.plate ||
+    make !== (initial.make ?? "") ||
+    model !== (initial.model ?? "") ||
+    vin !== (initial.vin ?? "") ||
+    firstRegistration !== (initial.firstRegistrationOn ?? "") ||
+    weight !== (initial.grossWeightKg?.toString() ?? "") ||
+    odometer !== (initial.odometerKm?.toString() ?? "") ||
+    odometerOn !== (initial.odometerRecordedOn ?? "") ||
+    insurer !== (initial.insurer ?? "") ||
+    policy !== (initial.policyNumber ?? "") ||
+    notes !== (initial.notes ?? "");
+  useBeforeUnload(dirty && !pending);
 
   const f = (key: string) => `${uid}-${key}`;
   const { errors, show, clear, invalid } = useFieldErrors(f);
@@ -127,8 +144,14 @@ export function VehicleForm({
     return parseWholeNumber(value) ?? undefined;
   }
 
+  function cancel() {
+    if (dirty) setLeaving(true);
+    else router.push(backHref as never);
+  }
+
   function submit() {
     clear();
+    setLeaving(false);
     // Every wrong field is answered on the spot, at the field (no round trip); the first one gets the focus.
     const today = businessDate();
     const found: Record<string, string> = {};
@@ -387,12 +410,23 @@ export function VehicleForm({
             </div>
           </fieldset>
         </PanelBody>
+        {leaving && (
+          <div className="px-4 pb-3">
+            <DiscardBar
+              message={t("unsaved")}
+              discardLabel={t("discard")}
+              keepLabel={t("keepEditing")}
+              onDiscard={() => router.push(backHref as never)}
+              onKeep={() => setLeaving(false)}
+            />
+          </div>
+        )}
         <PanelFooter className="justify-between">
           <FormErrorSummary errors={errors} />
           <div className="flex items-center gap-2">
-            <Link href={backHref as never} className={buttonVariants({ variant: "outline" })}>
+            <Button variant="outline" onClick={cancel}>
               {t("cancel")}
-            </Link>
+            </Button>
             <Button type="submit" variant="default" aria-busy={pending} disabled={pending}>
               {tf(editing ? "save" : "create")}
             </Button>

@@ -9,17 +9,17 @@ import {
   parseWholeNumber,
 } from "@marktwerk/core";
 import { CalendarX2 } from "lucide-react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState, useTransition } from "react";
 import { createObligationAction, updateObligationAction } from "@/app/(app)/firma/actions";
 import { TEXTAREA_CLASS } from "@/components/event-detail/textarea-class";
 import { useShell } from "@/components/shell/shell-context";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { FORM_SECTION, FORM_SECTION_TITLE } from "@/components/ui/form-section";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DiscardBar, useBeforeUnload } from "@/components/ui/leave-guard";
 import { SELECT_CLASS } from "@/components/ui/native-select";
 import { Panel, PanelBody, PanelFooter } from "@/components/ui/panel";
 import { callAction } from "@/lib/call-action";
@@ -134,6 +134,32 @@ export function ObligationForm({
   const [responsible, setResponsible] = useState(initial.responsibleStaffMemberId);
   const [createsPayable, setCreatesPayable] = useState(initial.createsPayable);
   const [notes, setNotes] = useState(initial.notes ?? "");
+  const [leaving, setLeaving] = useState(false);
+
+  // Unsaved changes (UX-002): the browser asks on close/reload, "Abbrechen" asks inline. The baseline is
+  // taken after the first render settled, so a preset applied from the link ("HU/TÜV anlegen") is not a change.
+  const snapshot = JSON.stringify([
+    kind,
+    title,
+    scope,
+    vehicleId,
+    venueId,
+    months,
+    km,
+    dueOn,
+    dueKm,
+    leadDays,
+    responsible,
+    createsPayable,
+    notes,
+  ]);
+  const [settled, setSettled] = useState(false);
+  const [baseline, setBaseline] = useState<string | null>(null);
+  useEffect(() => {
+    if (settled && baseline === null) setBaseline(snapshot);
+  }, [settled, baseline, snapshot]);
+  const dirty = baseline !== null && snapshot !== baseline;
+  useBeforeUnload(dirty && !pending);
 
   const preset = OBLIGATION_PRESETS.find((p) => p.key === presetKey) ?? null;
 
@@ -181,6 +207,7 @@ export function ObligationForm({
   // biome-ignore lint/correctness/useExhaustiveDependencies: deliberately once, with the first state
   useEffect(() => {
     if (initialPreset && !editing) choosePreset(initialPreset);
+    setSettled(true);
   }, []);
 
   function chooseVehicle(id: string) {
@@ -199,8 +226,14 @@ export function ObligationForm({
     return parseWholeNumber(value) ?? undefined;
   }
 
+  function cancel() {
+    if (dirty) setLeaving(true);
+    else router.push(backHref as never);
+  }
+
   function submit() {
     clear();
+    setLeaving(false);
     // Every wrong field is answered on the spot, at the field (no round trip); the first one gets the focus.
     const found: Record<string, string> = {};
     if (title.trim() === "") found.title = errorText("title_required");
@@ -557,12 +590,23 @@ export function ObligationForm({
             </div>
           </fieldset>
         </PanelBody>
+        {leaving && (
+          <div className="px-4 pb-3">
+            <DiscardBar
+              message={t("unsaved")}
+              discardLabel={t("discard")}
+              keepLabel={t("keepEditing")}
+              onDiscard={() => router.push(backHref as never)}
+              onKeep={() => setLeaving(false)}
+            />
+          </div>
+        )}
         <PanelFooter className="justify-between">
           <FormErrorSummary errors={errors} />
           <div className="flex items-center gap-2">
-            <Link href={backHref as never} className={buttonVariants({ variant: "outline" })}>
+            <Button variant="outline" onClick={cancel}>
               {t("cancel")}
-            </Link>
+            </Button>
             <Button type="submit" variant="default" aria-busy={pending} disabled={pending}>
               {tf(editing ? "save" : "create")}
             </Button>

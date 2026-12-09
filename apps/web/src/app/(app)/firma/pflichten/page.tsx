@@ -1,5 +1,11 @@
-import { businessDate, can, OBLIGATION_DISPLAY_ORDER } from "@marktwerk/core";
-import { ClipboardList, Plus, SearchX } from "lucide-react";
+import {
+  businessDate,
+  can,
+  foldIncludes,
+  OBLIGATION_DISPLAY_ORDER,
+  type ObligationDisplayStatus,
+} from "@marktwerk/core";
+import { Archive, ClipboardList, Plus, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -13,14 +19,16 @@ import { Page } from "@/components/shell/page";
 import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { buttonVariants } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
+import { LiveSearch } from "@/components/ui/live-search";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDate } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { hrefWith, param } from "@/lib/url";
 import { getActor } from "@/server/actor";
-import { listObligations } from "@/server/queries/company";
+import { listObligations, type ObligationRow } from "@/server/queries/company";
 import { requirePermission } from "@/server/session";
 
 export async function generateMetadata(): Promise<Metadata> {
@@ -30,6 +38,46 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const PATH = "/firma/pflichten";
 const SCOPES = ["company", "vehicle", "venue"] as const;
+
+/**
+ * The status tabs. Together they cover every status exactly once, so the counts add up to "Alle" and an
+ * obligation never drops out of every tab ("bald fällig" used to be counted under OK but not listed there).
+ */
+const STATUS_TABS = {
+  handlungsbedarf: ["overdue", "due", "missing"],
+  soon: ["soon"],
+  ok: ["ok"],
+} as const satisfies Record<string, readonly ObligationDisplayStatus[]>;
+type StatusTab = keyof typeof STATUS_TABS;
+const isStatusTab = (value: string | undefined): value is StatusTab =>
+  value !== undefined && Object.hasOwn(STATUS_TABS, value);
+
+/** Column sorts (`?sortierung=name|faellig`, `&richtung=ab`); the default is worst status first. */
+const SORTS = ["status", "name", "faellig"] as const;
+type Sort = (typeof SORTS)[number];
+const isSort = (value: string | undefined): value is Sort => SORTS.some((s) => s === value);
+
+const STATUS_RANK = Object.fromEntries(OBLIGATION_DISPLAY_ORDER.map((s, i) => [s, i])) as Record<
+  ObligationDisplayStatus,
+  number
+>;
+
+/** Sorts a copy; obligations without a date stay at the end in both directions. */
+function sortObligations(rows: ObligationRow[], by: Sort, dir: "asc" | "desc"): ObligationRow[] {
+  const sign = dir === "desc" ? -1 : 1;
+  const byTitle = (a: ObligationRow, b: ObligationRow) => a.title.localeCompare(b.title, "de");
+  return [...rows].sort((a, b) => {
+    if (by === "name") return sign * byTitle(a, b);
+    if (by === "faellig") {
+      if (a.nextDueOn === b.nextDueOn) return byTitle(a, b);
+      if (a.nextDueOn === null) return 1;
+      if (b.nextDueOn === null) return -1;
+      return sign * a.nextDueOn.localeCompare(b.nextDueOn);
+    }
+    // The query's order (worst first, then by date) is the ascending one.
+    return sign * (STATUS_RANK[a.status] - STATUS_RANK[b.status]);
+  });
+}
 
 export default async function ObligationsPage({ searchParams }: PageProps<"/firma/pflichten">) {
   await requirePermission("company", "read");
@@ -42,22 +90,40 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
   const canWrite = can(actor.role, "company", "write");
 
   const statusParam = param(sp.status);
-  const status = OBLIGATION_DISPLAY_ORDER.find((s) => s === statusParam);
+  const statusTab = isStatusTab(statusParam) ? statusParam : undefined;
   const scopeParam = param(sp.bereich);
   const scope = SCOPES.find((s) => s === scopeParam);
+  const q = param(sp.q)?.slice(0, 100);
+  // Archived obligations (and those of archived vehicles) stay findable here (`?archiviert=1`).
+  const archived = param(sp.archiviert) === "1";
+  const sortParam = param(sp.sortierung);
+  const sortKey: Sort = isSort(sortParam) ? sortParam : "status";
+  const sortDir: "asc" | "desc" = param(sp.richtung) === "ab" ? "desc" : "asc";
 
-  const all = await listObligations(today);
-  const byScope = scope ? all.filter((o) => o.scope === scope) : all;
-  const needsAction = (o: (typeof all)[number]) =>
-    o.status === "overdue" || o.status === "due" || o.status === "missing";
-  const rows =
-    statusParam === "handlungsbedarf"
-      ? byScope.filter(needsAction)
-      : status
-        ? byScope.filter((o) => o.status === status)
-        : byScope;
-  const needsActionCount = byScope.filter(needsAction).length;
-  const okCount = byScope.filter((o) => o.status === "ok" || o.status === "soon").length;
+  const all = await listObligations(today, { archived });
+  // Scope and search narrow the list; the status tabs count within that.
+  const base = all.filter(
+    (o) =>
+      (!scope || o.scope === scope) &&
+      (!q ||
+        foldIncludes(
+          [o.title, o.vehicleName, o.vehiclePlate, o.venueName, o.responsibleName, o.notes],
+          q,
+        )),
+  );
+  const inTab = (o: ObligationRow, tab: StatusTab) =>
+    (STATUS_TABS[tab] as readonly ObligationDisplayStatus[]).includes(o.status);
+  // The archive has no reminders, so it has no status tabs either.
+  const tab = archived ? undefined : statusTab;
+  const rows = sortObligations(tab ? base.filter((o) => inTab(o, tab)) : base, sortKey, sortDir);
+  const sortBy = (key: Sort) => ({
+    href: hrefWith(PATH, sp, {
+      sortierung: key === "status" ? undefined : key,
+      richtung: key === sortKey && sortDir === "asc" ? "ab" : undefined,
+    }),
+    dir: key === sortKey ? sortDir : null,
+  });
+  const showComplete = canWrite && !archived;
 
   return (
     <Page crumbs={[{ label: t("title") }]}>
@@ -76,52 +142,95 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
         }
       />
 
-      {/* One filter row: status underline tabs (links) and the scope as a select, all in the URL. */}
-      <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b">
+      {/* Search, scope and the archive switch in one GET form (all in the URL); the status tabs below. */}
+      <form method="get" action={PATH} className="flex flex-wrap items-center gap-2">
+        {tab && <input type="hidden" name="status" value={tab} />}
+        {isSort(sortParam) && <input type="hidden" name="sortierung" value={sortParam} />}
+        {sortDir === "desc" && <input type="hidden" name="richtung" value="ab" />}
+        {archived && <input type="hidden" name="archiviert" value="1" />}
+        <label className="sr-only" htmlFor="q">
+          {to("search")}
+        </label>
+        <LiveSearch
+          submitForm
+          id="q"
+          name="q"
+          defaultValue={q}
+          placeholder={to("searchPlaceholder")}
+          maxLength={100}
+          className="w-72 max-sm:w-full"
+        />
+        <label className="sr-only" htmlFor="filter-bereich">
+          {to("filterScope")}
+        </label>
+        <AutoSubmitSelect id="filter-bereich" name="bereich" defaultValue={scope ?? ""}>
+          <option value="">{to("allScopes")}</option>
+          {SCOPES.map((s) => (
+            <option key={s} value={s}>
+              {t(`scopes.${s}`)}
+            </option>
+          ))}
+        </AutoSubmitSelect>
+        <FilterChip
+          variant="toggle"
+          className="sm:ml-auto"
+          active={archived}
+          href={hrefWith(PATH, sp, { archiviert: archived ? undefined : "1", status: undefined })}
+          title={archived ? t("archive.hide") : t("archive.show")}
+        >
+          <Archive aria-hidden className="size-3.5" />
+          {t("archive.chip")}
+        </FilterChip>
+      </form>
+
+      {!archived && (
         <nav
           aria-label={to("filterStatus")}
-          className="flex max-w-full items-center gap-1 overflow-x-auto"
+          className="flex max-w-full items-center gap-1 overflow-x-auto border-b"
         >
           <FilterChip
             href={hrefWith(PATH, sp, { status: undefined })}
-            active={!status && statusParam !== "handlungsbedarf"}
-            count={byScope.length}
+            active={!tab}
+            count={base.length}
           >
-            {to("all")}
+            {to("filters.all")}
           </FilterChip>
           <FilterChip
             href={hrefWith(PATH, sp, { status: "handlungsbedarf" })}
-            active={statusParam === "handlungsbedarf"}
-            count={needsActionCount}
+            active={tab === "handlungsbedarf"}
+            count={base.filter((o) => inTab(o, "handlungsbedarf")).length}
+            title={to("filters.needsActionHint")}
           >
-            {t("status.due")} / {t("status.overdue")}
+            {to("filters.needsAction")}
+          </FilterChip>
+          <FilterChip
+            href={hrefWith(PATH, sp, { status: "soon" })}
+            active={tab === "soon"}
+            count={base.filter((o) => inTab(o, "soon")).length}
+          >
+            {to("filters.soon")}
           </FilterChip>
           <FilterChip
             href={hrefWith(PATH, sp, { status: "ok" })}
-            active={status === "ok"}
-            count={okCount}
+            active={tab === "ok"}
+            count={base.filter((o) => inTab(o, "ok")).length}
           >
-            {t("status.ok")}
+            {to("filters.ok")}
           </FilterChip>
         </nav>
-        <form method="get" action={PATH} className="ml-auto pb-2">
-          {status && <input type="hidden" name="status" value={status} />}
-          <label className="sr-only" htmlFor="filter-bereich">
-            {to("filterScope")}
-          </label>
-          <AutoSubmitSelect id="filter-bereich" name="bereich" defaultValue={scope ?? ""}>
-            <option value="">{to("allScopes")}</option>
-            {SCOPES.map((s) => (
-              <option key={s} value={s}>
-                {t(`scopes.${s}`)}
-              </option>
-            ))}
-          </AutoSubmitSelect>
-        </form>
-      </div>
+      )}
 
       <Panel className="overflow-clip">
-        {all.length === 0 ? (
+        {all.length === 0 && archived ? (
+          <EmptyState icon={Archive} title={to("emptyArchived")}>
+            <Link
+              href={PATH as never}
+              className="inline-flex min-h-8 items-center rounded-lg border border-input bg-card px-3 font-medium hover:bg-hover"
+            >
+              {t("archive.hide")}
+            </Link>
+          </EmptyState>
+        ) : all.length === 0 ? (
           <EmptyState icon={ClipboardList} title={to("empty")} hint={to("emptyHint")}>
             {canWrite && (
               <Link
@@ -136,7 +245,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
         ) : rows.length === 0 ? (
           <EmptyState icon={SearchX} title={to("emptyFiltered")}>
             <Link
-              href={PATH as never}
+              href={(archived ? `${PATH}?archiviert=1` : PATH) as never}
               className="inline-flex min-h-8 items-center rounded-lg border border-input bg-card px-3 font-medium hover:bg-hover"
             >
               {to("resetFilters")}
@@ -152,13 +261,19 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                   className="flex flex-col gap-2 border-border-subtle border-b px-4 py-3 last:border-b-0"
                 >
                   <div>
-                    <ObligationStatusBadge
-                      status={o.status}
-                      dueOn={o.nextDueOn}
-                      today={today}
-                      kmLeft={o.kmLeft}
-                      trigger={o.trigger}
-                    />
+                    {archived ? (
+                      <StatusBadge tone="neutral" icon={Archive}>
+                        {t("archive.badge")}
+                      </StatusBadge>
+                    ) : (
+                      <ObligationStatusBadge
+                        status={o.status}
+                        dueOn={o.nextDueOn}
+                        today={today}
+                        kmLeft={o.kmLeft}
+                        trigger={o.trigger}
+                      />
+                    )}
                   </div>
                   <Link
                     href={`/firma/pflichten/${o.id}` as never}
@@ -194,7 +309,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                       </>
                     )}
                   </dl>
-                  {canWrite && (
+                  {showComplete && (
                     <CompleteButton
                       className="min-h-11 w-full"
                       today={today}
@@ -209,12 +324,12 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                 <caption className="sr-only">{to("caption")}</caption>
                 <THead>
                   <tr>
-                    <TH>{to("cols.status")}</TH>
-                    <TH>{to("cols.title")}</TH>
-                    <TH>{to("cols.due")}</TH>
+                    <TH sort={archived ? undefined : sortBy("status")}>{to("cols.status")}</TH>
+                    <TH sort={sortBy("name")}>{to("cols.title")}</TH>
+                    <TH sort={sortBy("faellig")}>{to("cols.due")}</TH>
                     <TH>{to("cols.lastDone")}</TH>
                     {isModuleVisible("team") && <TH>{to("cols.responsible")}</TH>}
-                    {canWrite && (
+                    {showComplete && (
                       <TH>
                         <span className="sr-only">{to("cols.actions")}</span>
                       </TH>
@@ -225,13 +340,19 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                   {rows.map((o) => (
                     <TR key={o.id}>
                       <TD className="w-px whitespace-nowrap">
-                        <ObligationStatusBadge
-                          status={o.status}
-                          dueOn={o.nextDueOn}
-                          today={today}
-                          kmLeft={o.kmLeft}
-                          trigger={o.trigger}
-                        />
+                        {archived ? (
+                          <StatusBadge tone="neutral" icon={Archive}>
+                            {t("archive.badge")}
+                          </StatusBadge>
+                        ) : (
+                          <ObligationStatusBadge
+                            status={o.status}
+                            dueOn={o.nextDueOn}
+                            today={today}
+                            kmLeft={o.kmLeft}
+                            trigger={o.trigger}
+                          />
+                        )}
                       </TD>
                       {/* The title wraps; where it applies (Bezug) and how often (Intervall) sit under it, so no column can print over another. */}
                       <TD className="min-w-64 max-w-[28rem]">
@@ -269,7 +390,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
                         )}
                       </TD>
                       {isModuleVisible("team") && <TD>{o.responsibleName}</TD>}
-                      {canWrite && (
+                      {showComplete && (
                         <TD className="w-px whitespace-nowrap text-right">
                           <CompleteButton size="sm" today={today} target={completeTargetOf(o)} />
                         </TD>

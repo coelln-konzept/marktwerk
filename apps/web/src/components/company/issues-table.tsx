@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { DocumentList } from "@/components/documents/document-list";
 import { DocumentUpload } from "@/components/documents/upload";
-import { Table, TD, TH, THead, TR } from "@/components/ui/table";
+import { Table, TD, TH, THead, type THSort, TR } from "@/components/ui/table";
 import { formatDate } from "@/lib/format";
 import { getActor } from "@/server/actor";
 import type { IssueRow } from "@/server/queries/company";
@@ -20,10 +20,13 @@ export async function IssuesTable({
   rows,
   canWrite,
   showVehicle = true,
+  sort,
 }: {
   rows: IssueRow[];
   canWrite: boolean;
   showVehicle?: boolean;
+  /** Sortable column headers (the Mängel list); the rows come already sorted. */
+  sort?: { severity?: THSort; vehicle?: THSort; reported?: THSort };
 }) {
   const t = await getTranslations("company");
   const ti = await getTranslations("company.issues");
@@ -111,10 +114,10 @@ export async function IssuesTable({
           <caption className="sr-only">{ti("caption")}</caption>
           <THead>
             <tr>
-              <TH>{ti("cols.severity")}</TH>
-              {showVehicle && <TH>{ti("cols.vehicle")}</TH>}
+              <TH sort={sort?.severity}>{ti("cols.severity")}</TH>
+              {showVehicle && <TH sort={sort?.vehicle}>{ti("cols.vehicle")}</TH>}
               <TH>{ti("cols.issue")}</TH>
-              <TH>{ti("cols.reported")}</TH>
+              <TH sort={sort?.reported}>{ti("cols.reported")}</TH>
               <TH>{ti("cols.status")}</TH>
               {canWrite && (
                 <TH>
