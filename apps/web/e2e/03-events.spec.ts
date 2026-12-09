@@ -497,8 +497,9 @@ test("Verschieben: a week later, the preview names the new „Antrag bis“ of t
     await page.getByRole("menuitem", { name: "Verschieben" }).click();
     const dialog = page.getByRole("dialog", { name: "Veranstaltung verschieben" });
     const day = dialog.getByLabel("Neuer erster Tag");
-    // A DateField: German text, committed on blur or Enter.
-    return { dialog, day, from: isoOf(await day.inputValue()) };
+    // A DateField: German text with the weekday ("So 17.01.2027"), committed on blur or Enter.
+    const shown = (await day.inputValue()).match(/\d{2}\.\d{2}\.\d{4}/)?.[0] ?? "";
+    return { dialog, day, from: isoOf(shown) };
   };
 
   const before = await applyBy();
