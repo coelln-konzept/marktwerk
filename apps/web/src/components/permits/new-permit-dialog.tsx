@@ -2,7 +2,7 @@
 
 import type { PermitCategory, PermitScope } from "@marktwerk/core";
 import { Plus } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { createPermitAction } from "@/app/(app)/genehmigungen/actions";
@@ -35,6 +35,8 @@ export function NewPermitDialog({
   const { showToast } = useShell();
   const errorText = usePermitErrorText();
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const [open, setOpen] = useState(false);
   const [pending, startTransition] = useTransition();
   const [errorCode, setErrorCode] = useState<string | null>(null);
@@ -81,7 +83,10 @@ export function NewPermitDialog({
       setTitle("");
       setApplyBy("");
       setNotes("");
-      router.refresh();
+      // The new permit opens in the drawer right away (decided 2026-12-08).
+      const next = new URLSearchParams(searchParams.toString());
+      next.set("genehmigung", res.data.id);
+      router.push(`${pathname}?${next.toString()}` as never, { scroll: false });
       showToast({ message: t("createdToast") });
     });
   }

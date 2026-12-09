@@ -358,9 +358,11 @@ export async function listPermitsHub(
     if (p.season !== null) allSeasons.add(p.season);
   }
 
-  const seasons = [...allSeasons].sort((a, b) => b - a);
+  // The hub opens on the current season (decided 2026-12-08), which is always offered even while it has no permits.
   const currentYear = Number(today.slice(0, 4));
-  const defaultSeason = seasons.find((s) => s >= currentYear) ?? seasons[0] ?? currentYear;
+  allSeasons.add(currentYear);
+  const seasons = [...allSeasons].sort((a, b) => b - a);
+  const defaultSeason = currentYear;
   const selectedSeason: number | "all" =
     filter.season === "all"
       ? "all"

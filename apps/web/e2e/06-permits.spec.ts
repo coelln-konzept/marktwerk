@@ -10,7 +10,7 @@ import { permitDrawer } from "./helpers";
 test("Logbuch redirects to /genehmigungen and shows Saison-Buchungen + Markt groups", async ({
   page,
 }) => {
-  // All seasons: other tests add dates in later years, and the page opens on the latest one.
+  // All seasons: other tests add dates in later years, and the page opens on the current one.
   const response = await page.goto("/logbuch?saison=alle");
   await expect(page).toHaveURL(/\/genehmigungen\?saison=alle$/);
   expect(response?.status()).toBeLessThan(400);
@@ -63,14 +63,10 @@ test("Event Genehmigungen tab: add a per-event permit, transition it, and archiv
   await dialog.getByLabel("Bezeichnung").fill(title);
   await dialog.getByRole("button", { name: "Anlegen", exact: true }).click();
 
-  // It shows up in the tab's list; its row opens the drawer.
-  await expect(dialog).toBeHidden();
-  await page
-    .getByRole("link", { name: new RegExp(title) })
-    .first()
-    .click();
+  // The new permit opens in the drawer right away, and it shows up in the tab's list.
   await expect(page).toHaveURL(/\/genehmigungen\?genehmigung=/);
   const drawer = permitDrawer(page);
+  await expect(page.locator("main").getByRole("link", { name: new RegExp(title) })).toBeVisible();
   await expect(drawer).toBeVisible();
   await expect(drawer.getByRole("heading", { name: title })).toBeVisible();
 
