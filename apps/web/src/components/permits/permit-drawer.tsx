@@ -78,6 +78,77 @@ export async function PermitDrawer({
           : null;
 
   const copyText = formatPermitDatesForClipboard(permit.title, permit.season, permit.copyGroups);
+  const stateKey = [
+    permit.id,
+    permit.status,
+    permit.appliedAt ?? "",
+    permit.expectedDecisionOn ?? "",
+    permit.grantedAt ?? "",
+    permit.validFrom ?? "",
+    permit.validUntil ?? "",
+    permit.referenceNo ?? "",
+    permit.applyBy ?? "",
+    permit.authorityContactId ?? "",
+    permit.notes ?? "",
+  ].join(":");
+
+  const factItems = [
+    ...(permit.presetName ? [{ label: t("fields.market"), value: permit.presetName }] : []),
+    {
+      label: t("fields.contact"),
+      value: permit.authority ? (
+        <div className="flex flex-col gap-0.5">
+          <span className="font-medium">{permit.authority.name}</span>
+          {permit.authority.contactPerson && (
+            <span className="text-muted-foreground text-tiny">
+              {permit.authority.contactPerson}
+            </span>
+          )}
+          <div className="flex flex-wrap gap-2 text-tiny">
+            {permit.authority.email && (
+              <a href={`mailto:${permit.authority.email}`} className="text-primary hover:underline">
+                {permit.authority.email}
+              </a>
+            )}
+            {permit.authority.phoneE164 && (
+              <a
+                href={`tel:${permit.authority.phoneE164}`}
+                className="text-primary hover:underline"
+              >
+                {permit.authority.phoneE164}
+              </a>
+            )}
+          </div>
+        </div>
+      ) : (
+        none
+      ),
+    },
+    ...(permit.applyBy
+      ? [
+          {
+            label: t("fields.applyBy"),
+            value: <DueBadge dueOn={permit.applyBy} today={today} withDate />,
+          },
+        ]
+      : []),
+    ...(permit.appliedAt
+      ? [{ label: t("fields.appliedAt"), value: dateCell(permit.appliedAt) }]
+      : []),
+    ...(permit.expectedDecisionOn
+      ? [
+          {
+            label: t("fields.expectedDecisionOn"),
+            value: dateCell(permit.expectedDecisionOn),
+          },
+        ]
+      : []),
+    ...(permit.grantedAt
+      ? [{ label: t("fields.grantedAt"), value: dateCell(permit.grantedAt) }]
+      : []),
+    ...(validity ? [{ label: t("fields.validity"), value: validity }] : []),
+    ...(permit.referenceNo ? [{ label: t("fields.referenceNo"), value: permit.referenceNo }] : []),
+  ];
 
   return (
     <DrawerFrame
@@ -95,10 +166,9 @@ export async function PermitDrawer({
         </>
       }
     >
-      {/* Every client island is keyed by the permit: when another permit opens in the drawer, nothing typed or
-          opened for the previous one stays (AU12). */}
+      {/* Every client island is keyed by the permit and its current values so status transitions refresh edit defaults. */}
       <PermitStatusFlow
-        key={permit.id}
+        key={stateKey}
         permitId={permit.id}
         status={permit.status}
         category={permit.category}
@@ -106,6 +176,9 @@ export async function PermitDrawer({
         today={today}
         datesChangedAt={permit.datesChangedAt}
         eventId={permit.eventId}
+        copyText={copyText}
+        authorityEmail={permit.authority?.email}
+        authorityName={permit.authority?.name}
         dates={{
           appliedAt: permit.appliedAt,
           expectedDecisionOn: permit.expectedDecisionOn,
@@ -119,7 +192,7 @@ export async function PermitDrawer({
       <section aria-labelledby="permit-facts-title" className="flex flex-col gap-3">
         {canWrite ? (
           <PermitEditForm
-            key={permit.id}
+            key={stateKey}
             permitId={permit.id}
             scope={permit.scope}
             eventId={permit.eventId}
@@ -142,72 +215,7 @@ export async function PermitDrawer({
               bundleMarketIds: permit.bundleMarketIds,
             }}
           >
-            <Facts
-              items={[
-                ...(permit.presetName
-                  ? [{ label: t("fields.market"), value: permit.presetName }]
-                  : []),
-                {
-                  label: t("fields.contact"),
-                  value: permit.authority ? (
-                    <div className="flex flex-col gap-0.5">
-                      <span className="font-medium">{permit.authority.name}</span>
-                      {permit.authority.contactPerson && (
-                        <span className="text-muted-foreground text-tiny">
-                          {permit.authority.contactPerson}
-                        </span>
-                      )}
-                      <div className="flex flex-wrap gap-2 text-tiny">
-                        {permit.authority.email && (
-                          <a
-                            href={`mailto:${permit.authority.email}`}
-                            className="text-primary hover:underline"
-                          >
-                            {permit.authority.email}
-                          </a>
-                        )}
-                        {permit.authority.phoneE164 && (
-                          <a
-                            href={`tel:${permit.authority.phoneE164}`}
-                            className="text-primary hover:underline"
-                          >
-                            {permit.authority.phoneE164}
-                          </a>
-                        )}
-                      </div>
-                    </div>
-                  ) : (
-                    none
-                  ),
-                },
-                ...(permit.applyBy
-                  ? [
-                      {
-                        label: t("fields.applyBy"),
-                        value: <DueBadge dueOn={permit.applyBy} today={today} withDate />,
-                      },
-                    ]
-                  : []),
-                ...(permit.appliedAt
-                  ? [{ label: t("fields.appliedAt"), value: dateCell(permit.appliedAt) }]
-                  : []),
-                ...(permit.expectedDecisionOn
-                  ? [
-                      {
-                        label: t("fields.expectedDecisionOn"),
-                        value: dateCell(permit.expectedDecisionOn),
-                      },
-                    ]
-                  : []),
-                ...(permit.grantedAt
-                  ? [{ label: t("fields.grantedAt"), value: dateCell(permit.grantedAt) }]
-                  : []),
-                ...(validity ? [{ label: t("fields.validity"), value: validity }] : []),
-                ...(permit.referenceNo
-                  ? [{ label: t("fields.referenceNo"), value: permit.referenceNo }]
-                  : []),
-              ]}
-            />
+            <Facts items={factItems} />
 
             {permit.notes && (
               <p className="m-0 whitespace-pre-wrap rounded-md border bg-surface-2 px-3 py-2 text-small">
@@ -220,31 +228,7 @@ export async function PermitDrawer({
             <h3 id="permit-facts-title" className="m-0 font-semibold text-foreground-2 text-small">
               {t("facts")}
             </h3>
-            <Facts
-              items={[
-                ...(permit.presetName
-                  ? [{ label: t("fields.market"), value: permit.presetName }]
-                  : []),
-                ...(permit.applyBy
-                  ? [
-                      {
-                        label: t("fields.applyBy"),
-                        value: <DueBadge dueOn={permit.applyBy} today={today} withDate />,
-                      },
-                    ]
-                  : []),
-                ...(permit.appliedAt
-                  ? [{ label: t("fields.appliedAt"), value: dateCell(permit.appliedAt) }]
-                  : []),
-                ...(permit.grantedAt
-                  ? [{ label: t("fields.grantedAt"), value: dateCell(permit.grantedAt) }]
-                  : []),
-                ...(validity ? [{ label: t("fields.validity"), value: validity }] : []),
-                ...(permit.referenceNo
-                  ? [{ label: t("fields.referenceNo"), value: permit.referenceNo }]
-                  : []),
-              ]}
-            />
+            <Facts items={factItems} />
             {permit.notes && (
               <p className="m-0 whitespace-pre-wrap rounded-md border bg-surface-2 px-3 py-2 text-small">
                 {permit.notes}
@@ -264,44 +248,52 @@ export async function PermitDrawer({
             <p className="m-0 text-muted-foreground text-small">{t("noCoveredEvents")}</p>
           </>
         ) : permit.coveredEvents.length > 5 ? (
-          <details className="group rounded-md border">
-            <summary className="flex cursor-pointer list-none items-center justify-between gap-2 px-3 py-2 text-small transition-colors hover:bg-hover [&::-webkit-details-marker]:hidden">
-              <span
-                id="permit-events-title"
-                className="inline-flex items-center gap-1.5 font-semibold text-foreground-2"
-              >
-                <ChevronDown
-                  className="size-4 text-muted-foreground transition-transform duration-150 group-open:rotate-180"
-                  aria-hidden
-                />
-                {t("coveredEvents", { count: permit.coveredEvents.length })}
-              </span>
-              {copyText && <CopyDatesButton text={copyText} />}
-            </summary>
-            <ul className="m-0 flex max-h-56 list-none flex-col divide-y overflow-y-auto border-t p-0 text-small">
-              {permit.coveredEvents.map((ev) => (
-                <li key={ev.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
-                  <span className="min-w-0 truncate">
-                    {canOpenEvents ? (
-                      <Link
-                        href={`/veranstaltungen/${ev.id}` as never}
-                        className="font-medium hover:underline"
-                      >
-                        {permit.scope === "season_bundle" ? ev.presetName : ev.name}
-                      </Link>
-                    ) : (
-                      <span>{permit.scope === "season_bundle" ? ev.presetName : ev.name}</span>
-                    )}
+          <div className="rounded-md border">
+            <div className="flex items-center justify-between gap-2 px-3 py-1.5">
+              <details className="group min-w-0 flex-1">
+                <summary className="flex cursor-pointer list-none items-center gap-1.5 py-0.5 text-small transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden">
+                  <ChevronDown
+                    className="size-4 shrink-0 text-muted-foreground transition-transform duration-150 group-open:rotate-180"
+                    aria-hidden
+                  />
+                  <span
+                    id="permit-events-title"
+                    className="truncate font-semibold text-foreground-2"
+                  >
+                    {t("coveredEvents", { count: permit.coveredEvents.length })}
                   </span>
-                  <span className="shrink-0 tabular text-muted-foreground text-tiny">
-                    {ev.startsOn === ev.endsOn
-                      ? formatDate(ev.startsOn, locale)
-                      : `${formatDate(ev.startsOn, locale)} – ${formatDate(ev.endsOn, locale)}`}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </details>
+                </summary>
+                <ul className="-mx-3 mt-2 mb-0 flex max-h-56 list-none flex-col divide-y overflow-y-auto border-t p-0 text-small">
+                  {permit.coveredEvents.map((ev) => (
+                    <li key={ev.id} className="flex items-center justify-between gap-2 px-3 py-1.5">
+                      <span className="min-w-0 truncate">
+                        {canOpenEvents ? (
+                          <Link
+                            href={`/veranstaltungen/${ev.id}` as never}
+                            className="font-medium hover:underline"
+                          >
+                            {permit.scope === "season_bundle" ? ev.presetName : ev.name}
+                          </Link>
+                        ) : (
+                          <span>{permit.scope === "season_bundle" ? ev.presetName : ev.name}</span>
+                        )}
+                      </span>
+                      <span className="shrink-0 tabular text-muted-foreground text-tiny">
+                        {ev.startsOn === ev.endsOn
+                          ? formatDate(ev.startsOn, locale)
+                          : `${formatDate(ev.startsOn, locale)} – ${formatDate(ev.endsOn, locale)}`}
+                      </span>
+                    </li>
+                  ))}
+                </ul>
+              </details>
+              {copyText && (
+                <div className="shrink-0 self-start">
+                  <CopyDatesButton text={copyText} />
+                </div>
+              )}
+            </div>
+          </div>
         ) : (
           <>
             <div className="flex items-center justify-between gap-2">

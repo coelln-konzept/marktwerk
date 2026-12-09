@@ -1,11 +1,13 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
+import { UUID_PATTERN } from "@marktwerk/core/text/uuid";
 import {
   Archive,
   ArrowRight,
   CalendarDays,
   CircleCheck,
+  Clock,
   Contact,
   LoaderCircle,
   MapPin,
@@ -17,7 +19,7 @@ import {
   Wallet,
   Zap,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useEffect, useEffectEvent, useId, useMemo, useRef, useState, useTransition } from "react";
 import { TaskStatusBadge } from "@/components/board/task-bits";
@@ -107,7 +109,46 @@ function HitStatus({ status }: { status: SearchStatus }) {
     case "task":
       return <TaskStatusBadge status={status.key} />;
     case "permit":
-      return <PermitStateBadge status={status.key} />;
+      return <PermitStateBadge status={status.key} category={status.category} />;
+  }
+}
+
+const RECENT_KEY = "mw_recent_pages";
+const RECENT_MAX = 5;
+const EVENT_DETAIL_RE = new RegExp(`^/veranstaltungen/(${UUID_PATTERN})(?:/|$)`, "i");
+const VENUE_DETAIL_RE = new RegExp(`^/orte/(${UUID_PATTERN})(?:/|$)`, "i");
+const TEMPLATE_DETAIL_RE = new RegExp(`^/vorlagen/ablauf/(${UUID_PATTERN})(?:/|$)`, "i");
+
+type RecentPage = { href: string; title: string; kind: "event" | "venue" | "action" };
+
+function readRecentPages(): RecentPage[] {
+  try {
+    const raw = window.localStorage.getItem(RECENT_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter(
+          (x): x is RecentPage =>
+            Boolean(x) &&
+            typeof x.href === "string" &&
+            typeof x.title === "string" &&
+            (x.kind === "event" || x.kind === "venue" || x.kind === "action"),
+        )
+      : [];
+  } catch {
+    return [];
+  }
+}
+
+function recordRecentPage(entry: RecentPage) {
+  try {
+    const next = [entry, ...readRecentPages().filter((r) => r.href !== entry.href)].slice(
+      0,
+      RECENT_MAX,
+    );
+    window.localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+  } catch {
+    // Private browsing or quota full: skip silently.
   }
 }
 
@@ -132,10 +173,13 @@ export function CommandPalette({ actions }: { actions: SearchHit[] }) {
       .filter(Boolean)
       .join(hit.kind === "permit" ? " · " : " › ");
   const router = useRouter();
+  const pathname = usePathname();
+  const searchParams = useSearchParams();
   const { paletteOpen, setPaletteOpen } = useShell();
   const [query, setQuery] = useState("");
   const [answer, setAnswer] = useState<Answer>(NO_ANSWER);
   const [active, setActive] = useState(0);
+  const [recentPages, setRecentPages] = useState<RecentPage[]>([]);
   const [, startTransition] = useTransition();
   const listId = useId();
   // Where focus was before the palette opened; it goes back there on close.
@@ -151,6 +195,37 @@ export function CommandPalette({ actions }: { actions: SearchHit[] }) {
   const settled = !searching || answer.query === trimmed;
   const result = searching ? answer.result : NO_RESULT;
   const failed = searching && answer.failed;
+
+  const marketParam = searchParams.get("markt");
+  useEffect(() => {
+    const eventMatch = EVENT_DETAIL_RE.exec(pathname);
+    const venueMatch = VENUE_DETAIL_RE.exec(pathname);
+    const tplMatch = TEMPLATE_DETAIL_RE.exec(pathname);
+    const target: { href: string; kind: RecentPage["kind"] } | null = eventMatch
+      ? { href: `/veranstaltungen/${eventMatch[1]}`, kind: "event" }
+      : venueMatch
+        ? { href: `/orte/${venueMatch[1]}`, kind: "venue" }
+        : tplMatch
+          ? { href: `/vorlagen/ablauf/${tplMatch[1]}`, kind: "action" }
+          : pathname === "/einstellungen/bibliothek" && marketParam
+            ? { href: `/einstellungen/bibliothek?markt=${marketParam}`, kind: "action" }
+            : null;
+    if (!target) return;
+    const handle = setTimeout(() => {
+      const rawTitle = document.title.replace(/\s·\s*marktwerk$/i, "").trim();
+      if (!rawTitle || /^marktwerk$/i.test(rawTitle) || /nicht gefunden/i.test(rawTitle)) return;
+      const cleanTitle = rawTitle.includes(" · ")
+        ? (rawTitle.split(" · ").at(-1)?.trim() ?? rawTitle)
+        : rawTitle;
+      if (!cleanTitle) return;
+      recordRecentPage({ href: target.href, title: cleanTitle, kind: target.kind });
+    }, 300);
+    return () => clearTimeout(handle);
+  }, [pathname, marketParam]);
+
+  useEffect(() => {
+    if (paletteOpen) setRecentPages(readRecentPages());
+  }, [paletteOpen]);
 
   useEffect(() => {
     function onFocusIn(event: FocusEvent) {
@@ -244,7 +319,18 @@ export function CommandPalette({ actions }: { actions: SearchHit[] }) {
         fallback: f.kind,
       }))
     : [];
-  const options = [...groups.flatMap((g) => g.options), ...fallbackOptions];
+  const recentOptions: Option[] = useMemo(
+    () =>
+      !trimmed
+        ? recentPages.map((r, i) => ({
+            id: `${listId}-recent-${i}`,
+            href: r.href,
+            hit: { kind: r.kind, title: r.title, href: r.href },
+          }))
+        : [],
+    [trimmed, recentPages, listId],
+  );
+  const options = [...recentOptions, ...groups.flatMap((g) => g.options), ...fallbackOptions];
   const current = options[Math.min(active, options.length - 1)];
 
   useEffect(() => {
@@ -403,10 +489,30 @@ export function CommandPalette({ actions }: { actions: SearchHit[] }) {
               // Stale rows (an older query's) stay readable but step back until the current ones arrive.
               className={cn("transition-opacity", !settled && "opacity-55")}
             >
+              {recentOptions.length > 0 && (
+                // biome-ignore lint/a11y/useSemanticElements: option group inside an ARIA listbox
+                <div role="group" aria-label={t("recentGroup")}>
+                  <div className="flex items-center gap-1.5 px-2 pt-3 pb-1 font-semibold text-micro text-muted-foreground uppercase tracking-wider">
+                    <Clock aria-hidden className="size-3" />
+                    {t("recentGroup")}
+                  </div>
+                  {recentOptions.map((option) => (
+                    <OptionRow
+                      key={option.id}
+                      option={option}
+                      label={optionLabel(option)}
+                      subtitle=""
+                      selected={option.id === current?.id}
+                      onHover={() => setActive(options.indexOf(option))}
+                      onPick={() => go(option)}
+                    />
+                  ))}
+                </div>
+              )}
               {groups.map((group) => (
                 // biome-ignore lint/a11y/useSemanticElements: option group inside an ARIA listbox
                 <div key={group.kind} role="group" aria-label={t(`groups.${group.kind}`)}>
-                  <div className="px-2 pt-3 pb-1 font-semibold text-[11px] text-muted-foreground uppercase tracking-wider">
+                  <div className="px-2 pt-3 pb-1 font-semibold text-micro text-muted-foreground uppercase tracking-wider">
                     {t(`groups.${group.kind}`)} ·{" "}
                     {group.total > group.hits.length && !group.showAll
                       ? t("shownOf", { shown: group.hits.length, total: group.total })
@@ -428,7 +534,7 @@ export function CommandPalette({ actions }: { actions: SearchHit[] }) {
               {fallbackOptions.length > 0 && (
                 // biome-ignore lint/a11y/useSemanticElements: option group inside an ARIA listbox
                 <div role="group" aria-label={t("fallbackGroup")}>
-                  <div className="px-2 pt-3 pb-1 font-semibold text-[11px] text-muted-foreground uppercase tracking-wider">
+                  <div className="px-2 pt-3 pb-1 font-semibold text-micro text-muted-foreground uppercase tracking-wider">
                     {t("fallbackGroup")}
                   </div>
                   {fallbackOptions.map((option) => (

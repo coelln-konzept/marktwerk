@@ -421,6 +421,20 @@
     "progressLabel": "Progress: {name}",
     "failedTitle": "{count, plural, one {# file not saved} other {# files not saved}}",
     "dismissErrors": "Close notice",
+    "pending": {
+      "choose": "Choose files",
+      "chosen": "Chosen files",
+      "remove": "Leave out: {name}"
+    },
+    "record": {
+      "title": "Documents",
+      "kind": "Type",
+      "add": "Add document",
+      "emptyVenue": "Nothing filed yet. Site plans, notices and photos of this venue go here.",
+      "emptyVehicle": "Nothing filed yet. Registration papers, insurance policy and purchase contract go here.",
+      "proofs": "Proofs",
+      "addProof": "Proof"
+    },
     "edit": {
       "open": "Edit: {name}",
       "title": "Edit document",

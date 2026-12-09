@@ -16,6 +16,7 @@ import {
   nextTimeNote,
   notification,
   obligation,
+  obligationCompletion,
   payable,
   permit,
   staffMember,
@@ -31,9 +32,11 @@ import {
 import {
   aliasedTable,
   and,
+  asc,
   count,
   desc,
   eq,
+  exists,
   ilike,
   inArray,
   isNotNull,
@@ -58,6 +61,25 @@ import { canReadDocuments, canWriteDocuments } from "./documents";
  */
 
 export type Paged<T> = { rows: T[]; total: number };
+/** A page of a list with the page actually shown (a link past the end shows the last page). */
+export type PagedAt<T> = Paged<T> & { page: number };
+
+/**
+ * One page and the total in one round trip (rows and count side by side). Only a page past the end, from an
+ * old link or a list that shrank, fetches again: the last page.
+ */
+async function pagedRows<T>(
+  rowsAt: (offset: number) => PromiseLike<T[]>,
+  total: PromiseLike<number>,
+  page: number,
+  size: number,
+): Promise<PagedAt<T>> {
+  const asked = Math.max(1, Math.trunc(page) || 1);
+  const [rows, n] = await Promise.all([rowsAt((asked - 1) * size), total]);
+  const last = Math.max(1, Math.ceil(n / size));
+  if (asked <= last) return { rows, total: n, page: asked };
+  return { rows: await rowsAt((last - 1) * size), total: n, page: last };
+}
 
 const like = (q: string) => `%${q.replace(/[%_\\]/g, (c) => `\\${c}`)}%`;
 
@@ -75,6 +97,8 @@ const HIDDEN_LINKS: Partial<Record<DocumentLinkKey, () => boolean>> = {
 
 const taskEvent = aliasedTable(event, "task_event");
 const archivedBy = aliasedTable(staffMember, "archived_by");
+/** The vehicle of a defect a photo hangs on (`vehicle` itself is the document's own vehicle link). */
+const issueVehicle = aliasedTable(vehicle, "issue_vehicle");
 
 /** The event a document belongs to: its own, or that of its task. */
 const ownerEventId = sql`coalesce(${document.eventId}, ${task.eventId})`;
@@ -124,7 +148,11 @@ function withOwners<T extends PgSelect>(query: T): T {
     .leftJoin(eventPreset, sql`${eventPreset.id} = ${ownerPresetId}`)
     .leftJoin(permit, eq(permit.id, document.permitId))
     .leftJoin(venue, eq(venue.id, document.venueId))
-    .leftJoin(vehicle, eq(vehicle.id, document.vehicleId)) as unknown as T;
+    .leftJoin(vehicle, eq(vehicle.id, document.vehicleId))
+    .leftJoin(vehicleIssue, eq(vehicleIssue.id, document.vehicleIssueId))
+    .leftJoin(issueVehicle, eq(issueVehicle.id, vehicleIssue.vehicleId))
+    .leftJoin(obligationCompletion, eq(obligationCompletion.id, document.obligationCompletionId))
+    .leftJoin(obligation, eq(obligation.id, obligationCompletion.obligationId)) as unknown as T;
 }
 
 export type ArchiveDocumentFilters = {
@@ -177,6 +205,10 @@ export async function listArchiveDocuments(
           venue.name,
           vehicle.name,
           vehicle.plate,
+          vehicleIssue.title,
+          issueVehicle.name,
+          issueVehicle.plate,
+          obligation.title,
         ].map((column) => sql`${foldSql(column)} like ${pattern}`),
       ),
     );
@@ -216,6 +248,12 @@ export async function listArchiveDocuments(
           taskTitle: task.title,
           vehicleId: document.vehicleId,
           vehicleName: vehicle.name,
+          issueVehicleId: vehicleIssue.vehicleId,
+          issueVehicleName: issueVehicle.name,
+          issueTitle: vehicleIssue.title,
+          obligationId: obligationCompletion.obligationId,
+          obligationTitle: obligation.title,
+          completionDoneOn: obligationCompletion.doneOn,
         })
         .from(document)
         .leftJoin(staffMember, eq(staffMember.id, document.uploadedByStaffMemberId))
@@ -303,6 +341,14 @@ export type ArchiveDocument = {
   taskTitle: string | null;
   vehicleId: string | null;
   vehicleName: string | null;
+  /** A photo of a vehicle defect: the vehicle's page shows the defect. */
+  issueVehicleId: string | null;
+  issueVehicleName: string | null;
+  issueTitle: string | null;
+  /** A proof of a Pflicht's completion: the Pflicht's page lists it in the history. */
+  obligationId: string | null;
+  obligationTitle: string | null;
+  completionDoneOn: string | null;
 };
 
 // ---------------------------------------------------------------------------------------------
@@ -616,47 +662,134 @@ async function withTargets(rows: ActivityRow[]): Promise<ActivityEntry[]> {
   });
 }
 
+/** The pseudo actor of the activity filter for entries without a person (jobs, imports). */
+export const SYSTEM_ACTOR = "system";
+
+export const ACTIVITY_SORTS = ["wann", "wer"] as const;
+export type ActivitySort = (typeof ACTIVITY_SORTS)[number];
+
+export type ActivityFilters = {
+  area?: ActivityArea;
+  /** Words, each found in who did it, the task, permit or event, or the entry itself (names it carries). */
+  q?: string;
+  /** A user id, or `SYSTEM_ACTOR` for entries without a person. */
+  actorId?: string;
+  /** Calendar days in Berlin ("YYYY-MM-DD"), both included. */
+  from?: string;
+  to?: string;
+  sort?: { by: ActivitySort; dir: "asc" | "desc" };
+  page: number;
+  size: number;
+};
+
+const activityActorName = sql<string | null>`coalesce(${staffMember.displayName}, ${user.name})`;
+/** The text values an entry carries (file names, titles, old and new values), without the JSON keys. */
+const diffStrings = sql`jsonb_path_query_array(${auditLog.diff}, 'strict $.** ? (@.type() == "string")')::text`;
+
+/** Who did it and the task, permit or event an entry is about (search, sort and the list itself). */
+function withActivityJoins<T extends PgSelect>(query: T): T {
+  return query
+    .leftJoin(user, eq(user.id, auditLog.actorId))
+    .leftJoin(staffMember, eq(staffMember.userId, auditLog.actorId))
+    .leftJoin(task, and(eq(auditLog.entityType, "task"), eq(task.id, auditLog.entityId)))
+    .leftJoin(permit, and(eq(auditLog.entityType, "permit"), eq(permit.id, auditLog.entityId)))
+    .leftJoin(
+      event,
+      and(eq(auditLog.entityType, "event"), eq(event.id, auditLog.entityId)),
+    ) as unknown as T;
+}
+
 /**
  * The company-wide activity: every audit entry, newest first, with who did it and what it was about (the
- * record's name and page, see `TARGETS`). Owner and manager only (`audit:read`); `area` narrows to one kind
- * of record.
+ * record's name and page, see `TARGETS`). Owner and manager only (`audit:read`). `area` narrows to one kind
+ * of record, `actorId` to one person, `from`/`to` to Berlin days; `q` searches word by word, umlauts folded.
+ * Sorted by time or by person (then newest first).
  */
 export async function listActivity(
   actor: Actor,
-  filters: { area?: ActivityArea; page: number; size: number },
-): Promise<Paged<ActivityEntry>> {
-  if (!can(actor.role, "audit", "read")) return { rows: [], total: 0 };
-  const condition = filters.area
-    ? inArray(auditLog.entityType, AREA_TYPES[filters.area])
-    : undefined;
-  const [rows, [totals]] = await Promise.all([
-    db
-      .select({
-        id: auditLog.id,
-        at: auditLog.at,
-        action: auditLog.action,
-        entityType: auditLog.entityType,
-        entityId: auditLog.entityId,
-        diff: auditLog.diff,
-        actorName: sql<string | null>`coalesce(${staffMember.displayName}, ${user.name})`,
-        taskTitle: task.title,
-        taskEventId: task.eventId,
-        permitTitle: permit.title,
-        eventName: event.name,
-      })
-      .from(auditLog)
-      .leftJoin(user, eq(user.id, auditLog.actorId))
-      .leftJoin(staffMember, eq(staffMember.userId, auditLog.actorId))
-      .leftJoin(task, and(eq(auditLog.entityType, "task"), eq(task.id, auditLog.entityId)))
-      .leftJoin(permit, and(eq(auditLog.entityType, "permit"), eq(permit.id, auditLog.entityId)))
-      .leftJoin(event, and(eq(auditLog.entityType, "event"), eq(event.id, auditLog.entityId)))
+  filters: ActivityFilters,
+): Promise<PagedAt<ActivityEntry>> {
+  if (!can(actor.role, "audit", "read")) return { rows: [], total: 0, page: 1 };
+  const where: (SQL | undefined)[] = [];
+  if (filters.area) where.push(inArray(auditLog.entityType, AREA_TYPES[filters.area]));
+  if (filters.actorId === SYSTEM_ACTOR) where.push(isNull(auditLog.actorId));
+  else if (filters.actorId) where.push(eq(auditLog.actorId, filters.actorId));
+  // Day bounds as instants, so the index on `at` still applies.
+  if (filters.from)
+    where.push(
+      sql`${auditLog.at} >= (${filters.from}::date)::timestamp at time zone 'Europe/Berlin'`,
+    );
+  if (filters.to)
+    where.push(
+      sql`${auditLog.at} < (${filters.to}::date + 1)::timestamp at time zone 'Europe/Berlin'`,
+    );
+  const words = (filters.q ?? "")
+    .split(/\s+/)
+    .filter((w) => w !== "")
+    .slice(0, 6);
+  for (const word of words) {
+    const pattern = like(foldText(word));
+    where.push(
+      or(
+        ...[activityActorName, task.title, permit.title, event.name, diffStrings].map(
+          (column) => sql`${foldSql(column)} like ${pattern}`,
+        ),
+      ),
+    );
+  }
+  const condition = and(...where);
+  const dir = sql.raw(filters.sort?.dir === "asc" ? "asc" : "desc");
+  const order =
+    filters.sort?.by === "wer"
+      ? [sql`${activityActorName} ${dir} nulls last`, desc(auditLog.at), desc(auditLog.id)]
+      : [sql`${auditLog.at} ${dir}`, sql`${auditLog.id} ${dir}`];
+
+  const result = await pagedRows(
+    (offset) =>
+      withActivityJoins(
+        db
+          .select({
+            id: auditLog.id,
+            at: auditLog.at,
+            action: auditLog.action,
+            entityType: auditLog.entityType,
+            entityId: auditLog.entityId,
+            diff: auditLog.diff,
+            actorName: activityActorName,
+            taskTitle: task.title,
+            taskEventId: task.eventId,
+            permitTitle: permit.title,
+            eventName: event.name,
+          })
+          .from(auditLog)
+          .$dynamic(),
+      )
+        .where(condition)
+        .orderBy(...order)
+        .limit(filters.size)
+        .offset(offset),
+    // The count needs the joins only for a search (they never add rows).
+    (words.length > 0
+      ? withActivityJoins(db.select({ n: count() }).from(auditLog).$dynamic())
+      : db.select({ n: count() }).from(auditLog).$dynamic()
+    )
       .where(condition)
-      .orderBy(desc(auditLog.at), desc(auditLog.id))
-      .limit(filters.size)
-      .offset((filters.page - 1) * filters.size),
-    db.select({ n: count() }).from(auditLog).where(condition),
-  ]);
-  return { rows: await withTargets(rows), total: totals?.n ?? 0 };
+      .then(([r]) => r?.n ?? 0),
+    filters.page,
+    filters.size,
+  );
+  return { ...result, rows: await withTargets(result.rows) };
+}
+
+/** The people in the activity (for its "Wer" filter), A–Z. Owner and manager only. */
+export async function listActivityActors(actor: Actor): Promise<{ id: string; name: string }[]> {
+  if (!can(actor.role, "audit", "read")) return [];
+  const rows = await db
+    .select({ id: user.id, name: sql<string>`coalesce(${staffMember.displayName}, ${user.name})` })
+    .from(user)
+    .leftJoin(staffMember, eq(staffMember.userId, user.id))
+    .where(exists(db.select({ one: sql`1` }).from(auditLog).where(eq(auditLog.actorId, user.id))));
+  return rows.sort((a, b) => a.name.localeCompare(b.name, "de"));
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -675,65 +808,126 @@ export type OldPermit = {
   archived: boolean;
 };
 
+export const OLD_PERMIT_SORTS = ["gueltig", "genehmigung", "markt", "status", "saison"] as const;
+export type OldPermitSort = (typeof OLD_PERMIT_SORTS)[number];
+export const PERMIT_CATEGORIES = ["city", "external"] as const;
+export type PermitCategory = (typeof PERMIT_CATEGORIES)[number];
+
+export type OldPermitFilters = {
+  q?: string;
+  category?: PermitCategory;
+  season?: number;
+  sort?: { by: OldPermitSort; dir: "asc" | "desc" };
+  page: number;
+  size: number;
+};
+
+/** Archived, not needed, or granted and run out (valid until before `today`). */
+const oldPermit = (today: string) =>
+  or(
+    isNotNull(permit.archivedAt),
+    eq(permit.status, "not_required"),
+    and(eq(permit.status, "granted"), lt(permit.validUntil, today)),
+  );
+
+const permitSearch = (q: string | undefined) => {
+  if (!q) return undefined;
+  const pattern = like(q);
+  return or(
+    ilike(permit.title, pattern),
+    ilike(eventPreset.name, pattern),
+    ilike(permit.referenceNo, pattern),
+  );
+};
+
 /**
  * Permits that are history: archived, not needed, or granted and run out (valid until before today).
- * Newest validity first; `q` searches title, market and reference number.
+ * Newest validity first unless sorted by another column; `q` searches title, market and reference number,
+ * `category` and `season` narrow it.
  */
 export async function listOldPermits(
   actor: Actor,
   today: string,
-  filters: { q?: string; page: number; size: number },
-): Promise<Paged<OldPermit>> {
-  if (!can(actor.role, "permit", "read")) return { rows: [], total: 0 };
-  const where: (SQL | undefined)[] = [
-    or(
-      isNotNull(permit.archivedAt),
-      eq(permit.status, "not_required"),
-      and(eq(permit.status, "granted"), lt(permit.validUntil, today)),
-    ),
-  ];
-  if (filters.q) {
-    const pattern = like(filters.q);
-    where.push(
-      or(
-        ilike(permit.title, pattern),
-        ilike(eventPreset.name, pattern),
-        ilike(permit.referenceNo, pattern),
-      ),
-    );
-  }
-  const condition = and(...where);
-  const [rows, [totals]] = await Promise.all([
-    db
-      .select({
-        id: permit.id,
-        title: permit.title,
-        category: permit.category,
-        status: permit.status,
-        season: permit.season,
-        marketName: eventPreset.name,
-        referenceNo: permit.referenceNo,
-        validUntil: permit.validUntil,
-        archived: sql<boolean>`${permit.archivedAt} is not null`,
-      })
-      .from(permit)
-      .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
-      .where(condition)
-      .orderBy(
-        sql`coalesce(${permit.validUntil}, (${permit.archivedAt} at time zone 'Europe/Berlin')::date) desc nulls last`,
-        desc(permit.season),
-        desc(permit.id),
-      )
-      .limit(filters.size)
-      .offset((filters.page - 1) * filters.size),
+  filters: OldPermitFilters,
+): Promise<PagedAt<OldPermit>> {
+  if (!can(actor.role, "permit", "read")) return { rows: [], total: 0, page: 1 };
+  const condition = and(
+    oldPermit(today),
+    permitSearch(filters.q),
+    filters.category ? eq(permit.category, filters.category) : undefined,
+    filters.season ? eq(permit.season, filters.season) : undefined,
+  );
+  const dir = sql.raw(filters.sort?.dir === "asc" ? "asc" : "desc");
+  const validity = sql`coalesce(${permit.validUntil}, (${permit.archivedAt} at time zone 'Europe/Berlin')::date)`;
+  const by = filters.sort?.by ?? "gueltig";
+  const first =
+    by === "genehmigung"
+      ? sql`lower(${permit.title}) ${dir}`
+      : by === "markt"
+        ? sql`lower(${eventPreset.name}) ${dir} nulls last`
+        : by === "status"
+          ? sql`${permit.status} ${dir}`
+          : by === "saison"
+            ? sql`${permit.season} ${dir} nulls last`
+            : sql`${validity} ${dir} nulls last`;
+  return pagedRows(
+    (offset) =>
+      db
+        .select({
+          id: permit.id,
+          title: permit.title,
+          category: permit.category,
+          status: permit.status,
+          season: permit.season,
+          marketName: eventPreset.name,
+          referenceNo: permit.referenceNo,
+          validUntil: permit.validUntil,
+          archived: sql<boolean>`${permit.archivedAt} is not null`,
+        })
+        .from(permit)
+        .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
+        .where(condition)
+        .orderBy(
+          first,
+          sql`${validity} desc nulls last`,
+          desc(permit.season),
+          asc(permit.title),
+          desc(permit.id),
+        )
+        .limit(filters.size)
+        .offset(offset),
     db
       .select({ n: count() })
       .from(permit)
       .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
-      .where(condition),
-  ]);
-  return {
-    rows,
-    total: totals?.n ?? 0,
-  };
+      .where(condition)
+      .then(([r]) => r?.n ?? 0),
+    filters.page,
+    filters.size,
+  );
+}
+
+/**
+ * The choices of the Alte Genehmigungen filters for a search: the seasons with old permits (newest first) and
+ * how many there are per category in the chosen season, so a chip shows what it leads to.
+ */
+export async function oldPermitFacets(
+  actor: Actor,
+  today: string,
+  { q, season }: { q?: string; season?: number },
+): Promise<{ seasons: number[]; categories: Record<PermitCategory, number> }> {
+  const categories: Record<PermitCategory, number> = { city: 0, external: 0 };
+  if (!can(actor.role, "permit", "read")) return { seasons: [], categories };
+  const groups = await db
+    .select({ category: permit.category, season: permit.season, n: count() })
+    .from(permit)
+    .leftJoin(eventPreset, eq(eventPreset.id, permit.presetId))
+    .where(and(oldPermit(today), permitSearch(q)))
+    .groupBy(permit.category, permit.season);
+  const seasons = new Set<number>();
+  for (const g of groups) if (g.season !== null) seasons.add(g.season);
+  // A season without old permits (old link) counts as no season, as the list treats it.
+  const inSeason = season && seasons.has(season) ? season : undefined;
+  for (const g of groups) if (!inSeason || g.season === inSeason) categories[g.category] += g.n;
+  return { seasons: [...seasons].sort((a, b) => b - a), categories };
 }

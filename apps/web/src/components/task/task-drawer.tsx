@@ -43,7 +43,13 @@ import { StatusBadge } from "@/components/ui/status-badge";
 import { callAction } from "@/lib/call-action";
 import { formatDate, formatDateWeekdayDay } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
-import { formatEstimate, REASON_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
+import {
+  formatEstimate,
+  REASON_STATUSES,
+  TASK_CATEGORIES,
+  TASK_STATUS_UI,
+  type TaskCategory,
+} from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 import type { StaffOption, SubtaskRow, TaskDetail } from "@/server/queries/tasks";
 import type { NotifyInput } from "@/server/services/task-edit";
@@ -628,6 +634,18 @@ function TaskDrawerBody({
           </button>
         )}
       </div>
+      {!finished && writable && (
+        <div className="flex items-center gap-2">
+          <Input
+            aria-label={t("completionNote.label")}
+            placeholder={`${t("completionNote.label")} (${t("completionNote.hint")})`}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            maxLength={300}
+            className="h-8 text-small"
+          />
+        </div>
+      )}
       {task.status === "waiting_external" && (
         <p className="text-small text-status-waiting">
           {task.waitingReason
@@ -653,6 +671,7 @@ function TaskDrawerBody({
   return (
     <>
       <Drawer
+        recordKey={task.id}
         badges={
           task.removedFromTemplate && !finished ? (
             <>
@@ -840,13 +859,24 @@ function TaskDrawerBody({
                       key={task.estimateMinutes}
                       placeholder="0"
                       className="w-24"
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          e.currentTarget.blur();
+                        }
+                      }}
                       onBlur={(e) => {
                         const hours =
                           e.target.value.trim() === ""
                             ? 0
                             : Number(e.target.value.replace(",", "."));
                         const minutes = Math.round(hours * 60);
-                        if (!Number.isFinite(minutes) || minutes < 0) return;
+                        if (!Number.isFinite(minutes) || minutes < 0) {
+                          e.currentTarget.value = task.estimateMinutes
+                            ? String(task.estimateMinutes / 60).replace(".", ",")
+                            : "";
+                          return;
+                        }
                         if (minutes !== task.estimateMinutes)
                           save(
                             { estimateMinutes: minutes },
@@ -858,6 +888,38 @@ function TaskDrawerBody({
                   </>
                 ) : (
                   <span className="tabular">{formatEstimate(task.estimateMinutes, locale)}</span>
+                )}
+              </dd>
+            </>
+          )}
+
+          {!task.parent && (
+            <>
+              <dt className="text-muted-foreground text-small">
+                <label htmlFor={`${uid}-cat`}>{t("fields.category")}</label>
+              </dt>
+              <dd className="m-0">
+                {writable ? (
+                  <select
+                    id={`${uid}-cat`}
+                    className={cn(SELECT_CLASS, "max-w-64")}
+                    value={task.category}
+                    disabled={pending}
+                    onChange={(e) => {
+                      const next = e.target.value as TaskCategory;
+                      if (next !== task.category) {
+                        save({ category: next }, { category: task.category });
+                      }
+                    }}
+                  >
+                    {TASK_CATEGORIES.map((c) => (
+                      <option key={c} value={c}>
+                        {t(`categories.${c}`)}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <CategoryTag category={task.category} />
                 )}
               </dd>
             </>

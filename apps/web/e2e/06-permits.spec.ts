@@ -72,13 +72,12 @@ test("Event Genehmigungen tab: add a per-event permit, transition it, and archiv
 
   // Step 1 -> 2: Offen -> Beantragt
   try {
+    // One click applies the step with today's date; "Mit Details …" holds the form.
     await drawer.getByRole("button", { name: "Als beantragt markieren" }).click();
-    await drawer.getByRole("button", { name: "Speichern" }).click();
     await expect(page.getByText(/Status geändert: Beantragt/)).toBeVisible();
 
     // Step 2 -> 3: Beantragt -> Erteilt
     await drawer.getByRole("button", { name: "Als erteilt markieren" }).click();
-    await drawer.getByRole("button", { name: "Speichern" }).click();
     await expect(page.getByText(/Status geändert: Erteilt/)).toBeVisible();
   } finally {
     await drawer.getByRole("button", { name: "Archivieren" }).click();

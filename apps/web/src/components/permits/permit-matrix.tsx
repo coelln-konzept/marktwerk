@@ -1,12 +1,22 @@
 "use client";
 
 import type { PermitStatus } from "@marktwerk/core";
-import { Check, ChevronDown, CircleAlert, Hourglass, RotateCcw, TriangleAlert } from "lucide-react";
+import {
+  Ban,
+  Check,
+  CheckCircle2,
+  ChevronDown,
+  CircleAlert,
+  Hourglass,
+  RotateCcw,
+  TriangleAlert,
+} from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useMemo, useState, useTransition } from "react";
+import { useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
+  batchMarkPermitDatesNotifiedAction,
   batchRestorePermitStatusAction,
   batchSetPermitStatusAction,
 } from "@/app/(app)/genehmigungen/actions";
@@ -26,6 +36,113 @@ type TerminRow = {
   isPast: boolean;
   items: PermitListItem[];
 };
+
+function MatrixCheckbox({
+  id,
+  checked,
+  indeterminate,
+  onChange,
+  ariaLabel,
+  className,
+}: {
+  id?: string;
+  checked: boolean;
+  indeterminate?: boolean;
+  onChange: () => void;
+  ariaLabel: string;
+  className?: string;
+}) {
+  const ref = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (ref.current) ref.current.indeterminate = Boolean(indeterminate && !checked);
+  }, [indeterminate, checked]);
+  return (
+    <input
+      ref={ref}
+      id={id}
+      type="checkbox"
+      checked={checked}
+      onChange={onChange}
+      aria-label={ariaLabel}
+      className={cn("size-3.5 cursor-pointer accent-primary", className)}
+    />
+  );
+}
+
+function PermitCellItem({
+  cell,
+  href,
+  isDrawerOpen,
+  isBatchSelected,
+  canWrite,
+  onToggle,
+  today,
+  locale,
+  tHub,
+}: {
+  cell: PermitListItem;
+  href: string;
+  isDrawerOpen: boolean;
+  isBatchSelected: boolean;
+  canWrite: boolean;
+  onToggle: () => void;
+  today: string;
+  locale: string;
+  tHub: ReturnType<typeof useTranslations<"logbook">>;
+}) {
+  const showUrgentDate =
+    cell.status === "open" && cell.applyBy && (cell.overdue || cell.actionable);
+  return (
+    <div
+      className={cn(
+        "group/cell inline-flex items-center gap-1 rounded-full px-1 py-0.5 transition-colors",
+        isBatchSelected && "bg-selected ring-1 ring-primary/40",
+        isDrawerOpen && "ring-2 ring-primary ring-offset-1 ring-offset-card",
+      )}
+    >
+      {canWrite && (
+        <input
+          type="checkbox"
+          checked={isBatchSelected}
+          onChange={onToggle}
+          aria-label={tHub("batchSelectCell", { title: cell.title })}
+          className={cn(
+            "size-3 cursor-pointer accent-primary transition-opacity",
+            isBatchSelected
+              ? "opacity-100"
+              : "opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 touch:opacity-100",
+          )}
+        />
+      )}
+      <Link
+        href={href as never}
+        scroll={false}
+        className="inline-flex items-center gap-1.5 rounded-full transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-ring"
+      >
+        <PermitStateBadge status={cell.status} category={cell.category} />
+        {cell.datesChangedAt && (
+          <TriangleAlert
+            className="size-3.5 text-status-warn"
+            aria-label={tHub("healthDatesChanged")}
+          />
+        )}
+        {showUrgentDate && cell.applyBy && (
+          <span
+            className={cn(
+              "tabular text-tiny",
+              cell.overdue ? "font-semibold text-status-critical" : "text-muted-foreground",
+            )}
+          >
+            {formatDateShortYear(cell.applyBy, locale, today)}
+          </span>
+        )}
+        {cell.status === "applied" && cell.answerOverdue && (
+          <CircleAlert className="size-3.5 text-status-warn" aria-hidden strokeWidth={2} />
+        )}
+      </Link>
+    </div>
+  );
+}
 
 function MatrixTable({
   rows,
@@ -57,48 +174,54 @@ function MatrixTable({
   const tHub = useTranslations("logbook");
   const allTableIds = rows.flatMap((r) => r.items.map((p) => p.id));
   const allTableSelected = allTableIds.length > 0 && allTableIds.every((id) => selectedIds.has(id));
+  const someTableSelected = allTableIds.some((id) => selectedIds.has(id));
 
   return (
     <div className={cn("overflow-x-auto", muted && "opacity-75")}>
       <table className="w-full border-collapse text-small">
         <thead>
-          <tr className="border-y bg-surface-2/50 text-left text-muted-foreground text-tiny">
+          <tr className="border-y bg-surface-2 text-left text-muted-foreground text-tiny">
             {canWrite && (
-              <th scope="col" className="w-9 py-2 pr-1 pl-4">
-                <input
-                  type="checkbox"
+              <th scope="col" className="sticky left-0 z-[2] w-9 bg-surface-2 py-2 pr-1 pl-4">
+                <MatrixCheckbox
                   checked={allTableSelected}
+                  indeterminate={someTableSelected}
                   onChange={() => onToggleIds(allTableIds)}
-                  aria-label={tHub("matrixSelectAll")}
-                  className="size-3.5 cursor-pointer accent-primary"
+                  ariaLabel={tHub("matrixSelectAll")}
                 />
               </th>
             )}
             <th
               scope="col"
-              className={cn("w-28 whitespace-nowrap py-2 font-medium", canWrite ? "px-2" : "px-4")}
+              className={cn(
+                "sticky z-[2] w-28 whitespace-nowrap border-r bg-surface-2 py-2 font-medium",
+                canWrite ? "left-9 px-2" : "left-0 px-4",
+              )}
             >
               {tHub("matrixDateCol")}
             </th>
-            {columns.map((col) => {
+            {columns.map((col, colIndex) => {
               const colIds = rows
                 .flatMap((r) => r.items)
                 .filter((p) => p.title === col)
                 .map((p) => p.id);
               const allColSelected = colIds.length > 0 && colIds.every((id) => selectedIds.has(id));
+              const someColSelected = colIds.some((id) => selectedIds.has(id));
+              const colInputId = `matrix-col-${muted ? "past" : "up"}-${colIndex}`;
               return (
                 <th key={col} scope="col" className="whitespace-nowrap px-3 py-2 font-medium">
                   {canWrite ? (
                     <label
+                      htmlFor={colInputId}
                       className="inline-flex cursor-pointer items-center gap-1.5 transition-colors hover:text-foreground"
                       title={tHub("matrixSelectCol", { title: col })}
                     >
-                      <input
-                        type="checkbox"
+                      <MatrixCheckbox
+                        id={colInputId}
                         checked={allColSelected}
+                        indeterminate={someColSelected}
                         onChange={() => onToggleIds(colIds)}
-                        aria-label={tHub("matrixSelectCol", { title: col })}
-                        className="size-3.5 cursor-pointer accent-primary"
+                        ariaLabel={tHub("matrixSelectCol", { title: col })}
                       />
                       <span>{col}</span>
                     </label>
@@ -124,6 +247,7 @@ function MatrixTable({
             const otherItems = row.items.filter((p) => !columnSet.has(p.title));
             const rowIds = row.items.map((p) => p.id);
             const allRowSelected = rowIds.length > 0 && rowIds.every((id) => selectedIds.has(id));
+            const someRowSelected = rowIds.some((id) => selectedIds.has(id));
             const dateLabel = row.eventStartsOn
               ? formatDateShortYear(row.eventStartsOn, locale, today)
               : (row.eventName ?? "–");
@@ -132,26 +256,31 @@ function MatrixTable({
               <tr
                 key={row.key}
                 className={cn(
-                  "transition-colors hover:bg-hover/60",
+                  "group/row transition-colors hover:bg-hover/60",
                   allRowSelected && "bg-accent-soft/35",
                 )}
               >
                 {canWrite && (
-                  <td className="w-9 py-2 pr-1 pl-4">
-                    <input
-                      type="checkbox"
+                  <td
+                    className={cn(
+                      "sticky left-0 z-[1] w-9 bg-card py-2 pr-1 pl-4 group-hover/row:bg-hover",
+                      allRowSelected && "bg-accent-soft/35",
+                    )}
+                  >
+                    <MatrixCheckbox
                       checked={allRowSelected}
+                      indeterminate={someRowSelected}
                       onChange={() => onToggleIds(rowIds)}
-                      aria-label={tHub("matrixSelectRow", { date: dateLabel })}
-                      className="size-3.5 cursor-pointer accent-primary"
+                      ariaLabel={tHub("matrixSelectRow", { date: dateLabel })}
                     />
                   </td>
                 )}
                 <th
                   scope="row"
                   className={cn(
-                    "whitespace-nowrap py-2 text-left font-medium text-small",
-                    canWrite ? "px-2" : "px-4",
+                    "sticky z-[1] whitespace-nowrap border-r bg-card py-2 text-left font-medium text-small group-hover/row:bg-hover",
+                    canWrite ? "left-9 px-2" : "left-0 px-4",
+                    allRowSelected && "bg-accent-soft/35",
                   )}
                 >
                   <span className="inline-flex items-center gap-1.5 tabular">
@@ -172,53 +301,37 @@ function MatrixTable({
                 </th>
 
                 {columns.map((col) => {
-                  const cell = row.items.find((p) => p.title === col);
-                  if (!cell) {
+                  const cells = row.items.filter((p) => p.title === col);
+                  if (cells.length === 0) {
                     return (
                       <td key={col} className="whitespace-nowrap px-3 py-2 text-faint-foreground">
                         –
                       </td>
                     );
                   }
-                  const selected = drawerId === cell.id || selectedIds.has(cell.id);
-                  const showUrgentDate =
-                    cell.status === "open" && cell.applyBy && (cell.overdue || cell.actionable);
                   return (
                     <td key={col} className="whitespace-nowrap px-3 py-1.5">
-                      <Link
-                        href={(hrefById[cell.id] ?? "#") as never}
+                      <div
                         className={cn(
-                          "inline-flex items-center gap-1.5 rounded-full transition-opacity hover:opacity-85 focus-visible:outline-2 focus-visible:outline-ring",
-                          selected && "ring-2 ring-primary ring-offset-2 ring-offset-card",
+                          "flex flex-col items-start gap-1",
+                          cells.length === 1 && "contents",
                         )}
                       >
-                        <PermitStateBadge status={cell.status} category={cell.category} />
-                        {cell.datesChangedAt && (
-                          <TriangleAlert
-                            className="size-3.5 text-status-warn"
-                            aria-label={tHub("healthDatesChanged")}
+                        {cells.map((cell) => (
+                          <PermitCellItem
+                            key={cell.id}
+                            cell={cell}
+                            href={hrefById[cell.id] ?? "#"}
+                            isDrawerOpen={drawerId === cell.id}
+                            isBatchSelected={selectedIds.has(cell.id)}
+                            canWrite={canWrite}
+                            onToggle={() => onToggleIds([cell.id])}
+                            today={today}
+                            locale={locale}
+                            tHub={tHub}
                           />
-                        )}
-                        {showUrgentDate && cell.applyBy && (
-                          <span
-                            className={cn(
-                              "tabular text-tiny",
-                              cell.overdue
-                                ? "font-semibold text-status-critical"
-                                : "text-muted-foreground",
-                            )}
-                          >
-                            {formatDateShortYear(cell.applyBy, locale, today)}
-                          </span>
-                        )}
-                        {cell.status === "applied" && cell.answerOverdue && (
-                          <CircleAlert
-                            className="size-3.5 text-status-warn"
-                            aria-hidden
-                            strokeWidth={2}
-                          />
-                        )}
-                      </Link>
+                        ))}
+                      </div>
                     </td>
                   );
                 })}
@@ -230,19 +343,70 @@ function MatrixTable({
                     ) : (
                       <div className="flex flex-wrap items-center gap-1.5">
                         {otherItems.map((item) => {
-                          const selected = drawerId === item.id || selectedIds.has(item.id);
+                          const isDrawerOpen = drawerId === item.id;
+                          const isBatchSelected = selectedIds.has(item.id);
+                          const showUrgentDate =
+                            item.status === "open" &&
+                            item.applyBy &&
+                            (item.overdue || item.actionable);
                           return (
-                            <Link
+                            <div
                               key={item.id}
-                              href={(hrefById[item.id] ?? "#") as never}
                               className={cn(
-                                "inline-flex items-center gap-1.5 rounded-full border bg-card py-0.5 pr-1.5 pl-2.5 text-tiny transition-colors hover:bg-hover",
-                                selected && "ring-2 ring-primary ring-offset-1 ring-offset-card",
+                                "group/cell inline-flex items-center gap-1 rounded-full border bg-card py-0.5 pr-1.5 pl-2 text-tiny transition-colors hover:bg-hover",
+                                isBatchSelected && "bg-selected ring-1 ring-primary/40",
+                                isDrawerOpen &&
+                                  "ring-2 ring-primary ring-offset-1 ring-offset-card",
                               )}
                             >
-                              <span className="max-w-36 truncate font-medium">{item.title}</span>
-                              <PermitStateBadge status={item.status} category={item.category} />
-                            </Link>
+                              {canWrite && (
+                                <input
+                                  type="checkbox"
+                                  checked={isBatchSelected}
+                                  onChange={() => onToggleIds([item.id])}
+                                  aria-label={tHub("batchSelectCell", { title: item.title })}
+                                  className={cn(
+                                    "size-3 cursor-pointer accent-primary transition-opacity",
+                                    isBatchSelected
+                                      ? "opacity-100"
+                                      : "opacity-0 group-hover/cell:opacity-100 focus-visible:opacity-100 touch:opacity-100",
+                                  )}
+                                />
+                              )}
+                              <Link
+                                href={(hrefById[item.id] ?? "#") as never}
+                                scroll={false}
+                                className="inline-flex items-center gap-1.5"
+                              >
+                                <span className="max-w-36 truncate font-medium">{item.title}</span>
+                                <PermitStateBadge status={item.status} category={item.category} />
+                                {item.datesChangedAt && (
+                                  <TriangleAlert
+                                    className="size-3 text-status-warn"
+                                    aria-label={tHub("healthDatesChanged")}
+                                  />
+                                )}
+                                {showUrgentDate && item.applyBy && (
+                                  <span
+                                    className={cn(
+                                      "tabular",
+                                      item.overdue
+                                        ? "font-semibold text-status-critical"
+                                        : "text-muted-foreground",
+                                    )}
+                                  >
+                                    {formatDateShortYear(item.applyBy, locale, today)}
+                                  </span>
+                                )}
+                                {item.status === "applied" && item.answerOverdue && (
+                                  <CircleAlert
+                                    className="size-3 text-status-warn"
+                                    aria-hidden
+                                    strokeWidth={2}
+                                  />
+                                )}
+                              </Link>
+                            </div>
                           );
                         })}
                       </div>
@@ -339,6 +503,9 @@ export function PermitMatrix({
 
   const validPermitIds = new Set(permits.map((p) => p.id));
   const activeSelected = new Set([...selectedIds].filter((id) => validPermitIds.has(id)));
+  const selectedDatesChangedIds = permits
+    .filter((p) => activeSelected.has(p.id) && p.datesChangedAt !== null)
+    .map((p) => p.id);
 
   function toggleIds(ids: string[]) {
     setSelectedIds((prev) => {
@@ -385,6 +552,29 @@ export function PermitMatrix({
     });
   }
 
+  function runBatchNotified() {
+    if (selectedDatesChangedIds.length === 0) return;
+    startTransition(async () => {
+      const res = await callAction(() =>
+        batchMarkPermitDatesNotifiedAction(selectedDatesChangedIds),
+      );
+      if (!res.ok) {
+        showToast({ message: tDrawer("errorGeneric"), tone: "error" });
+        return;
+      }
+      setSelectedIds(new Set());
+      if (res.data.updatedCount === 0) {
+        showToast({ message: tHub("batchNoChangeToast") });
+        return;
+      }
+      router.refresh();
+      showToast({
+        message: tHub("batchNotifiedToast", { count: res.data.updatedCount }),
+        key: "permit-batch:notified",
+      });
+    });
+  }
+
   const upcomingOpen = upcomingRows.reduce(
     (sum, r) => sum + r.items.filter((p) => p.status === "open").length,
     0,
@@ -394,6 +584,12 @@ export function PermitMatrix({
     upcomingRows.every((r) =>
       r.items.every((p) => p.status === "granted" || p.status === "not_required"),
     );
+  const upcomingStatusLabel =
+    upcomingOpen > 0
+      ? tHub("perEventOpenSummary", { count: upcomingOpen })
+      : upcomingAllGranted
+        ? tHub("perEventAllGranted")
+        : null;
   const pastContainsSelected = pastRows.some((r) => r.items.some((p) => p.id === drawerId));
 
   return (
@@ -406,12 +602,7 @@ export function PermitMatrix({
           {upcomingRows.length > 0 && (
             <>
               {tHub("matrixUpcomingSummary", { count: upcomingRows.length })}
-              {" · "}
-              {upcomingOpen > 0
-                ? tHub("perEventOpenSummary", { count: upcomingOpen })
-                : upcomingAllGranted
-                  ? tHub("perEventAllGranted")
-                  : null}
+              {upcomingStatusLabel ? ` · ${upcomingStatusLabel}` : null}
             </>
           )}
         </span>
@@ -427,6 +618,19 @@ export function PermitMatrix({
             {tHub("batchSelected", { count: activeSelected.size })}
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
+            {selectedDatesChangedIds.length > 0 && (
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                disabled={pending}
+                onClick={runBatchNotified}
+                className="gap-1.5 bg-card"
+              >
+                <CheckCircle2 className="size-3.5" aria-hidden />
+                {tHub("batchMarkNotified")}
+              </Button>
+            )}
             <Button
               type="button"
               size="sm"
@@ -459,6 +663,17 @@ export function PermitMatrix({
             >
               <RotateCcw className="size-3.5" aria-hidden />
               {tHub("batchMarkOpen")}
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => runBatchStatus("not_required")}
+              className="gap-1.5 bg-card"
+            >
+              <Ban className="size-3.5" aria-hidden />
+              {tHub("batchMarkNotRequired")}
             </Button>
             <Button
               type="button"

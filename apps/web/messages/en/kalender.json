@@ -5,6 +5,11 @@
     "prev": "Back",
     "next": "Forward",
     "today": "Today",
+    "searchPlaceholder": "Events, venues, deadlines …",
+    "searchLabel": "Search calendar",
+    "yearJump": "Choose year",
+    "newEventShort": "New single event",
+    "addEvent": "Add single event on {date}",
     "listTitle": "{from}–{to}",
     "view": "View",
     "views": {
@@ -56,7 +61,11 @@
       "changedOn": "On: {names}",
       "changedNarrow": "Narrowed: {names}",
       "markets": "Markets",
-      "marketsHint": "Also applies to the year view. Not saved."
+      "marketsHint": "Also applies to the year view. Not saved.",
+      "marketSearchPlaceholder": "Filter markets …",
+      "marketSearchLabel": "Filter markets in layers",
+      "marketsAll": "All",
+      "marketsNone": "None"
     },
     "listCaption": "Events, deadlines and public holidays, {from} to {to}",
     "cols": {
@@ -151,6 +160,7 @@
       "legendItemNoCode": "{name}, {count}",
       "count": "{count, plural, =0 {no dates} one {# date} other {# dates}}",
       "hiddenCount": "{count, plural, one {# market hidden} other {# markets hidden}}",
+      "moreDots": "{count} more",
       "empty": "There are no dates for this selection in this year."
     },
     "rangeClamped": "The calendar covers {min} to {max}. Showing the nearest end.",

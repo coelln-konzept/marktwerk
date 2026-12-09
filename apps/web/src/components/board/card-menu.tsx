@@ -46,18 +46,8 @@ export function CardMenu({
   const t = useTranslations("board");
   const tTasks = useTranslations("tasks");
   const router = useRouter();
-  const {
-    staff,
-    canWrite,
-    canAssign,
-    canDelete,
-    actions,
-    askReason,
-    askSnoozeDate,
-    askParent,
-    taskById,
-    today,
-  } = useBoard();
+  const { staff, canWrite, canAssign, canDelete, actions, askReason, askSnoozeDate, today } =
+    useBoard();
   const tSnooze = useTranslations("tasks.snooze");
   // The A and E hints are single keys on the card: not shown while those are off (UX-054).
   const { singleKeys } = useShell();
@@ -93,10 +83,7 @@ export function CardMenu({
               <Menu.SubmenuRoot>
                 <Menu.SubmenuTrigger className={subTrigger}>
                   {t("menu.assign")}
-                  <span className="flex items-center gap-1">
-                    {singleKeys && <Kbd>A</Kbd>}
-                    <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
-                  </span>
+                  <ChevronRight aria-hidden className="size-4 text-muted-foreground" />
                 </Menu.SubmenuTrigger>
                 <Menu.Portal>
                   <Menu.Positioner sideOffset={4} className="z-50">

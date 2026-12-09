@@ -88,7 +88,17 @@
       },
       "dueKm": "at {km} km",
       "done": "Mark done …",
-      "doneFor": "Mark done: {title}"
+      "doneFor": "Mark done: {title}",
+      "search": "Search obligations",
+      "searchPlaceholder": "Obligation, vehicle, venue, person …",
+      "emptyArchived": "No archived obligations.",
+      "filters": {
+        "all": "All",
+        "needsAction": "Needs action",
+        "needsActionHint": "Overdue, due today or without a due date",
+        "soon": "Due soon",
+        "ok": "OK"
+      }
     },
     "obligation": {
       "back": "All obligations",
@@ -152,7 +162,11 @@
       "previewBoth": "Next due: {date} or at {km} km",
       "previewNone": "No further due date (one-off).",
       "previewNeedsKm": "The next due mileage follows from the odometer reading.",
-      "previewHistory": "Before the last entry: it only goes into the history, the due date stays."
+      "previewHistory": "Before the last entry: it only goes into the history, the due date stays.",
+      "proofs": "Proofs",
+      "proofsHint": "For example an MOT report, invoice or photo. Saved with the entry.",
+      "proofsStored": "{count, plural, one {# proof} other {# proofs}} saved.",
+      "proofsFailed": "{count, plural, one {# proof was} other {# proofs were}} not saved. {list} You can add them in the history of the obligation."
     },
     "form": {
       "newTitle": "Add obligation",
@@ -218,7 +232,13 @@
       "issuesOpen": "{count} open",
       "issuesCritical": "{count} critical",
       "asOf": "as of {date}",
-      "missingCount": "{count} without a due date"
+      "missingCount": "{count} without a due date",
+      "search": "Search vehicles",
+      "searchPlaceholder": "Name, plate, model …",
+      "emptyFiltered": "No vehicles match this search.",
+      "emptyArchived": "No archived vehicles.",
+      "resetFilters": "Reset filters",
+      "nextDue": "next due {date}"
     },
     "vehicle": {
       "back": "All vehicles",
@@ -334,7 +354,13 @@
       "actFor": "{action}: {title}",
       "changed": "“{title}”: {status}.",
       "reverted": "Status reset.",
-      "addPhoto": "Add photo"
+      "addPhoto": "Add photo",
+      "search": "Search defects",
+      "searchPlaceholder": "Defect, vehicle, plate …",
+      "filterVehicle": "Filter by vehicle",
+      "allVehicles": "All vehicles",
+      "filterSeverity": "Filter by severity",
+      "allSeverities": "Any severity"
     },
     "issueDialog": {
       "title": "Report defect",
@@ -346,10 +372,10 @@
       "issueTitle": "Short description",
       "details": "Details",
       "reporter": "Reported by",
-      "photo": "Photo",
-      "photoPlaceholder": "You can attach a photo right after reporting.",
+      "photos": "Photos",
       "save": "Report defect",
       "saved": "Defect reported.",
+      "savedWithPhotos": "Defect reported, {count, plural, one {# photo} other {# photos}} saved.",
       "photoStage": "Issue reported. Attach a photo now if you have one.",
       "photoAdd": "Add photo",
       "done": "Done",
@@ -403,6 +429,15 @@
       "checker_required": "Enter who did the check.",
       "already_done_on": "There is already an entry for this day.",
       "fieldsToCheck": "{count, plural, one {Please check the marked field.} other {Please check the # marked fields.}}"
+    },
+    "unsaved": "Unsaved changes",
+    "discard": "Discard",
+    "keepEditing": "Keep editing",
+    "archive": {
+      "chip": "Archived",
+      "show": "Show archived",
+      "hide": "Show active again",
+      "badge": "archived"
     }
   }
 }

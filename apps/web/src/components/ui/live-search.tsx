@@ -1,7 +1,9 @@
 "use client";
 
+import { LoaderCircle, Search, X } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useRef, useTransition } from "react";
+import { useTranslations } from "next-intl";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { cn } from "@/lib/utils";
 
 /** How long typing pauses before the list follows (UX-038). */
@@ -54,6 +56,7 @@ export function LiveSearch({
   onKeyDown,
   ...props
 }: LiveSearchProps) {
+  const t = useTranslations("search");
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -62,14 +65,21 @@ export function LiveSearch({
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   // `submitForm`: the text the form was last submitted with, so an unchanged search is not sent again.
   const sent = useRef(urlValue.trim());
+  const [hasValue, setHasValue] = useState(urlValue.length > 0);
   const [pending, startTransition] = useTransition();
 
   useEffect(() => {
     sent.current = urlValue.trim();
     // In `submitForm` mode the form's AutoSubmitSelect re-syncs the field.
-    if (submitForm) return;
+    if (submitForm) {
+      setHasValue(urlValue.length > 0);
+      return;
+    }
     const input = ref.current;
-    if (input && document.activeElement !== input) input.value = urlValue;
+    if (input && document.activeElement !== input) {
+      input.value = urlValue;
+      setHasValue(urlValue.length > 0);
+    }
   }, [urlValue, submitForm]);
 
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -96,44 +106,82 @@ export function LiveSearch({
     input.form.requestSubmit();
   }
 
+  function clearField() {
+    clearTimeout(timer.current);
+    const input = ref.current;
+    if (input) {
+      input.value = "";
+      input.focus();
+    }
+    setHasValue(false);
+    if (submitForm && input) {
+      submit(input);
+    } else {
+      apply("");
+    }
+  }
+
   const field = (
-    <input
-      {...props}
-      ref={ref}
-      id={standalone ? name : props.id}
-      type="search"
-      name={name}
-      defaultValue={urlValue}
-      aria-busy={submitForm || standalone ? undefined : pending || undefined}
-      autoComplete="off"
-      onChange={(event) => {
-        const input = event.currentTarget;
-        clearTimeout(timer.current);
-        timer.current = setTimeout(
-          () => (submitForm ? submit(input) : apply(input.value)),
-          DEBOUNCE_MS,
-        );
-      }}
-      onKeyDown={(event) => {
-        if (event.key === "Enter") {
+    <div className={cn("relative inline-flex items-center", standalone && "w-72 max-w-full")}>
+      <Search
+        aria-hidden
+        className="pointer-events-none absolute left-3 size-4 text-muted-foreground"
+      />
+      <input
+        {...props}
+        ref={ref}
+        id={standalone ? name : props.id}
+        type="search"
+        name={name}
+        defaultValue={urlValue}
+        aria-busy={pending || undefined}
+        autoComplete="off"
+        onChange={(event) => {
+          const input = event.currentTarget;
+          setHasValue(input.value.length > 0);
           clearTimeout(timer.current);
-          if (submitForm) {
-            // The form submits itself (client-side, via its AutoSubmitSelect).
-            sent.current = event.currentTarget.value.trim();
-          } else {
-            // A GET form would reload the page; apply the text client-side instead.
-            event.preventDefault();
-            apply(event.currentTarget.value);
+          timer.current = setTimeout(
+            () => (submitForm ? submit(input) : apply(input.value)),
+            DEBOUNCE_MS,
+          );
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            clearTimeout(timer.current);
+            if (submitForm) {
+              // The form submits itself (client-side, via its AutoSubmitSelect).
+              sent.current = event.currentTarget.value.trim();
+            } else {
+              // A GET form would reload the page; apply the text client-side instead.
+              event.preventDefault();
+              apply(event.currentTarget.value);
+            }
           }
-        }
-        onKeyDown?.(event);
-      }}
-      className={cn(
-        "min-h-(--control-h) rounded-lg border border-input bg-card px-3 placeholder:text-faint-foreground",
-        standalone && "w-72 max-w-full",
-        className,
-      )}
-    />
+          onKeyDown?.(event);
+        }}
+        className={cn(
+          "min-h-(--control-h) w-full rounded-lg border border-input bg-card placeholder:text-faint-foreground [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-decoration]:hidden",
+          className,
+          // Last, so a caller's `px-3` can't put the text under the search icon or the clear button.
+          "pr-8 pl-9",
+        )}
+      />
+      {pending ? (
+        <LoaderCircle
+          aria-hidden
+          className="pointer-events-none absolute right-2.5 size-4 text-muted-foreground motion-safe:animate-spin"
+        />
+      ) : hasValue ? (
+        <button
+          type="button"
+          onClick={clearField}
+          aria-label={t("clear")}
+          className="absolute right-1.5 grid size-6 cursor-pointer place-items-center rounded text-muted-foreground hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+        >
+          <X aria-hidden className="size-3.5" />
+        </button>
+      ) : null}
+    </div>
   );
 
   if (!standalone) return field;

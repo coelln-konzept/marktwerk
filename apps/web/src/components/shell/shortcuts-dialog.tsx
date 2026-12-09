@@ -31,13 +31,21 @@ const GROUPS = [
       { keys: ["J", "K", "↑", "↓"], what: "move" },
       { keys: ["Space"], what: "peek" },
       { keys: ["Enter"], what: "open" },
+      { keys: ["/"], what: "filterFocus" },
     ],
+  },
+  {
+    id: "board",
+    rows: [{ keys: ["A"], what: "taskMenu" }],
   },
   {
     id: "calendar",
     rows: [
       { keys: ["T"], what: "today" },
       { keys: ["M"], what: "month" },
+      { keys: ["L"], what: "list" },
+      { keys: ["J"], what: "year" },
+      { keys: ["←", "→"], what: "period" },
     ],
   },
 ] as const;
@@ -80,7 +88,10 @@ export function ShortcutsDialog() {
     };
   }, []);
 
-  const mac = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.platform);
+  const [mac, setMac] = useState(false);
+  useEffect(() => {
+    setMac(/Mac|iPhone|iPad/.test(navigator.platform));
+  }, []);
   const label = (key: string) => {
     if (key.startsWith("mod+")) return `${mac ? "⌘" : t("ctrl")} ${key.slice(4)}`;
     return key === "Space" ? t("space") : key;
@@ -122,7 +133,7 @@ export function ShortcutsDialog() {
             <section key={group.id} aria-labelledby={`shortcuts-${group.id}`}>
               <h3
                 id={`shortcuts-${group.id}`}
-                className="pb-1 font-semibold text-[11px] text-muted-foreground uppercase tracking-wider"
+                className="pb-1 font-semibold text-micro text-muted-foreground uppercase tracking-wider"
               >
                 {t(`groups.${group.id}`)}
               </h3>

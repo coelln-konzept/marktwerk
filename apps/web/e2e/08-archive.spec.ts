@@ -17,7 +17,7 @@ test("Archiv: past events only, newest first; Als Vorlage speichern opens the pr
   const sections = page.getByRole("group", { name: "Archivbereich" });
   for (const name of ["Dokumente", "Vergangene Veranstaltungen", "Alte Genehmigungen"])
     await expect(sections.getByRole("link", { name })).toBeVisible();
-  // Aktivität has no tab any more; its page stays reachable by URL (simplification blueprint).
+  // Aktivität is no Archiv section; it lives under Einstellungen (2026-12-09).
   await expect(sections.getByRole("link", { name: "Aktivität" })).toHaveCount(0);
 
   // Only events that are over (the query is covered by an integration test); there are some in the seed.
@@ -50,7 +50,14 @@ test("Archiv: 50 rows per page with a pager; Aktivität, Alte Genehmigungen and 
     "page",
   );
 
+  // Old links land on Einstellungen › Aktivität, its tab marked.
   await page.goto("/archiv/aktivitaet");
+  await expect(page).toHaveURL(/\/einstellungen\/aktivitaet$/);
+  await expect(
+    page
+      .getByRole("navigation", { name: "Bereiche der Einstellungen" })
+      .getByRole("link", { name: "Aktivität" }),
+  ).toHaveAttribute("aria-current", "page");
   await expect(page.getByRole("columnheader", { name: "Änderung" })).toBeVisible();
   await page.waitForLoadState("networkidle"); // the select submits on change once hydrated
   await page.getByLabel("Bereich", { exact: true }).selectOption("permit");

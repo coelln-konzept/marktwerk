@@ -6,7 +6,6 @@
       "label": "Archive section",
       "events": "Past events",
       "documents": "Documents",
-      "activity": "Activity",
       "permits": "Old permits"
     },
     "events": {
@@ -16,7 +15,7 @@
       "yearAll": "All years",
       "types": "Event type",
       "all": "All",
-      "caption": "Past events, newest first",
+      "caption": "Past events",
       "cols": {
         "date": "Date",
         "event": "Event",
@@ -28,7 +27,9 @@
       "saveAsPreset": "Save as preset",
       "saveAsPresetFor": "Save “{name}” as a preset",
       "empty": "No past events found.",
-      "reset": "Reset filters"
+      "reset": "Reset filters",
+      "status": "Status",
+      "statusAll": "All statuses"
     },
     "preset": {
       "title": "Save as preset",
@@ -71,7 +72,9 @@
       "emptyRemoved": "No removed documents.",
       "restore": "Restore",
       "restoreFor": "Restore “{name}”",
-      "season": "Season {season}"
+      "season": "Season {season}",
+      "issue": "Defect: {title}",
+      "completion": "Done on {date}"
     },
     "activity": {
       "area": "Area",
@@ -87,7 +90,7 @@
         "company": "Fleet & obligations",
         "appointment": "Meetings"
       },
-      "caption": "Every change in the company, newest first",
+      "caption": "Every change in the company",
       "cols": {
         "when": "When",
         "who": "Who",
@@ -96,7 +99,6 @@
       },
       "system": "System",
       "empty": "No changes yet.",
-      "noAccess": "The company log is for the owner and management.",
       "actions": {
         "task_status": "Task: status → {status}",
         "task_undo": "Task: undone",
@@ -243,7 +245,15 @@
         "status": "{noun}: status changed",
         "link": "{noun} linked",
         "unlink": "{noun} unlinked"
-      }
+      },
+      "search": "Person, name, title …",
+      "searchLabel": "Search",
+      "who": "Who",
+      "whoAll": "Everyone",
+      "from": "From",
+      "to": "To",
+      "reset": "Reset filters",
+      "emptyFiltered": "No changes found."
     },
     "permits": {
       "search": "Title, market or reference",
@@ -256,8 +266,13 @@
         "season": "Season"
       },
       "empty": "No old permits found.",
-      "reset": "Reset search",
-      "archived": "Archived"
+      "reset": "Reset filters",
+      "archived": "Archived",
+      "season": "Season",
+      "seasonAll": "All seasons",
+      "seasonOption": "Season {season}",
+      "category": "Type",
+      "categoryAll": "All"
     }
   },
   "pager": {

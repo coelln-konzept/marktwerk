@@ -2,10 +2,10 @@ import { History } from "lucide-react";
 import { getLocale, getTranslations } from "next-intl/server";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
-import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { formatDateShort } from "@/lib/format";
 import type { HistoryEntry } from "@/server/queries/event-detail";
 import { formatInstant } from "./format-instant";
+import { type HistoryCategory, HistoryList, type SerializedHistoryRow } from "./history-list";
 import { RestoreTaskButton } from "./restore-task-button";
 
 type StatusDiff = {
@@ -190,77 +190,32 @@ export async function HistoryTable({
       />
     ) : null;
 
+  const categoryOf = (action: string): HistoryCategory => {
+    if (action.startsWith("task.")) return "task";
+    if (action.startsWith("document.")) return "document";
+    return "event";
+  };
+
+  const rows: SerializedHistoryRow[] = entries.map((entry) => {
+    const { text, reason } = describe(entry);
+    return {
+      id: entry.id,
+      atIso: entry.at.toISOString(),
+      when: formatInstant(entry.at, locale),
+      who: entry.actorName ?? t("unknownActor"),
+      text,
+      reason,
+      category: categoryOf(entry.action),
+      restoreNode: restore(entry),
+    };
+  });
+
   return (
     <Panel title={t("title")} titleId="history-title">
       {entries.length === 0 ? (
         <EmptyState icon={History} title={t("empty")} hint={t("emptyHint")} />
       ) : (
-        <>
-          {/* Phones: one stacked entry each (when · who, then the change); a 3-column table would
-              hide the change in a side-scrolling box. */}
-          <ul aria-label={t("caption")} className="m-0 flex list-none flex-col p-0 sm:hidden">
-            {entries.map((entry) => {
-              const { text, reason } = describe(entry);
-              return (
-                <li
-                  key={entry.id}
-                  className="flex flex-col gap-0.5 border-border-subtle border-b px-4 py-2.5 last:border-b-0"
-                >
-                  <span className="text-foreground-2 text-small">
-                    <time dateTime={entry.at.toISOString()} className="tabular">
-                      {formatInstant(entry.at, locale)}
-                    </time>
-                    {" · "}
-                    {entry.actorName ?? t("unknownActor")}
-                  </span>
-                  <span className="font-medium">{text}</span>
-                  {reason && <span className="text-muted-foreground text-small">{reason}</span>}
-                  {restore(entry) && <span className="mt-1">{restore(entry)}</span>}
-                </li>
-              );
-            })}
-          </ul>
-          <div className="hidden sm:block">
-            <Table>
-              <caption className="sr-only">{t("caption")}</caption>
-              <THead>
-                <TR className="hover:bg-transparent">
-                  <TH>{t("when")}</TH>
-                  <TH>{t("who")}</TH>
-                  <TH>{t("what")}</TH>
-                </TR>
-              </THead>
-              <tbody>
-                {entries.map((entry) => {
-                  const { text, reason } = describe(entry);
-                  return (
-                    <TR key={entry.id}>
-                      <TD className="tabular whitespace-nowrap text-foreground-2">
-                        <time dateTime={entry.at.toISOString()}>
-                          {formatInstant(entry.at, locale)}
-                        </time>
-                      </TD>
-                      <TD className="whitespace-nowrap">{entry.actorName ?? t("unknownActor")}</TD>
-                      <TD>
-                        <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                          <span>
-                            <span className="font-medium">{text}</span>
-                            {reason && (
-                              <span className="block text-muted-foreground text-small">
-                                {reason}
-                              </span>
-                            )}
-                          </span>
-                          {restore(entry)}
-                        </div>
-                      </TD>
-                    </TR>
-                  );
-                })}
-              </tbody>
-            </Table>
-          </div>
-        </>
+        <HistoryList rows={rows} />
       )}
     </Panel>
   );

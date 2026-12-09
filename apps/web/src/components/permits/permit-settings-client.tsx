@@ -20,6 +20,7 @@ import { Panel, PanelBody, PanelHeading } from "@/components/ui/panel";
 import { Table, TD, TH, THead, TR } from "@/components/ui/table";
 import { callAction } from "@/lib/call-action";
 import type { SeasonBundleTemplateRow, StarterItemRow } from "@/server/queries/permits";
+import { germanToMd, mdToGerman } from "./month-day";
 import { usePermitErrorText } from "./use-permit-error";
 
 export function PermitSettingsClient({
@@ -39,7 +40,7 @@ export function PermitSettingsClient({
 }) {
   const t = useTranslations("permitSettings");
   const tCat = useTranslations("permitCategories");
-  const { showToast } = useShell();
+  const { showToast, showError } = useShell();
   const errorText = usePermitErrorText();
   const router = useRouter();
   const [pending, startTransition] = useTransition();
@@ -76,7 +77,7 @@ export function PermitSettingsClient({
       scope: starterDraft.scope,
       defaultForVenueKind: starterDraft.defaultForVenueKind,
       leadTimeDays: Number(starterDraft.leadTimeDays) || 0,
-      applyByMd: starterDraft.applyByMd.trim() || null,
+      applyByMd: germanToMd(starterDraft.applyByMd),
     };
     startTransition(async () => {
       const id = starterDraft.id;
@@ -101,7 +102,7 @@ export function PermitSettingsClient({
       category: bundleDraft.category,
       authorityContactId: bundleDraft.authorityContactId || null,
       leadTimeDays: Number(bundleDraft.leadTimeDays) || 0,
-      applyByMd: bundleDraft.applyByMd.trim() || null,
+      applyByMd: germanToMd(bundleDraft.applyByMd),
       notes: bundleDraft.notes.trim() || null,
       presetIds: bundleDraft.presetIds,
     };
@@ -233,6 +234,20 @@ export function PermitSettingsClient({
                     }
                   />
                 </label>
+                <label
+                  htmlFor="st-apply-md"
+                  className="flex flex-col gap-1 text-tiny sm:col-span-2"
+                >
+                  <span className="font-medium text-foreground-2">{t("fields.applyByMd")}</span>
+                  <Input
+                    id="st-apply-md"
+                    value={starterDraft.applyByMd}
+                    onChange={(e) =>
+                      setStarterDraft({ ...starterDraft, applyByMd: e.target.value })
+                    }
+                    placeholder={t("fields.applyByMdPlaceholder")}
+                  />
+                </label>
                 <div className="flex items-center gap-2 sm:col-span-2">
                   <Button type="submit" size="sm" disabled={pending}>
                     {t("save")}
@@ -251,7 +266,7 @@ export function PermitSettingsClient({
           </Panel>
         )}
 
-        <Panel className="overflow-hidden">
+        <Panel className="overflow-clip">
           <Table>
             <THead>
               <tr>
@@ -280,6 +295,8 @@ export function PermitSettingsClient({
                             type="button"
                             size="sm"
                             variant="ghost"
+                            aria-label={`${t("edit")}: ${item.title}`}
+                            title={t("edit")}
                             onClick={() =>
                               setStarterDraft({
                                 id: item.id,
@@ -288,7 +305,7 @@ export function PermitSettingsClient({
                                 scope: item.scope,
                                 defaultForVenueKind: item.defaultForVenueKind,
                                 leadTimeDays: String(item.leadTimeDays),
-                                applyByMd: item.applyByMd ?? "",
+                                applyByMd: mdToGerman(item.applyByMd),
                               })
                             }
                           >
@@ -300,11 +317,20 @@ export function PermitSettingsClient({
                             type="button"
                             size="sm"
                             variant="ghost"
+                            aria-label={`${t("remove")}: ${item.title}`}
+                            title={t("remove")}
                             disabled={pending}
                             onClick={() =>
                               startTransition(async () => {
-                                await callAction(() => archiveStarterItemAction(item.id));
+                                const res = await callAction(() =>
+                                  archiveStarterItemAction(item.id),
+                                );
+                                if (!res.ok) {
+                                  showError(errorText(res));
+                                  return;
+                                }
                                 router.refresh();
+                                showToast({ message: t("removedToast") });
                               })
                             }
                           >
@@ -372,6 +398,22 @@ export function PermitSettingsClient({
                   />
                 </label>
                 <label className="flex flex-col gap-1 text-tiny">
+                  <span className="font-medium text-foreground-2">{t("fields.category")}</span>
+                  <select
+                    value={bundleDraft.category}
+                    onChange={(e) =>
+                      setBundleDraft({
+                        ...bundleDraft,
+                        category: e.target.value as PermitCategory,
+                      })
+                    }
+                    className="h-9 rounded-md border bg-card px-2.5 text-small"
+                  >
+                    <option value="city">{tCat("city")}</option>
+                    <option value="external">{tCat("external")}</option>
+                  </select>
+                </label>
+                <label className="flex flex-col gap-1 text-tiny">
                   <span className="font-medium text-foreground-2">{t("fields.contact")}</span>
                   <select
                     value={bundleDraft.authorityContactId}
@@ -401,6 +443,15 @@ export function PermitSettingsClient({
                     }
                   />
                 </label>
+                <label htmlFor="bt-apply-md" className="flex flex-col gap-1 text-tiny">
+                  <span className="font-medium text-foreground-2">{t("fields.applyByMd")}</span>
+                  <Input
+                    id="bt-apply-md"
+                    value={bundleDraft.applyByMd}
+                    onChange={(e) => setBundleDraft({ ...bundleDraft, applyByMd: e.target.value })}
+                    placeholder={t("fields.applyByMdPlaceholder")}
+                  />
+                </label>
                 <fieldset className="m-0 flex flex-col gap-1 border-0 p-0 sm:col-span-2">
                   <legend className="mb-1 font-medium text-foreground-2 text-tiny">
                     {t("fields.markets")}
@@ -428,6 +479,16 @@ export function PermitSettingsClient({
                     ))}
                   </div>
                 </fieldset>
+                <label htmlFor="bt-notes" className="flex flex-col gap-1 text-tiny sm:col-span-2">
+                  <span className="font-medium text-foreground-2">{t("fields.notes")}</span>
+                  <textarea
+                    id="bt-notes"
+                    rows={2}
+                    value={bundleDraft.notes}
+                    onChange={(e) => setBundleDraft({ ...bundleDraft, notes: e.target.value })}
+                    className="rounded-md border bg-card px-2.5 py-1.5 text-small"
+                  />
+                </label>
                 <div className="flex items-center gap-2 sm:col-span-2">
                   <Button type="submit" size="sm" disabled={pending}>
                     {t("save")}
@@ -446,7 +507,7 @@ export function PermitSettingsClient({
           </Panel>
         )}
 
-        <Panel className="overflow-hidden">
+        <Panel className="overflow-clip">
           <Table>
             <THead>
               <tr>
@@ -472,6 +533,8 @@ export function PermitSettingsClient({
                             type="button"
                             size="sm"
                             variant="ghost"
+                            aria-label={`${t("edit")}: ${tpl.title}`}
+                            title={t("edit")}
                             onClick={() =>
                               setBundleDraft({
                                 id: tpl.id,
@@ -479,7 +542,7 @@ export function PermitSettingsClient({
                                 category: tpl.category,
                                 authorityContactId: tpl.authorityContactId ?? "",
                                 leadTimeDays: String(tpl.leadTimeDays),
-                                applyByMd: tpl.applyByMd ?? "",
+                                applyByMd: mdToGerman(tpl.applyByMd),
                                 notes: tpl.notes ?? "",
                                 presetIds: tpl.markets.map((m) => m.id),
                               })
@@ -493,11 +556,20 @@ export function PermitSettingsClient({
                             type="button"
                             size="sm"
                             variant="ghost"
+                            aria-label={`${t("remove")}: ${tpl.title}`}
+                            title={t("remove")}
                             disabled={pending}
                             onClick={() =>
                               startTransition(async () => {
-                                await callAction(() => archiveBundleTemplateAction(tpl.id));
+                                const res = await callAction(() =>
+                                  archiveBundleTemplateAction(tpl.id),
+                                );
+                                if (!res.ok) {
+                                  showError(errorText(res));
+                                  return;
+                                }
                                 router.refresh();
+                                showToast({ message: t("removedToast") });
                               })
                             }
                           >

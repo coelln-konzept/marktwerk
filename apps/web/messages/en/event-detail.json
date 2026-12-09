@@ -11,7 +11,10 @@
         "carsFull": "Car spaces full"
       },
       "more": "More actions",
-      "moreFor": "More actions for {name}"
+      "moreFor": "More actions for {name}",
+      "prevDate": "Previous date",
+      "nextDate": "Next date",
+      "openMarket": "Open market settings"
     },
     "tabs": {
       "label": "Sections of the event",
@@ -210,7 +213,8 @@
       "chars": "{count} characters",
       "unsaved": "Not saved",
       "draftRestored": "Unsaved text restored.",
-      "discard": "Discard"
+      "discard": "Discard",
+      "nextTimeLink": "All notes & For next time →"
     },
     "history": {
       "title": "History",
@@ -266,7 +270,13 @@
       "statusRestored": "Cancellation lifted: {from} → {to}",
       "tasksCancelled": "{count, plural, one {# task cancelled with it} other {# tasks cancelled with it}}",
       "tasksReopened": "{count, plural, one {# task open again} other {# tasks open again}}",
-      "tasksShifted": "{count, plural, one {# task moved} other {# tasks moved}}"
+      "tasksShifted": "{count, plural, one {# task moved} other {# tasks moved}}",
+      "searchPlaceholder": "Search history …",
+      "filterAll": "All",
+      "filterEvent": "Event",
+      "filterTasks": "Tasks",
+      "filterDocuments": "Documents",
+      "noMatches": "No matching entries."
     },
     "facts": {
       "edit": "Edit",

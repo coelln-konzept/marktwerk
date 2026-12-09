@@ -48,7 +48,7 @@ export default async function LegalSettingsPage() {
         {t("legal.subtitle")}
       </p>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={Scale} title={t("legal.empty")} />
         ) : (

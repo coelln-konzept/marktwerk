@@ -10,7 +10,7 @@ import {
   staffMember,
   venue,
 } from "@marktwerk/db/schema";
-import { and, asc, count, eq, gte, lt, lte, ne, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, lt, lte, ne, type SQL, sql } from "drizzle-orm";
 import { cache } from "react";
 import {
   escapeLike,
@@ -367,3 +367,36 @@ export async function getPresetSource(actor: Actor, id: string) {
 }
 
 export type PresetSource = NonNullable<Awaited<ReturnType<typeof getPresetSource>>>;
+
+/** Previous and next non-cancelled visible dates of the same market preset (for header navigation). */
+export async function listSiblingEvents(
+  actor: Actor,
+  presetId: string,
+  startsOn: string,
+  excludeId: string,
+) {
+  const baseWhere = and(
+    visibleEvents(actor),
+    eq(event.presetId, presetId),
+    ne(event.status, "cancelled"),
+    ne(event.id, excludeId),
+  );
+  const [prevRows, nextRows] = await Promise.all([
+    db
+      .select({ id: event.id, startsOn: event.startsOn })
+      .from(event)
+      .where(and(baseWhere, lt(event.startsOn, startsOn)))
+      .orderBy(desc(event.startsOn))
+      .limit(1),
+    db
+      .select({ id: event.id, startsOn: event.startsOn })
+      .from(event)
+      .where(and(baseWhere, gt(event.startsOn, startsOn)))
+      .orderBy(asc(event.startsOn))
+      .limit(1),
+  ]);
+  return {
+    prev: prevRows[0] ?? null,
+    next: nextRows[0] ?? null,
+  };
+}

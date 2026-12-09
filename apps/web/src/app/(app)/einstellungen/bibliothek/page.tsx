@@ -20,7 +20,9 @@ import { MarketNextTimeNotesPanel } from "@/components/next-time-notes/next-time
 import { MarketBlueprintsSection } from "@/components/permits/market-blueprints-section";
 import { ArchivePresetButton } from "@/components/presets/archive-preset-button";
 import { PresetForm } from "@/components/presets/preset-form";
+import { PresetSummary } from "@/components/presets/preset-summary";
 import { filterMarkets } from "@/components/settings/library-search";
+import { LibrarySelectionSync } from "@/components/settings/library-selection-sync";
 import { Page, PageHeader } from "@/components/shell/page";
 import { ApplySheet } from "@/components/templates/apply-sheet";
 import { CreateMasterButton } from "@/components/templates/create-master-button";
@@ -34,12 +36,12 @@ import type { ItemView } from "@/components/templates/types";
 import { VersionBar } from "@/components/templates/version-bar";
 import { buttonVariants } from "@/components/ui/button";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
+import { LiveSearch } from "@/components/ui/live-search";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { Panel, PanelBody, PanelHeading } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { formatDate } from "@/lib/format";
-import { rruleText } from "@/lib/rrule-text";
 import { hrefWith, param } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { getActor } from "@/server/actor";
@@ -48,7 +50,7 @@ import { listContactOptions } from "@/server/queries/contacts";
 import { listMarketColorUsage } from "@/server/queries/market-colors";
 import { listShortCodeMarkets } from "@/server/queries/market-short-codes";
 import { listNextTimeNotes } from "@/server/queries/next-time-notes";
-import { listMarketBlueprints } from "@/server/queries/permits";
+import { listMarketBlueprints, listPermitStarterItems } from "@/server/queries/permits";
 import {
   getPresetForEdit,
   getPresetFormOptions,
@@ -130,14 +132,21 @@ export default async function LibraryPage({
   const inUse = templates.filter((tpl) => tpl.presets.length > 0);
   const unused = templates.filter((tpl) => tpl.presets.length === 0);
   const shownMarkets = filterMarkets(markets, q);
+  const filtered = Boolean(q);
+  /** Params a new market or search leaves behind (the checklist's version, row, sheets). */
+  const detailReset = {
+    vorschau: undefined,
+    v: undefined,
+    zeile: undefined,
+    phase: undefined,
+    anwenden: undefined,
+  };
 
-  // Selected market: `?markt=<id>` or legacy `?vorschau=<id>`, else first market in list.
+  // Selected market: `?markt=<id>` or legacy `?vorschau=<id>`, else the first market in the list. A market
+  // the search or Art hides is never shown on the right: the first one that matches takes its place.
   const requestedId = param(sp.markt) ?? param(sp.vorschau);
   const activeListMarket =
-    shownMarkets.find((m) => m.id === requestedId) ??
-    markets.find((m) => m.id === requestedId) ??
-    shownMarkets[0] ??
-    null;
+    shownMarkets.find((m) => m.id === requestedId) ?? shownMarkets[0] ?? null;
 
   // Load detail data for the selected market only for the active tab.
   const activePreset = activeListMarket ? await getPresetForEdit(activeListMarket.id) : null;
@@ -150,6 +159,7 @@ export default async function LibraryPage({
     taskTemplates,
     blueprints,
     permitContacts,
+    permitStarters,
   ] = activePreset
     ? await Promise.all([
         activeTab === "stammdaten"
@@ -175,8 +185,11 @@ export default async function LibraryPage({
         activeTab === "genehmigungen" && canWritePermits
           ? listContactOptions()
           : Promise.resolve([]),
+        activeTab === "genehmigungen" && canWritePermits
+          ? listPermitStarterItems()
+          : Promise.resolve([]),
       ])
-    : [null, {} as Record<string, string[]>, [], null, { own: null, shared: [] }, [], []];
+    : [null, {} as Record<string, string[]>, [], null, { own: null, shared: [] }, [], [], []];
 
   const otherMarkets = activePreset
     ? allShortCodeMarkets.filter((m) => m.id !== activePreset.id)
@@ -260,14 +273,13 @@ export default async function LibraryPage({
 
   const tabHref = (tab: MarketTab) =>
     hrefWith(PATH, sp, {
+      ...detailReset,
       markt: activeListMarket?.id,
-      vorschau: undefined,
       tab: tab === "stammdaten" ? undefined : tab,
-      v: undefined,
-      zeile: undefined,
-      phase: undefined,
-      anwenden: undefined,
     });
+  const roleNames = Object.fromEntries(
+    options.roles.map((r) => [r.key, locale === "en" ? r.nameEn : r.nameDe]),
+  );
 
   return (
     <Page crumbs={[{ label: tNav("marketsTemplates") }]} wide>
@@ -303,49 +315,61 @@ export default async function LibraryPage({
         </Panel>
       ) : (
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[272px_minmax(0,1fr)]">
-          {/* LEFT COLUMN: Searchable Market List */}
-          <Panel cardClassName="overflow-hidden">
-            <form method="get" action={PATH} className="border-border-subtle border-b p-2.5">
-              {activeListMarket && <input type="hidden" name="markt" value={activeListMarket.id} />}
-              {activeTab !== "stammdaten" && <input type="hidden" name="tab" value={activeTab} />}
-              <label className="sr-only" htmlFor="library-q">
-                {t("markets.searchLabel")}
-              </label>
-              <input
-                id="library-q"
-                name="q"
-                type="search"
+          {/* LEFT COLUMN: market list, scrolls on its own next to the detail on wide screens */}
+          <LibrarySelectionSync selectedId={activeListMarket?.id ?? null} />
+          <nav
+            aria-label={t("markets.title")}
+            className="flex flex-col overflow-hidden rounded-xl border bg-card lg:sticky lg:top-18 lg:max-h-[calc(100svh-5.5rem)]"
+          >
+            <div className="flex shrink-0 flex-col gap-2 border-border-subtle border-b p-2.5">
+              {/* Filters while typing and keeps ?q= in the URL (UX-038). */}
+              <LiveSearch
+                standalone={{
+                  label: t("markets.searchLabel"),
+                  hidden: {
+                    markt: activeListMarket?.id,
+                    tab: activeTab === "stammdaten" ? undefined : activeTab,
+                  },
+                  className: "flex",
+                }}
                 defaultValue={q}
-                placeholder={t("markets.searchLabel")}
+                placeholder={t("markets.search")}
                 maxLength={100}
-                autoComplete="off"
-                className="min-h-9 w-full rounded-lg border border-input bg-background px-2.5 text-small"
+                maxQueryLength={100}
+                resetKeys={Object.keys(detailReset)}
               />
-            </form>
+              <p className="tabular m-0 text-muted-foreground text-tiny" aria-live="polite">
+                {filtered
+                  ? t("markets.filteredCount", {
+                      shown: shownMarkets.length,
+                      total: markets.length,
+                    })
+                  : t("markets.count", {
+                      count: markets.length,
+                      active: markets.filter((m) => m.active).length,
+                    })}
+              </p>
+            </div>
 
             {shownMarkets.length === 0 ? (
               <div className="p-4 text-center text-muted-foreground text-small">
                 <SearchX aria-hidden className="mx-auto mb-1.5 size-5" />
-                <p className="m-0">{t("markets.emptySearch", { query: q ?? "" })}</p>
+                <p className="m-0">{t("markets.emptySearch")}</p>
                 <Link
-                  href={hrefWith(PATH, sp, { q: undefined }) as never}
+                  href={hrefWith(PATH, sp, { ...detailReset, q: undefined }) as never}
                   className="mt-2 inline-block font-medium text-accent-soft-foreground hover:underline"
                 >
-                  {t("markets.resetSearch")}
+                  {t("markets.resetFilters")}
                 </Link>
               </div>
             ) : (
-              <ul className="m-0 max-h-[70vh] list-none divide-y divide-border-subtle overflow-y-auto p-0">
+              <ul className="m-0 max-h-72 list-none divide-y divide-border-subtle overflow-y-auto p-0 lg:max-h-none lg:min-h-0 lg:flex-1">
                 {shownMarkets.map((m) => {
                   const isCurrent = activeListMarket?.id === m.id;
                   const href = hrefWith(PATH, sp, {
+                    ...detailReset,
                     markt: m.id,
-                    vorschau: undefined,
                     tab: activeTab === "stammdaten" ? undefined : activeTab,
-                    v: undefined,
-                    zeile: undefined,
-                    phase: undefined,
-                    anwenden: undefined,
                   });
                   return (
                     <li key={m.id}>
@@ -377,7 +401,7 @@ export default async function LibraryPage({
                 })}
               </ul>
             )}
-          </Panel>
+          </nav>
 
           {/* RIGHT COLUMN: Unified 3-Tab Market Workspace */}
           {activeListMarket && activePreset ? (
@@ -441,6 +465,7 @@ export default async function LibraryPage({
                   {canWrite && formOptions ? (
                     <PresetForm
                       key={activePreset.id}
+                      embedded
                       options={formOptions}
                       colorUsage={colorUsage}
                       otherMarkets={otherMarkets}
@@ -466,18 +491,10 @@ export default async function LibraryPage({
                       }}
                     />
                   ) : (
-                    <Panel>
-                      <PanelBody className="flex flex-col gap-2 text-small">
-                        <div>
-                          <span className="text-muted-foreground">{tTpl("cols.venue")}:</span>{" "}
-                          {activeListMarket.venueName}
-                        </div>
-                        <div>
-                          <span className="text-muted-foreground">{tTpl("cols.rhythm")}:</span>{" "}
-                          {rruleText(activeListMarket.rrule, locale)}
-                        </div>
-                      </PanelBody>
-                    </Panel>
+                    <PresetSummary
+                      market={{ ...activeListMarket, publicText: activePreset.publicText }}
+                      roleNames={roleNames}
+                    />
                   )}
                   {nextTimeNotes && (
                     <MarketNextTimeNotesPanel
@@ -628,6 +645,7 @@ export default async function LibraryPage({
                   presetId={activePreset.id}
                   rows={blueprints}
                   contacts={permitContacts}
+                  starterItems={permitStarters}
                   canWrite={canWritePermits}
                   canDelete={canDeletePermits}
                 />
@@ -635,9 +653,11 @@ export default async function LibraryPage({
             </div>
           ) : (
             <Panel>
-              <PanelBody className="text-muted-foreground text-small">
-                {t("markets.empty")}
-              </PanelBody>
+              <EmptyState
+                icon={SearchX}
+                title={t("markets.emptySearch")}
+                hint={t("markets.emptySearchHint")}
+              />
             </Panel>
           )}
         </div>
@@ -720,13 +740,17 @@ export default async function LibraryPage({
             </section>
           )}
 
-          {unused.length > 0 && (
+          {(unused.length > 0 || canWrite) && (
             <div className="flex flex-col gap-2">
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="font-semibold text-small">{t("others.title")}</span>
                 {canWrite && <NewTemplateButton types={options.types} />}
               </div>
-              <TimelineTable templates={unused} canWrite={canWrite} canDelete={canDelete} />
+              {unused.length > 0 ? (
+                <TimelineTable templates={unused} canWrite={canWrite} canDelete={canDelete} />
+              ) : (
+                <p className="m-0 text-muted-foreground text-small">{t("others.empty")}</p>
+              )}
             </div>
           )}
         </div>

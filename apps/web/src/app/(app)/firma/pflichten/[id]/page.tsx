@@ -10,6 +10,8 @@ import { completeTargetOf } from "@/components/company/complete-target";
 import { KindIcon } from "@/components/company/kind-icon";
 import { DueCell, IntervalText, TargetCell } from "@/components/company/obligation-cells";
 import { ObligationStatusBadge } from "@/components/company/status";
+import { DocumentList } from "@/components/documents/document-list";
+import { DocumentUpload } from "@/components/documents/upload";
 import { Page, PageHeader } from "@/components/shell/page";
 import { buttonVariants } from "@/components/ui/button";
 import { Panel, PanelBody } from "@/components/ui/panel";
@@ -19,6 +21,11 @@ import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { getActor } from "@/server/actor";
 import { getObligation } from "@/server/queries/company";
+import {
+  canReadDocuments,
+  canWriteDocuments,
+  listLinkedDocuments,
+} from "@/server/queries/documents";
 import { requirePermission } from "@/server/session";
 
 export async function generateMetadata({
@@ -50,6 +57,16 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
   // Km and "Geprüft von" only mean something for vehicles and licence checks; a company or Ort Pflicht leaves them out.
   const showKm = o.scope === "vehicle" || completions.some((c) => c.doneKm !== null);
   const showChecker = o.kind === "licence_check" || completions.some((c) => c.checkerName !== null);
+  // Proofs (HU report, invoice, photo) hang on the completion they prove (`document.obligation_completion_id`);
+  // the schema has no link to the Pflicht itself.
+  const showProofs = canReadDocuments(actor, "obligationCompletionId");
+  const canAddProof = canWriteDocuments(actor, "obligationCompletionId") && !archived;
+  const proofs = await listLinkedDocuments(
+    actor,
+    "obligationCompletionId",
+    completions.map((c) => c.id),
+  );
+  const tDocs = await getTranslations("documents.record");
 
   return (
     <Page
@@ -178,7 +195,7 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
         </PanelBody>
       </Panel>
 
-      <Panel title={td("history")} cardClassName="overflow-hidden">
+      <Panel title={td("history")} cardClassName="overflow-clip">
         {completions.length === 0 ? (
           <PanelBody className="text-muted-foreground">{td("noHistory")}</PanelBody>
         ) : (
@@ -195,6 +212,7 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
                 {showChecker && <TH>{td("historyCols.checker")}</TH>}
                 <TH>{td("historyCols.notes")}</TH>
                 <TH>{td("historyCols.next")}</TH>
+                {showProofs && <TH>{tDocs("proofs")}</TH>}
               </tr>
             </THead>
             <tbody>
@@ -228,6 +246,25 @@ export default async function ObligationPage({ params }: PageProps<"/firma/pflic
                       : null}
                     {!c.nextDueOnAfter && c.nextDueKmAfter === null ? t("none") : null}
                   </TD>
+                  {showProofs && (
+                    <TD className="min-w-40 py-1.5">
+                      <div className="flex flex-col items-start gap-1">
+                        <DocumentList
+                          documents={proofs.get(c.id) ?? []}
+                          canWrite={canAddProof}
+                          compact
+                        />
+                        {canAddProof && (
+                          <DocumentUpload
+                            link={{ obligationCompletionId: c.id }}
+                            compact
+                            label={tDocs("addProof")}
+                          />
+                        )}
+                        {!canAddProof && (proofs.get(c.id) ?? []).length === 0 && t("none")}
+                      </div>
+                    </TD>
+                  )}
                 </TR>
               ))}
             </tbody>

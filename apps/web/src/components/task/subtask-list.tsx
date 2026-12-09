@@ -201,8 +201,9 @@ function SubtaskItem({
             <DueDateInput
               value={item.dueOn}
               pending={pending}
+              clearBlocked={item.notifyNeedsDue ? t("dueRequiredByNotify") : null}
               aria-label={t("subtask.dueAria", { title: item.title })}
-              className="h-7 text-small"
+              className="w-44"
               onCommit={(value) => onSaveDue(item, value)}
             />
           ) : (

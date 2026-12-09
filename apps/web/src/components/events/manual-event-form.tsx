@@ -49,12 +49,14 @@ export function ManualEventForm({
   venues,
   initial,
   start,
+  backHref = "/veranstaltungen",
 }: {
   types: EventTypeOption[];
   venues: VenueOption[];
   initial: { venueId?: string; startsOn?: string };
   /** "Starten mit" (spec B1): is there a published Grundvorlage, and the markets to start from. */
   start: { master: boolean; markets: MarketStartOption[] };
+  backHref?: string;
 }) {
   const t = useTranslations("generate.single");
   const tStart = useTranslations("generate.single.startWith");
@@ -295,7 +297,7 @@ export function ManualEventForm({
       <p className="text-muted-foreground text-small">{t("note")}</p>
       <div className="flex flex-wrap justify-end gap-2">
         <Link
-          href={"/veranstaltungen" as never}
+          href={backHref as never}
           className="inline-flex min-h-8 items-center rounded-lg border border-input bg-card px-3 font-medium hover:bg-hover"
         >
           {t("cancel")}

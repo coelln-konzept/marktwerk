@@ -108,7 +108,7 @@ export async function ExpensesView({
         {canWrite && <ExpenseDialog options={options} today={today} />}
       </div>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 && !filtered ? (
           <EmptyState icon={Receipt} title={t("empty")} hint={t("emptyHint")} />
         ) : rows.length === 0 ? (

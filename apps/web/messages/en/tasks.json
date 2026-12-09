@@ -115,6 +115,7 @@
       "title": "Title",
       "description": "Description",
       "estimateMinutes": "Estimate",
+      "category": "Category",
       "dueOn": "Due date",
       "due": "Due",
       "estimate": "Estimated",
@@ -165,7 +166,7 @@
     "subtasks": "Subtasks",
     "addSubtask": "Add a subtask",
     "addSubtaskButton": "Add subtask",
-    "parentTask": "Subtask of <link>“{title}”</link>",
+    "parentTask": "← Back to parent task: <link>{title}</link>",
     "subtask": {
       "progress": "{done}/{total} done",
       "none": "No subtasks.",

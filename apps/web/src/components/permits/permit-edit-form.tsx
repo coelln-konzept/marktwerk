@@ -133,9 +133,34 @@ export function PermitEditForm({
     });
   }
 
+  function resetAndClose() {
+    setTitle(initial.title);
+    setCategory(initial.category);
+    setAuthorityContactId(initial.authorityContactId);
+    setApplyBy(initial.applyBy);
+    setAppliedAt(initial.appliedAt);
+    setExpectedDecisionOn(initial.expectedDecisionOn);
+    setGrantedAt(initial.grantedAt);
+    setValidFrom(initial.validFrom);
+    setValidUntil(initial.validUntil);
+    setReferenceNo(initial.referenceNo);
+    setNotes(initial.notes);
+    setBundleMarketIds(initial.bundleMarketIds);
+    setErrorCode(null);
+    setOpen(false);
+  }
+
   return (
     <form
+      data-editing="true"
       onSubmit={handleSubmit}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          resetAndClose();
+        }
+      }}
       className="flex w-full flex-col gap-3 rounded-md border bg-surface-2 p-3"
     >
       <div className="grid gap-3 sm:grid-cols-2">
@@ -269,13 +294,7 @@ export function PermitEditForm({
         <Button type="submit" size="sm" disabled={pending}>
           {t("save")}
         </Button>
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          disabled={pending}
-          onClick={() => setOpen(false)}
-        >
+        <Button type="button" size="sm" variant="ghost" disabled={pending} onClick={resetAndClose}>
           {t("cancel")}
         </Button>
       </div>

@@ -7,6 +7,7 @@ import { getLocale, getTranslations } from "next-intl/server";
 import { AgreementsSection } from "@/components/agreements/agreements-section";
 import { VenueKindBadge } from "@/components/catalogue/kinds";
 import { PresetStatusBadge } from "@/components/catalogue/preset-status";
+import { RecordDocuments } from "@/components/documents/record-documents";
 import { EventStatusBadge } from "@/components/events/event-status";
 import { Page, PageHeader } from "@/components/shell/page";
 import { buttonVariants } from "@/components/ui/button";
@@ -212,7 +213,7 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
           <Panel
             title={td("events")}
             meta={events.upcoming.length}
-            cardClassName="overflow-hidden"
+            cardClassName="overflow-clip"
             actions={
               <Link
                 href={`/veranstaltungen?ort=${venue.id}&status=alle&saison=alle` as never}
@@ -247,7 +248,7 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
             title={td("presets")}
             meta={venuePresets.length}
             className="self-start"
-            cardClassName="overflow-hidden"
+            cardClassName="overflow-clip"
           >
             {venuePresets.length === 0 ? (
               <PanelBody className="text-muted-foreground">{td("noPresets")}</PanelBody>
@@ -302,7 +303,7 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
           ) : (
             <div className="grid gap-4 2xl:grid-cols-2">
               {venue.zones.map((zone, index) => (
-                <Panel key={zone.id} className="overflow-hidden">
+                <Panel key={zone.id} className="overflow-clip">
                   <PanelHeader className="py-2.5">
                     <div className="flex min-w-0 flex-wrap items-baseline gap-x-3">
                       <h3 className="font-semibold">{zone.name}</h3>
@@ -418,6 +419,13 @@ export default async function VenuePage({ params }: PageProps<"/orte/[id]">) {
       )}
 
       <AgreementsSection venueId={id} />
+
+      {/* Plans, notices and photos of the Ort itself (`document.venue_id`); agreements keep their own files. */}
+      <RecordDocuments
+        linkKey="venueId"
+        id={venue.id}
+        empty={(await getTranslations("documents.record"))("emptyVenue")}
+      />
     </Page>
   );
 }

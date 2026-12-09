@@ -2,6 +2,7 @@
   "events": {
     "subtitle": "Season {season} · {count} dates · {planned} planned",
     "generate": "Plan a market",
+    "seasonPlan": "Plan season",
     "search": "Name or venue",
     "season": "Season",
     "seasonOption": "Season {season}",

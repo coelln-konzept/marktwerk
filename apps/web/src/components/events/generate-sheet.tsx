@@ -195,7 +195,8 @@ export function GenerateSheet({
   const router = useRouter();
   const { showToast, showError } = useShell();
   const today = businessDate();
-  const nextYear = Number(today.slice(0, 4)) + 1;
+  const thisYear = Number(today.slice(0, 4));
+  const nextYear = thisYear + 1;
 
   // Markets created in this sheet show up at once; the server list catches up after the refresh.
   const [created, setCreated] = useState<GenerationPreset[]>([]);
@@ -210,17 +211,27 @@ export function GenerateSheet({
     presets.some((p) => p.id === initialPresetId) ? (initialPresetId as string) : "",
   );
   const [query, setQuery] = useState("");
+  const [plannedYear, setPlannedYear] = useState(nextYear);
+  const [typeFilter, setTypeFilter] = useState<string>("");
   const [creatingMarket, setCreatingMarket] = useState(canCreateMarket && openNewMarket);
   const [noTasksFor, setNoTasksFor] = useState<string | null>(null);
   const preset = all.find((p) => p.id === presetId);
   const needle = query.trim().toLocaleLowerCase(locale);
-  const shown = needle
-    ? all.filter(
-        (p) =>
-          p.name.toLocaleLowerCase(locale).includes(needle) ||
-          p.venueName.toLocaleLowerCase(locale).includes(needle),
-      )
-    : all;
+  const marketTypes = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const p of all) {
+      if (!map.has(p.typeKey)) map.set(p.typeKey, locale === "en" ? p.typeNameEn : p.typeNameDe);
+    }
+    return [...map.entries()];
+  }, [all, locale]);
+  const shown = all.filter((p) => {
+    if (typeFilter && p.typeKey !== typeFilter) return false;
+    if (!needle) return true;
+    return (
+      p.name.toLocaleLowerCase(locale).includes(needle) ||
+      p.venueName.toLocaleLowerCase(locale).includes(needle)
+    );
+  });
   const [mode, setMode] = useState<"click" | "rule">("click");
   const [start] = useState(() => startFor(preset, nextYear, today));
   const [rule, setRule] = useState<PlanRule>(start.rule);
@@ -498,8 +509,12 @@ export function GenerateSheet({
   function choosePreset(id: string, market?: GenerationPreset) {
     if (id === presetId) return;
     setPresetId(id);
-    const next = market ?? all.find((p) => p.id === id);
-    const s = startFor(next, nextYear, today);
+    seedFrom(market ?? all.find((p) => p.id === id), plannedYear);
+  }
+
+  /** Starts the dates of `market` from its own rule for `year` (dropping what was picked before). */
+  function seedFrom(market: GenerationPreset | undefined, year: number) {
+    const s = startFor(market, year, today);
     setRule(s.rule);
     setRuleSource(s.source);
     setPastLeftOut(s.pastLeftOut);
@@ -541,11 +556,11 @@ export function GenerateSheet({
     setLastClicked(day);
   }
 
-  function applyRule() {
+  function applyRule(replace = true) {
     const all = expandPlanRule(rule);
     const dates = all.filter((d) => d > today);
-    setSelected(dates);
-    setReaded([]);
+    setSelected((prev) => (replace ? dates : [...new Set([...prev, ...dates])].sort()));
+    if (replace) setReaded([]);
     setPastLeftOut(all.length - dates.length);
     if (dates[0]) setFirstMonth(monthKey(dates[0]));
   }
@@ -684,27 +699,40 @@ export function GenerateSheet({
             <ol className="flex flex-wrap items-center gap-2" aria-label={t("steps")}>
               {([1, 2, 3] as const).map((n) => (
                 <li key={n} className="flex items-center gap-2">
-                  <span
-                    aria-current={step === n ? "step" : undefined}
-                    className={cn(
-                      "grid size-6 place-items-center rounded-full font-semibold text-tiny",
-                      n < step
-                        ? "bg-status-ok-dot text-on-ok"
-                        : n === step
-                          ? "bg-primary text-primary-foreground"
-                          : "bg-status-neutral-bg text-foreground-2",
-                    )}
-                  >
-                    {n}
-                  </span>
-                  <span
-                    className={cn(
-                      "font-medium",
-                      n === step ? "text-foreground" : "text-foreground-2",
-                    )}
-                  >
-                    {t(`step${n}`)}
-                  </span>
+                  {n < step ? (
+                    <button
+                      type="button"
+                      onClick={() => setStep(n)}
+                      className="inline-flex cursor-pointer items-center gap-2 rounded-full pr-2 hover:bg-hover"
+                    >
+                      <span className="grid size-6 place-items-center rounded-full bg-status-ok-dot font-semibold text-tiny text-on-ok">
+                        {n}
+                      </span>
+                      <span className="font-medium text-foreground-2">{t(`step${n}`)}</span>
+                    </button>
+                  ) : (
+                    <>
+                      <span
+                        aria-current={step === n ? "step" : undefined}
+                        className={cn(
+                          "grid size-6 place-items-center rounded-full font-semibold text-tiny",
+                          n === step
+                            ? "bg-primary text-primary-foreground"
+                            : "bg-status-neutral-bg text-foreground-2",
+                        )}
+                      >
+                        {n}
+                      </span>
+                      <span
+                        className={cn(
+                          "font-medium",
+                          n === step ? "text-foreground" : "text-foreground-2",
+                        )}
+                      >
+                        {t(`step${n}`)}
+                      </span>
+                    </>
+                  )}
                   {n < 3 && <ChevronRight aria-hidden className="size-3.5 text-muted-foreground" />}
                 </li>
               ))}
@@ -752,6 +780,59 @@ export function GenerateSheet({
                     }}
                     className="min-h-(--control-h) w-full rounded-lg border border-input bg-card pr-3 pl-9"
                   />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  {marketTypes.length > 1 && (
+                    <div className="flex flex-wrap items-center gap-1">
+                      <button
+                        type="button"
+                        aria-pressed={typeFilter === ""}
+                        onClick={() => setTypeFilter("")}
+                        className={cn(
+                          CHIP,
+                          typeFilter === "" && "border-primary bg-selected font-semibold",
+                        )}
+                      >
+                        {t("allTypes")}
+                      </button>
+                      {marketTypes.map(([key, label]) => (
+                        <button
+                          key={key}
+                          type="button"
+                          aria-pressed={typeFilter === key}
+                          onClick={() => setTypeFilter(typeFilter === key ? "" : key)}
+                          className={cn(
+                            CHIP,
+                            typeFilter === key && "border-primary bg-selected font-semibold",
+                          )}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                  <div className="inline-flex gap-0.5 rounded-lg border border-input bg-sunken p-0.5">
+                    {[thisYear, nextYear].map((y) => (
+                      <button
+                        key={y}
+                        type="button"
+                        aria-pressed={plannedYear === y}
+                        onClick={() => {
+                          if (y === plannedYear) return;
+                          setPlannedYear(y);
+                          // A market already chosen gets its dates for the newly planned year.
+                          if (presetId)
+                            seedFrom(
+                              all.find((p) => p.id === presetId),
+                              y,
+                            );
+                        }}
+                        className="tabular min-h-7 cursor-pointer rounded-md px-2.5 text-small font-medium text-foreground-2 aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-card"
+                      >
+                        {y}
+                      </button>
+                    ))}
+                  </div>
                 </div>
                 <fieldset className="flex min-w-0 flex-col gap-2">
                   <legend className="mb-2 font-semibold">{t("choosePreset")}</legend>
@@ -817,14 +898,14 @@ export function GenerateSheet({
                         <span
                           className={cn(
                             "block text-small",
-                            (p.plannedBySeason[nextYear] ?? 0) > 0
+                            (p.plannedBySeason[plannedYear] ?? 0) > 0
                               ? "text-foreground-2"
                               : "text-muted-foreground",
                           )}
                         >
                           {t("plannedIn", {
-                            year: nextYear,
-                            count: p.plannedBySeason[nextYear] ?? 0,
+                            year: plannedYear,
+                            count: p.plannedBySeason[plannedYear] ?? 0,
                           })}
                         </span>
                         <EventTypeTag typeKey={p.typeKey} className="mt-1 sm:hidden">
@@ -866,7 +947,26 @@ export function GenerateSheet({
                       </button>
                     ))}
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button
+                      size="sm"
+                      variant="outline"
+                      onClick={() => setFirstMonth(monthKey(today))}
+                    >
+                      {t("today")}
+                    </Button>
+                    <select
+                      aria-label={t("rule.year")}
+                      value={firstMonth.slice(0, 4)}
+                      onChange={(e) => setFirstMonth(`${e.target.value}-${firstMonth.slice(5, 7)}`)}
+                      className="min-h-(--control-h) rounded-lg border border-input bg-card px-2 text-small tabular"
+                    >
+                      {[thisYear - 1, thisYear, nextYear, nextYear + 1, nextYear + 2].map((y) => (
+                        <option key={y} value={y}>
+                          {y}
+                        </option>
+                      ))}
+                    </select>
                     <Button
                       size="icon"
                       aria-label={t("prevMonths")}
@@ -993,13 +1093,32 @@ export function GenerateSheet({
                         </option>
                       ))}
                     </select>
-                    <Button
-                      variant="default"
-                      onClick={applyRule}
-                      disabled={rule.months.length === 0 || ruleStart === null}
-                    >
-                      {t("rule.apply")}
-                    </Button>
+                    {selected.length > 0 ? (
+                      <>
+                        <Button
+                          variant="outline"
+                          onClick={() => applyRule(false)}
+                          disabled={rule.months.length === 0 || ruleStart === null}
+                        >
+                          {t("rule.add")}
+                        </Button>
+                        <Button
+                          variant="default"
+                          onClick={() => applyRule(true)}
+                          disabled={rule.months.length === 0 || ruleStart === null}
+                        >
+                          {t("rule.replace")}
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="default"
+                        onClick={() => applyRule(true)}
+                        disabled={rule.months.length === 0 || ruleStart === null}
+                      >
+                        {t("rule.apply")}
+                      </Button>
+                    )}
                     <div className="flex basis-full flex-col gap-0.5 text-small" aria-live="polite">
                       {ruleWords ? (
                         <p className="text-foreground-2">

@@ -12,6 +12,7 @@ import { Page, PageHeader } from "@/components/shell/page";
 import { buttonVariants } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
+import { LetterFilter } from "@/components/ui/letter-filter";
 import { LiveSearch } from "@/components/ui/live-search";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
@@ -137,7 +138,14 @@ export default async function ContactsPage({ searchParams }: PageProps<"/kontakt
         ))}
       </div>
 
-      <Panel className="overflow-hidden">
+      {/* A–Z (CF9-7): letters with contacts under the search and the chosen Art; the rest are disabled. */}
+      <LetterFilter
+        active={letter}
+        available={letters}
+        hrefFor={(l) => hrefWith(PATH, sp, { buchstabe: l, vorschau: undefined })}
+      />
+
+      <Panel className="overflow-clip">
         {rows.length === 0 && total === 0 && !q ? (
           <EmptyState icon={SearchX} title={t("empty")} hint={t("emptyHint")} />
         ) : rows.length === 0 ? (

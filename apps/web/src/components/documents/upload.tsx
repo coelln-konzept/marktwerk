@@ -58,6 +58,56 @@ function post(
   });
 }
 
+/** A file `uploadDocumentFiles` could not store: its name, the error code and (duplicate) the file already there. */
+export type UploadFailure = { key: string; name: string; error: string; existing?: string };
+
+/**
+ * Sends files that were picked before their record existed (a proof in "Erledigt", photos in "Mangel melden")
+ * through the same path as `DocumentUpload`: one POST to /api/documents per file, checked by the service.
+ * `kindOf` picks the `document_kind` per file (undefined = the service's default for the link). Stops at the
+ * first connection failure and reports that file and the rest as `network`.
+ */
+export async function uploadDocumentFiles(
+  files: File[],
+  link: DocumentUploadLink,
+  kindOf: (file: File) => string | undefined = () => undefined,
+): Promise<{ stored: number; failed: UploadFailure[] }> {
+  const failed: UploadFailure[] = [];
+  let stored = 0;
+  for (const [index, file] of files.entries()) {
+    if (file.size > DOCUMENT_MAX_BYTES) {
+      failed.push({ key: `${index}`, name: file.name, error: "too_large" });
+      continue;
+    }
+    const body = new FormData();
+    body.set("file", file);
+    body.set("link", JSON.stringify(link));
+    const kind = kindOf(file);
+    if (kind) body.set("kind", kind);
+    let answer: Answer;
+    try {
+      answer = await post(
+        body,
+        () => {},
+        () => {},
+      );
+    } catch {
+      for (const [offset, rest] of files.slice(index).entries())
+        failed.push({ key: `${index + offset}`, name: rest.name, error: "network" });
+      break;
+    }
+    if (answer.status >= 200 && answer.status < 300) stored++;
+    else
+      failed.push({
+        key: `${index}`,
+        name: file.name,
+        error: answer.payload?.error ?? "generic",
+        existing: answer.payload?.existing,
+      });
+  }
+  return { stored, failed };
+}
+
 /**
  * Reusable upload control for receipts and other documents: choose a file, take a photo (phones open the
  * camera) or drop files. Posts to /api/documents one file at a time with a progress bar and "Abbrechen",

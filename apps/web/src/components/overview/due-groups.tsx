@@ -463,7 +463,9 @@ export async function DueGroups({
       ))
     );
   return (
-    <div className="@container flex flex-col">
+    // The card's own border is the first band's top edge: a second (coloured) line right under it read
+    // as a thin stray stripe, so the first band drops its top border.
+    <div className="@container flex flex-col [&>:first-child_[data-band]]:border-t-0">
       {groups.map((urgency) => {
         const rows = items.filter((i) => i.urgency === urgency);
         if (rows.length === 0) return null;
@@ -482,6 +484,7 @@ export async function DueGroups({
             className={cn(!collapsed && phoneFirst === urgency && "max-md:order-first")}
           >
             <h3
+              data-band
               className={cn(
                 "m-0 flex items-center gap-2 border-y px-4 py-2 font-semibold text-body",
                 BAND[urgency].className,

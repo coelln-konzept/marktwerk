@@ -1,6 +1,6 @@
 import { businessDate, can, canMoveEvent, daysBetween, isHappening } from "@marktwerk/core";
 import { allowedTransitions } from "@marktwerk/core/events/lifecycle";
-import { CalendarDays, CircleX, MapPin } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, CircleX, MapPin, Tag } from "lucide-react";
 import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { EventStatusBadge } from "@/components/events/event-status";
@@ -8,14 +8,14 @@ import { formatVisitorHours } from "@/components/schedule/schedule-format";
 import { EventTypeTag } from "@/components/ui/event-type-tag";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { StatusBadge } from "@/components/ui/status-badge";
-import { formatDate, formatDateWithWeekday, formatWeek } from "@/lib/format";
+import { formatDate, formatDateShortYear, formatDateWithWeekday, formatWeek } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
 import { BOOKING_FLAG_ICONS } from "@/lib/status";
 import type { Actor } from "@/server/actor";
 import { listLinkedDocuments } from "@/server/queries/documents";
 import { listEventTypeOptions } from "@/server/queries/event-form";
 import { countOpenEventTasks } from "@/server/queries/event-overview";
-import type { EventDetail } from "@/server/queries/events";
+import { type EventDetail, listSiblingEvents } from "@/server/queries/events";
 import { getEventMoney } from "@/server/queries/finance";
 import { listEventPermits } from "@/server/queries/permits";
 import { eventTaskSummary } from "@/server/queries/tasks";
@@ -103,18 +103,32 @@ export async function EventHeader({ event, actor }: { event: EventDetail; actor:
   const assigned = event.duties.filter((d) => d.staffMemberId).length;
   const total = event.duties.length;
   const canWrite = can(actor.role, "event", "write");
-  const venues = canWrite ? await listVenueOptions() : [];
-  const types = canWrite
-    ? (await listEventTypeOptions()).map((x) => ({
-        id: x.id,
-        name: locale === "en" ? x.nameEn : x.nameDe,
-      }))
-    : [];
-  // Tab "Geld": rates paid of all rates, with the money health (only for roles that may read finance).
-  const money =
-    isModuleVisible("finance") && can(actor.role, "finance", "read")
-      ? await getEventMoney(actor, event.id, businessDate())
-      : null;
+  const today = businessDate();
+  const cancelled = event.status === "cancelled";
+  const [venues, rawTypes, money, tasks, permits, linkedDocs, cancellation, openTasks, siblings] =
+    await Promise.all([
+      canWrite ? listVenueOptions() : Promise.resolve([]),
+      canWrite ? listEventTypeOptions() : Promise.resolve([]),
+      isModuleVisible("finance") && can(actor.role, "finance", "read")
+        ? getEventMoney(actor, event.id, today)
+        : Promise.resolve(null),
+      eventTaskSummary(actor, event.id, today),
+      can(actor.role, "permit", "read")
+        ? listEventPermits(actor, event, today)
+        : Promise.resolve(null),
+      listLinkedDocuments(actor, "eventId", [event.id]),
+      cancelled ? getEventCancellation(event.id) : Promise.resolve(null),
+      canWrite && allowedTransitions(event.status).includes("cancelled")
+        ? countOpenEventTasks(actor, event.id)
+        : Promise.resolve(undefined),
+      event.preset
+        ? listSiblingEvents(actor, event.preset.id, event.startsOn, event.id)
+        : Promise.resolve({ prev: null, next: null }),
+    ]);
+  const types = rawTypes.map((x) => ({
+    id: x.id,
+    name: locale === "en" ? x.nameEn : x.nameDe,
+  }));
   const moneyCount = money?.summary.health
     ? {
         text:
@@ -125,19 +139,8 @@ export async function EventHeader({ event, actor }: { event: EventDetail; actor:
         sr: `${tMoney("tab.summary", { paid: money.summary.installmentsPaid, total: money.summary.installmentsTotal })}, ${tHealth(money.summary.health)}`,
       }
     : undefined;
-  const tasks = await eventTaskSummary(actor, event.id, businessDate());
   const tPermits = await getTranslations("eventPermits");
-  const permits = can(actor.role, "permit", "read")
-    ? await listEventPermits(actor, event, businessDate())
-    : null;
-  const documentCount =
-    (await listLinkedDocuments(actor, "eventId", [event.id])).get(event.id)?.length ?? 0;
-  const cancelled = event.status === "cancelled";
-  const cancellation = cancelled ? await getEventCancellation(event.id) : null;
-  const openTasks =
-    canWrite && allowedTransitions(event.status).includes("cancelled")
-      ? await countOpenEventTasks(actor, event.id)
-      : undefined;
+  const documentCount = linkedDocs.get(event.id)?.length ?? 0;
   const BookingIcon = event.bookingOpen ? BOOKING_FLAG_ICONS.open : BOOKING_FLAG_ICONS.notOpen;
 
   const dateLine = multiDay
@@ -294,6 +297,44 @@ export async function EventHeader({ event, actor }: { event: EventDetail; actor:
             {event.venue.name}
           </Link>
         </li>
+        {event.preset && (
+          <li className="flex items-center gap-1.5">
+            <Tag aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+            <Link
+              href={`/einstellungen/bibliothek?markt=${event.preset.id}` as never}
+              title={t("header.openMarket")}
+              className="underline-offset-2 hover:text-foreground hover:underline"
+            >
+              {event.preset.name}
+            </Link>
+          </li>
+        )}
+        {(siblings.prev || siblings.next) && (
+          <li className="flex items-center gap-2 text-muted-foreground">
+            {siblings.prev && (
+              <Link
+                href={`/veranstaltungen/${siblings.prev.id}` as never}
+                aria-label={`${t("header.prevDate")}: ${formatDateShortYear(siblings.prev.startsOn, locale)}`}
+                title={t("header.prevDate")}
+                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 tabular hover:bg-hover hover:text-foreground"
+              >
+                <ChevronLeft aria-hidden className="size-3.5" />
+                {formatDateShortYear(siblings.prev.startsOn, locale)}
+              </Link>
+            )}
+            {siblings.next && (
+              <Link
+                href={`/veranstaltungen/${siblings.next.id}` as never}
+                aria-label={`${t("header.nextDate")}: ${formatDateShortYear(siblings.next.startsOn, locale)}`}
+                title={t("header.nextDate")}
+                className="inline-flex items-center gap-0.5 rounded px-1 py-0.5 tabular hover:bg-hover hover:text-foreground"
+              >
+                {formatDateShortYear(siblings.next.startsOn, locale)}
+                <ChevronRight aria-hidden className="size-3.5" />
+              </Link>
+            )}
+          </li>
+        )}
       </ul>
 
       {isModuleVisible("booking") && (

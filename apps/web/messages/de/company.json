@@ -88,7 +88,17 @@
       },
       "dueKm": "bei {km} km",
       "done": "Erledigt …",
-      "doneFor": "Erledigt: {title}"
+      "doneFor": "Erledigt: {title}",
+      "search": "Pflichten durchsuchen",
+      "searchPlaceholder": "Pflicht, Fahrzeug, Ort, Person …",
+      "emptyArchived": "Keine archivierten Pflichten.",
+      "filters": {
+        "all": "Alle",
+        "needsAction": "Handlungsbedarf",
+        "needsActionHint": "Überfällig, heute fällig oder ohne Fälligkeit",
+        "soon": "Bald fällig",
+        "ok": "In Ordnung"
+      }
     },
     "obligation": {
       "back": "Alle Pflichten",
@@ -152,7 +162,11 @@
       "previewBoth": "Danach fällig: {date} oder bei {km} km",
       "previewNone": "Danach keine weitere Fälligkeit (einmalig).",
       "previewNeedsKm": "Die nächste Fälligkeit nach Kilometern ergibt sich aus dem Kilometerstand.",
-      "previewHistory": "Liegt vor dem letzten Eintrag: kommt nur in den Verlauf, die Fälligkeit bleibt."
+      "previewHistory": "Liegt vor dem letzten Eintrag: kommt nur in den Verlauf, die Fälligkeit bleibt.",
+      "proofs": "Nachweise",
+      "proofsHint": "Zum Beispiel HU-Bericht, Rechnung oder Foto. Wird mit dem Eintrag gespeichert.",
+      "proofsStored": "{count, plural, one {# Nachweis} other {# Nachweise}} gespeichert.",
+      "proofsFailed": "{count, plural, one {# Nachweis wurde} other {# Nachweise wurden}} nicht gespeichert. {list} Im Verlauf der Pflicht kannst du sie nachreichen."
     },
     "form": {
       "newTitle": "Pflicht anlegen",
@@ -218,7 +232,13 @@
       "issuesOpen": "{count} offen",
       "issuesCritical": "{count} kritisch",
       "asOf": "Stand {date}",
-      "missingCount": "{count} ohne Fälligkeit"
+      "missingCount": "{count} ohne Fälligkeit",
+      "search": "Fahrzeuge durchsuchen",
+      "searchPlaceholder": "Name, Kennzeichen, Modell …",
+      "emptyFiltered": "Keine Fahrzeuge für diese Suche.",
+      "emptyArchived": "Keine archivierten Fahrzeuge.",
+      "resetFilters": "Filter zurücksetzen",
+      "nextDue": "nächste Fälligkeit {date}"
     },
     "vehicle": {
       "back": "Alle Fahrzeuge",
@@ -334,7 +354,13 @@
       "actFor": "{action}: {title}",
       "changed": "„{title}“: {status}.",
       "reverted": "Statusänderung rückgängig gemacht.",
-      "addPhoto": "Foto hinzufügen"
+      "addPhoto": "Foto hinzufügen",
+      "search": "Mängel durchsuchen",
+      "searchPlaceholder": "Mangel, Fahrzeug, Kennzeichen …",
+      "filterVehicle": "Nach Fahrzeug filtern",
+      "allVehicles": "Alle Fahrzeuge",
+      "filterSeverity": "Nach Schwere filtern",
+      "allSeverities": "Jede Schwere"
     },
     "issueDialog": {
       "title": "Mangel melden",
@@ -346,10 +372,10 @@
       "issueTitle": "Kurzbeschreibung",
       "details": "Details",
       "reporter": "Gemeldet von",
-      "photo": "Foto",
-      "photoPlaceholder": "Ein Foto hängst du gleich nach dem Melden an.",
+      "photos": "Fotos",
       "save": "Mangel melden",
       "saved": "Mangel gemeldet.",
+      "savedWithPhotos": "Mangel gemeldet, {count, plural, one {# Foto} other {# Fotos}} gespeichert.",
       "photoStage": "Mangel gemeldet. Hänge jetzt ein Foto an, wenn du eins hast.",
       "photoAdd": "Foto hinzufügen",
       "done": "Fertig",
@@ -403,6 +429,15 @@
       "checker_required": "Trage ein, wer kontrolliert hat.",
       "already_done_on": "Für diesen Tag ist schon ein Eintrag vorhanden.",
       "fieldsToCheck": "{count, plural, one {Bitte das markierte Feld prüfen.} other {Bitte die # markierten Felder prüfen.}}"
+    },
+    "unsaved": "Ungespeicherte Änderungen",
+    "discard": "Verwerfen",
+    "keepEditing": "Weiter bearbeiten",
+    "archive": {
+      "chip": "Archivierte",
+      "show": "Archivierte anzeigen",
+      "hide": "Wieder die aktiven anzeigen",
+      "badge": "archiviert"
     }
   }
 }

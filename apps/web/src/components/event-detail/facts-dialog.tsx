@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Modal } from "@/components/ui/modal";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
+import { isModuleVisible } from "@/lib/modules";
 import type { EventFacts } from "@/server/services/event-details";
 
 /** 1250 → "12,50" (de) / "12.50" (en), the way it's typed back in. */
@@ -162,42 +163,44 @@ export function FactsDialog({
               idPrefix="facts-schedule"
             />
           </fieldset>
-          <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="facts-price">{t("price")}</Label>
-              <div className="relative">
-                <Input
-                  id="facts-price"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={price}
-                  onChange={(e) => setPrice(e.target.value)}
-                  className="tabular pr-14"
-                  {...invalid("price")}
-                />
-                <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
-                  {t("perMeter")}
-                </span>
+          {(isModuleVisible("finance") || isModuleVisible("booking")) && (
+            <div className="grid grid-cols-2 gap-3">
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="facts-price">{t("price")}</Label>
+                <div className="relative">
+                  <Input
+                    id="facts-price"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={price}
+                    onChange={(e) => setPrice(e.target.value)}
+                    className="tabular pr-14"
+                    {...invalid("price")}
+                  />
+                  <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
+                    {t("perMeter")}
+                  </span>
+                </div>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <Label htmlFor="facts-fee">{t("fee")}</Label>
+                <div className="relative">
+                  <Input
+                    id="facts-fee"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={fee}
+                    onChange={(e) => setFee(e.target.value)}
+                    className="tabular pr-8"
+                    {...invalid("fee")}
+                  />
+                  <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
+                    €
+                  </span>
+                </div>
               </div>
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="facts-fee">{t("fee")}</Label>
-              <div className="relative">
-                <Input
-                  id="facts-fee"
-                  inputMode="decimal"
-                  autoComplete="off"
-                  value={fee}
-                  onChange={(e) => setFee(e.target.value)}
-                  className="tabular pr-8"
-                  {...invalid("fee")}
-                />
-                <span className="-translate-y-1/2 pointer-events-none absolute top-1/2 right-3 text-muted-foreground text-small">
-                  €
-                </span>
-              </div>
-            </div>
-          </div>
+          )}
           {error && (
             <p id="facts-error" role="alert" className="text-small text-status-critical">
               {error.text}

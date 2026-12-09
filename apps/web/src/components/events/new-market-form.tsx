@@ -2,7 +2,7 @@
 
 import type { MarketColor } from "@marktwerk/core";
 import { useLocale, useTranslations } from "next-intl";
-import { useId, useState, useTransition } from "react";
+import { useEffect, useId, useRef, useState, useTransition } from "react";
 import { createMarketAction } from "@/app/(app)/veranstaltungen/actions";
 import {
   EventFields,
@@ -68,8 +68,20 @@ export function NewMarketForm({
   const [rhythm, setRhythm] = useState<Rhythm>(NO_RHYTHM);
   const [color, setColor] = useState<string | null>(suggestedColor);
   const [problem, setProblem] = useState<FieldProblem | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
   const [pending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
   const chosenType = types.find((x) => x.id === value.eventTypeId);
+
+  useEffect(() => {
+    if (focusTick === 0) return;
+    formRef.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+  }, [focusTick]);
+
+  const fail = (next: FieldProblem) => {
+    setProblem(next);
+    setFocusTick((n) => n + 1);
+  };
 
   const message = (code: string) =>
     code === NETWORK_ERROR
@@ -82,9 +94,9 @@ export function NewMarketForm({
 
   function submit() {
     const parsed = parseFields(value, { needsVenue: true, needsStart: false });
-    if (!parsed.ok) return setProblem(parsed.problem);
+    if (!parsed.ok) return fail(parsed.problem);
     const rrule = rhythmToRule(rhythm, null);
-    if (rrule === undefined) return setProblem({ field: "rrule", code: "invalid_rrule" });
+    if (rrule === undefined) return fail({ field: "rrule", code: "invalid_rrule" });
     const input = parsed.input;
     setProblem(null);
     startTransition(async () => {
@@ -105,7 +117,7 @@ export function NewMarketForm({
         ),
       );
       if (!result.ok) {
-        setProblem({
+        fail({
           field: result.error === "invalid_fee" ? "fee" : fieldOfCode(result.error),
           code: result.error,
         });
@@ -137,6 +149,7 @@ export function NewMarketForm({
 
   return (
     <form
+      ref={formRef}
       noValidate
       className="flex flex-col gap-5"
       aria-labelledby="new-market-title"
@@ -165,6 +178,7 @@ export function NewMarketForm({
         showStart={false}
         problem={problem}
         errorId={errorId}
+        messageFor={(p) => message(p.code)}
         idPrefix="nm"
       />
       {!fromEventId && chosenType && (
@@ -197,11 +211,14 @@ export function NewMarketForm({
         onChange={setColor}
         usage={colorUsage}
       />
-      {problem && problem.field !== "rrule" && (
-        <p id={errorId} role="alert" className="text-small text-status-critical">
-          {message(problem.code)}
-        </p>
-      )}
+      {problem &&
+        !["name", "type", "venue", "start", "days", "schedule", "price", "fee", "rrule"].includes(
+          problem.field,
+        ) && (
+          <p id={errorId} role="alert" className="text-small text-status-critical">
+            {message(problem.code)}
+          </p>
+        )}
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" onClick={onCancel} disabled={pending}>
           {t("cancel")}

@@ -6,7 +6,9 @@ import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { ArchiveFrame } from "@/components/archive/archive-frame";
 import { RestoreDocumentButton } from "@/components/archive/restore-document-button";
+import { ArchiveDocumentButton } from "@/components/documents/archive-document-button";
 import { kb } from "@/components/documents/document-list";
+import { EditDocumentButton } from "@/components/documents/edit-document-button";
 import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { LiveSearch } from "@/components/ui/live-search";
 import { PAGE_SIZE, Pager, pageOf } from "@/components/ui/pager";
@@ -37,7 +39,12 @@ type Owner = { href: string; label: string; detail?: string };
 /** Where a document belongs, as a link to that record (the first link it has), with the event's dates. */
 function owner(
   d: ArchiveDocument,
-  labels: { task: (title: string) => string; season: (season: number) => string },
+  labels: {
+    task: (title: string) => string;
+    season: (season: number) => string;
+    issue: (title: string) => string;
+    completion: (date: string) => string;
+  },
   locale: string,
 ): Owner | null {
   const eventDate =
@@ -65,6 +72,20 @@ function owner(
   if (d.venueId && d.venueName) return { href: `/orte/${d.venueId}`, label: d.venueName };
   if (d.vehicleId && d.vehicleName)
     return { href: `/firma/fahrzeuge/${d.vehicleId}`, label: d.vehicleName };
+  if (d.issueVehicleId && d.issueTitle)
+    return {
+      href: `/firma/fahrzeuge/${d.issueVehicleId}`,
+      label: labels.issue(d.issueTitle),
+      detail: d.issueVehicleName ?? undefined,
+    };
+  if (d.obligationId && d.obligationTitle)
+    return {
+      href: `/firma/pflichten/${d.obligationId}`,
+      label: d.obligationTitle,
+      detail: d.completionDoneOn
+        ? labels.completion(formatDate(d.completionDoneOn, locale))
+        : undefined,
+    };
   return null;
 }
 
@@ -73,7 +94,8 @@ function owner(
  * first, 50 per page. The search (live, in `?q=`) covers file name, description and what the file belongs to
  * (event, Markt, task, permit, Ort, vehicle); Art, Markt and Jahr narrow it. A file opens through
  * `/api/documents/<id>`; "Gehört zu" opens the record it hangs on and shows the event's dates.
- * `?entfernt=1` lists the removed documents with "Wiederherstellen".
+ * `?entfernt=1` lists the removed documents with "Wiederherstellen". Live documents can be edited (name,
+ * description, kind) and removed from the list (undo toast), the same controls as on the record's own page.
  */
 export default async function ArchiveDocumentsPage({
   searchParams,
@@ -103,10 +125,14 @@ export default async function ArchiveDocumentsPage({
   const { rows, total } =
     page === 1 ? first : await listArchiveDocuments(actor, { ...filters, page, size: PAGE_SIZE });
   const filtered = Boolean(q || kind || presetId || year);
+  // "Bearbeiten" and "Entfernen" (undo toast) right in the list, for the documents the person may change.
+  const showActions = !removed && rows.some((d) => d.canWrite);
   const resetHref = removed ? `${PATH}?entfernt=1` : PATH;
   const labels = {
     task: (title: string) => t("task", { title }),
     season: (season: number) => t("season", { season }),
+    issue: (title: string) => t("issue", { title }),
+    completion: (date: string) => t("completion", { date }),
   };
 
   return (
@@ -199,7 +225,7 @@ export default async function ArchiveDocumentsPage({
         {removed ? t("countRemoved", { count: total }) : t("count", { count: total })}
       </p>
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={SearchX} title={removed ? t("emptyRemoved") : t("empty")}>
             {filtered && (
@@ -221,6 +247,11 @@ export default async function ArchiveDocumentsPage({
                 <TH>{t("cols.for")}</TH>
                 <TH>{removed ? t("cols.removed") : t("cols.by")}</TH>
                 <TH className="text-right">{removed ? t("cols.actions") : t("cols.size")}</TH>
+                {showActions && (
+                  <TH>
+                    <span className="sr-only">{t("cols.actions")}</span>
+                  </TH>
+                )}
               </tr>
             </THead>
             <tbody className="max-sm:block">
@@ -244,6 +275,8 @@ export default async function ArchiveDocumentsPage({
                       ) : (
                         <a
                           href={`/api/documents/${d.id}`}
+                          target="_blank"
+                          rel="noopener"
                           aria-label={t("open", { name: d.fileName })}
                           className="inline-flex max-w-full items-center gap-1.5 font-medium text-accent-soft-foreground hover:underline"
                         >
@@ -291,6 +324,21 @@ export default async function ArchiveDocumentsPage({
                         ? d.canWrite && <RestoreDocumentButton id={d.id} fileName={d.fileName} />
                         : kb(d.sizeBytes)}
                     </TD>
+                    {showActions && (
+                      <TD className="w-16 whitespace-nowrap text-right max-sm:h-auto max-sm:p-0">
+                        {d.canWrite && (
+                          <span className="inline-flex items-center gap-0.5">
+                            <EditDocumentButton
+                              id={d.id}
+                              fileName={d.fileName}
+                              caption={d.caption}
+                              kind={d.kind}
+                            />
+                            <ArchiveDocumentButton id={d.id} fileName={d.fileName} />
+                          </span>
+                        )}
+                      </TD>
+                    )}
                   </TR>
                 );
               })}

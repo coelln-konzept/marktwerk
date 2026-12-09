@@ -29,7 +29,7 @@ export async function TimelineTable({
   const locale = await getLocale();
 
   return (
-    <Panel className="overflow-hidden">
+    <Panel className="overflow-clip">
       {templates.length === 0 ? (
         <EmptyState icon={ListChecks} title={t("list.empty")} hint={t("list.emptyHint")} />
       ) : (

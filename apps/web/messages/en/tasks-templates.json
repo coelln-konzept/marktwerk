@@ -125,7 +125,18 @@
       "add": "Add task to “{phase}”",
       "inherited": "same as parent",
       "permit": "Permit: {type}",
-      "onlyPermits": "Only tasks with a permit ({count})"
+      "filter": {
+        "label": "Filter tasks",
+        "search": "Search tasks",
+        "category": "Category",
+        "role": "Role",
+        "allCategories": "All categories",
+        "allRoles": "All roles",
+        "noRole": "No role",
+        "count": "{shown} of {total} tasks",
+        "reset": "Clear filter",
+        "noMatch": "No task matches the filter."
+      }
     },
     "menu": {
       "edit": "Edit",
@@ -222,6 +233,11 @@
         "ownDue": "due {text}",
         "saveFirst": "Please save or cancel first: the changes to this task would be lost otherwise.",
         "newItemHint": "You can add subtasks once the task has been added."
+      },
+      "unsaved": {
+        "message": "Your changes to this task are not saved yet.",
+        "discard": "Discard",
+        "keep": "Keep editing"
       }
     },
     "links": {
@@ -499,7 +515,12 @@
         "not_applicable": "One of the chosen templates has changed in the meantime. The page was refreshed, nothing was changed.",
         "invalid_input": "The selection is not valid.",
         "draft_exists": "One of the chosen templates has an open draft."
-      }
+      },
+      "search": "Search template or market",
+      "listCount": "{shown} of {total} shown",
+      "selectAll": "Select all {count} available",
+      "clear": "Clear selection",
+      "noMatch": "Nothing matches the search."
     },
     "archive": {
       "button": "Remove",

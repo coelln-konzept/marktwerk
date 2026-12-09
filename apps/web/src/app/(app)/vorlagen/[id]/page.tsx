@@ -14,7 +14,7 @@ import { listContactOptions } from "@/server/queries/contacts";
 import { listMarketColorUsage } from "@/server/queries/market-colors";
 import { listShortCodeMarkets } from "@/server/queries/market-short-codes";
 import { listNextTimeNotes } from "@/server/queries/next-time-notes";
-import { listMarketBlueprints } from "@/server/queries/permits";
+import { listMarketBlueprints, listPermitStarterItems } from "@/server/queries/permits";
 import {
   getPresetForEdit,
   getPresetFormOptions,
@@ -41,9 +41,10 @@ export default async function EditPresetPage({ params }: PageProps<"/vorlagen/[i
   const canReadPermits = can(actor.role, "permit", "read");
   const canWritePermits = can(actor.role, "permit", "write");
   const canDeletePermits = can(actor.role, "permit", "delete");
-  const [blueprints, permitContacts] = await Promise.all([
+  const [blueprints, permitContacts, starterItems] = await Promise.all([
     canReadPermits ? listMarketBlueprints(preset.id) : Promise.resolve([]),
     canWritePermits ? listContactOptions() : Promise.resolve([]),
+    canWritePermits ? listPermitStarterItems() : Promise.resolve([]),
   ]);
 
   const t = await getTranslations("templates");
@@ -155,6 +156,7 @@ export default async function EditPresetPage({ params }: PageProps<"/vorlagen/[i
           presetId={preset.id}
           rows={blueprints}
           contacts={permitContacts}
+          starterItems={starterItems}
           canWrite={canWritePermits}
           canDelete={canDeletePermits}
         />

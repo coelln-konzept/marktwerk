@@ -13,6 +13,7 @@ import { KindIcon } from "@/components/company/kind-icon";
 import { DueCell, IntervalText } from "@/components/company/obligation-cells";
 import { OdometerButton } from "@/components/company/odometer-dialog";
 import { ObligationStatusBadge } from "@/components/company/status";
+import { RecordDocuments } from "@/components/documents/record-documents";
 import { Page, PageHeader } from "@/components/shell/page";
 import { buttonVariants } from "@/components/ui/button";
 import { Panel, PanelBody } from "@/components/ui/panel";
@@ -179,7 +180,7 @@ export default async function VehiclePage({ params }: PageProps<"/firma/fahrzeug
       <Panel
         title={tv("obligations")}
         titleId="vehicle-obligations"
-        cardClassName="overflow-hidden"
+        cardClassName="overflow-clip"
         actions={
           canWrite ? (
             <Link
@@ -272,13 +273,21 @@ export default async function VehiclePage({ params }: PageProps<"/firma/fahrzeug
         )}
       </Panel>
 
-      <Panel title={tv("issues")} titleId="vehicle-issues" cardClassName="overflow-hidden">
+      <Panel title={tv("issues")} titleId="vehicle-issues" cardClassName="overflow-clip">
         {issues.length === 0 ? (
           <PanelBody className="text-muted-foreground">{tv("noIssues")}</PanelBody>
         ) : (
           <IssuesTable rows={issues} canWrite={canWrite} showVehicle={false} />
         )}
       </Panel>
+
+      {/* Registration papers, insurance policy, purchase contract (`document.vehicle_id`). */}
+      <RecordDocuments
+        linkKey="vehicleId"
+        id={v.id}
+        empty={(await getTranslations("documents.record"))("emptyVehicle")}
+        readOnly={Boolean(v.archivedAt)}
+      />
     </Page>
   );
 }

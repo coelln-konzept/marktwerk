@@ -1,13 +1,25 @@
 "use client";
 
 import { Dialog } from "@base-ui/react/dialog";
-import { CircleAlert, Clock, FilePen, Info, Lock, Minus, Plus, RefreshCw, X } from "lucide-react";
+import {
+  CircleAlert,
+  Clock,
+  FilePen,
+  Info,
+  Lock,
+  Minus,
+  Plus,
+  RefreshCw,
+  Search,
+  X,
+} from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
 import { pushTemplateAction } from "@/app/(app)/vorlagen/ablauf/actions";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import { cn } from "@/lib/utils";
@@ -27,14 +39,17 @@ function blockedBy(target: PushTargetPlan): "upToDate" | "draft" | "nothing" | n
  * Typvorlage. Deliberate by design: nothing is pre-selected; a ticked target shows its preview (new, changed,
  * "Im Markt geändert, bleibt") and every offered removal as its own unticked box. "auch auf kommende Termine
  * anwenden" (off) runs the date propagation for the picked markets afterwards. Pushing to a Typvorlage does not
- * reach its markets: that is a second push from the Typvorlage.
+ * reach its markets: that is a second push from the Typvorlage. Like "Auf Veranstaltungen anwenden", the list
+ * can be searched and "Alle … wählen" ticks every pickable target that is shown (a deliberate click).
  */
 export function PushSheet({ preview, closeHref }: { preview: PushPreview; closeHref: string }) {
   const t = useTranslations("taskTemplates.push");
   const tErrors = useTranslations("errors");
   const router = useRouter();
+  const locale = useLocale();
   const { showToast } = useShell();
   const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [query, setQuery] = useState("");
   const [removals, setRemovals] = useState<Map<string, Set<string>>>(() => new Map());
   const [applyToDates, setApplyToDates] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -236,8 +251,19 @@ export function PushSheet({ preview, closeHref }: { preview: PushPreview; closeH
     );
   };
 
-  const types = preview.targets.filter((x) => x.level === "type_template");
-  const markets = preview.targets.filter((x) => x.level === "market");
+  const needle = query.trim().toLocaleLowerCase(locale);
+  const shown = preview.targets.filter(
+    (x) =>
+      needle === "" ||
+      [x.ownerName, x.level === "market" ? t("levelMarket") : t("levelType")]
+        .join(" ")
+        .toLocaleLowerCase(locale)
+        .includes(needle),
+  );
+  const selectable = shown.filter((x) => !blockedBy(x));
+  const types = shown.filter((x) => x.level === "type_template");
+  const markets = shown.filter((x) => x.level === "market");
+  const anyMarkets = preview.targets.some((x) => x.level === "market");
 
   return (
     <Dialog.Root open onOpenChange={(open) => !open && !pending && close()}>
@@ -284,7 +310,52 @@ export function PushSheet({ preview, closeHref }: { preview: PushPreview; closeH
               </p>
             ) : (
               <>
-                <strong>{t("selected", { count: chosen.length })}</strong>
+                <div className="relative">
+                  <Search
+                    aria-hidden
+                    className="-translate-y-1/2 pointer-events-none absolute top-1/2 left-3 size-4 text-muted-foreground"
+                  />
+                  <Input
+                    type="search"
+                    value={query}
+                    aria-label={t("search")}
+                    placeholder={t("search")}
+                    className="pl-9"
+                    onChange={(e) => setQuery(e.target.value)}
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="flex flex-col">
+                    <strong>{t("selected", { count: chosen.length })}</strong>
+                    <span className="text-muted-foreground text-tiny">
+                      {t("listCount", { shown: shown.length, total: preview.targets.length })}
+                    </span>
+                  </span>
+                  <span className="flex flex-wrap gap-2">
+                    <Button
+                      size="sm"
+                      disabled={pending || selectable.length === 0}
+                      onClick={() =>
+                        setSelected(
+                          (current) =>
+                            new Set([...current, ...selectable.map((x) => x.templateId)]),
+                        )
+                      }
+                    >
+                      {t("selectAll", { count: selectable.length })}
+                    </Button>
+                    <Button
+                      size="sm"
+                      disabled={pending || chosen.length === 0}
+                      onClick={() => setSelected(new Set())}
+                    >
+                      {t("clear")}
+                    </Button>
+                  </span>
+                </div>
+                {shown.length === 0 && (
+                  <p className="py-6 text-center text-muted-foreground">{t("noMatch")}</p>
+                )}
                 {types.length > 0 && (
                   <section aria-label={t("typesHeading")} className="flex flex-col gap-2">
                     <h3 className="font-semibold text-small">{t("typesHeading")}</h3>
@@ -306,7 +377,7 @@ export function PushSheet({ preview, closeHref }: { preview: PushPreview; closeH
           </div>
 
           <footer className="flex flex-col gap-3 border-border-subtle border-t px-5 py-3">
-            {markets.length > 0 && (
+            {anyMarkets && (
               <label className="flex cursor-pointer items-start gap-2 text-small">
                 <input
                   type="checkbox"

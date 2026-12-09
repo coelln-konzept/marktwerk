@@ -80,7 +80,7 @@ export function DrawerFrame({
       role="dialog"
       aria-modal="false"
       aria-labelledby={titleId}
-      className="fixed inset-y-0 right-0 z-30 flex w-[min(480px,100%)] flex-col border-l bg-popover shadow-overlay"
+      className="fixed inset-y-0 right-0 z-30 flex w-[min(480px,100%)] flex-col border-l bg-popover shadow-overlay motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-right-4 motion-safe:duration-150"
     >
       <header className="flex flex-col gap-2 border-border-subtle border-b px-4 py-3">
         <div className="flex items-center justify-between gap-2">
@@ -105,7 +105,9 @@ export function DrawerFrame({
         </h2>
         {badges && <div className="flex flex-wrap items-center gap-1.5">{badges}</div>}
       </header>
-      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4">{children}</div>
+      <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-4 py-4 [--sticky-top:0px]">
+        {children}
+      </div>
     </section>
   );
 }

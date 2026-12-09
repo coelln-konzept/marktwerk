@@ -19,7 +19,7 @@ import {
   vehicleIssue,
   venue,
 } from "@marktwerk/db/schema";
-import { and, asc, desc, eq, inArray, isNull, lte } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lte, or } from "drizzle-orm";
 import type { Actor } from "../actor";
 import { db } from "../db";
 import type { CalendarItem, DueItem } from "./due";
@@ -126,15 +126,20 @@ function liveObligations() {
     .innerJoin(staffMember, eq(staffMember.id, obligation.responsibleStaffMemberId));
 }
 
-/** Active obligations of company, vehicles and venues; archived ones and those of archived vehicles are left out. */
+/**
+ * Active obligations of company, vehicles and venues; archived ones and those of archived vehicles are left out.
+ * `archived` turns it around: only the archived ones (their own or their vehicle's archive), so they stay
+ * findable in the list (`?archiviert=1`).
+ */
 export async function listObligations(
   today: string,
-  filter: { vehicleId?: string } = {},
+  filter: { vehicleId?: string; archived?: boolean } = {},
 ): Promise<ObligationRow[]> {
   const rows = await liveObligations().where(
     and(
-      isNull(obligation.archivedAt),
-      isNull(vehicle.archivedAt),
+      filter.archived
+        ? or(isNotNull(obligation.archivedAt), isNotNull(vehicle.archivedAt))
+        : and(isNull(obligation.archivedAt), isNull(vehicle.archivedAt)),
       filter.vehicleId ? eq(obligation.vehicleId, filter.vehicleId) : undefined,
     ),
   );
@@ -224,6 +229,8 @@ export type VehicleRow = {
   insurer: string | null;
   /** Count of this vehicle's obligations per status. */
   statusCounts: Record<ObligationDisplayStatus, number>;
+  /** Earliest due date among this vehicle's obligations (null when none has a date). */
+  nextDueOn: string | null;
   worstStatus: ObligationDisplayStatus;
   openIssues: number;
   criticalIssues: number;
@@ -237,7 +244,11 @@ const emptyCounts = (): Record<ObligationDisplayStatus, number> => ({
   ok: 0,
 });
 
-export async function listVehicles(today: string): Promise<VehicleRow[]> {
+/** Active vehicles by name; with `archived` only the archived ones (`?archiviert=1`). */
+export async function listVehicles(
+  today: string,
+  filter: { archived?: boolean } = {},
+): Promise<VehicleRow[]> {
   const [vehicles, obligations, issues] = await Promise.all([
     db
       .select({
@@ -252,7 +263,7 @@ export async function listVehicles(today: string): Promise<VehicleRow[]> {
         insurer: vehicle.insurer,
       })
       .from(vehicle)
-      .where(isNull(vehicle.archivedAt))
+      .where(filter.archived ? isNotNull(vehicle.archivedAt) : isNull(vehicle.archivedAt))
       .orderBy(asc(vehicle.name)),
     listObligations(today),
     db
@@ -265,11 +276,17 @@ export async function listVehicles(today: string): Promise<VehicleRow[]> {
   ]);
   return vehicles.map((v) => {
     const statusCounts = emptyCounts();
-    for (const o of obligations) if (o.vehicleId === v.id) statusCounts[o.status] += 1;
+    let nextDueOn: string | null = null;
+    for (const o of obligations) {
+      if (o.vehicleId !== v.id) continue;
+      statusCounts[o.status] += 1;
+      if (o.nextDueOn && (nextDueOn === null || o.nextDueOn < nextDueOn)) nextDueOn = o.nextDueOn;
+    }
     const mine = issues.filter((i) => i.vehicleId === v.id);
     return {
       ...v,
       statusCounts,
+      nextDueOn,
       worstStatus: OBLIGATION_DISPLAY_ORDER.find((s) => statusCounts[s] > 0) ?? "ok",
       openIssues: mine.length,
       criticalIssues: mine.filter((i) => i.severity === "critical").length,
@@ -341,9 +358,9 @@ export type IssueRow = {
 const SEVERITY_RANK = { critical: 0, major: 1, minor: 2 } as const;
 const STATUS_RANK = { open: 0, in_progress: 1, resolved: 2 } as const;
 
-/** Unresolved first, within them the worst, newest first. */
+/** Unresolved first, within them the worst, newest first. `unresolved`: open and in repair. */
 export async function listIssues(
-  filter: { vehicleId?: string; status?: IssueRow["status"] } = {},
+  filter: { vehicleId?: string; status?: IssueRow["status"]; unresolved?: boolean } = {},
 ): Promise<IssueRow[]> {
   const reporter = db
     .select({ id: staffMember.id, name: staffMember.displayName })
@@ -377,6 +394,7 @@ export async function listIssues(
       and(
         filter.vehicleId ? eq(vehicleIssue.vehicleId, filter.vehicleId) : undefined,
         filter.status ? eq(vehicleIssue.status, filter.status) : undefined,
+        filter.unresolved ? inArray(vehicleIssue.status, ["open", "in_progress"]) : undefined,
       ),
     );
   return rows.sort(

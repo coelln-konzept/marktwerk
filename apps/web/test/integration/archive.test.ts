@@ -5,8 +5,11 @@ import { db } from "@/server/db";
 import {
   archiveDocumentFacets,
   listActivity,
+  listActivityActors,
   listArchiveDocuments,
   listOldPermits,
+  oldPermitFacets,
+  SYSTEM_ACTOR,
 } from "@/server/queries/archive";
 import { getPermit } from "@/server/queries/permits";
 import { createEventsFromPreset } from "@/server/services/events";
@@ -152,7 +155,66 @@ describe("Archiv: Aktivität", () => {
     const permits = await listActivity(owner, { area: "permit", page: 1, size: 50 });
     expect(permits.rows.every((r) => r.entityType.startsWith("permit"))).toBe(true);
     const staff = await createActor("staff");
-    expect(await listActivity(staff, { page: 1, size: 50 })).toEqual({ rows: [], total: 0 });
+    expect(await listActivity(staff, { page: 1, size: 50 })).toEqual({
+      rows: [],
+      total: 0,
+      page: 1,
+    });
+  });
+
+  it("searches, narrows by person and Berlin days, sorts by person, and shows the last page for a page past the end", async () => {
+    const other = await createActor("manager");
+    await db.insert(auditLog).values([
+      {
+        actorId: owner.id,
+        action: "vehicle.archive",
+        entityType: "vehicle",
+        diff: { name: "Großer Sprinter" },
+        // 1 Nov, 00:30 in Berlin (still 31 Oct in UTC).
+        at: new Date("2026-10-31T23:30:00Z"),
+      },
+      {
+        actorId: other.id,
+        action: "venue.update",
+        entityType: "venue",
+        entityId: cat.venue.id,
+        at: new Date("2026-11-02T10:00:00Z"),
+      },
+      {
+        actorId: null,
+        action: "settings.update",
+        entityType: "settings",
+        at: new Date("2026-11-03T10:00:00Z"),
+      },
+    ]);
+    const base = { page: 1, size: 50 };
+    const actions = async (f: Partial<Parameters<typeof listActivity>[1]>) =>
+      (await listActivity(owner, { ...base, ...f })).rows.map((r) => r.action);
+
+    // Values in the entry, umlauts folded; JSON keys ("name") are not text of the entry.
+    expect(await actions({ q: "grosser sprinter" })).toEqual(["vehicle.archive"]);
+    expect(await actions({ q: "name" })).toEqual([]);
+    expect(await actions({ actorId: other.id })).toEqual(["venue.update"]);
+    expect(await actions({ actorId: SYSTEM_ACTOR })).toEqual(["settings.update"]);
+    expect(await actions({ from: "2026-11-01", to: "2026-11-01" })).toEqual(["vehicle.archive"]);
+    expect(await actions({ from: "2026-11-02", to: "2026-11-03" })).toEqual([
+      "settings.update",
+      "venue.update",
+    ]);
+    expect(await actions({ sort: { by: "wann", dir: "asc" } })).toEqual([
+      "vehicle.archive",
+      "venue.update",
+      "settings.update",
+    ]);
+    const byPerson = await listActivity(owner, { ...base, sort: { by: "wer", dir: "asc" } });
+    expect(byPerson.rows.at(-1)?.actorName).toBeNull();
+
+    const past = await listActivity(owner, { page: 9, size: 2 });
+    expect(past.page).toBe(2);
+    expect(past.rows).toHaveLength(1);
+    expect((await listActivityActors(owner)).map((a) => a.id).sort()).toEqual(
+      [owner.id, other.id].sort(),
+    );
   });
 });
 
@@ -231,6 +293,49 @@ describe("Archiv: Alte Genehmigungen", () => {
       size: 50,
     });
     expect(searched.total).toBe(1);
+  });
+
+  it("narrows by category and season, counts per category, and sorts by any column", async () => {
+    const make = async (title: string, category: "city" | "external", season: number) => {
+      const p = await createPermit(owner, {
+        scope: "market_season",
+        presetId: cat.presets.flea.id,
+        category,
+        title,
+        season,
+        applyBy: null,
+      });
+      await setPermitStatus(owner, p.id, "not_required");
+    };
+    await make("Bauamt", "city", 2025);
+    await make("Zeltverleih", "external", 2026);
+    await make("Ordnungsamt", "city", 2026);
+    const base = { page: 1, size: 50 };
+    const titles = async (f: Partial<Parameters<typeof listOldPermits>[2]>) =>
+      (await listOldPermits(owner, "2026-11-03", { ...base, ...f })).rows.map((r) => r.title);
+
+    expect(await titles({ category: "external" })).toEqual(["Zeltverleih"]);
+    expect((await titles({ season: 2026 })).sort()).toEqual(["Ordnungsamt", "Zeltverleih"]);
+    expect(await titles({ sort: { by: "genehmigung", dir: "asc" } })).toEqual([
+      "Bauamt",
+      "Ordnungsamt",
+      "Zeltverleih",
+    ]);
+    expect(await titles({ sort: { by: "saison", dir: "asc" } })).toEqual([
+      "Bauamt",
+      "Ordnungsamt",
+      "Zeltverleih",
+    ]);
+    expect(await oldPermitFacets(owner, "2026-11-03", {})).toEqual({
+      seasons: [2026, 2025],
+      categories: { city: 2, external: 1 },
+    });
+    expect((await oldPermitFacets(owner, "2026-11-03", { season: 2025 })).categories).toEqual({
+      city: 1,
+      external: 0,
+    });
+    // An unknown season counts like no season.
+    expect((await oldPermitFacets(owner, "2026-11-03", { season: 1999 })).categories.city).toBe(2);
   });
 
   it("lists archived permits too; their drawer opens only from here, and restoring takes them out (2026-12-08)", async () => {

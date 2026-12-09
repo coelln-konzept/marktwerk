@@ -33,7 +33,9 @@ test("Eckdaten: Speichern without a connection shows the error in the dialog and
   await panel.getByRole("button", { name: "Eckdaten bearbeiten" }).click();
   const dialog = page.getByRole("dialog", { name: "Eckdaten bearbeiten" });
   await expect(dialog).toBeVisible();
-  await dialog.getByLabel("Standpreis").fill("17,25");
+  // Standpreis/Gebühr are hidden while finance and booking are; a schedule time is always there.
+  const until = dialog.getByLabel("bis, Zeile 1");
+  await until.fill("17:30");
 
   await failServerActions(page, "abort");
   await dialog.getByRole("button", { name: "Speichern" }).click();
@@ -44,7 +46,7 @@ test("Eckdaten: Speichern without a connection shows the error in the dialog and
 
   await expect(dialog.getByRole("alert")).toHaveText(NETWORK_TEXT);
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByLabel("Standpreis")).toHaveValue("17,25");
+  await expect(until).toHaveValue("17:30");
   // The pending state has ended: the person can try again.
   await expect(dialog.getByRole("button", { name: "Speichern" })).toBeEnabled();
 });

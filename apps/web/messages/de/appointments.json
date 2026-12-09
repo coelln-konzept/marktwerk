@@ -47,6 +47,7 @@
       "title_required": "Gib der Besprechung einen Namen.",
       "date_invalid": "Wähle ein gültiges Datum.",
       "time_invalid": "Die Uhrzeit ist nicht lesbar.",
+      "start_required": "Gib eine Startzeit an oder schalte „Ganztägig“ ein.",
       "end_without_start": "Gib auch eine Startzeit an.",
       "end_before_start": "Das Ende muss nach dem Start liegen.",
       "two_locations": "Wähle entweder einen Ort aus der Liste oder gib eine Adresse ein.",

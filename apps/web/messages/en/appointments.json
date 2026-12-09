@@ -47,6 +47,7 @@
       "title_required": "Give the meeting a name.",
       "date_invalid": "Choose a valid date.",
       "time_invalid": "The time is not readable.",
+      "start_required": "Enter a start time or turn “All day” on.",
       "end_without_start": "Enter a start time as well.",
       "end_before_start": "The end must be after the start.",
       "two_locations": "Choose either a place from the list or enter an address.",

@@ -33,7 +33,7 @@ export async function TypeTemplatesPanel({
     <Panel
       title={t("title")}
       titleId="library-types-title"
-      cardClassName="overflow-hidden"
+      cardClassName="overflow-clip"
       meta={t("count", { count: rows.filter((r) => r.template).length, total: rows.length })}
     >
       <p className="m-0 max-w-3xl px-4 pt-3 text-muted-foreground text-small">{t("hint")}</p>

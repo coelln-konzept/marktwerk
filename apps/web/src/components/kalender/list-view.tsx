@@ -316,7 +316,13 @@ export async function CalendarList({
                               aria-hidden
                               className="size-4 shrink-0 text-foreground-2"
                             />
-                            <span className="tabular">{a.startsAt ?? tAppt("chip.allDay")}</span>
+                            <span className="tabular">
+                              {a.startsAt
+                                ? a.endsAt
+                                  ? `${a.startsAt}–${a.endsAt}`
+                                  : a.startsAt
+                                : tAppt("chip.allDay")}
+                            </span>
                             {a.title}
                           </Link>
                           <span className="text-muted-foreground text-tiny">
@@ -334,7 +340,11 @@ export async function CalendarList({
                         >
                           {where}
                         </TD>
-                        <TD />
+                        <TD>
+                          <StatusBadge tone="neutral" icon={CalendarClock}>
+                            {tAppt("chip.kind")}
+                          </StatusBadge>
+                        </TD>
                         <TD className="hidden w-20 whitespace-nowrap text-right @2xl:table-cell">
                           <Link
                             href={href as never}
@@ -405,7 +415,12 @@ export async function CalendarList({
                             <TD className="hidden @3xl:table-cell" />
                             <TD>
                               <span className="flex flex-wrap gap-1">
-                                {permitState && <PermitStateBadge status={permitState} />}
+                                {permitState && (
+                                  <PermitStateBadge
+                                    status={permitState}
+                                    category={item.permitCategory}
+                                  />
+                                )}
                                 {/* Only urgent deadlines get an urgency; a calm one is no "Geplant" (UT-11 #3). */}
                                 {badge && (
                                   <StatusBadge

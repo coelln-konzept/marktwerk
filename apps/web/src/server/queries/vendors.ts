@@ -2,7 +2,7 @@ import "server-only";
 import { type InitialLetter, LETTERS } from "@marktwerk/core/text/letter";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { vendor } from "@marktwerk/db/schema";
-import { and, asc, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, type SQL, sql } from "drizzle-orm";
 import { escapeLike, foldText } from "@/lib/search-query";
 import { db } from "../db";
 import { foldSql } from "../search-fold";
@@ -20,7 +20,16 @@ export const VENDOR_CATEGORIES = [
 ] as const;
 export type VendorCategory = (typeof VENDOR_CATEGORIES)[number];
 
+/** Rows per page; equal to the shared `<Pager>`'s `PAGE_SIZE`, which draws the page links. */
 export const VENDOR_PAGE_SIZE = 50;
+
+/** Sortable columns of the Aussteller list (`?sortierung=`, like Kontakte); the default is the name. */
+export const VENDOR_SORTS = ["name", "ort", "stamm"] as const;
+export type VendorSort = (typeof VENDOR_SORTS)[number];
+
+export function isVendorSort(value: string | undefined): value is VendorSort {
+  return (VENDOR_SORTS as readonly string[]).includes(value ?? "");
+}
 
 export type VendorFilters = {
   q?: string;
@@ -83,15 +92,42 @@ const listColumns = {
   createdOn: vendor.createdOn,
 };
 
-/** One page of vendors, name order, plus the total for the current filters. */
-export async function listVendors(filters: VendorFilters, page: number) {
+/**
+ * The ORDER BY for a sort. Ties keep the name order. Ort: vendors without a town go last in both
+ * directions, so a descending sort doesn't start with blanks. Stamm: ascending puts the
+ * Stammaussteller first (by Stammplatz), descending the others.
+ */
+function orderFor(by: VendorSort, dir: "asc" | "desc"): SQL[] {
+  const name = [asc(sql`lower(${vendor.displayName})`), asc(vendor.legacyId)];
+  const way = dir === "desc" ? desc : asc;
+  if (by === "ort") {
+    const city = sql`nullif(btrim(${vendor.city}), '')`;
+    return [asc(sql`${city} is null`), way(sql`lower(${city})`), ...name];
+  }
+  if (by === "stamm") {
+    return [
+      dir === "desc" ? asc(vendor.isRegular) : desc(vendor.isRegular),
+      asc(sql`nullif(btrim(${vendor.regularSpot}), '') is null`),
+      asc(sql`lower(${vendor.regularSpot})`),
+      ...name,
+    ];
+  }
+  return dir === "desc" ? [desc(sql`lower(${vendor.displayName})`), desc(vendor.legacyId)] : name;
+}
+
+/** One page of vendors in the chosen order (name by default), plus the total for the current filters. */
+export async function listVendors(
+  filters: VendorFilters,
+  page: number,
+  sort: { by: VendorSort; dir: "asc" | "desc" } = { by: "name", dir: "asc" },
+) {
   const where = whereFor(filters);
   const [rows, [totalRow]] = await Promise.all([
     db
       .select(listColumns)
       .from(vendor)
       .where(where)
-      .orderBy(asc(sql`lower(${vendor.displayName})`), asc(vendor.legacyId))
+      .orderBy(...orderFor(sort.by, sort.dir))
       .limit(VENDOR_PAGE_SIZE)
       .offset((page - 1) * VENDOR_PAGE_SIZE),
     db.select({ n: sql<number>`count(*)::int` }).from(vendor).where(where),

@@ -129,6 +129,7 @@
     "showListed": "Show in the list ({count})",
     "emptyFor": "No results for “{query}”.",
     "emptyHint": "Try fewer words or part of a name. The lists also filter by type and season; archived records are in the Archive.",
+    "recentGroup": "Recently visited",
     "fallbackGroup": "Keep looking",
     "fallbacks": {
       "event": "Open events",
@@ -204,11 +205,15 @@
       "move": "Move between rows",
       "peek": "Open the preview",
       "open": "Open the record",
+      "filterFocus": "Jump to the list search field",
       "done": "Mark task as done",
       "assign": "Assign task",
+      "taskMenu": "Open menu of the focused task",
       "today": "Jump to today",
       "month": "Month view",
-      "list": "List view"
+      "list": "List view",
+      "year": "Year view",
+      "period": "Previous / next period"
     },
     "singleKeys": "Single-key shortcuts",
     "singleKeysHint": "Off: J, K, E, C, T and the other single keys do nothing. Ctrl K and Ctrl Z keep working."

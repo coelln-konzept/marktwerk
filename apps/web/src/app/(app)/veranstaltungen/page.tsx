@@ -1,6 +1,6 @@
 import { businessDate, can } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
-import { CalendarPlus, History, SearchX } from "lucide-react";
+import { CalendarPlus, CalendarRange, History, SearchX } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -152,7 +152,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
         )
       : byStatus;
   const byVenue = venueId ? byPermit.filter((r) => r.venueId === venueId) : byPermit;
-  const venueFilterName = venueId ? fetchedAll.find((r) => r.venueId === venueId)?.venueName : null;
+  let venueFilterName = venueId ? fetchedAll.find((r) => r.venueId === venueId)?.venueName : null;
   const counts: Record<string, number> = {};
   for (const r of byVenue) counts[r.typeKey] = (counts[r.typeKey] ?? 0) + 1;
   const typeName = (r: { typeNameDe: string; typeNameEn: string }) =>
@@ -211,7 +211,10 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
   });
   const [venueOptions, typeOptions] = canWriteEvents
     ? await Promise.all([listVenueOptions(), listEventTypeOptions()])
-    : [[], []];
+    : [venueId && !venueFilterName ? await listVenueOptions() : [], []];
+  if (venueId && !venueFilterName) {
+    venueFilterName = venueOptions.find((v) => v.id === venueId)?.name ?? null;
+  }
   const typeChoices = typeOptions.map((x) => ({
     id: x.id,
     name: locale === "en" ? x.nameEn : x.nameDe,
@@ -267,21 +270,30 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
         title={tNav("events")}
         subtitle={
           season
-            ? t("subtitle", { season, count: total, planned })
+            ? t("subtitle", { season, count: rows.length, planned })
             : allSeasons && !upcomingOnly
-              ? t("subtitleAll", { count: total, planned })
-              : t("subtitleUpcoming", { count: total, planned })
+              ? t("subtitleAll", { count: rows.length, planned })
+              : t("subtitleUpcoming", { count: rows.length, planned })
         }
         actions={
           canWrite && (
-            <Link
-              href={hrefWith(PATH, sp, { erzeugen: 1, vorschau: undefined }) as never}
-              scroll={false}
-              className="inline-flex min-h-8 items-center gap-2 rounded-lg border border-primary bg-primary px-3 font-medium text-primary-foreground hover:bg-primary-hover"
-            >
-              <CalendarPlus aria-hidden className="size-4" />
-              {t("generate")}
-            </Link>
+            <>
+              <Link
+                href="/veranstaltungen/saison-planen"
+                className="inline-flex min-h-8 items-center gap-2 rounded-lg border border-input bg-card px-3 font-medium text-foreground-2 hover:bg-hover hover:text-foreground"
+              >
+                <CalendarRange aria-hidden className="size-4" />
+                {t("seasonPlan")}
+              </Link>
+              <Link
+                href={hrefWith(PATH, sp, { erzeugen: 1, vorschau: undefined }) as never}
+                scroll={false}
+                className="inline-flex min-h-8 items-center gap-2 rounded-lg border border-primary bg-primary px-3 font-medium text-primary-foreground hover:bg-primary-hover"
+              >
+                <CalendarPlus aria-hidden className="size-4" />
+                {t("generate")}
+              </Link>
+            </>
           )
         }
       />
@@ -290,6 +302,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
       <form method="get" action={PATH} className="flex flex-wrap items-center gap-x-2 gap-y-3">
         {typeKey && <input type="hidden" name="art" value={typeKey} />}
         {venueId && <input type="hidden" name="ort" value={venueId} />}
+        {openPermits && <input type="hidden" name="genehmigung" value="offen" />}
         {withCancelled && <input type="hidden" name="abgesagte" value="1" />}
         {sortParam && <input type="hidden" name="sortierung" value={sortParam} />}
         {sortDir === "desc" && <input type="hidden" name="richtung" value="ab" />}
@@ -377,6 +390,23 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
                 </FilterChips>
               </FilterGroup>
             )}
+            {hidesCancelled && cancelledCount > 0 && (
+              <FilterGroup label={t("cancelled.label")}>
+                <FilterChips variant="toggles">
+                  <FilterChip
+                    variant="toggle"
+                    active={withCancelled}
+                    href={hrefWith(PATH, sp, {
+                      abgesagte: withCancelled ? undefined : "1",
+                      vorschau: undefined,
+                    })}
+                    title={withCancelled ? t("cancelled.hide") : t("cancelled.show")}
+                  >
+                    {t("cancelled.chip", { count: cancelledCount })}
+                  </FilterChip>
+                </FilterChips>
+              </FilterGroup>
+            )}
             {openPermits && (
               <FilterGroup label={t("permitFilter.label")}>
                 <FilterChips variant="toggles">
@@ -450,7 +480,7 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
         </p>
       )}
 
-      <Panel className="overflow-hidden">
+      <Panel className="overflow-clip">
         {rows.length === 0 ? (
           <EmptyState icon={SearchX} title={q ? t("emptySearch", { q }) : t("emptyFiltered")}>
             <Link
@@ -492,6 +522,9 @@ export default async function EventsPage({ searchParams }: PageProps<"/veranstal
                     venueId: r.venueId,
                     venueName: r.venueName,
                     eventTypeId: r.eventTypeId,
+                    health: r.health,
+                    reasons: r.reasons,
+                    openTasks: r.taskCounts.open,
                   }))}
                   query={rowQuery}
                   monthHeaders={sortKey === "datum"}

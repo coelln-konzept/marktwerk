@@ -50,6 +50,7 @@ export function BoardView({
   eventStartsOn,
   eventEndsOn,
   filtered,
+  sortBy = "phase",
 }: {
   tasks: BoardTask[];
   subtasks?: BoardTask[];
@@ -61,6 +62,7 @@ export function BoardView({
   eventStartsOn: string;
   eventEndsOn: string;
   filtered: boolean;
+  sortBy?: "phase" | "due";
 }) {
   const t = useTranslations("board");
   const [reasonAsk, setReasonAsk] = useState<{ task: BoardTask; status: TaskStatusKey } | null>(
@@ -74,7 +76,12 @@ export function BoardView({
     applyPatch(state, patch, today),
   );
 
-  const { pending: _pending, ...actions } = useTaskActions({ staff, apply });
+  const { setParent, assign, setStatus, snooze, unsnooze, remove, restore, errorText, drawer } =
+    useTaskActions({ staff, apply });
+  const actions = useMemo(
+    () => ({ setParent, assign, setStatus, snooze, unsnooze, remove, restore, errorText, drawer }),
+    [setParent, assign, setStatus, snooze, unsnooze, remove, restore, errorText, drawer],
+  );
 
   const byId = useMemo(() => new Map(live.map((task) => [task.id, task])), [live]);
   const { topLevel, subsByParent } = useMemo(() => {
@@ -92,7 +99,13 @@ export function BoardView({
     const enriched = top.map((parent) => {
       const children = subs.get(parent.id);
       if (!children || children.length === 0) {
-        return { ...parent, subtasksDone: 0, subtasksTotal: 0, subtasksOverdue: 0 };
+        return {
+          ...parent,
+          subtasksDone: 0,
+          subtasksTotal: 0,
+          subtasksOverdue: 0,
+          openSubtasks: 0,
+        };
       }
       const prog = subtaskProgress(children, today);
       return {
@@ -100,25 +113,29 @@ export function BoardView({
         subtasksDone: prog.done,
         subtasksTotal: prog.total,
         subtasksOverdue: prog.overdue,
+        openSubtasks: prog.total - prog.done,
       };
     });
     return { topLevel: enriched, subsByParent: subs };
   }, [live, today]);
 
-  const contextValue = {
-    today,
-    staff,
-    canWrite,
-    canAssign,
-    canDelete,
-    actions,
-    askReason: (task: BoardTask, status: TaskStatusKey) => setReasonAsk({ task, status }),
-    askSnoozeDate: (task: BoardTask) => setSnoozeAsk(task),
-    nestable: canWrite,
-    subtasksOf: (parentId: string) => subsByParent.get(parentId) ?? [],
-    taskById: (id: string) => byId.get(id),
-    askParent: (task: BoardTask) => setParentAsk(task),
-  };
+  const contextValue = useMemo(
+    () => ({
+      today,
+      staff,
+      canWrite,
+      canAssign,
+      canDelete,
+      actions,
+      askReason: (task: BoardTask, status: TaskStatusKey) => setReasonAsk({ task, status }),
+      askSnoozeDate: (task: BoardTask) => setSnoozeAsk(task),
+      nestable: canWrite,
+      subtasksOf: (parentId: string) => subsByParent.get(parentId) ?? [],
+      taskById: (id: string) => byId.get(id),
+      askParent: (task: BoardTask) => setParentAsk(task),
+    }),
+    [today, staff, canWrite, canAssign, canDelete, actions, subsByParent, byId],
+  );
 
   return (
     <BoardProvider value={contextValue}>
@@ -129,7 +146,12 @@ export function BoardView({
           </p>
         </div>
       ) : (
-        <AblaufList tasks={topLevel} startsOn={eventStartsOn} endsOn={eventEndsOn} />
+        <AblaufList
+          tasks={topLevel}
+          startsOn={eventStartsOn}
+          endsOn={eventEndsOn}
+          sortBy={sortBy}
+        />
       )}
 
       <ReasonDialog

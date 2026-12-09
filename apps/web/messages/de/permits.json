@@ -23,6 +23,16 @@
     "settingsLink": "Vorlagen & Standards",
     "seasonLabel": "Saison",
     "allSeasons": "Alle Saisons",
+    "sortLabel": "Sortierung",
+    "sortUrgency": "Dringlichkeit",
+    "sortDeadline": "Frist",
+    "sortName": "Markt A–Z",
+    "statusOpen": "Offen",
+    "statusNotRequired": "Nicht nötig",
+    "batchMarkNotified": "Behörde informiert",
+    "batchMarkNotRequired": "Nicht nötig",
+    "batchNotifiedToast": "{count, plural, one {Terminänderung bei # Genehmigung als nachgemeldet markiert} other {Terminänderungen bei # Genehmigungen als nachgemeldet markiert}}",
+    "batchSelectCell": "{title} auswählen",
     "focusLabel": "Status",
     "focusAll": "Alle",
     "focusActionable": "Handlungsbedarf",
@@ -97,6 +107,9 @@
     "noCoveredEvents": "Für diese Saison sind noch keine Termine geplant.",
     "copyDates": "Termine kopieren",
     "datesCopied": "Kopiert",
+    "copyFailed": "Kopieren in die Zwischenablage nicht möglich.",
+    "withDetails": "Mit Details …",
+    "emailAuthority": "E-Mail an {name}",
     "documents": "Dokumente",
     "uploadDocument": "Dokument hochladen",
     "payables": "Verknüpfte Kosten",
@@ -154,6 +167,9 @@
     "category": "Kategorie",
     "season": "Saison",
     "market": "Markt",
+    "event": "Termin",
+    "selectAll": "Alle",
+    "selectNone": "Keine",
     "coveredMarkets": "Abgedeckte Märkte",
     "contact": "Behörde / Anbieter",
     "applyBy": "Antrag / Bestellung bis",
@@ -172,7 +188,13 @@
     "addForEvent": "Für diesen Termin anlegen",
     "configureMarket": "Markt-Vorlagen",
     "empty": "Noch keine Genehmigungen für diesen Termin",
-    "emptyHint": "Lege Genehmigungen auf dem Markt fest oder füge eine für diesen Einzeltermin hinzu."
+    "emptyHint": "Lege Genehmigungen auf dem Markt fest oder füge eine für diesen Einzeltermin hinzu.",
+    "filter": {
+      "all": "Alle",
+      "open": "Offen",
+      "applied": "Beantragt",
+      "granted": "Erteilt"
+    }
   },
   "marketBlueprints": {
     "title": "Genehmigungen & Buchungen dieses Markts",
@@ -208,8 +230,11 @@
       "category": "Kategorie",
       "leadTimeDays": "Vorlaufzeit (Tage)",
       "applyByMd": "Fester Stichtag (optional)",
-      "contact": "Standard-Kontakt"
-    }
+      "contact": "Standard-Kontakt",
+      "notes": "Notizen"
+    },
+    "addFromStarter": "Aus Starter-Liste",
+    "starterAddedToast": "„{title}“ hinzugefügt"
   },
   "permitSettings": {
     "title": "Genehmigungen & Buchungen",
@@ -223,7 +248,11 @@
     "bundleTitlePlaceholder": "z. B. Toiletten, Veranstalter-Haftpflicht",
     "save": "Speichern",
     "cancel": "Abbrechen",
+    "edit": "Bearbeiten",
+    "remove": "Entfernen",
     "savedToast": "Gespeichert",
+    "removedToast": "Vorlage entfernt",
+    "errorGeneric": "Aktion fehlgeschlagen",
     "scopes": {
       "per_season": "Pro Saison",
       "per_event": "Pro Termin"
@@ -240,8 +269,11 @@
       "scope": "Rhythmus",
       "defaultFor": "Vorauswahl",
       "leadTimeDays": "Vorlaufzeit",
+      "applyByMd": "Fester Stichtag (optional)",
+      "applyByMdPlaceholder": "TT.MM. (z. B. 30.11.)",
       "contact": "Anbieter / Behörde",
-      "markets": "Abgedeckte Märkte"
+      "markets": "Abgedeckte Märkte",
+      "notes": "Notizen"
     }
   }
 }

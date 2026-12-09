@@ -4,6 +4,7 @@ import {
   businessDate,
   type CapacityContract,
   can,
+  checkNotifySetting,
   compareCards,
   DEFAULT_WEEKLY_CAPACITY_HOURS,
   doneVisibleSince,
@@ -911,6 +912,7 @@ export type SubtaskRow = {
   /** For the undo of a due-date edit in the drawer (`TaskPatch.restoreFlags`). */
   dueOverridden: boolean;
   customized: boolean;
+  notifyNeedsDue: boolean;
 };
 
 /**
@@ -1088,6 +1090,9 @@ export async function listSubtasks(parentId: string, today: string): Promise<Sub
       assigneeName: staffMember.displayName,
       dueOverridden: task.dueOverridden,
       customized: task.customized,
+      notifyChannels: task.notifyChannels,
+      notifyTiming: task.notifyTiming,
+      notifyAt: task.notifyAt,
     })
     .from(task)
     .leftJoin(staffMember, eq(staffMember.id, task.assigneeId))
@@ -1110,6 +1115,16 @@ export async function listSubtasks(parentId: string, today: string): Promise<Sub
       overdue: isSubtaskOverdue({ status: r.status, dueOn, snoozedUntil: r.snoozedUntil }, today),
       dueOverridden: r.dueOverridden,
       customized: r.customized,
+      notifyNeedsDue:
+        r.notifyChannels.length > 0 &&
+        checkNotifySetting(
+          {
+            channels: NOTIFY_CHANNELS.filter((c) => r.notifyChannels.includes(c)),
+            timing: r.notifyTiming,
+            at: r.notifyAt,
+          },
+          false,
+        ) === "due_required",
     };
   });
 }

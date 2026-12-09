@@ -25,7 +25,7 @@ import {
   yearLegend,
   yearLegendKey,
 } from "@marktwerk/core";
-import { CalendarClock, TriangleAlert } from "lucide-react";
+import { CalendarClock, CalendarPlus, TriangleAlert } from "lucide-react";
 import type { Metadata } from "next";
 import { cookies } from "next/headers";
 import Link from "next/link";
@@ -68,8 +68,10 @@ import { VorschauGone } from "@/components/kalender/vorschau-gone";
 import { type YearDotView, YearGrid, type YearMonthView } from "@/components/kalender/year-grid";
 import { YearLegend } from "@/components/kalender/year-legend";
 import { Page, PageHeader } from "@/components/shell/page";
+import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { buttonVariants } from "@/components/ui/button";
 import { EVENT_TYPE_KEYS } from "@/components/ui/event-type-tag";
+import { LiveSearch } from "@/components/ui/live-search";
 import { MarketMarker } from "@/components/ui/market-marker";
 import { Panel } from "@/components/ui/panel";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
@@ -82,6 +84,7 @@ import {
 } from "@/lib/format";
 import { type CalendarHoliday, quietHoursValues } from "@/lib/holidays";
 import { HIDDEN_MODULES, isModuleVisible } from "@/lib/modules";
+import { foldText, tokenize } from "@/lib/search-query";
 import { hrefWith, param } from "@/lib/url";
 import { cn } from "@/lib/utils";
 import { getActor } from "@/server/actor";
@@ -235,15 +238,28 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
       isYear ? getCalendarYear(actor, year, layers) : Promise.resolve(null),
       isYear ? Promise.resolve([]) : listLegendMarkets(),
     ]);
+  const q = param(sp.q)?.trim() || undefined;
+  const queryTokens = q ? tokenize(q) : [];
+  const matchesQuery = (...parts: (string | null | undefined)[]) => {
+    if (queryTokens.length === 0) return true;
+    const haystack = foldText(parts.filter(Boolean).join(" "));
+    return queryTokens.every((tok) => haystack.includes(tok));
+  };
   const rows = yearData?.rows ?? eventRows;
   const venueAppointments = layers.venue
     ? allAppointments.filter((a) => a.venueId === layers.venue)
     : allAppointments;
-  const appointments = showAppointments ? venueAppointments : [];
+  const appointments = (showAppointments ? venueAppointments : []).filter((a) =>
+    matchesQuery(a.title, a.venueName, a.locationText),
+  );
   const deadlines = allDeadlines.filter((d) => layers.deadlines.includes(d.layer));
   const counts: Record<string, number> = {};
   for (const r of rows) counts[r.typeKey] = (counts[r.typeKey] ?? 0) + 1;
-  const visible = rows.filter((r) => layers.types.includes(r.typeKey));
+  const visible = rows.filter(
+    (r) =>
+      layers.types.includes(r.typeKey) &&
+      matchesQuery(r.name, r.venueName, r.typeNameDe, r.typeNameEn),
+  );
   // Monat and Liste leave the switched-off markets out here; the Jahr view hides their dots further down.
   const shown = isYear ? visible : visible.filter((r) => !hiddenMarkets.includes(yearLegendKey(r)));
   const deadlineCounts: Record<string, number> = {};
@@ -289,30 +305,32 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
 
   // Same-day, same-kind items collapse into one summary ("70 Genehmigungen: Entscheidung erwartet");
   // single entries put the object first and the verb last.
-  const display: DisplayItem[] = groupDeadlines(deadlines).map((item) => {
-    const kind = item.group ? item.group.kind : deadlineKind(item);
-    const kindLabel = kind ? t(`permitKind.${kind}`) : undefined;
-    if (!item.group)
-      return {
-        ...item,
-        text: deadlineText(item),
-        shortText: deadlineShortText(item),
-        kindLabel,
-      };
-    const { count } = item.group;
-    const text =
-      item.layer === "tasks"
-        ? t("group.tasks", { count })
-        : kindLabel
-          ? t("group.permits", { count, kind: kindLabel })
-          : t("group.permitsAny", { count });
-    const members = item.group.members.map((m) => ({
-      key: m.id,
-      href: m.href,
-      text: deadlineText(m),
-    }));
-    return { ...item, text, kindLabel, members };
-  });
+  const display: DisplayItem[] = groupDeadlines(deadlines)
+    .map((item) => {
+      const kind = item.group ? item.group.kind : deadlineKind(item);
+      const kindLabel = kind ? t(`permitKind.${kind}`) : undefined;
+      if (!item.group)
+        return {
+          ...item,
+          text: deadlineText(item),
+          shortText: deadlineShortText(item),
+          kindLabel,
+        };
+      const { count } = item.group;
+      const text =
+        item.layer === "tasks"
+          ? t("group.tasks", { count })
+          : kindLabel
+            ? t("group.permits", { count, kind: kindLabel })
+            : t("group.permitsAny", { count });
+      const members = item.group.members.map((m) => ({
+        key: m.id,
+        href: m.href,
+        text: deadlineText(m),
+      }));
+      return { ...item, text, kindLabel, members };
+    })
+    .filter((item) => matchesQuery(item.text, item.kindLabel, item.meta));
   const groupLabels = (item: DisplayItem) => ({
     aria: t("groupAria", { text: item.text }),
     allLabel: item.layer === "tasks" ? t("groupAllTasks") : t("groupAll"),
@@ -430,6 +448,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   if (view === "liste" && abValid) keep.ab = abParam;
   if (view === "jahr" && jahrValid) keep.jahr = String(year);
   if (hiddenMarkets.length > 0) keep.ohne = hiddenMarkets.join(",");
+  if (q) keep.q = q;
 
   const holidayCount = allHolidays.size;
   const visibleCount =
@@ -504,6 +523,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
       out.push({
         key: `${r.id}-${d}`,
         date: d,
+        slotKey: total > 1 ? r.id : undefined,
         node: (
           <EventChip
             eventId={r.id}
@@ -528,6 +548,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   // Besprechungen come before the deadlines of their day (all-day first, then by time: the query's order).
   // "Besprechung anlegen" per day opens the dialog with that date; closing/editing links of a Vorschau are dropped.
   const canCreateAppointment = can(actor.role, "appointment", "write");
+  const canCreateEvent = can(actor.role, "event", "write");
   const addHref = (day: string) =>
     hrefWith(PATH, sp, {
       neu: APPOINTMENT_PARAM,
@@ -537,6 +558,9 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
     });
   const addLabel = (day: string) =>
     t("addAppointment", { date: formatDateWithWeekday(day, locale) });
+  // "Zurück" on the new-Termin page returns to this calendar view (same month, layers and filters).
+  const backHere = encodeURIComponent(hrefWith(PATH, sp, { vorschau: undefined }));
+  const addEventHref = (day: string) => `/veranstaltungen/neu?datum=${day}&zurueck=${backHere}`;
   const appointmentLink = (id: string) =>
     hrefWith(PATH, sp, { vorschau: appointmentVorschauValue(id) });
   for (const a of appointments) {
@@ -590,6 +614,15 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
   const pill =
     "inline-flex min-h-8 items-center rounded-lg border border-input bg-card px-3 font-medium hover:bg-hover";
 
+  const yearChoices: number[] = [];
+  for (
+    let yr = Math.max(CALENDAR_YEAR_MIN, year - 3);
+    yr <= Math.min(CALENDAR_YEAR_MAX, year + 3);
+    yr++
+  ) {
+    yearChoices.push(yr);
+  }
+
   const toolbar = (
     <>
       <nav aria-label={t("nav")} className="flex flex-wrap items-center gap-2">
@@ -603,7 +636,24 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
           ›
         </StepLink>
         {view === "jahr" ? (
-          <h2 className="tabular m-0 ml-1 px-2 font-semibold text-[15px]">{title}</h2>
+          <form method="get" action={PATH} className="ml-1 inline-flex items-center">
+            {Object.entries(keep).map(([k, v]) =>
+              k === "jahr" ? null : <input key={k} type="hidden" name={k} value={v} />,
+            )}
+            <input type="hidden" name="ansicht" value="jahr" />
+            <AutoSubmitSelect
+              name="jahr"
+              aria-label={t("yearJump")}
+              defaultValue={String(year)}
+              className="min-h-8 py-1 font-semibold text-[15px]"
+            >
+              {yearChoices.map((yr) => (
+                <option key={yr} value={String(yr)}>
+                  {yr}
+                </option>
+              ))}
+            </AutoSubmitSelect>
+          </form>
         ) : (
           <MonthJump
             title={title}
@@ -618,8 +668,19 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
         label={t("view")}
         items={[
           { key: "monat", label: t("views.monat"), href: monthHref, active: view === "monat" },
+          { key: "liste", label: t("views.liste"), href: listHref, active: view === "liste" },
           { key: "jahr", label: t("views.jahr"), href: yearHref, active: view === "jahr" },
         ]}
+      />
+      <LiveSearch
+        standalone={{
+          label: t("searchLabel"),
+          hidden: Object.fromEntries(Object.entries(keep).filter(([k]) => k !== "q")),
+          className: "flex items-center",
+        }}
+        resetKeys={["vorschau"]}
+        placeholder={t("searchPlaceholder")}
+        className="min-h-8 w-44 py-1 text-small sm:w-52"
       />
       {view === "jahr" && <PrintButton label={t("year.print")} />}
     </>
@@ -764,21 +825,34 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
         <PageHeader
           title={tNav("calendar")}
           actions={
-            canCreateAppointment && (
-              <Link
-                href={
-                  hrefWith(PATH, sp, {
-                    neu: APPOINTMENT_PARAM,
-                    bearbeiten: undefined,
-                    datum: undefined,
-                  }) as never
-                }
-                scroll={false}
-                className={buttonVariants({ variant: "default" })}
-              >
-                <CalendarClock aria-hidden className="size-4" />
-                {tAppt("title")}
-              </Link>
+            (canCreateEvent || canCreateAppointment) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {canCreateEvent && (
+                  <Link
+                    href={`/veranstaltungen/neu?zurueck=${backHere}` as never}
+                    className={buttonVariants({ variant: "outline" })}
+                  >
+                    <CalendarPlus aria-hidden className="size-4" />
+                    {t("newEventShort")}
+                  </Link>
+                )}
+                {canCreateAppointment && (
+                  <Link
+                    href={
+                      hrefWith(PATH, sp, {
+                        neu: APPOINTMENT_PARAM,
+                        bearbeiten: undefined,
+                        datum: undefined,
+                      }) as never
+                    }
+                    scroll={false}
+                    className={buttonVariants({ variant: "default" })}
+                  >
+                    <CalendarClock aria-hidden className="size-4" />
+                    {tAppt("title")}
+                  </Link>
+                )}
+              </div>
             )
           }
         />
@@ -834,7 +908,7 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
           }
         >
           {yearView ?? (
-            <Panel className="overflow-hidden" aria-label={title}>
+            <Panel className="overflow-clip" aria-label={title}>
               {view === "monat" ? (
                 <MonthGrid
                   month={month}
@@ -855,7 +929,11 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
                   addHref={canCreateAppointment ? addHref : undefined}
                   addLabel={addLabel}
                   addText={t("addAppointmentShort")}
+                  addEventHref={canCreateEvent ? addEventHref : undefined}
+                  addEventText={t("newEventShort")}
                   emptyDayLabel={t("emptyDay")}
+                  prevHref={prevHref}
+                  nextHref={nextHref}
                 />
               ) : (
                 <CalendarList
@@ -932,7 +1010,14 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
       )}
 
       <KalenderShortcuts
-        hrefs={{ t: todayHref, m: monthHref, l: listHref, prev: prevHref, next: nextHref }}
+        hrefs={{
+          t: todayHref,
+          m: monthHref,
+          l: listHref,
+          j: yearHref,
+          prev: prevHref,
+          next: nextHref,
+        }}
       />
       {!explicitView && (
         <ViewDefault assumedPhone={assumedPhone} known={phoneCookie !== undefined} />

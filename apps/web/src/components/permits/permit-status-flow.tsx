@@ -6,7 +6,7 @@ import {
   type PermitStatus,
   splitPermitTransitions,
 } from "@marktwerk/core";
-import { Check, CheckCircle2, TriangleAlert } from "lucide-react";
+import { Check, CheckCircle2, Mail, TriangleAlert } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
 import { useState, useTransition } from "react";
@@ -21,6 +21,7 @@ import { Input } from "@/components/ui/input";
 import { callAction } from "@/lib/call-action";
 import { permitStatusKey } from "@/lib/permit-status";
 import { cn } from "@/lib/utils";
+import { CopyDatesButton } from "./copy-dates-button";
 import { usePermitErrorText } from "./use-permit-error";
 
 export function PermitStatusFlow({
@@ -31,6 +32,9 @@ export function PermitStatusFlow({
   today,
   datesChangedAt,
   eventId,
+  copyText,
+  authorityEmail,
+  authorityName,
   dates,
 }: {
   permitId: string;
@@ -40,6 +44,9 @@ export function PermitStatusFlow({
   today: string;
   datesChangedAt: string | null;
   eventId?: string | null;
+  copyText?: string;
+  authorityEmail?: string | null;
+  authorityName?: string | null;
   dates: {
     appliedAt: string | null;
     expectedDecisionOn: string | null;
@@ -105,12 +112,20 @@ export function PermitStatusFlow({
   }
 
   function handleStepClick(to: PermitStatus) {
-    if (to === "applied" || to === "granted") {
-      setDetailStep(to);
-      setErrorCode(null);
+    if (to === "applied") {
+      runTransition("applied", { appliedAt: dates.appliedAt ?? today });
+      return;
+    }
+    if (to === "granted") {
+      runTransition("granted", { grantedAt: dates.grantedAt ?? today });
       return;
     }
     runTransition(to);
+  }
+
+  function openStepDetails(to: "applied" | "granted") {
+    setDetailStep((prev) => (prev === to ? null : to));
+    setErrorCode(null);
   }
 
   function handleMarkNotified() {
@@ -128,7 +143,7 @@ export function PermitStatusFlow({
   return (
     <div className="flex flex-col gap-3">
       {datesChangedAt && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-warn-border bg-warn-soft px-3 py-2.5 text-small">
+        <div className="flex flex-col gap-2.5 rounded-md border border-warn-border bg-warn-soft px-3 py-2.5 text-small">
           <div className="flex items-start gap-2 text-warn-soft-foreground">
             <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />
             <div>
@@ -136,18 +151,32 @@ export function PermitStatusFlow({
               <p className="m-0 text-tiny opacity-90">{t("datesChangedHint")}</p>
             </div>
           </div>
-          {canWrite && (
-            <Button
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={pending}
-              onClick={handleMarkNotified}
-              className="gap-1.5 bg-card"
-            >
-              <CheckCircle2 className="size-3.5" aria-hidden />
-              {t("markDatesNotified")}
-            </Button>
+          {(canWrite || copyText || authorityEmail) && (
+            <div className="flex flex-wrap items-center gap-2">
+              {canWrite && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={pending}
+                  onClick={handleMarkNotified}
+                  className="gap-1.5 bg-card"
+                >
+                  <CheckCircle2 className="size-3.5" aria-hidden />
+                  {t("markDatesNotified")}
+                </Button>
+              )}
+              {copyText && <CopyDatesButton text={copyText} />}
+              {authorityEmail && (
+                <a
+                  href={`mailto:${authorityEmail}`}
+                  className="inline-flex h-7 items-center gap-1.5 rounded-md px-2 font-medium text-foreground text-tiny hover:bg-card/80 hover:underline"
+                >
+                  <Mail className="size-3.5" aria-hidden />
+                  {t("emailAuthority", { name: authorityName ?? authorityEmail })}
+                </a>
+              )}
+            </div>
           )}
         </div>
       )}
@@ -186,6 +215,17 @@ export function PermitStatusFlow({
               {t(`action.${permitStatusKey(primary, category)}`)}
             </Button>
           )}
+          {(primary === "applied" || primary === "granted") && (
+            <Button
+              type="button"
+              size="sm"
+              variant="outline"
+              disabled={pending}
+              onClick={() => openStepDetails(primary)}
+            >
+              {t("withDetails")}
+            </Button>
+          )}
           {secondary.map((step) => (
             <Button
               key={step}
@@ -219,6 +259,14 @@ export function PermitStatusFlow({
       {/* Optional inline details when moving to applied / granted */}
       {detailStep === "applied" && (
         <form
+          data-editing="true"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setDetailStep(null);
+            }
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             runTransition("applied", {
@@ -271,6 +319,14 @@ export function PermitStatusFlow({
 
       {detailStep === "granted" && (
         <form
+          data-editing="true"
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              e.preventDefault();
+              e.stopPropagation();
+              setDetailStep(null);
+            }
+          }}
           onSubmit={(e) => {
             e.preventDefault();
             runTransition("granted", {

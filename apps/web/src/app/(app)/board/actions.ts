@@ -1,6 +1,6 @@
 "use server";
 
-import { can, type TaskStatusKey } from "@marktwerk/core";
+import { can, isIsoDate, type TaskStatusKey } from "@marktwerk/core";
 import { refresh } from "next/cache";
 import { getActor } from "@/server/actor";
 import { listContactOptions } from "@/server/queries/contacts";
@@ -157,4 +157,72 @@ export async function loadTaskContactOptions() {
       canCreate: can(user.role, "contact", "write"),
     },
   };
+}
+
+/** Most tasks one bulk action in the Checkliste may touch (a whole checklist is well below this). */
+const BATCH_LIMIT = 300;
+
+type BatchResult = ActionResult<{ updated: number; failed: number }>;
+
+/**
+ * Runs `apply` for every selected task of a Checkliste bulk action ("Erledigt", "Zurückstellen",
+ * "Kategorie ändern"), one service call each, so every task keeps its own audit entry and permission
+ * check. Fails as a whole (`invalid_input`) for a malformed selection, and with `nothing_changed` when no
+ * task could be updated; partial failures are counted for the toast.
+ */
+async function runBatch(
+  taskIds: unknown,
+  apply: (actor: Awaited<ReturnType<typeof getActor>>, id: string) => Promise<boolean>,
+): Promise<BatchResult> {
+  await requirePermission("task", "write");
+  if (
+    !Array.isArray(taskIds) ||
+    taskIds.length === 0 ||
+    taskIds.length > BATCH_LIMIT ||
+    !taskIds.every((id) => typeof id === "string" && id.length > 0 && id.length <= 64)
+  )
+    return { ok: false, error: "invalid_input" };
+  const actor = await getActor();
+  let updated = 0;
+  let failed = 0;
+  for (const id of new Set(taskIds as string[])) {
+    try {
+      if (await apply(actor, id)) updated += 1;
+    } catch (error) {
+      if (!(error instanceof TaskInputError)) throw error;
+      failed += 1;
+    }
+  }
+  if (updated > 0) refresh();
+  if (updated === 0 && failed > 0) return { ok: false, error: "nothing_changed", count: failed };
+  return { ok: true, data: { updated, failed } };
+}
+
+/** Checkliste bulk "Erledigt". */
+export async function batchTaskDoneAction(taskIds: string[]): Promise<BatchResult> {
+  return runBatch(taskIds, async (actor, id) => {
+    await setTaskStatus(actor, id, "done");
+    return true;
+  });
+}
+
+/** Checkliste bulk "Zurückstellen" until `until` (`YYYY-MM-DD`; the service checks it lies ahead). */
+export async function batchTaskSnoozeAction(
+  taskIds: string[],
+  until: string,
+): Promise<BatchResult> {
+  if (typeof until !== "string" || !isIsoDate(until)) return { ok: false, error: "invalid_input" };
+  return runBatch(taskIds, async (actor, id) => (await snoozeTask(actor, id, until)).changed);
+}
+
+/** Checkliste bulk "Kategorie ändern" (top-level tasks; subtasks follow their parent's category). */
+export async function batchTaskCategoryAction(
+  taskIds: string[],
+  category: NonNullable<TaskPatch["category"]>,
+): Promise<BatchResult> {
+  if (typeof category !== "string") return { ok: false, error: "invalid_input" };
+  return runBatch(
+    taskIds,
+    async (actor, id) => (await updateTask(actor, id, { category })).changed,
+  );
 }

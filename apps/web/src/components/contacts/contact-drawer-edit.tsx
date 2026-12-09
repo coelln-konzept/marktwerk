@@ -14,6 +14,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { DiscardBar, useBeforeUnload } from "@/components/ui/leave-guard";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
 import type { ContactInput } from "@/server/services/contacts";
 
@@ -56,14 +57,46 @@ export function ContactDrawerBody({
   const [editing, setEditing] = useState(false);
   const [pending, startTransition] = useTransition();
 
-  const [name, setName] = useState(contact.name);
-  const [contactPerson, setContactPerson] = useState(contact.contactPerson ?? "");
-  const [phone, setPhone] = useState(contact.phone ?? "");
-  const [email, setEmail] = useState(contact.email ?? "");
-  const [street, setStreet] = useState(contact.street ?? "");
-  const [postalCode, setPostalCode] = useState(contact.postalCode ?? "");
-  const [city, setCity] = useState(contact.city ?? "");
-  const [notes, setNotes] = useState(contact.notes ?? "");
+  // The form state, filled from the stored contact; "Abbrechen"/"Verwerfen" put it back (no stale typing
+  // when the form is opened again).
+  const stored = {
+    name: contact.name,
+    contactPerson: contact.contactPerson ?? "",
+    phone: contact.phone ?? "",
+    email: contact.email ?? "",
+    street: contact.street ?? "",
+    postalCode: contact.postalCode ?? "",
+    city: contact.city ?? "",
+    notes: contact.notes ?? "",
+  };
+  type Values = typeof stored;
+  const [values, setValues] = useState<Values>(stored);
+  const [leaving, setLeaving] = useState(false);
+  const set = (field: keyof Values) => (e: { target: { value: string } }) =>
+    setValues((prev) => ({ ...prev, [field]: e.target.value }));
+  const { name, contactPerson, phone, email, street, postalCode, city, notes } = values;
+
+  // Unsaved changes (UX-002): the browser asks on close/reload, "Abbrechen" and Esc ask inline.
+  const dirty =
+    editing && (Object.keys(stored) as (keyof Values)[]).some((k) => values[k] !== stored[k]);
+  useBeforeUnload(dirty && !pending);
+
+  function startEditing() {
+    setValues(stored);
+    setLeaving(false);
+    setEditing(true);
+  }
+
+  function stopEditing() {
+    setValues(stored);
+    setLeaving(false);
+    setEditing(false);
+  }
+
+  function cancel() {
+    if (dirty) setLeaving(true);
+    else stopEditing();
+  }
 
   function save(e: React.FormEvent) {
     e.preventDefault();
@@ -89,6 +122,7 @@ export function ContactDrawerBody({
         showError(res.error === NETWORK_ERROR ? tErrors("network") : t("toast.failed"));
         return;
       }
+      setLeaving(false);
       setEditing(false);
       router.refresh();
       showToast({ message: t("toast.saved") });
@@ -128,58 +162,41 @@ export function ContactDrawerBody({
         onKeyDown={(e) => {
           if (e.key === "Escape") {
             e.stopPropagation();
-            setEditing(false);
+            cancel();
           }
         }}
       >
         <div className="flex flex-col gap-1">
           <Label htmlFor={`${uid}-name`}>{t("form.name")}</Label>
-          <Input
-            id={`${uid}-name`}
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            required
-          />
+          <Input id={`${uid}-name`} value={name} onChange={set("name")} required />
         </div>
         <div className="flex flex-col gap-1">
           <Label htmlFor={`${uid}-person`} optional>
             {t("form.contactPerson")}
           </Label>
-          <Input
-            id={`${uid}-person`}
-            value={contactPerson}
-            onChange={(e) => setContactPerson(e.target.value)}
-          />
+          <Input id={`${uid}-person`} value={contactPerson} onChange={set("contactPerson")} />
         </div>
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${uid}-phone`} optional>
               {t("form.phone")}
             </Label>
-            <Input id={`${uid}-phone`} value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <Input id={`${uid}-phone`} value={phone} onChange={set("phone")} />
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${uid}-email`} optional>
               {t("form.email")}
             </Label>
-            <Input
-              id={`${uid}-email`}
-              type="email"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-            />
+            <Input id={`${uid}-email`} type="email" value={email} onChange={set("email")} />
           </div>
         </div>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="flex flex-col gap-1 sm:col-span-3">
+        {/* Street over PLZ + Stadt; PLZ keeps a fixed width so the two line up at every width. */}
+        <div className="grid grid-cols-[7rem_minmax(0,1fr)] gap-3">
+          <div className="col-span-2 flex flex-col gap-1">
             <Label htmlFor={`${uid}-street`} optional>
               {t("form.street")}
             </Label>
-            <Input
-              id={`${uid}-street`}
-              value={street}
-              onChange={(e) => setStreet(e.target.value)}
-            />
+            <Input id={`${uid}-street`} value={street} onChange={set("street")} />
           </div>
           <div className="flex flex-col gap-1">
             <Label htmlFor={`${uid}-plz`} optional>
@@ -187,15 +204,17 @@ export function ContactDrawerBody({
             </Label>
             <Input
               id={`${uid}-plz`}
+              inputMode="numeric"
+              className="tabular"
               value={postalCode}
-              onChange={(e) => setPostalCode(e.target.value)}
+              onChange={set("postalCode")}
             />
           </div>
-          <div className="flex flex-col gap-1 sm:col-span-2">
+          <div className="flex flex-col gap-1">
             <Label htmlFor={`${uid}-city`} optional>
               {t("form.city")}
             </Label>
-            <Input id={`${uid}-city`} value={city} onChange={(e) => setCity(e.target.value)} />
+            <Input id={`${uid}-city`} value={city} onChange={set("city")} />
           </div>
         </div>
         <div className="flex flex-col gap-1">
@@ -206,17 +225,21 @@ export function ContactDrawerBody({
             id={`${uid}-notes`}
             rows={3}
             value={notes}
-            onChange={(e) => setNotes(e.target.value)}
+            onChange={set("notes")}
             className={TEXTAREA_CLASS}
           />
         </div>
+        {leaving && (
+          <DiscardBar
+            message={t("form.unsaved")}
+            discardLabel={t("form.discard")}
+            keepLabel={t("form.keepEditing")}
+            onDiscard={stopEditing}
+            onKeep={() => setLeaving(false)}
+          />
+        )}
         <div className="flex items-center justify-end gap-2 border-border-subtle border-t pt-3">
-          <Button
-            type="button"
-            variant="ghost"
-            onClick={() => setEditing(false)}
-            disabled={pending}
-          >
+          <Button type="button" variant="ghost" onClick={cancel} disabled={pending}>
             {t("form.cancel")}
           </Button>
           <Button type="submit" variant="default" disabled={pending}>
@@ -233,7 +256,7 @@ export function ContactDrawerBody({
       {(canWrite || canArchive) && (
         <div className="flex flex-wrap items-center gap-2 border-border-subtle border-t pt-3">
           {canWrite && (
-            <Button type="button" onClick={() => setEditing(true)}>
+            <Button type="button" onClick={startEditing}>
               <Pencil aria-hidden className="size-4" />
               {t("edit")}
             </Button>

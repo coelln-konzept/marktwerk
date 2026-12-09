@@ -287,7 +287,8 @@ test("Task drawer: subtasks typed in quick succession are all saved while anothe
   await expect(heading).toHaveText("AU12 eins");
   // The subtask's own drawer starts clean: no draft, no queued rows of its parent.
   await expect(drawer.getByText("AU12 zwei")).toHaveCount(0);
-  await drawer.getByRole("link", { name: `„${title}“`, exact: true }).click();
+  // "← Zurück zur Hauptaufgabe: <title>" (audit pass).
+  await drawer.getByRole("link", { name: title, exact: true }).click();
   await expect(heading).toHaveText(title);
   for (const sub of ["AU12 eins", "AU12 zwei"])
     await expect(drawer.getByRole("link", { name: sub, exact: true })).toBeVisible();
