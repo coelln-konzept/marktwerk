@@ -39,12 +39,6 @@
       "all": "All",
       "unassigned": "Unassigned"
     },
-    "horizon": {
-      "14": "14 days",
-      "label": "Time frame",
-      "woche": "Until Sunday",
-      "alle": "Everything"
-    },
     "empty": {
       "board": "No tasks yet. Create one or import from a template.",
       "filtered": "No matches. Reset the filters to see all tasks.",
@@ -162,93 +156,15 @@
         "unexpected_timing": "The notification settings do not fit together."
       }
     },
-    "rail": {
-      "title": "Team",
-      "week": "Load this week · {week}",
-      "empty": "Nobody has open tasks yet.",
-      "emptyEvent": "Nobody in the team yet and no assigned tasks.",
-      "tasks": "{count, plural, one {# task} other {# tasks}}",
-      "load": "Load of {name}",
-      "unassigned": "Unassigned",
-      "capacityNote": "Load: open hours this week incl. overdue · Capacity: contract hours (20 h default)."
-    },
     "load": {
       "ok": "within capacity",
       "warn": "near the limit",
       "critical": "overloaded"
     },
-    "lanes": {
-      "person": "Person",
-      "unassigned": "Unassigned"
-    },
-    "workload": {
-      "title": "Workload · all events",
-      "subtitle": "Estimated open hours per person and calendar week, next 8 weeks",
-      "person": "Person",
-      "capacity": "Capacity / week",
-      "unassigned": "Unassigned",
-      "footnote": "Open dated tasks (overdue in current week) · Capacity: contract hours, else 20 h.",
-      "undated": "{count, plural, one {# task without a date is not included.} other {# tasks without a date are not included.}}"
-    },
     "drawer": {
       "label": "Task",
       "notFound": "Task not found",
       "notFoundHint": "It no longer exists, or you do not have access to it."
-    },
-    "readiness": {
-      "caption": "Readiness of the upcoming events",
-      "market": "Event",
-      "date": "Date",
-      "progress": "Progress",
-      "missing": "Missing",
-      "next": "Next deadline",
-      "inDays": "{days, plural, =0 {today} =1 {tomorrow} other {in # days}}",
-      "running": "running now",
-      "progressText": "{done} of {total} tasks done",
-      "noTasks": "No tasks",
-      "overdue": "{count} overdue",
-      "permits": "{count, plural, one {# permit missing} other {# permits missing}}",
-      "key": "{count, plural, one {# key task open} other {# key tasks open}}",
-      "ok": "On track",
-      "noDeadline": "No open deadline",
-      "dueOn": "due {date}",
-      "empty": "No upcoming events in this period.",
-      "emptyHint": "Choose “All” to see every upcoming event.",
-      "panelColumn": "Actions",
-      "panel": {
-        "toggle": "Details",
-        "showLabel": "Show important tasks of {name}",
-        "hideLabel": "Close tasks of {name}",
-        "chipShow": "{chip} at {name}: show details",
-        "chipHide": "{chip} at {name}: close details",
-        "title": "Important at {name}",
-        "allOk": "All on track: nothing overdue, no missing permit.",
-        "permitMissing": "Permit missing",
-        "more": "{count, plural, one {# more task} other {# more tasks}} in the next 7 days",
-        "openOverview": "Open summary"
-      }
-    },
-    "matrix": {
-      "caption": "Key tasks of the upcoming events",
-      "scrollHint": "More key tasks to the right: scroll sideways",
-      "market": "Event",
-      "empty": "No upcoming events in this period.",
-      "emptyHint": "Choose “All” to see every upcoming event.",
-      "noKeyTasks": "No key tasks yet",
-      "noKeyTasksHint": "Mark key tasks in the master template (Settings → Library).",
-      "truncated": "There are more key tasks than columns. The ones that occur in most events are shown.",
-      "cell": "{task} at {event}: {state}",
-      "absentCell": "{task} at {event}: no task",
-      "legend": "Legend",
-      "state": {
-        "done": "done",
-        "open": "open",
-        "soon": "due soon",
-        "overdue": "overdue",
-        "waiting": "waiting",
-        "snoozed": "snoozed",
-        "absent": "not present"
-      }
     },
     "afterEvent": "After the event",
     "ablauf": {

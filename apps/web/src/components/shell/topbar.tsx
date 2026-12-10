@@ -216,10 +216,9 @@ function NewMenu() {
 
 /**
  * Banner of every page: breadcrumb (only when there is a parent to show; on a phone just "‹ Parent" and
- * the current title) · visible search field (opens the palette, Ctrl+K) · "+ Neu" · the notification
- * bell when the page passes one.
+ * the current title) · visible search field (opens the palette, Ctrl+K) · "+ Neu".
  */
-export function Topbar({ crumbs, bell }: { crumbs: Crumb[]; bell?: React.ReactNode }) {
+export function Topbar({ crumbs }: { crumbs: Crumb[] }) {
   const t = useTranslations("topbar");
   const { setNavOpen, setPaletteOpen, creatable, sidebarHidden, setSidebarHidden } = useShell();
   useVisitedPages();
@@ -329,7 +328,6 @@ export function Topbar({ crumbs, bell }: { crumbs: Crumb[]; bell?: React.ReactNo
         <Search aria-hidden className="size-4" />
       </button>
       {creatable.length > 0 && <NewMenu />}
-      {bell}
     </header>
   );
 }

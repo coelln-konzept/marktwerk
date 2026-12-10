@@ -11,7 +11,7 @@ import type { HealthDimensions } from "@marktwerk/core";
 export const HIDDEN_MODULES = {
   team: true,
   finance: true,
-  /** Time estimates on tasks and templates (hours per card, column and event). Data stays; needed again with team allocation. */
+  /** Time estimates on tasks and templates (hours per task and event). Data stays; needed again with team allocation. */
   estimates: true,
   /** The Aufgaben layer of the Kalender (user test 2026-11): the Kalender shows markets and deadlines only. */
   calendarTasks: true,

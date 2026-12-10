@@ -26,11 +26,10 @@ import { type NavEntry, SidebarNav } from "./sidebar-nav";
 type Item = NavEntry & { visible: boolean };
 
 /**
- * The daily entries (Übersicht, Board, Veranstaltungen, Kalender, Genehmigungen, Märkte & Vorlagen), then the
- * collapsible Stammdaten group (Orte, Kontakte, Aussteller, Wissen, Archiv, Fuhrpark & Pflichten), and
- * Einstellungen at the foot, above the profile menu (UX-D12, 2026-12-01). Each entry only for roles that may
- * open its page. Entries of hidden modules (team, finance) are not rendered at all. The notification center
- * has no entry: the bell in the top bar is the way in (decision 2026-10-22).
+ * The daily entries (Übersicht, Veranstaltungen, Kalender, Genehmigungen, Team, Finanzen), then the collapsible
+ * Stammdaten group (Märkte & Vorlagen, Kontakte, Aussteller, Wissen, Archiv, Fuhrpark & Pflichten), and
+ * Einstellungen at the foot, above the profile menu. Each entry only for roles that may open its page. Entries
+ * of hidden modules (team, finance, booking, knowledge base) are not rendered at all.
  */
 export async function AppSidebar({
   user,

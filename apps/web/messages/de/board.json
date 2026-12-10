@@ -39,12 +39,6 @@
       "all": "Alle",
       "unassigned": "Nicht zugewiesen"
     },
-    "horizon": {
-      "14": "14 Tage",
-      "label": "Zeitraum",
-      "woche": "Bis Sonntag",
-      "alle": "Alles"
-    },
     "empty": {
       "board": "Noch keine Aufgaben. Lege eine an oder übernimm sie aus einer Vorlage.",
       "filtered": "Keine Treffer. Setze die Filter zurück, um alle Aufgaben zu sehen.",
@@ -162,93 +156,15 @@
         "unexpected_timing": "Die Angaben zur Benachrichtigung passen nicht zusammen."
       }
     },
-    "rail": {
-      "title": "Team",
-      "week": "Auslastung diese Woche · {week}",
-      "empty": "Noch niemand mit offenen Aufgaben.",
-      "emptyEvent": "Noch niemand im Team und keine zugewiesenen Aufgaben.",
-      "tasks": "{count, plural, one {# Aufgabe} other {# Aufgaben}}",
-      "load": "Auslastung {name}",
-      "unassigned": "Nicht zugewiesen",
-      "capacityNote": "Last: offene Stunden diese Woche inkl. Überfälligem · Kapazität: Vertragsstunden (sonst 20 Std.)."
-    },
     "load": {
       "ok": "im Rahmen",
       "warn": "Grenze nah",
       "critical": "überlastet"
     },
-    "lanes": {
-      "person": "Person",
-      "unassigned": "Nicht zugewiesen"
-    },
-    "workload": {
-      "title": "Arbeitslast · alle Veranstaltungen",
-      "subtitle": "Geschätzte offene Stunden je Person und Kalenderwoche, nächste 8 Wochen",
-      "person": "Person",
-      "capacity": "Kapazität / Woche",
-      "unassigned": "Nicht zugewiesen",
-      "footnote": "Offene Aufgaben mit Datum (Überfälliges in dieser Woche) · Kapazität: Vertragsstunden, sonst 20 Std.",
-      "undated": "{count, plural, one {# Aufgabe ohne Datum ist nicht enthalten.} other {# Aufgaben ohne Datum sind nicht enthalten.}}"
-    },
     "drawer": {
       "label": "Aufgabe",
       "notFound": "Aufgabe nicht gefunden",
       "notFoundHint": "Sie existiert nicht mehr, oder du hast keinen Zugriff darauf."
-    },
-    "readiness": {
-      "caption": "Bereitschaft der kommenden Veranstaltungen",
-      "market": "Veranstaltung",
-      "date": "Termin",
-      "progress": "Fortschritt",
-      "missing": "Fehlt",
-      "next": "Nächste Frist",
-      "inDays": "{days, plural, =0 {heute} =1 {morgen} other {in # Tagen}}",
-      "running": "läuft gerade",
-      "progressText": "{done} von {total} Aufgaben erledigt",
-      "noTasks": "Keine Aufgaben",
-      "overdue": "{count} überfällig",
-      "permits": "{count, plural, one {# Genehmigung fehlt} other {# Genehmigungen fehlen}}",
-      "key": "{count, plural, one {# Kernaufgabe offen} other {# Kernaufgaben offen}}",
-      "ok": "Im Plan",
-      "noDeadline": "Keine offene Frist",
-      "dueOn": "fällig am {date}",
-      "empty": "Keine kommenden Veranstaltungen in diesem Zeitraum.",
-      "emptyHint": "Wähle „Alles“, um alle kommenden Veranstaltungen zu sehen.",
-      "panelColumn": "Aktionen",
-      "panel": {
-        "toggle": "Details",
-        "showLabel": "Wichtige Aufgaben von {name} zeigen",
-        "hideLabel": "Aufgaben von {name} schließen",
-        "chipShow": "{chip} bei {name}: Details zeigen",
-        "chipHide": "{chip} bei {name}: Details schließen",
-        "title": "Wichtig bei {name}",
-        "allOk": "Alles im Plan: nichts überfällig, keine fehlende Genehmigung.",
-        "permitMissing": "Genehmigung fehlt",
-        "more": "{count, plural, one {# weitere Aufgabe} other {# weitere Aufgaben}} in den nächsten 7 Tagen",
-        "openOverview": "Zur Zusammenfassung"
-      }
-    },
-    "matrix": {
-      "caption": "Kernaufgaben der kommenden Veranstaltungen",
-      "scrollHint": "Weitere Kernaufgaben rechts: seitlich scrollen",
-      "market": "Veranstaltung",
-      "empty": "Keine kommenden Veranstaltungen in diesem Zeitraum.",
-      "emptyHint": "Wähle „Alles“, um alle kommenden Veranstaltungen zu sehen.",
-      "noKeyTasks": "Noch keine Kernaufgaben",
-      "noKeyTasksHint": "Kernaufgaben markierst du in der Grundvorlage (Einstellungen → Bibliothek).",
-      "truncated": "Es gibt mehr Kernaufgaben, als Spalten Platz haben. Gezeigt werden die, die in den meisten Veranstaltungen vorkommen.",
-      "cell": "{task} bei {event}: {state}",
-      "absentCell": "{task} bei {event}: keine Aufgabe",
-      "legend": "Legende",
-      "state": {
-        "done": "erledigt",
-        "open": "offen",
-        "soon": "bald fällig",
-        "overdue": "überfällig",
-        "waiting": "wartet",
-        "snoozed": "zurückgestellt",
-        "absent": "nicht vorhanden"
-      }
     },
     "afterEvent": "Nach der Veranstaltung",
     "ablauf": {

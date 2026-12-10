@@ -416,7 +416,7 @@ function taskValues(ev: EventContext, checklistId: string, d: DesiredTask, linke
     isKey: d.isKey,
     contactId: d.contactId,
     approverStaffMemberId: d.approverStaffMemberId,
-    // Keeps the template order inside a kanban column until someone moves cards around.
+    // Keeps the template order in the event's Checkliste (manual order, then due date).
     boardSort: d.sort,
   };
 }

@@ -402,10 +402,11 @@ export interface Task {
   lastRolledAt: Instant | null;
 }
 
+/** Generator-internal: which permits a venue's markets need (the `permit_requirement` table is retired, ADR 0026). */
 export interface PermitRequirement {
   id: string;
   venueId: string;
-  /** Only markets of this event type need it (`permit_requirement.event_type_id`); null = every market there. */
+  /** Only markets of this event type need it; null = every market there. */
   eventTypeId: string | null;
   category: PermitCategory;
   permitType: PermitType;

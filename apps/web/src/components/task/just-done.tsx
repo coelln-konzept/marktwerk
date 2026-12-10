@@ -11,7 +11,7 @@ import { cn } from "@/lib/utils";
  * Ticking a task done (UX-D1, decided 2026-12-01): no question first. The task is done at once and its row
  * stays where it is, crossed out, with an inline "Rückgängig" next to the usual undo toast, for as long as
  * that toast would stay (8 s; longer while the pointer or the focus is on the row). A list the task leaves
- * once done (Übersicht, "Was fehlt", Benachrichtigungen) changes the status without refreshing the page
+ * once done (Übersicht, "Was fehlt") changes the status without refreshing the page
  * (`refresh: false`), so the row is still there; when the last such row's window has passed, this provider
  * refreshes the page once and the rows go. One store for every tick path (`useTaskActions`), so every list
  * shows the same thing.

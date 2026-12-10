@@ -223,7 +223,7 @@ await db.transaction(async (tx) => {
   const ctx: SeedContext = { data, roleIdByKey, officeStaffId: officeStaff?.id ?? null };
   await seedTemplates(tx, ctx); // M2: checklist_template, template_version, template_item, preset links
   await seedTasks(tx, ctx); // M2: checklists + tasks
-  await seedPermits(tx, ctx); // M3: permit_requirement, permit, event_permit
+  await seedPermits(tx, ctx); // M3: starter items, market blueprints, season bundles, permit, permit_market
   await seedCompany(tx, ctx); // M6: vehicles, obligations (before payables, which reference vehicles)
   await seedMoney(tx, ctx); // M5: payables, instalments, event money
   await seedStaff(tx, ctx); // M4: contracts, shifts, payroll periods

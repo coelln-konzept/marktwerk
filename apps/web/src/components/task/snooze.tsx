@@ -46,7 +46,7 @@ export function SnoozeDialog({
 }: {
   open: boolean;
   taskTitle: string;
-  /** Other wording than for a task (e.g. the notification center). */
+  /** Other wording than for a task. */
   title?: string;
   hint?: string;
   today: string;

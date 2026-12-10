@@ -10,7 +10,6 @@ import type finance from "../../messages/de/finance.json";
 import type generate from "../../messages/de/generate.json";
 import type hours from "../../messages/de/hours.json";
 import type kalender from "../../messages/de/kalender.json";
-import type notifications from "../../messages/de/notifications.json";
 import type overview from "../../messages/de/overview.json";
 import type permits from "../../messages/de/permits.json";
 import type settings from "../../messages/de/settings.json";
@@ -46,7 +45,6 @@ type Messages = typeof shell &
   typeof board &
   typeof tasks &
   typeof permits &
-  typeof notifications &
   typeof appointments &
   typeof ui;
 

@@ -51,7 +51,7 @@
         "bundesland": "Feiertage sind derzeit nur für Nordrhein-Westfalen hinterlegt.",
         "defaultLocale": "Sprache, die für neue Benutzer vorgesehen ist.",
         "defaultDueTime": "Uhrzeit für Aufgaben aus Vorlagen ohne eigene Fälligkeitszeit.",
-        "emailEnabled": "Aus: keine E-Mails; In-App-Hinweise laufen weiter.",
+        "emailEnabled": "Aus: marktwerk versendet keine E-Mails, alles andere funktioniert wie gewohnt.",
         "dailyDigestEnabled": "Täglich eine Zusammenfassung dessen, was fällig ist, per E-Mail versenden.",
         "permitHorizonDays": "So viele Tage vor dem Antragsdatum erscheinen Genehmigungen in der Übersicht.",
         "dailyDigestNeedsEmail": "Erst verfügbar, wenn „E-Mails versenden“ eingeschaltet ist."
