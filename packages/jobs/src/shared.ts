@@ -73,7 +73,7 @@ export type Recipient = { id: string; displayName: string; email: string | null 
  * manager only, not the assignee, not the owner). Without any manager the owners are told instead, so an
  * escalation never disappears silently.
  */
-export async function escalationRecipients(db: Database): Promise<Recipient[]> {
+export async function escalationRecipients(db: Pick<Database, "select">): Promise<Recipient[]> {
   const find = (role: string) =>
     db
       .select({

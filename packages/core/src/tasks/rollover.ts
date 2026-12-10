@@ -6,9 +6,10 @@ import { isSnoozed } from "./snooze";
 
 /*
  * Carry-over ("Übertrag", data model "Carry-over"): an unfinished task whose due date has passed is
- * carried into the next day. The nightly job counts it every night; it tells the assignee once (first
- * carry-over) and the managers once (third carry-over), with the deadline sweep's filters (decision
- * 2026-12-01, Fahrplan AU16). All rules here are pure so the job can run any number of times.
+ * carried into the next day. The nightly job counts it every night and records an escalation once (third
+ * carry-over), with the deadline sweep's filters (decision 2026-12-01, Fahrplan AU16). Since the notification
+ * center was retired (2026-12-08, SIM3) it writes no notices; `shouldNotifyRollover` and `rolloverDedupeKey`
+ * are kept for when outbound delivery comes back. All rules here are pure so the job can run any number of times.
  */
 
 /** The manager is told when a task has been carried over this many times (decision: 3). */

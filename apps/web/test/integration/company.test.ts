@@ -1047,71 +1047,26 @@ describe("queries", () => {
 
 describe("obligation reminders job", () => {
   const at = (iso: string) => new Date(`${iso}T08:00:00+02:00`);
-  const notificationsOf = () => db.select().from(notification).orderBy(notification.title);
+  const escalations = () => db.select().from(escalationLog);
 
-  it("stays quiet while nothing is near", async () => {
+  it("stays quiet while nothing is near, and never writes notifications (SIM3)", async () => {
     await newObligation({ nextDueOn: "2027-03-31" });
-    expect(await obligationReminders(db, at(TODAY))).toEqual({ reminded: 0, escalated: 0 });
-    expect(await notificationsOf()).toHaveLength(0);
+    await newObligation({ nextDueOn: "2026-11-04", leadDays: 14 });
+    await newObligation({ nextDueOn: "2026-10-01" });
+    expect(await obligationReminders(db, at(TODAY))).toEqual({ escalated: 1 });
+    expect(await db.select().from(notification)).toHaveLength(0);
   });
 
-  it("reminds the responsible person from lead_days before the due date, once", async () => {
-    const id = await newObligation({
-      title: "Versicherung",
-      nextDueOn: "2026-11-04",
-      leadDays: 14,
-    });
-    // 15 days before: nothing. 14 days before: reminder.
-    expect(await obligationReminders(db, at("2026-10-20"))).toEqual({ reminded: 0, escalated: 0 });
-    expect(await obligationReminders(db, at(TODAY))).toEqual({ reminded: 1, escalated: 0 });
-    const [n] = await notificationsOf();
-    expect(n).toMatchObject({
-      recipientStaffMemberId: anna.id,
-      reason: "obligation_due",
-      severity: "info",
-      subjectType: "obligation",
-      subjectId: id,
-      link: `/firma/pflichten/${id}`,
-      state: "unread",
-    });
-    expect(n?.title).toContain("Versicherung");
-    expect(n?.body).toContain("04.11.2026");
-
-    // Idempotent: running again, later the same day or the next, adds nothing for the same stage.
-    expect(await obligationReminders(db, at(TODAY))).toEqual({ reminded: 0, escalated: 0 });
-    expect(await obligationReminders(db, at("2026-10-25"))).toEqual({ reminded: 0, escalated: 0 });
-    expect(await db.select().from(notification)).toHaveLength(1);
-  });
-
-  it("notifies again when overdue, and tells the manager one day later (once)", async () => {
+  it("records an escalation to the manager one day after the due date, once", async () => {
     const id = await newObligation({ title: "HU", nextDueOn: "2026-10-20", leadDays: 14 });
-    // Reminded already before it was due.
-    await obligationReminders(db, at("2026-10-10"));
-    expect(await db.select().from(notification)).toHaveLength(1);
+    // Before and on the day after the due date: nothing recorded yet.
+    expect(await obligationReminders(db, at("2026-10-10"))).toEqual({ escalated: 0 });
+    expect(await obligationReminders(db, at(TODAY))).toEqual({ escalated: 0 });
+    // Two days after: the manager is recorded, once.
+    expect(await obligationReminders(db, at("2026-10-22"))).toEqual({ escalated: 1 });
+    expect(await obligationReminders(db, at("2026-10-23"))).toEqual({ escalated: 0 });
 
-    // The day after the due date: overdue for the responsible person, manager not yet.
-    expect(await obligationReminders(db, at(TODAY))).toEqual({ reminded: 1, escalated: 0 });
-    // Two days after: the manager is told.
-    expect(await obligationReminders(db, at("2026-10-22"))).toEqual({ reminded: 0, escalated: 1 });
-    expect(await obligationReminders(db, at("2026-10-23"))).toEqual({ reminded: 0, escalated: 0 });
-
-    const rows = await db.select().from(notification);
-    const byRecipient = (staffId: string) =>
-      rows.filter((r) => r.recipientStaffMemberId === staffId);
-    expect(
-      byRecipient(anna.id)
-        .map((r) => r.severity)
-        .sort(),
-    ).toEqual(["info", "warning"]);
-    expect(byRecipient(managerStaff.id)).toHaveLength(1);
-    expect(byRecipient(managerStaff.id)[0]).toMatchObject({
-      reason: "escalated",
-      severity: "critical",
-      subjectId: id,
-    });
-    expect(byRecipient(ben.id)).toHaveLength(0);
-
-    const log = await db.select().from(escalationLog);
+    const log = await escalations();
     expect(log).toHaveLength(1);
     expect(log[0]).toMatchObject({
       subjectType: "obligation",
@@ -1119,18 +1074,29 @@ describe("obligation reminders job", () => {
       level: 2,
       escalatedToStaffMemberId: managerStaff.id,
     });
+    expect(await db.select().from(notification)).toHaveLength(0);
   });
 
   it("does not escalate to the manager who is the responsible person already", async () => {
     await newObligation({ nextDueOn: "2026-10-01", responsibleStaffMemberId: managerStaff.id });
-    expect(await obligationReminders(db, at(TODAY))).toEqual({ reminded: 1, escalated: 0 });
-    expect(await db.select().from(escalationLog)).toHaveLength(0);
+    expect(await obligationReminders(db, at(TODAY))).toEqual({ escalated: 0 });
+    expect(await escalations()).toHaveLength(0);
   });
 
-  it("re-arms after completing: the new due date gets its own reminders", async () => {
-    const id = await newObligation({ nextDueOn: "2026-10-20", intervalMonths: 1, leadDays: 5 });
-    await obligationReminders(db, at(TODAY));
-    expect(await db.select().from(notification)).toHaveLength(1);
+  it("escalates to the owners when there is no manager", async () => {
+    await db.update(staffMember).set({ userId: null }).where(eq(staffMember.id, managerStaff.id));
+    const [ownerStaff] = await db
+      .insert(staffMember)
+      .values({ displayName: "Olga Owner", firstName: "Olga", lastName: "Owner", userId: owner.id })
+      .returning();
+    await newObligation({ nextDueOn: "2026-10-01" });
+    expect(await obligationReminders(db, at(TODAY))).toEqual({ escalated: 1 });
+    expect((await escalations()).map((l) => l.escalatedToStaffMemberId)).toEqual([ownerStaff?.id]);
+  });
+
+  it("re-arms after completing: the new due date gets its own escalation", async () => {
+    const id = await newObligation({ nextDueOn: "2026-10-01", intervalMonths: 1, leadDays: 5 });
+    expect(await obligationReminders(db, at(TODAY))).toEqual({ escalated: 1 });
 
     await completeObligation(owner, id, {
       doneOn: "2026-10-21",
@@ -1139,34 +1105,20 @@ describe("obligation reminders job", () => {
       checkerName: null,
       notes: null,
     });
-    // Next due: 2026-11-20 (anchored on the old date + 1 month). Not near yet -> quiet.
-    expect(await obligationReminders(db, at(TODAY))).toEqual({ reminded: 0, escalated: 0 });
-    // Five days before the new due date a fresh reminder is created.
-    expect(await obligationReminders(db, at("2026-11-15"))).toEqual({ reminded: 1, escalated: 0 });
-    expect(await db.select().from(notification)).toHaveLength(2);
+    // Next due: 2026-11-01 (anchored on the old date + 1 month). Not overdue yet -> quiet.
+    expect(await obligationReminders(db, at(TODAY))).toEqual({ escalated: 0 });
+    // Two days after the new due date a fresh escalation is recorded.
+    expect(await obligationReminders(db, at("2026-11-03"))).toEqual({ escalated: 1 });
+    expect(await escalations()).toHaveLength(2);
   });
 
-  it("reminds about a km target that is reached, and ignores archived vehicles and obligations", async () => {
+  it("ignores archived vehicles and obligations", async () => {
     const vehicleId = await newVehicle();
-    const km = await newObligation({
-      title: "Service",
-      scope: "vehicle",
-      vehicleId,
-      intervalMonths: null,
-      intervalKm: 30_000,
-      nextDueOn: null,
-      nextDueKm: 90_500,
-    });
+    await newObligation({ title: "TÜV", scope: "vehicle", vehicleId, nextDueOn: "2026-10-01" });
     const archived = await newObligation({ title: "Alt", nextDueOn: "2026-10-01" });
     await archiveObligation(owner, archived);
-
-    expect(await obligationReminders(db, at(TODAY))).toEqual({ reminded: 1, escalated: 0 });
-    const [n] = await db.select().from(notification);
-    expect(n).toMatchObject({ subjectId: km, severity: "info" });
-
     await archiveVehicle(owner, vehicleId);
-    await db.delete(notification);
-    expect(await obligationReminders(db, at(TODAY))).toEqual({ reminded: 0, escalated: 0 });
+    expect(await obligationReminders(db, at(TODAY))).toEqual({ escalated: 0 });
   });
 });
 

@@ -41,7 +41,8 @@ export type DigestResult = { people: number; queued: number };
 
 /**
  * 07:00 Europe/Berlin: one email per office user with their open items that are overdue, due today or due
- * in the next seven days (tasks assigned to them, permits they are responsible for, and Pflichten, SAI9). Nothing to report →
+ * in the next seven days (tasks assigned to them, the company's permits, and Pflichten, SAI9). A permit has no
+ * responsible person any more (ADR 0026), so every office login gets the same permit lines. Nothing to report →
  * no email. Written as an `outbound_message` that the sender job delivers; keyed by person and day, so
  * running the job twice sends nothing twice. Does nothing unless `settings.email_enabled` and
  * `settings.daily_digest_enabled` are both on.
@@ -100,8 +101,10 @@ export async function dailyDigest(db: Database, now: Date = new Date()): Promise
 
 /**
  * Open tasks of the person's own list (top-level tasks assigned to them and subtasks assigned to them of somebody
- * else's task, ADR 0021; an overdue subtask makes its parent overdue) and unfiled / undecided permits (they are
- * responsible for), plus their granted permits that end before an upcoming date they are required for (AU14).
+ * else's task, ADR 0021; an overdue subtask makes its parent overdue), plus the permits of the whole company
+ * (ADR 0026: permits belong to a Markt and have no responsible person, so every office login gets them):
+ * `open` ones by their apply-by date, `applied` ones by the expected decision, and any `applied` or `granted`
+ * one whose Termine changed after it was filed ("Termine geändert – nachmelden", due today until cleared).
  */
 async function itemsOf(db: Database, staffMemberId: string, today: string): Promise<DigestItem[]> {
   const items: DigestItem[] = [];

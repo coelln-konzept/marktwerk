@@ -25,15 +25,14 @@ afterAll(async () => {
   await db.$client.end();
 });
 
-const mails = (reason: "rolled_over" | "escalated") =>
-  db.select().from(notification).where(eq(notification.reason, reason));
+const escalations = () => db.select().from(escalationLog);
 
 describe("taskRollover", () => {
   it("is registered as a nightly job at 00:05", () => {
     expect(JOBS["task-rollover"].cron).toBe("5 0 * * *");
   });
 
-  it("carries over overdue unfinished tasks and tells the assignee", async () => {
+  it("carries over overdue unfinished tasks and writes no notification (SIM3)", async () => {
     const overdue = await insertTask({
       title: "Schilder abholen",
       eventId,
@@ -47,24 +46,13 @@ describe("taskRollover", () => {
     });
 
     const result = await taskRollover(db, nightOf("2026-10-21"));
-    expect(result).toEqual({ rolled: 2, notified: 1, escalated: 0 });
+    expect(result).toEqual({ rolled: 2, escalated: 0 });
 
     const row = await getTask(overdue.id);
     expect(row.rolloverCount).toBe(1);
     expect(row.lastRolledAt?.toISOString()).toBe(nightOf("2026-10-21").toISOString());
     expect((await getTask(unassigned.id)).rolloverCount).toBe(1);
-
-    const notes = await mails("rolled_over");
-    expect(notes).toHaveLength(1);
-    expect(notes[0]).toMatchObject({
-      recipientStaffMemberId: cat.staff.anna.id,
-      subjectType: "task",
-      subjectId: overdue.id,
-      severity: "info",
-      dedupeKey: `task:${overdue.id}:rolled-over:1`,
-      link: `/veranstaltungen/${eventId}/board?aufgabe=${overdue.id}`,
-    });
-    expect(notes[0]?.title).toContain("Schilder abholen");
+    expect(await db.select().from(notification)).toHaveLength(0);
   });
 
   it("does not carry over a task waiting for somebody else", async () => {
@@ -75,15 +63,10 @@ describe("taskRollover", () => {
       status: "waiting_external",
       assigneeId: cat.staff.ben.id,
     });
-    expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({
-      rolled: 0,
-      notified: 0,
-      escalated: 0,
-    });
+    expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({ rolled: 0, escalated: 0 });
     const row = await getTask(waiting.id);
     expect(row.rolloverCount).toBe(0);
     expect(row.lastRolledAt).toBeNull();
-    expect(await mails("rolled_over")).toHaveLength(0);
   });
 
   it("leaves finished, future, today's and undated tasks alone", async () => {
@@ -132,7 +115,6 @@ describe("taskRollover", () => {
     });
     await taskRollover(db, nightOf("2026-10-21"));
     expect((await getTask(t.id)).rolloverCount).toBe(1);
-    expect((await mails("rolled_over"))[0]?.link).toBe(`/?aufgabe=${t.id}`);
   });
 
   it("counts a task once per Berlin day, however often the job runs", async () => {
@@ -144,21 +126,17 @@ describe("taskRollover", () => {
     });
     await taskRollover(db, nightOf("2026-10-21"));
     const again = await taskRollover(db, new Date(nightOf("2026-10-21").getTime() + 6 * 3_600_000));
-    expect(again).toEqual({ rolled: 0, notified: 0, escalated: 0 });
+    expect(again).toEqual({ rolled: 0, escalated: 0 });
     expect((await getTask(t.id)).rolloverCount).toBe(1);
-    expect(await mails("rolled_over")).toHaveLength(1);
 
-    // the next nights count again, but the assignee was told once (no nightly repeats)
+    // the next nights count again; the escalation is recorded once, at the third carry-over
     for (const night of ["2026-10-22", "2026-10-23", "2026-10-24", "2026-10-25"])
       await taskRollover(db, nightOf(night));
     expect((await getTask(t.id)).rolloverCount).toBe(5);
-    expect((await mails("rolled_over")).map((n) => n.dedupeKey)).toEqual([
-      `task:${t.id}:rolled-over:1`,
+    expect((await escalations()).map((l) => l.dedupeKey)).toEqual([
+      `task:${t.id}:escalated:3:${manager.id}`,
     ]);
-    // and the managers once, at the third carry-over
-    expect((await mails("escalated")).map((n) => n.dedupeKey)).toEqual([
-      `task:${t.id}:escalated:3`,
-    ]);
+    expect(await db.select().from(notification)).toHaveLength(0);
   });
 
   it("counts a day the job missed only once", async () => {
@@ -167,7 +145,7 @@ describe("taskRollover", () => {
     expect((await getTask(t.id)).rolloverCount).toBe(1);
   });
 
-  it("tells the manager when a task reaches its third carry-over, once", async () => {
+  it("records an escalation to the manager when a task reaches its third carry-over, once", async () => {
     const t = await insertTask({
       title: "Hängt fest",
       eventId,
@@ -175,62 +153,39 @@ describe("taskRollover", () => {
       assigneeId: cat.staff.ben.id,
       rolloverCount: 2,
     });
-    const result = await taskRollover(db, nightOf("2026-10-21"));
-    expect(result.escalated).toBe(1);
-    const [escalation] = await mails("escalated");
-    expect(escalation).toMatchObject({
-      recipientStaffMemberId: manager.id,
-      subjectId: t.id,
-      dedupeKey: `task:${t.id}:escalated:3`,
-      severity: "warning",
-    });
-    expect(escalation?.title).toContain("3×");
-    expect(escalation?.body).toContain("Ben Test");
-    const log = await db.select().from(escalationLog);
+    expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({ rolled: 1, escalated: 1 });
+    const log = await escalations();
     expect(log).toHaveLength(1);
     expect(log[0]).toMatchObject({
+      subjectType: "task",
       subjectId: t.id,
       level: 2,
       escalatedToStaffMemberId: manager.id,
+      reason: "rollover:3",
     });
+    expect(await db.select().from(notification)).toHaveLength(0);
 
-    // the assignee is not told again at the third carry-over (only at the first)
-    expect(result.notified).toBe(0);
-    expect(await mails("rolled_over")).toHaveLength(0);
-
-    // the 4th night notifies nobody
-    const next = await taskRollover(db, nightOf("2026-10-22"));
-    expect(next).toEqual({ rolled: 1, notified: 0, escalated: 0 });
-    expect(await mails("escalated")).toHaveLength(1);
-    expect(await mails("rolled_over")).toHaveLength(0);
+    // the 4th night records nothing
+    expect(await taskRollover(db, nightOf("2026-10-22"))).toEqual({ rolled: 1, escalated: 0 });
+    expect(await escalations()).toHaveLength(1);
     expect((await getTask(t.id)).rolloverCount).toBe(4);
   });
 
-  describe("uses the deadline sweep's filters: counted, but no notice", () => {
-    it("for a snoozed task, and not later once the snooze ends", async () => {
-      const t = await insertTask({
-        title: "Zurückgestellt",
-        eventId,
-        dueAt: dueOn("2026-10-20"),
-        assigneeId: cat.staff.anna.id,
-        snoozedUntil: "2026-10-23",
-      });
-      expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({
-        rolled: 1,
-        notified: 0,
-        escalated: 0,
-      });
-      expect((await getTask(t.id)).rolloverCount).toBe(1);
-      // back on the snooze date, but the first carry-over is gone: told once means at most once
-      await taskRollover(db, nightOf("2026-10-22"));
-      await taskRollover(db, nightOf("2026-10-23"));
-      expect((await getTask(t.id)).rolloverCount).toBe(3);
-      expect(await mails("rolled_over")).toHaveLength(0);
-      // the third carry-over falls on the snooze date: the task is back, so the managers are told
-      expect((await mails("escalated")).map((n) => n.subjectId)).toEqual([t.id]);
+  it("does not escalate a subtask on its own", async () => {
+    const parent = await insertTask({ title: "Eltern", eventId, dueAt: dueOn("2026-11-10") });
+    await insertTask({
+      title: "Kind",
+      eventId,
+      dueAt: dueOn("2026-10-18"),
+      parentTaskId: parent.id,
+      rolloverCount: 2,
     });
+    expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({ rolled: 1, escalated: 0 });
+    expect(await escalations()).toHaveLength(0);
+  });
 
-    it("for a snoozed task reaching its third carry-over: no escalation", async () => {
+  describe("uses the deadline sweep's filters: counted, but no escalation", () => {
+    it("for a snoozed task reaching its third carry-over", async () => {
       const t = await insertTask({
         title: "Zurückgestellt",
         eventId,
@@ -239,25 +194,29 @@ describe("taskRollover", () => {
         rolloverCount: 2,
         snoozedUntil: "2026-10-26",
       });
-      expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({
-        rolled: 1,
-        notified: 0,
-        escalated: 0,
-      });
+      expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({ rolled: 1, escalated: 0 });
       expect((await getTask(t.id)).rolloverCount).toBe(3);
-      expect(await mails("escalated")).toHaveLength(0);
-      expect(await db.select().from(escalationLog)).toHaveLength(0);
+      expect(await escalations()).toHaveLength(0);
+    });
+
+    it("but once the snooze ends on the day of the third carry-over", async () => {
+      const t = await insertTask({
+        title: "Zurückgestellt",
+        eventId,
+        dueAt: dueOn("2026-10-20"),
+        assigneeId: cat.staff.anna.id,
+        snoozedUntil: "2026-10-23",
+      });
+      await taskRollover(db, nightOf("2026-10-21"));
+      await taskRollover(db, nightOf("2026-10-22"));
+      await taskRollover(db, nightOf("2026-10-23"));
+      expect((await getTask(t.id)).rolloverCount).toBe(3);
+      expect((await escalations()).map((l) => l.subjectId)).toEqual([t.id]);
     });
 
     it("for leftovers of a market that is over (more than 7 days ago)", async () => {
       const past = await insertEvent(cat, "Vorbei", "2026-10-10");
       const recent = await insertEvent(cat, "Gerade vorbei", "2026-10-15");
-      const leftover = await insertTask({
-        title: "Reste",
-        eventId: past.id,
-        dueAt: dueOn("2026-10-20"),
-        assigneeId: cat.staff.anna.id,
-      });
       const leftoverAtThree = await insertTask({
         title: "Reste 3",
         eventId: past.id,
@@ -265,28 +224,20 @@ describe("taskRollover", () => {
         assigneeId: cat.staff.anna.id,
         rolloverCount: 2,
       });
-      const followUp = await insertTask({
+      const followUpAtThree = await insertTask({
         title: "Belege zuordnen",
         eventId: recent.id,
-        dueAt: dueOn("2026-10-20"),
+        dueAt: dueOn("2026-10-18"),
         assigneeId: cat.staff.ben.id,
+        rolloverCount: 2,
       });
-      const result = await taskRollover(db, nightOf("2026-10-21"));
-      expect(result).toEqual({ rolled: 3, notified: 1, escalated: 0 });
-      expect((await getTask(leftover.id)).rolloverCount).toBe(1);
+      expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({ rolled: 2, escalated: 1 });
       expect((await getTask(leftoverAtThree.id)).rolloverCount).toBe(3);
       // the market that ended 6 days ago is still current
-      expect((await mails("rolled_over")).map((n) => n.subjectId)).toEqual([followUp.id]);
-      expect(await mails("escalated")).toHaveLength(0);
+      expect((await escalations()).map((l) => l.subjectId)).toEqual([followUpAtThree.id]);
     });
 
     it("for tasks more than 30 days overdue", async () => {
-      const old = await insertTask({
-        title: "Uralt",
-        eventId,
-        dueAt: dueOn("2026-09-20"),
-        assigneeId: cat.staff.anna.id,
-      });
       const oldAtThree = await insertTask({
         title: "Uralt 3",
         eventId,
@@ -294,23 +245,13 @@ describe("taskRollover", () => {
         assigneeId: cat.staff.anna.id,
         rolloverCount: 2,
       });
-      const thirty = await insertTask({
-        title: "Genau 30 Tage",
-        eventId,
-        dueAt: dueOn("2026-09-21"),
-        assigneeId: cat.staff.ben.id,
-      });
-      const result = await taskRollover(db, nightOf("2026-10-21"));
-      expect(result).toEqual({ rolled: 3, notified: 1, escalated: 0 });
-      expect((await getTask(old.id)).rolloverCount).toBe(1);
+      expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({ rolled: 1, escalated: 0 });
       expect((await getTask(oldAtThree.id)).rolloverCount).toBe(3);
-      expect((await mails("rolled_over")).map((n) => n.subjectId)).toEqual([thirty.id]);
-      expect(await mails("escalated")).toHaveLength(0);
+      expect(await escalations()).toHaveLength(0);
     });
   });
 
-  it("does not escalate to people who are not managers, and copes with no manager at all", async () => {
-    await db.delete(notification);
+  it("escalates to managers only, and to the owners when there is no manager", async () => {
     await insertStaff("Otto Büro", { userId: "user-off", role: "staff" });
     const t = await insertTask({
       title: "A",
@@ -318,20 +259,20 @@ describe("taskRollover", () => {
       dueAt: dueOn("2026-10-18"),
       rolloverCount: 2,
     });
-    const result = await taskRollover(db, nightOf("2026-10-21"));
-    expect(result.escalated).toBe(1); // only the manager from the fixture
-    expect((await mails("escalated")).map((n) => n.recipientStaffMemberId)).toEqual([manager.id]);
+    expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({ rolled: 1, escalated: 1 });
+    expect((await escalations()).map((l) => l.escalatedToStaffMemberId)).toEqual([manager.id]);
     expect((await getTask(t.id)).rolloverCount).toBe(3);
 
     await resetDatabase();
     cat = await seedCatalogue();
     const e = await insertEvent(cat, "Ohne Chef", "2026-11-14");
     await insertTask({ title: "B", eventId: e.id, dueAt: dueOn("2026-10-18"), rolloverCount: 2 });
-    expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({
-      rolled: 1,
-      notified: 0,
-      escalated: 0,
-    });
+    expect(await taskRollover(db, nightOf("2026-10-21"))).toEqual({ rolled: 1, escalated: 0 });
+
+    const owner = await insertStaff("Olga Inhaberin", { userId: "user-own", role: "owner" });
+    await insertTask({ title: "C", eventId: e.id, dueAt: dueOn("2026-10-19"), rolloverCount: 2 });
+    expect(await taskRollover(db, nightOf("2026-10-22"))).toEqual({ rolled: 2, escalated: 1 });
+    expect((await escalations()).map((l) => l.escalatedToStaffMemberId)).toEqual([owner.id]);
   });
 
   it("uses the Berlin day: right after midnight Berlin a task due yesterday is overdue", async () => {

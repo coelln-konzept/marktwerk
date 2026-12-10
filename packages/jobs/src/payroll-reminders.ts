@@ -2,7 +2,9 @@ import {
   addDays,
   businessDate,
   can,
+  HIDDEN_MODULES,
   isRole,
+  type ModuleHide,
   monthEnd,
   type PayrollReminderStage,
   payrollDeadline,
@@ -213,7 +215,10 @@ async function missingHoursReminders(
 export async function payrollReminders(
   db: Database,
   now: Date = new Date(),
+  hide: ModuleHide = HIDDEN_MODULES,
 ): Promise<{ created: number }> {
+  // Paused while Team is hidden (SIM3): nobody could open the hours and month close these reminders point to.
+  if (hide.team) return { created: 0 };
   const today = businessDate(now);
   const recipients = await officeRecipients(db);
   if (recipients.length === 0) return { created: 0 };
