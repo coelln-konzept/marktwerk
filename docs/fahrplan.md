@@ -36,7 +36,7 @@ pilot to decide Phase 2 (section 4). Team, Finanzen, Booking, estimates, calenda
 the knowledge base stay hidden (`HIDDEN_MODULES` in `apps/web/src/lib/modules.ts`). Outbound SMTP/digest and NAS
 backups wait post-pilot (section 5); hidden-module pre-unhide fixes wait in section 6.
 
-**Open for Arda:** review open PR #167 (archive restore); go-live infrastructure decisions (step `44`: host, S3 bucket,
+**Open for Arda:** go-live infrastructure decisions (step `44`: host, S3 bucket,
 repo visibility); timeline workshop & real data collection with Jerome (`75`, `81`).
 
 ## Last sessions
