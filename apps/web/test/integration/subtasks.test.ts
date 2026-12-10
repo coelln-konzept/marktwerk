@@ -620,14 +620,12 @@ describe("jobs: an overdue subtask counts once, through its parent", () => {
     expect((await personal()).filter((n) => n.reason === "overdue")).toHaveLength(2);
   });
 
-  it("rollover: subtasks roll over, only somebody's own item notifies, nothing escalates", async () => {
+  it("rollover: subtasks roll over, nothing notifies (SIM3), nothing escalates", async () => {
     const { bens, annas } = await tree();
-    const result = await taskRollover(db, NOW);
-    expect(result.rolled).toBe(2);
+    expect(await taskRollover(db, NOW)).toEqual({ rolled: 2, escalated: 0 });
     expect((await getTask(bens.id)).rolloverCount).toBe(1);
     expect((await getTask(annas.id)).rolloverCount).toBe(1);
-    const sent = (await personal()).filter((n) => n.reason === "rolled_over");
-    expect(sent.map((n) => [n.to, n.subject])).toEqual([[cat.staff.ben.id, bens.id]]);
+    expect((await personal()).filter((n) => n.reason === "rolled_over")).toEqual([]);
   });
 
   it("digest: the parent (overdue through its subtask) for Anna, the own subtask for Ben", async () => {
