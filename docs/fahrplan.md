@@ -47,7 +47,7 @@ repo visibility); timeline workshop & real data collection with Jerome (`75`, `8
   SMTP/digest/NAS copy to post-pilot; fixed contradictions in `docs/product/roadmap.md`.
 - 2026-12-10: every open step checked against main 55d24f2 (simplification); tracker moved from the artifact to this
   file. #165 merged (inline permit rows, collapsible template sections); #167 (restore deleted markets and templates
-  from the Archiv) open, waits for Arda.
+  from the Archiv) merged.
 - 2026-12-09 (audit pass): #161 merged (squash 8a876c7) after green CI with Arda's OK. Sticky headers, permits search
   removed, Aktivität moved to Einstellungen. Lesson: update e2e specs with UI changes in the same commit.
 - 2026-12-09 (exp track): main up to 0035 merged into `exp/stand-allocation` via #157; Neon exp seed rebuilt.
