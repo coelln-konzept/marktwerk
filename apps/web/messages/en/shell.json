@@ -117,7 +117,7 @@
   },
   "palette": {
     "title": "Search and commands",
-    "placeholder": "Event, task, permit, payment, vehicle, venue, person, vendor or command …",
+    "placeholder": "Event, task, permit, vehicle, venue, person or command …",
     "hint": "Type at least two characters.",
     "searching": "Searching …",
     "empty": "No results.",

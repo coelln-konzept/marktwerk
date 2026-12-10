@@ -41,6 +41,8 @@ repo visibility); timeline workshop & real data collection with Jerome (`75`, `8
 
 ## Last sessions
 
+- 2026-12-10: SIM1 done (Aussteller out of Strg+K, search and fallbacks while booking is hidden; `/aussteller`
+  locked like the other hidden areas). #169 Checkliste toolbar (one line, no filters, no bulk selection) opened.
 - 2026-12-10 (Fahrplan alignment): simplified `docs/fahrplan.md` down from 58 to 25 steps aligned with the simplified
   app and lean Phase 1 pilot scope; dropped pre-simplification R26 features (`R26b–j`, Bringto deferred to M12),
   premature perf/load work (`AU41`, `AU42`, `TST2`), and future-phase steps (`101`, `103–106`, `73a/b`, `87`); deferred
@@ -57,11 +59,6 @@ repo visibility); timeline workshop & real data collection with Jerome (`75`, `8
 ---
 
 ## 1. Now: finish the simplified app
-
-### SIM1 · Ctrl+K and search stop reaching Aussteller while booking is hidden
-- status: todo · who: agent · kind: fix
-- check: with `HIDDEN_MODULES.booking = true`, Strg+K shows no "Aussteller" action and no vendor result group; `/aussteller` stays unreachable from the UI; test
-- detail: action in `apps/web/src/app/(app)/layout.tsx:83`; vendor group in `server/search-core.ts` `collect()`. Gate both with `isModuleVisible("booking")` the way `server/search.ts:11-12` drops staff and payables.
 
 ### SIM3 · Pause hidden-module jobs and stop writing unread notifications
 - status: todo · who: agent · kind: fix

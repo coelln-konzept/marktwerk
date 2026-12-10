@@ -1,4 +1,4 @@
-import { contact, event, permit, venue } from "@marktwerk/db/schema";
+import { contact, event, permit, vendor, venue } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import type { Actor } from "@/server/actor";
@@ -323,6 +323,15 @@ describe("searchAs", () => {
       "archive",
     ]);
     expect((await searchAs(owner, "de", "koln")).fallbacks).toBeUndefined();
+  });
+
+  it("leaves out Aussteller while the booking module is hidden (SIM1)", async () => {
+    await db.insert(vendor).values({ kind: "private", displayName: "Zinnwaren Ostermann" });
+    expect((await searchAs(owner, "de", "Zinnwaren")).hits.map((h) => h.kind)).toEqual(["vendor"]);
+    const hidden = await searchAs(owner, "de", "Zinnwaren", ["vendor"]);
+    expect(hidden.hits).toEqual([]);
+    expect(hidden.groups.vendor).toBeUndefined();
+    expect(hidden.fallbacks?.map((f) => f.kind)).not.toContain("vendor");
   });
 });
 

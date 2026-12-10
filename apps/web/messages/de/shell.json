@@ -117,7 +117,7 @@
   },
   "palette": {
     "title": "Suchen und Befehle",
-    "placeholder": "Veranstaltung, Aufgabe, Genehmigung, Zahlung, Fahrzeug, Ort, Person, Aussteller oder Befehl …",
+    "placeholder": "Veranstaltung, Aufgabe, Genehmigung, Fahrzeug, Ort, Person oder Befehl …",
     "hint": "Mindestens zwei Zeichen eingeben.",
     "searching": "Suche läuft …",
     "empty": "Keine Treffer.",
