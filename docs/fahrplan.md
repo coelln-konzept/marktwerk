@@ -66,6 +66,7 @@ repo visibility); timeline workshop & real data collection with Jerome (`75`, `8
 - status: done · who: agent · kind: fix
 - check: `installment-reminders` and `payroll-reminders` no-op while Finanzen/Team are hidden; `obligation-reminders` and `task-rollover` stop writing unread `notification` rows (and use `escalationRecipients` where needed); `daily-digest.ts` doc comments match ADR 0026 (all office logins receive open/applied/"Termine geändert" permits); `cron-route.test.ts` matches `JOBS` and `cron.yml`
 - detail: consolidates old `SIM2`, `SIM3`, and `AU37`. With the bell and notification center retired, writing `notification` rows nobody reads adds dead DB noise. Keep `daily-digest` simple for when SMTP is enabled post-pilot (`62`).
+- note: PR #174 · `HIDDEN_MODULES` now lives in `@marktwerk/core` (web re-exports it); installment/payroll reminders no-op while hidden; rollover/obligation jobs write only `escalation_log` (to `escalationRecipients`), no notifications.
 
 ### SIM4 · Docs, comments and env lists match the simplified app
 - **In short:** Tidying up the written explanations. Some documents and code notes still describe features we removed (the task board, the notification bell), and the list of settings the app needs to run is incomplete. This step makes the text match what the app really does.
