@@ -66,6 +66,7 @@ export const LOCKED_AREAS = {
   team: { module: "team", path: "/team" },
   wissen: { module: "knowledgeBase", path: "/wissen" },
   rechtliches: { module: "team", path: "/einstellungen/rechtliches" },
+  aussteller: { module: "booking", path: "/aussteller" },
 } as const satisfies Record<string, { module: HiddenModule; path: string }>;
 
 export type LockedArea = keyof typeof LOCKED_AREAS;

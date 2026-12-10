@@ -12,6 +12,7 @@ import { ShortcutsDialog } from "@/components/shell/shortcuts-dialog";
 import { ToastRegion } from "@/components/shell/toast-region";
 import { JustDoneProvider } from "@/components/task/just-done";
 import { type Creatable, creatableFor } from "@/lib/creatable";
+import { isModuleVisible } from "@/lib/modules";
 import { getActor } from "@/server/actor";
 import { getDisplayPreferences } from "@/server/preferences";
 import type { SearchHit } from "@/server/search-core";
@@ -80,7 +81,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       }),
     ),
     // "Händler" and "Beschicker" are what other tools call the Aussteller: they find this entry, too.
-    ...(roleCan(actor.role, "vendor", "read")
+    ...(roleCan(actor.role, "vendor", "read") && isModuleVisible("booking")
       ? [
           {
             kind: "action" as const,

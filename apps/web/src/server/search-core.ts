@@ -569,7 +569,7 @@ export async function searchAs(
         });
       }
     }
-    if (can(actor.role, "vendor", "read")) {
+    if (can(actor.role, "vendor", "read") && !exclude.includes("vendor")) {
       const m = match(
         vendor.displayName,
         [vendor.city, vendor.email, sql.raw(`'${VENDOR_ALIASES}'`)],
@@ -629,10 +629,12 @@ export async function searchAs(
   );
   const visible = hits.filter((h) => groups[h.kind]);
   if (visible.length > 0) return { hits: visible, groups };
-  return { hits: [], groups, fallbacks: fallbacksFor(actor) };
+  return { hits: [], groups, fallbacks: fallbacksFor(actor, exclude) };
 }
 
 /** The lists the person may open when nothing matches. */
-function fallbacksFor(actor: Actor): SearchFallback[] {
-  return FALLBACK_LISTS.filter((l) => l.can(actor)).map(({ kind, href }) => ({ kind, href }));
+function fallbacksFor(actor: Actor, exclude: readonly SearchHit["kind"][]): SearchFallback[] {
+  return FALLBACK_LISTS.filter(
+    (l) => l.can(actor) && !exclude.includes(l.kind as SearchHit["kind"]),
+  ).map(({ kind, href }) => ({ kind, href }));
 }

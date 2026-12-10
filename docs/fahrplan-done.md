@@ -4,6 +4,11 @@ Finished and dropped steps of the [Fahrplan](fahrplan.md), one line each, newest
 claude.ai artifact on 2026-12-10. The full check and detail texts of these steps are in the PRs named and in git
 history.
 
+## Done 2026-12-10
+
+- **SIM1** Strg+K, search and its fallback lists leave out Aussteller while booking is hidden; `/aussteller` shows
+  the "noch nicht freigeschaltet" page; palette placeholder no longer names Aussteller or Zahlung: PR (this one)
+
 ## Dropped & consolidated in the Fahrplan alignment (2026-12-10)
 
 - **R26b** reminder "N Tage vorher" per template row: dropped (notification center retired, reminders hidden; due-date offsets + Übersicht cover it).
