@@ -197,14 +197,19 @@
 | 2026-12-09 (product owner) | Public website vs. wall calendar | **The website wins** where they disagree (research 14 §4): Südstadt paused without dates (place: Vorgebirgsstraße), Südbrücke 11 Jul 2027, the three Rodenkirchen series become the Martinsmarkt (Maternusplatz, November), Kerpen Weintage Fr–So around 1 May; the wall's 22–25 Jul Weintage is the one at the Stadion |
 | 2026-12-09 (product owner) | Markets outside Köln in the dataset | **All dated Coelln Konzept markets on the website are added** (research 14 §3): Weintage am RheinEnergieStadion, Best of Mädchenkram, the antique markets in Bonn, Siegburg, Bad Honnef, Linz am Rhein, Duisburg, the Lifestylemarkt Bad Münstereifel and the Jahrmarkt Kornelimünster (24 series, 17 places, 69 events per season). Undated ones (Mülheim, Apostelnkloster, Königswinter, Solingen, Bonn-Beuel, Rheinauhafen, Lifestyle Neuss) stay out |
 | 2026-12-10 (product owner) | Which status tab the Genehmigungen sidebar link opens | Always **Alle**, also while permits need action (the red badge keeps the count; Handlungsbedarf is one click away). The season default stays the current season |
+| 2026-12-10 (product owner) | Where the Fahrplan lives | **In the repo, `docs/fahrplan.md`** (open steps) + `docs/fahrplan-done.md`, the single tracker for every tool (Claude, Gemini, Codex); steps are ticked in the same PR that does the work. Shared instructions move to a root `AGENTS.md` (CLAUDE.md and GEMINI.md import it). The claude.ai artifact is retired. Open steps were checked against main after the simplification |
+| 2026-12-10 (product owner) | R26 remaining gaps | **Slimmed to `R26a` (visible/editable due time) only.** Dropped per-row reminder scheduling (`R26b`, notification center retired), bidirectional task ↔ event-status auto-coupling (`R26c–d`, conflicts with ADR 0026 manual confirmation), and day/night task repeat engine (`R26h–j`, per-market templates and subtasks cover multi-day markets). Dedicated Bringto packing lists (`R26e–g`) deferred to M12; subtasks on `"Bringto einladen"` cover Phase 1 |
+| 2026-12-10 (product owner) | Pre-pilot optimization & UX audit | Dropped premature query/paging optimization (`AU41`, `AU42` — 1 small office, ~69 events/season) and 3× parallel e2e load stress (`TST2`). Replaced the formal F1–F3 round-2 audit rewrite (`UX2`) with a **lightweight manual pre-pilot UX smoke pass** on desktop and 390 px phone; pilot feedback drives deeper UX polish |
+| 2026-12-10 (product owner) | Lean Phase 1 pilot bar | Pilot launches with **admin-created logins** in Einstellungen → Benutzer (no SMTP/invitations/password-reset/daily-digest dependency yet), S3 storage, host daily backups with a tested restore, security headers/rate-limit, and basic GDPR readiness. Outbound SMTP (reset links, invites, digest) and nightly encrypted NAS backup copies move to **post-pilot hardening** |
+| 2026-12-10 (product owner) | Hidden modules in the Fahrplan | Future-phase work (M7 WhatsApp/magic links/shifts, M9 vendor import, Team/Finanzen retention) lives in `roadmap.md`, not the Fahrplan; `docs/fahrplan.md` keeps only a compact **"Before unhiding"** gate (`102`, `AU45–47`) |
 
 ## Open: product owner
-1. **Backup copy target:** what is the company's own server (NAS model, reachable from the internet/VPN?), for the
+1. **Backup copy target (post-pilot, Fahrplan `69`):** what is the company's own server (NAS model, reachable from the internet/VPN?), for the
    nightly backup copy (ADR 0006)?
-2. **File storage bucket** for documents/receipts: Outscale OOS (same provider family as Scalingo) or another EU
-   S3 provider? (decided in the M0.5 spike unless you have a preference)
-3. **WhatsApp (Phase 2):** which phone sends? Is there a works council (Betriebsrat)?
-4. **"Passwort vergessen" (HN-01):** postponed until the deployed app has SMTP (Decided 2026-11-03). Which mail
+2. **File storage bucket (go-live decision `44`):** for documents/receipts: Outscale OOS (same provider family as Scalingo) or another EU
+   S3 provider?
+3. **WhatsApp (Phase 2, M7):** which phone sends? Is there a works council (Betriebsrat)?
+4. **"Passwort vergessen" / SMTP (post-pilot, Fahrplan `62`):** postponed until outbound mail is wired (Decided 2026-11-03, confirmed for post-pilot 2026-12-10). Which mail
    provider/SMTP account? When built: the web app sends the reset mail **directly** via `createMailTransport`
    (`packages/jobs/src/mail/transport.ts`), not through `outbound_message`. A link on the login form, pages
    `/passwort-vergessen` and `/passwort-zuruecksetzen?token=`, both public in `proxy.ts`. The request page always

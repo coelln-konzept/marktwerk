@@ -7,7 +7,7 @@ the follow-up research ([06](../research/06-staff-whatsapp-shifts-kanban.md), [0
 module, start screen **Übersicht**. *Rev. 3.2 (2026-11-10):* status after Phase 1 was built (below).
 
 ## Status
-**Progress and the next steps are tracked in the [Marktwerk Fahrplan](https://claude.ai/artifact/Ei3Xy9VGSDWr5WsEujn639)**
+**Progress and the next steps are tracked in the [Fahrplan](../fahrplan.md)**
 (≤30-minute steps with done-checks), not here. This document holds the milestones and their scope.
 
 **Phase 1 (M1–M6) is built in code**, then reshaped by the UX review ([research 10](../archive/research/10-ux-review-2026-10.md)),
@@ -22,12 +22,13 @@ the Kanban and the notification center retired. Decisions: [open-questions.md](.
 
 **Hidden for now** (UI only; data, services and tests stay; one switch `HIDDEN_MODULES` in
 `apps/web/src/lib/modules.ts`, the source of truth for this list):
-- **Team** and **Finanzen**, plus time **estimates**: client feedback 2026-10-22, marktwerk is a task monitoring panel
-  for one main user. Team allocation returns in Phase 4, finance later.
-- **Buchung** (vendor booking): Phase 2.
-- **Kernaufgaben** and the Kalender's **Aufgaben** layer: user test 2026-11-03 (less complexity; every task belongs
-  to an event, so the Übersicht and the event's Checkliste cover it).
-- **Wissen** (knowledge base): its sidebar entry, cleanup 2026-11-10 (the page is still a placeholder).
+- **Team** and **Finanzen**, plus time **estimates**: hidden for the Phase 1 pilot so marktwerk stays a focused task
+  and permit tool for the office; when each module returns is decided at the Phase 2 go/no-go (shift planning sits in
+  M7, payments/finance in M10).
+- **Buchung** (vendor booking, Aussteller, venue zones): Phase 2 (M9).
+- **Kernaufgaben**, **Benachrichtigungs-Einstellungen** and the Kalender's **Aufgaben** layer: hidden for simplicity
+  (every task belongs to an event, covered by the Übersicht and the event's Checkliste).
+- **Wissen** (knowledge base): hidden (still a placeholder).
 
 **Retired** (product owner 2026-12-08, removed from the code, not just hidden): the global **Board** with its
 column, matrix, swimlane and people-rail views and drag-and-drop (`/board` redirects to `/`; the event's Checkliste
@@ -37,9 +38,11 @@ tasks (replaced by ADR 0026).
 
 The milestone text below still describes the full scope; *(UI hidden for now)* and *(retired)* mark the parts above.
 
-**Left for the M6 exit (pilot):** production hosting (Scalingo candidate) with backups; S3 file storage and phone photo
-uploads; user invitations / magic link; "Passwort vergessen" (needs SMTP); the DATEV export format; real client data
-instead of synthetic; then the pilot and the go/no-go for Phase 2. The Postfach + Standplan prototype on
+**Left for the M6 exit (lean pilot):** production hosting with daily backups and a tested restore; S3 file storage;
+admin-created logins in Einstellungen → Benutzer; baseline security headers and login rate limiting; real client data
+(templates, markets, permits) instead of synthetic; then the 3-week pilot and the go/no-go for Phase 2. Outbound SMTP
+("Passwort vergessen", email invitations, daily digest) and nightly encrypted NAS backup copies follow post-pilot;
+DATEV export returns with Team (M4/M7) and magic links arrive in M7 (Phase 2). The Postfach + Standplan prototype on
 `exp/stand-allocation` gets its own plan.
 
 **Order: digitise → optimise → automate.** Phase 1 only *digitises* how the company works today: it records,
@@ -59,8 +62,8 @@ gantt
     Synthetic data + dev hosting (M0.5)      :done, m05, after p0, 1w
     section Phase 1 · Digitise
     M1 Events, presets, locations, vendors   :done, m1, after m05, 3w
-    M2 Templates, tasks & kanban             :done, m2, after m1, 4w
-    M3 Permit logbook & reminders            :done, m3, after m2, 3w
+    M2 Templates & checklists (kanban retired) :done, m2, after m1, 4w
+    M3 Permits & season bundles (ADR 0026)     :done, m3, after m2, 3w
     M4 Staff hours & Minijob                 :done, m4, after m3, 3w
     M5 Payables, instalments, Übersicht      :done, m5, after m4, 3w
     M6 Company tab & pilot                   :active, m6, after m5, 2w
@@ -255,7 +258,8 @@ marktwerk while vendors still see the old website, email and phone.
 - Bulk item types (cables, power boxes, tables, standpipes…), quantities, out-of-service count
 - Requirements per preset → per event; availability over setup/teardown windows; **shortage list per weekend**
 - **"Solve shortage → rent"**: rentals with supplier, return-by date, deposit, late fee, meter readings;
-  reminders to the responsible person + manager; packing list printout; missing/defect → task
+  reminders to the responsible person + manager; **Bringto / packing list** printout (subtasks on `"Bringto einladen"`
+  cover Phase 1); missing/defect → task
 - *Inspiration:* Rentman shortages & sub-rentals, Cheqroom overdue check-outs. **No barcodes/RFID.**
 
 ---

@@ -25,5 +25,5 @@ converts data, a new module, anything Jerome tests before it is used) takes the 
    click the changed screens once.
 9. **Production (once it exists, phase "Production hosting").** Same commit as the checked dev deploy; backup taken
    before the migration; migrate, deploy, health check, then the three most used screens.
-10. **Tell and tidy.** Note the release in the Fahrplan (`meta/plan.lastSession`), remove the branch environment
+10. **Tell and tidy.** Note the release in the Fahrplan (`docs/fahrplan.md`, *Last sessions*), remove the branch environment
     (`down <env>`), delete merged branches.

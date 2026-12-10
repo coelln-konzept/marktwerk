@@ -1,7 +1,7 @@
 # marktwerk documentation
 
 Start here: **[HANDOFF.md](HANDOFF.md)** (how we work, gotchas), then **[product/vision.md](product/vision.md)** → **[product/roadmap.md](product/roadmap.md)**.
-Current steps and progress: the **Marktwerk Fahrplan** tracker (https://claude.ai/artifact/Ei3Xy9VGSDWr5WsEujn639), the source of truth for what is done and what is next.
+Current steps and progress: the **[Fahrplan](fahrplan.md)** ([done steps](fahrplan-done.md)), the source of truth for what is done and what is next.
 Historical documents (finished plans, finished research and review records, early prompts, the Claude Design
 prototype, wireframes, component inventory): [archive/](archive/README.md), not maintained.
 

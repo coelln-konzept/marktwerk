@@ -5,8 +5,8 @@ handoffs are in git history. Repository: [`coelln-konzept/marktwerk`](https://gi
 
 ## Status and next steps
 Not kept here, so it can't go stale:
-- **Steps, progress, the next step:** the **[Marktwerk Fahrplan](https://claude.ai/artifact/Ei3Xy9VGSDWr5WsEujn639)**
-  (source of truth; how to use it at the start of a session: `CLAUDE.md`).
+- **Steps, progress, the next step:** the **[Fahrplan](./fahrplan.md)**
+  (source of truth for every tool; how to use it is at its top and in `AGENTS.md`).
 - **Milestones, scope and the hidden modules** (`HIDDEN_MODULES` in `apps/web/src/lib/modules.ts`; flip a flag to
   bring a module back): [roadmap](./product/roadmap.md#status).
 - **Decisions:** [open-questions.md](./open-questions.md) (Decided table; superseded rows are marked).

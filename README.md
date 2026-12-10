@@ -11,7 +11,7 @@ inventory, market-day field mode and stall maps.
 > **Current state:** Phase 1 (M1–M6) is built and has been reshaped by user tests, the client's own checklists and a
 > UX audit; the M6 exit (pilot with real data) is still open. Some modules are hidden in the UI
 > (`apps/web/src/lib/modules.ts`, listed in the [roadmap](docs/product/roadmap.md#status)). **Steps and progress live in the
-> [Marktwerk Fahrplan](https://claude.ai/artifact/Ei3Xy9VGSDWr5WsEujn639)**, the source of truth. Dev: Vercel +
+> [Fahrplan](docs/fahrplan.md)**, the source of truth. Dev: Vercel +
 > Supabase; production host later ([deployment](docs/development/deployment.md)).
 
 ## Quick start
