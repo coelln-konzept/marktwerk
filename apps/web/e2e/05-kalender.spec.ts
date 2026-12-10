@@ -233,16 +233,16 @@ test("Kalender: Jahr shows twelve months with market dots; a dot opens the popov
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(grid.locator(`a[data-event-trigger][title*="(${code}),"]`)).toHaveCount(0);
   // "Alle Märkte": partly shown → shows all; all shown → hides all.
-  const all = legend.getByRole("button", { name: "Alle Märkte" });
-  await expect(all).toHaveAttribute("aria-pressed", "mixed");
-  await all.click();
+  const allMarkets = legend.getByRole("button", { name: "Alle Märkte" });
+  await expect(allMarkets).toHaveAttribute("aria-pressed", "mixed");
+  await allMarkets.click();
   await expect(page).not.toHaveURL(/ohne=/);
-  await expect(all).toHaveAttribute("aria-pressed", "true");
+  await expect(allMarkets).toHaveAttribute("aria-pressed", "true");
   await expect(grid.locator(`a[data-event-trigger][title*="(${code}),"]`).first()).toBeVisible();
-  await all.click();
-  await expect(all).toHaveAttribute("aria-pressed", "false");
+  await allMarkets.click();
+  await expect(allMarkets).toHaveAttribute("aria-pressed", "false");
   await expect(grid.locator(`a[data-event-trigger][title*="(${code}),"]`)).toHaveCount(0);
-  await all.click();
+  await allMarkets.click();
   await expect(page).not.toHaveURL(/ohne=/);
 
   // Print: no sidebar, top bar, toolbar or Ebenen; the sheet has its own title.
