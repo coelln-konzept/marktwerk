@@ -4,7 +4,6 @@ import { type AblaufPhase, addDays, daysBetween, groupAblauf, taskDueness } from
 import {
   AlarmClockOff,
   Camera,
-  Check,
   ChevronDown,
   CornerLeftUp,
   FileX,
@@ -12,26 +11,17 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { useLocale, useTranslations } from "next-intl";
-import { Fragment, useState, useTransition } from "react";
-import {
-  batchTaskCategoryAction,
-  batchTaskDoneAction,
-  batchTaskSnoozeAction,
-} from "@/app/(app)/board/actions";
+import { Fragment, useState } from "react";
 import { useShell } from "@/components/shell/shell-context";
 import { JustDoneUndo } from "@/components/task/just-done";
 import { TaskTick, TickMark } from "@/components/task/task-tick";
 import { Avatar } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
 import { KeyTaskMark } from "@/components/ui/key-task-mark";
 import { KeyboardRows } from "@/components/ui/keyboard-rows";
-import { SELECT_CLASS } from "@/components/ui/native-select";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { rowFocus } from "@/components/ui/table";
-import { callAction } from "@/lib/call-action";
 import { formatDateShort, formatDateWeekdayDay } from "@/lib/format";
 import { isModuleVisible } from "@/lib/modules";
-import { filterCategories, type TaskCategory } from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 import type { BoardTask } from "@/server/queries/tasks";
 import { useBoard } from "./board-context";
@@ -75,12 +65,11 @@ export function AblaufList({
   sortBy?: "phase" | "due";
 }) {
   const t = useTranslations("board.ablauf");
-  const tTasks = useTranslations("tasks");
   const tNest = useTranslations("board.nest");
   const locale = useLocale();
-  const { showError, showToast } = useShell();
+  const { showError } = useShell();
   const problemText = useNestProblemText();
-  const { actions, canWrite, nestable, today, subtasksOf, taskById } = useBoard();
+  const { actions, nestable, today, subtasksOf, taskById } = useBoard();
   const [dragId, setDragId] = useState<string | null>(null);
   const [overTarget, setOverTarget] = useState<
     { kind: "task"; id: string; valid: boolean } | { kind: "unnest" } | null
@@ -95,56 +84,6 @@ export function AblaufList({
           .map((g) => g.phase),
       ),
   );
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
-  const [bulkPending, startBulkTransition] = useTransition();
-  const categories = filterCategories();
-
-  const toggleSelect = (id: string) =>
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-
-  const allVisibleIds = tasks.flatMap((task) => [task.id, ...subtasksOf(task.id).map((s) => s.id)]);
-  const allSelected = allVisibleIds.length > 0 && allVisibleIds.every((id) => selectedIds.has(id));
-  const toggleAllSelected = () => setSelectedIds(allSelected ? new Set() : new Set(allVisibleIds));
-
-  /** Runs a bulk action, clears the selection and reports the outcome (partial failures too). */
-  function runBulk(
-    call: () => Promise<Awaited<ReturnType<typeof batchTaskDoneAction>>>,
-    toast: "doneToast" | "snoozeToast" | "categoryToast",
-  ) {
-    startBulkTransition(async () => {
-      const res = await callAction(call);
-      if (!res.ok) {
-        showError(t("bulk.failed"));
-        return;
-      }
-      setSelectedIds(new Set());
-      if (res.data.updated > 0)
-        showToast({ message: t(`bulk.${toast}`, { count: res.data.updated }) });
-      if (res.data.failed > 0) showError(t("bulk.partialError", res.data));
-    });
-  }
-
-  const runBulkDone = () => {
-    const ids = [...selectedIds];
-    runBulk(() => batchTaskDoneAction(ids), "doneToast");
-  };
-  const runBulkSnooze = (until: string) => {
-    const ids = [...selectedIds];
-    runBulk(() => batchTaskSnoozeAction(ids, until), "snoozeToast");
-  };
-  // Category is a top-level property (subtasks follow their parent), so selected subtasks are skipped.
-  const runBulkCategory = (cat: TaskCategory) => {
-    const topLevel = new Set(tasks.map((task) => task.id));
-    const ids = [...selectedIds].filter((id) => topLevel.has(id));
-    if (ids.length === 0) return;
-    runBulk(() => batchTaskCategoryAction(ids, cat), "categoryToast");
-  };
-
   const togglePhase = (phase: AblaufPhase) =>
     setCollapsedPhases((prev) => {
       const next = new Set(prev);
@@ -248,8 +187,6 @@ export function AblaufList({
         <Fragment key={task.id}>
           <AblaufRow
             task={task}
-            selected={selectedIds.has(task.id)}
-            onToggleSelect={() => toggleSelect(task.id)}
             isDragging={dragId === task.id}
             dropState={
               overTarget?.kind === "task" && overTarget.id === task.id
@@ -271,8 +208,6 @@ export function AblaufList({
               key={sub.id}
               task={sub}
               parent={task}
-              selected={selectedIds.has(sub.id)}
-              onToggleSelect={() => toggleSelect(sub.id)}
               isDragging={dragId === sub.id}
               dropState={
                 overTarget?.kind === "task" && overTarget.id === sub.id
@@ -300,23 +235,10 @@ export function AblaufList({
       <KeyboardRows className="rounded-xl border bg-card">
         <div
           className={cn(
-            "hidden sm:grid items-center gap-x-2 rounded-t-xl border-border-subtle border-b bg-surface-2 px-2 py-1.5 font-semibold text-tiny text-muted-foreground uppercase tracking-wider",
-            canWrite
-              ? "sm:grid-cols-[3.5rem_minmax(0,1fr)_8rem_10rem_6rem_2rem]"
-              : "sm:grid-cols-[2rem_minmax(0,1fr)_8rem_10rem_6rem_2rem]",
+            "hidden sm:grid items-center gap-x-2 rounded-t-xl border-border-subtle border-b bg-surface-2 px-2 py-1.5 font-semibold text-tiny text-muted-foreground uppercase tracking-wider sm:grid-cols-[2.5rem_minmax(0,1fr)_8rem_10rem_6rem_2rem]",
           )}
         >
-          <span className="flex items-center justify-center">
-            {canWrite && (
-              <input
-                type="checkbox"
-                checked={allSelected}
-                onChange={toggleAllSelected}
-                aria-label={t("bulk.selectAll")}
-                className="size-3.5 cursor-pointer accent-primary"
-              />
-            )}
-          </span>
+          <span />
           <span>{t("cols.task")}</span>
           <span>{t("cols.category")}</span>
           <span>{t("cols.status")}</span>
@@ -358,7 +280,7 @@ export function AblaufList({
                 <section
                   key={phase}
                   aria-label={label}
-                  className="border-border-subtle border-t first:border-t-0"
+                  className="border-border border-t first:border-t-0"
                 >
                   {/* A heading per phase (outline, screen readers); the button inside folds it. */}
                   <h2 className="sticky top-[var(--sticky-top,0px)] z-[1] m-0 font-normal text-[length:inherit]">
@@ -377,19 +299,22 @@ export function AblaufList({
                       }
                       onDrop={draggedParent ? handleUnnestDrop : undefined}
                       className={cn(
-                        "flex min-h-10 w-full cursor-pointer flex-wrap items-baseline gap-x-2 border-border-subtle bg-card px-4 py-2 text-left hover:bg-hover/60",
+                        "flex min-h-10 w-full cursor-pointer flex-wrap items-baseline gap-x-2 border-border bg-sunken/60 px-2 py-2 text-left hover:bg-sunken",
                         !isCollapsed && "border-b",
                         groupIndex === 0 && "rounded-t-xl sm:rounded-none",
                         phase === "now" && "text-status-critical",
                       )}
                     >
-                      <ChevronDown
-                        aria-hidden
-                        className={cn(
-                          "size-4 self-center text-muted-foreground transition-transform",
-                          isCollapsed && "-rotate-90",
-                        )}
-                      />
+                      {/* Same 2.5rem column as the row ticks, so chevrons sit over the ticks and the label over the titles. */}
+                      <span className="flex w-10 shrink-0 justify-center self-center">
+                        <ChevronDown
+                          aria-hidden
+                          className={cn(
+                            "size-4 self-center text-muted-foreground transition-transform",
+                            isCollapsed && "-rotate-90",
+                          )}
+                        />
+                      </span>
                       <span className="font-semibold text-body">{label}</span>
                       {rangeOf(phase) && (
                         <span className="tabular text-muted-foreground text-small">
@@ -408,63 +333,6 @@ export function AblaufList({
               );
             })}
       </KeyboardRows>
-
-      {canWrite && selectedIds.size > 0 && (
-        <section
-          aria-label={t("bulk.selected", { count: selectedIds.size })}
-          className="sticky bottom-3 z-20 flex flex-wrap items-center gap-2 rounded-xl border bg-card/95 px-4 py-2.5 shadow-overlay backdrop-blur"
-        >
-          <strong className="text-small">{t("bulk.selected", { count: selectedIds.size })}</strong>
-          <Button size="sm" variant="default" disabled={bulkPending} onClick={runBulkDone}>
-            <Check aria-hidden className="size-3.5" />
-            {t("bulk.markDone")}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={bulkPending}
-            onClick={() => runBulkSnooze(addDays(today, 1))}
-          >
-            {t("bulk.snoozeTomorrow")}
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            disabled={bulkPending}
-            onClick={() => runBulkSnooze(addDays(today, 7))}
-          >
-            {t("bulk.snoozeNextWeek")}
-          </Button>
-          <select
-            aria-label={t("bulk.changeCategory")}
-            disabled={bulkPending}
-            defaultValue=""
-            onChange={(e) => {
-              const val = e.target.value as TaskCategory | "";
-              if (!val) return;
-              e.target.value = "";
-              runBulkCategory(val);
-            }}
-            className={cn(SELECT_CLASS, "h-8 w-auto text-small")}
-          >
-            <option value="">{t("bulk.changeCategory")} …</option>
-            {categories.map((cat) => (
-              <option key={cat} value={cat}>
-                {tTasks(`categories.${cat}`)}
-              </option>
-            ))}
-          </select>
-          <Button
-            size="sm"
-            variant="ghost"
-            disabled={bulkPending}
-            onClick={() => setSelectedIds(new Set())}
-            className="ml-auto"
-          >
-            {t("bulk.clear")}
-          </Button>
-        </section>
-      )}
     </div>
   );
 }
@@ -472,8 +340,6 @@ export function AblaufList({
 function AblaufRow({
   task,
   parent,
-  selected = false,
-  onToggleSelect,
   isDragging,
   dropState,
   onDragStart,
@@ -484,8 +350,6 @@ function AblaufRow({
 }: {
   task: BoardTask;
   parent?: BoardTask;
-  selected?: boolean;
-  onToggleSelect?: () => void;
   isDragging?: boolean;
   dropState?: "valid" | "invalid" | null;
   onDragStart?: () => void;
@@ -494,7 +358,6 @@ function AblaufRow({
   onDragLeave?: () => void;
   onDrop?: (e: React.DragEvent<HTMLLIElement>) => void;
 }) {
-  const t = useTranslations("board.ablauf");
   const tTasks = useTranslations("tasks");
   const tNest = useTranslations("board.nest");
   const locale = useLocale();
@@ -548,14 +411,10 @@ function AblaufRow({
       tabIndex={0}
       onKeyDown={onKeyDown}
       className={cn(
-        "group scroll-mt-28 grid cursor-pointer items-center gap-x-2 border-border-subtle border-b px-2 py-1.5 last:border-b-0 hover:bg-hover sm:py-1",
-        canWrite
-          ? "grid-cols-[3.25rem_minmax(0,1fr)_2rem] sm:grid-cols-[3.5rem_minmax(0,1fr)_8rem_10rem_6rem_2rem]"
-          : "grid-cols-[2rem_minmax(0,1fr)_2rem] sm:grid-cols-[2rem_minmax(0,1fr)_8rem_10rem_6rem_2rem]",
+        "group scroll-mt-28 grid cursor-pointer items-center gap-x-2 border-border-subtle border-b px-2 py-1.5 last:border-b-0 hover:bg-hover sm:py-1 grid-cols-[2.5rem_minmax(0,1fr)_2rem] sm:grid-cols-[2.5rem_minmax(0,1fr)_8rem_10rem_6rem_2rem]",
         rowFocus,
         parent && "pl-8 sm:pl-10",
         finished && "bg-sunken",
-        selected && "bg-selected/70",
         isDragging && "opacity-40",
         dropState === "valid" && "bg-accent-soft/50 ring-2 ring-primary ring-inset",
         dropState === "invalid" &&
@@ -566,17 +425,7 @@ function AblaufRow({
         {nestable && (
           <GripVertical
             aria-hidden
-            className="pointer-events-none absolute -left-1.5 size-3.5 text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
-          />
-        )}
-        {canWrite && onToggleSelect && (
-          <input
-            type="checkbox"
-            checked={selected}
-            onChange={onToggleSelect}
-            onClick={(e) => e.stopPropagation()}
-            aria-label={t("bulk.selectRow", { title: task.title })}
-            className="size-3.5 cursor-pointer accent-primary"
+            className="pointer-events-none absolute -left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground/60 opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100"
           />
         )}
         {canWrite ? (

@@ -10,7 +10,6 @@ import {
   X,
 } from "lucide-react";
 import type { Tone } from "@/components/ui/status-badge";
-import { isModuleHidden } from "@/lib/modules";
 
 /** Task status → colour + icon (UX concept §7: Offen ○ · In Arbeit ◐ · Wartet ⏸ · Blockiert ⛔ · Erledigt ✓ · Übersprungen ⤼). */
 export const TASK_STATUS_UI: Record<TaskStatusKey, { tone: Tone; icon: LucideIcon }> = {
@@ -47,34 +46,6 @@ export const TASK_CATEGORIES = [
 ] as const;
 
 export type TaskCategory = (typeof TASK_CATEGORIES)[number];
-
-/** German URL values of the categories (`?kategorie=genehmigungen`, UX-052). */
-export const TASK_CATEGORY_SLUGS: Record<TaskCategory, string> = {
-  general: "allgemein",
-  permits: "genehmigungen",
-  logistics: "logistik",
-  communication: "kommunikation",
-  finance: "finanzen",
-  staff: "team",
-  office: "buero",
-};
-
-/** The category a `?kategorie=` value names; older links with the English key still work. */
-export function categoryFromSlug(slug: string | undefined): TaskCategory | undefined {
-  if (!slug) return undefined;
-  return TASK_CATEGORIES.find((c) => TASK_CATEGORY_SLUGS[c] === slug || c === slug);
-}
-
-/**
- * Categories offered as filter chips. "Team" and "Finanzen" go while those modules are hidden
- * (lib/modules.ts); tasks of those categories still exist and still show.
- */
-export function filterCategories(): (typeof TASK_CATEGORIES)[number][] {
-  return TASK_CATEGORIES.filter(
-    (c) =>
-      !(c === "staff" && isModuleHidden("team")) && !(c === "finance" && isModuleHidden("finance")),
-  );
-}
 
 /** "45 min", "2 h", "1,5 h" (minutes in). */
 export function formatEstimate(minutes: number, locale: string): string {

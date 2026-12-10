@@ -26,22 +26,10 @@
       "ablauf": "Checkliste"
     },
     "filter": {
-      "label": "Aufgaben filtern",
       "all": "Alle",
       "mine": "Meine",
       "unassigned": "Nicht zugewiesen",
-      "category": "Kategorie",
-      "allCategories": "Alle Kategorien",
-      "button": "Filter",
       "search": "Aufgaben durchsuchen …",
-      "status": "Status",
-      "statusAll": "Alle",
-      "statusOpen": "Offen",
-      "statusOverdue": "Überfällig",
-      "statusWaiting": "Wartet",
-      "statusBlocked": "Blockiert",
-      "statusDone": "Erledigt",
-      "sort": "Sortierung",
       "sortPhase": "Ablauf-Phase",
       "sortDue": "Fälligkeit"
     },
@@ -287,21 +275,6 @@
         "category": "Kategorie",
         "status": "Fällig / Status",
         "due": "Datum"
-      },
-      "bulk": {
-        "selected": "{count, plural, one {# ausgewählt} other {# ausgewählt}}",
-        "selectAll": "Alle sichtbaren auswählen",
-        "selectRow": "„{title}“ auswählen",
-        "markDone": "Erledigt",
-        "snoozeTomorrow": "Morgen",
-        "snoozeNextWeek": "Nächste Woche",
-        "changeCategory": "Kategorie ändern",
-        "clear": "Auswahl aufheben",
-        "doneToast": "{count, plural, one {# Aufgabe erledigt} other {# Aufgaben erledigt}}",
-        "snoozeToast": "{count, plural, one {# Aufgabe zurückgestellt} other {# Aufgaben zurückgestellt}}",
-        "categoryToast": "Kategorie bei {count, plural, one {# Aufgabe} other {# Aufgaben}} geändert",
-        "partialError": "{updated} aktualisiert, {failed} fehlgeschlagen",
-        "failed": "Das hat nicht geklappt. Bitte noch einmal versuchen."
       }
     },
     "nest": {

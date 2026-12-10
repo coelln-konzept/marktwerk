@@ -26,22 +26,10 @@
       "ablauf": "Checklist"
     },
     "filter": {
-      "label": "Filter tasks",
       "all": "All",
       "mine": "Mine",
       "unassigned": "Unassigned",
-      "category": "Category",
-      "allCategories": "All categories",
-      "button": "Filter",
       "search": "Search tasks …",
-      "status": "Status",
-      "statusAll": "All",
-      "statusOpen": "Open",
-      "statusOverdue": "Overdue",
-      "statusWaiting": "Waiting",
-      "statusBlocked": "Blocked",
-      "statusDone": "Done",
-      "sort": "Sort by",
       "sortPhase": "Market phase",
       "sortDue": "Due date"
     },
@@ -287,21 +275,6 @@
         "category": "Category",
         "status": "Due / Status",
         "due": "Date"
-      },
-      "bulk": {
-        "selected": "{count, plural, one {# selected} other {# selected}}",
-        "selectAll": "Select all visible",
-        "selectRow": "Select “{title}”",
-        "markDone": "Done",
-        "snoozeTomorrow": "Tomorrow",
-        "snoozeNextWeek": "Next week",
-        "changeCategory": "Change category",
-        "clear": "Clear selection",
-        "doneToast": "{count, plural, one {# task marked done} other {# tasks marked done}}",
-        "snoozeToast": "{count, plural, one {# task snoozed} other {# tasks snoozed}}",
-        "categoryToast": "Category updated for {count, plural, one {# task} other {# tasks}}",
-        "partialError": "{updated} updated, {failed} failed",
-        "failed": "That didn’t work. Please try again."
       }
     },
     "nest": {
