@@ -18,8 +18,8 @@ test("Logbuch redirects to /genehmigungen and shows Saison-Buchungen + Markt gro
     page.getByRole("heading", { level: 1, name: "Genehmigungen & Buchungen" }),
   ).toBeVisible();
 
-  // Season bundle (Toiletten) and filter bar are visible.
-  await expect(page.getByText("Saison-Buchungen (marktübergreifend)")).toBeVisible();
+  // Season bookings are the pinned first rail entry; selecting it lists the Toiletten bundle.
+  await page.getByRole("link", { name: /^Saison-Buchungen/ }).click();
   await expect(page.getByRole("link", { name: /Toiletten Saison/ }).first()).toBeVisible();
 
   // Sub-paths and drawer query keep working on /logbuch redirect.
@@ -30,7 +30,7 @@ test("Logbuch redirects to /genehmigungen and shows Saison-Buchungen + Markt gro
 test("Permit Drawer: shows covered dates, copy-dates button, and 3-step lifecycle", async ({
   page,
 }) => {
-  await page.goto("/genehmigungen?saison=alle");
+  await page.goto("/genehmigungen?saison=alle&markt=saison-buchungen");
   // Open the first Toiletten season bundle in the drawer.
   await page
     .getByRole("link", { name: /Toiletten Saison/ })
