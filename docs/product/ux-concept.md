@@ -303,6 +303,13 @@ unticks (undo toast either way, no confirmation, UX-D1). Sticky phase headers wi
 range and "x von y erledigt"; hairline separators instead of cards. Click/Enter opens the drawer, J/K move, E ticks
 off or unticks. On phones category and date move under the title, titles wrap to two lines.
 
+**Toolbar (2026-12-10, kept simple on purpose):** one line with the search ("Aufgaben durchsuchen …"), the sort toggle
+**Ablauf-Phase | Fälligkeit**, "+ Aufgabe" and "…" (Aufgaben importieren). **No status and no category filters**: a
+checklist is short and its phase groups already show what is overdue and next; the tab label carries "N offen · N
+überfällig". **No row checkboxes and no bulk actions**: the round tick completes a task, everything else is per row
+("…" menu or drawer). Filters come back only if daily use shows they are needed. The scope "Alle | Meine | Offen"
+returns with Team.
+
 ### Übersicht (start screen, one for everyone)
 Decisions 2026-10-29 ("Zwei Fragen", per-market grouping), reworked by the product owner on **2026-11-13** (less
 clutter, sections clearly told apart): **one main panel** for what to do, a separate **info box** for the weekend, the
