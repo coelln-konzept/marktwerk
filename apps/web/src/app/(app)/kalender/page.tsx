@@ -796,8 +796,15 @@ export default async function KalenderPage({ searchParams }: PageProps<"/kalende
           title={t("year.legendTitle")}
           hint={t("year.legendHint")}
           items={legendItems}
-          showAllHref={hiddenMarkets.length > 0 ? nav({ ohne: undefined }) : undefined}
-          showAllLabel={t("year.showAll")}
+          visibleLabel={t("year.visibleCount", {
+            shown: legendItems.filter((item) => !item.hidden).length,
+            total: legendItems.length,
+          })}
+          allLabel={t("year.allMarkets")}
+          showAllHref={nav({ ohne: undefined })}
+          hideAllHref={nav({
+            ohne: parseHiddenMarkets(legendItems.map((item) => item.key)).join(",") || undefined,
+          })}
         />
         <p className="m-0 flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground text-tiny print:text-[6pt]">
           {layers.holidays && (
