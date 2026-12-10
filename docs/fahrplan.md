@@ -69,9 +69,10 @@ repo visibility); timeline workshop & real data collection with Jerome (`75`, `8
 
 ### SIM4 · Docs, comments and env lists match the simplified app
 - **In short:** Tidying up the written explanations. Some documents and code notes still describe features we removed (the task board, the notification bell), and the list of settings the app needs to run is incomplete. This step makes the text match what the app really does.
-- status: todo · who: agent · kind: docs
+- status: done · who: agent · kind: docs
 - check: no active doc or code comment claims a retired feature; every `process.env` name read in code is in `.env.example` and turbo `build.env` matches `server/env.ts`; orphan message keys removed or used
 - detail: consolidates old `SIM4` and `AU40`. Fix `docs/architecture/overview.md:102` (CSP/GDPR deletion claims), notification-center comments (`server/queries/overview.ts:100`, `shell/topbar.tsx:219`, `shell/app-sidebar.tsx:32`, not-unlocked page comment), `hints.emailEnabled` ("In-App-Hinweise laufen weiter"), `seed-dev.yml` host comment, and `.env.example` / `turbo.json` drift.
+- note: PR #173. Removed the unused `notifications` message area and retired `board` groups; S3_* commented in `.env.example` until step 58, dropped from turbo. Left: `seed-dev.yml` (Supabase dev is correct), roadmap (already fixed), `docs/ux-audit/frameworks/*` mentions, other heuristically unused keys (not verified, mostly dynamic).
 
 ### UX-D10 · Events, permits and Orte accept office formats
 - **In short:** Today you can only attach PDFs and photos. After this step you can also attach Word, Excel, text and e-mail files and ZIP folders to a market date, a permit or a venue. Receipts for the tax advisor stay PDF and photo only.
