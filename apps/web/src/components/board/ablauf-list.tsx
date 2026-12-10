@@ -474,7 +474,7 @@ function AblaufRow({
           {showStatus && <TaskStatusBadge status={task.status} reason={task.waitingReason} />}
           {/* Just ticked here: the inline undo of every task row (UX-D1). */}
           {canWrite && <JustDoneUndo task={task} />}
-          {/* Neutral, like on the kanban card: the template dropped it, but it stays open (UX-045). */}
+          {/* Neutral: the template dropped it, but it stays open (UX-045). */}
           {task.removedFromTemplate && !finished && (
             <span title={tTasks("removedFromTemplateHint")}>
               <StatusBadge tone="neutral" icon={FileX}>

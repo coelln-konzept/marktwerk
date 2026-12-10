@@ -97,8 +97,6 @@ export type OverviewDue = {
   later: DueItem[];
   /** All overdue and due-today items. */
   total: number;
-  /** Those the notification center lists (tasks and permits): the N of "Alle N in Benachrichtigungen". */
-  inCenter: number;
   overdue: number;
   dueToday: number;
 };
@@ -211,7 +209,6 @@ export async function getOverview(
       items: urgent,
       later: dueItems.filter((i) => i.urgency !== "overdue" && i.urgency !== "today"),
       total: urgent.length,
-      inCenter: urgent.filter((i) => i.kind === "task" || i.kind === "permit").length,
       overdue: urgent.filter((i) => i.urgency === "overdue").length,
       dueToday: urgent.filter((i) => i.urgency === "today").length,
     },

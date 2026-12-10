@@ -60,12 +60,12 @@ Run once a year for all markets (ADR 0024: the dates are planned in one go, then
 it can be run again later, because weeks a market already has a date in are skipped. A new market or a single extra
 date still goes through "Markt planen".
 
-## 3. Kanban: assign by drag (hidden for now); WhatsApp notification (P2, M7)
+## 3. Kanban: assign by drag (retired); WhatsApp notification (P2, M7)
 
-The kanban columns and Team are hidden since 2026-11-03 (`HIDDEN_MODULES`: the event tab is the Checkliste, the
-global Board and Team have no entry), so this flow is not in use; it returns with team allocation. When it does,
-the drop assigns the task and notifies office users in-app/by email; field crew tasks are tracked by the office.
-The WhatsApp part below starts in Phase 2.
+The Kanban with its columns and drag-and-drop was retired on 2026-12-08 (the event tab is the Checkliste, a list;
+`/board` redirects to the Übersicht), and Team is hidden (`HIDDEN_MODULES`). The drag flow below is kept as the
+original design only: when team allocation returns (Phase 2), assigning happens from the "⋯" menu or the task drawer,
+and the WhatsApp part starts in Phase 2.
 
 ```mermaid
 sequenceDiagram

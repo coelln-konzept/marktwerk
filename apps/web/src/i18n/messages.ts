@@ -26,7 +26,6 @@ export const MESSAGE_AREAS = [
   "board",
   "tasks",
   "permits",
-  "notifications",
   "archive",
   "appointments",
   "ui",

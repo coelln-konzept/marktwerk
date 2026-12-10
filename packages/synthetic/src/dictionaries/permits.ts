@@ -111,7 +111,7 @@ export interface RequirementSpec {
   /** Typical fee in cents, [min, max]. */
   fee: readonly [number, number];
   authority: PermitAuthority;
-  /** Only markets of this event type need it (`permit_requirement.event_type_id`). */
+  /** Only markets of this event type need it (generator-internal; no `permit_requirement` table any more). */
   eventType?: EventTypeKey;
   stickers?: number;
   window?: SubmissionWindow;

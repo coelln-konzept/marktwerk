@@ -51,7 +51,7 @@
         "bundesland": "Public holidays are currently only available for North Rhine-Westphalia.",
         "defaultLocale": "Language intended for new logins.",
         "defaultDueTime": "Time of day for template tasks without their own due time.",
-        "emailEnabled": "Off: no emails; in-app notifications continue.",
+        "emailEnabled": "Off: marktwerk sends no emails; everything else works as usual.",
         "dailyDigestEnabled": "Send a daily email summarising what is due.",
         "permitHorizonDays": "This many days before the apply-by date, permits appear in the overview.",
         "dailyDigestNeedsEmail": "Only available once “Send emails” is switched on."

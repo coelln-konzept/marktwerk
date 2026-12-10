@@ -99,7 +99,7 @@ and core functions, never duplicates them. The first service path a job needs, t
 | **Real-time** | Not in MVP. Revalidate on mutation; later SSE or Postgres LISTEN/NOTIFY for the inbox collision indicator (P2). |
 | **Offline (P3)** | Serwist service worker for the shell + IndexedDB (Dexie) snapshot of the day sheet + an outbox of append-only commands with idempotency keys. No general offline editing. |
 | **Observability** | Structured logs (pino) in both apps; Sentry (EU region) or GlitchTip self-hosted; uptime check. |
-| **Security** | CSP headers, rate-limited auth, secrets in env only, dependency updates via Renovate, backups with tested restore (once hosted), GDPR deletion jobs. |
+| **Security** | Today: secrets in env only; a strict CSP (`default-src 'none'; sandbox`) only on document downloads (`api/documents/[id]`); login throttled only by Better Auth's default rate limit (per instance, in memory). Not yet: app-wide security headers and a durable login rate limit (Fahrplan step 66, security pass), automated dependency updates (no Renovate or Dependabot config), backups with tested restore (once hosted), GDPR deletion/retention jobs. |
 
 ## Microsoft 365 mailbox integration (Phase 2)
 

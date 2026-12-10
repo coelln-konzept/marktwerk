@@ -12,9 +12,16 @@
         "BETTER_AUTH_*",
         "CRON_SECRET",
         "APP_URL",
+        "APP_ENV",
+        "MAIL_CATCH_ALL",
+        "MAIL_ALLOWLIST",
         "SMTP_*",
-        "S3_*",
-        "VERCEL_URL"
+        "STORAGE_DRIVER",
+        "STORAGE_LOCAL_DIR",
+        "VERCEL",
+        "VERCEL_URL",
+        "VERCEL_BRANCH_URL",
+        "VERCEL_PROJECT_PRODUCTION_URL"
       ],
       "outputs": [".next/**", "!.next/cache/**", "dist/**"]
     },

@@ -4,7 +4,7 @@ import { type Crumb, Topbar } from "./topbar";
 
 /**
  * Every page: top bar, then the content column. The breadcrumb only shows below a top-level page (a
- * single crumb would just repeat the H1); the notification bell only while notifications are visible.
+ * single crumb would just repeat the H1).
  */
 export function Page({
   crumbs,

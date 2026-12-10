@@ -82,7 +82,7 @@ export function useTaskActions({
   staff: Person[];
   apply?: (patch: OptimisticPatch) => void;
   /**
-   * The list drops a task once it is done (Übersicht, "Was fehlt", Bereitschaft panel, Benachrichtigungen):
+   * The list drops a task once it is done (Übersicht, "Was fehlt", Bereitschaft panel):
    * status changes and their undo keep the page as it is (`refresh: false`), so the ticked row stays until
    * `JustDoneProvider` refreshes the page after the undo window.
    */

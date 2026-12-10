@@ -30,9 +30,8 @@ const item =
 const subTrigger = cn(item, "justify-between data-[popup-open]:bg-hover");
 
 /**
- * The "⋯" menu of a card or Checkliste row: *Zuweisen an…*, *Verschieben nach…* (kanban only), *Status*,
- * *Erledigt* (UX concept §6, drag alternatives). Everything a drag could do is here, so the board never depends
- * on a pointer.
+ * The "⋯" menu of a Checkliste row: *Öffnen*, *Zuweisen an…*, *Status*, *Zurückstellen* and more (UX concept §6).
+ * Every row action is reachable from here, so the list never depends on a pointer.
  */
 export function CardMenu({
   task,

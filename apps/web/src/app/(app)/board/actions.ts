@@ -24,7 +24,7 @@ export type ActionResult<T> =
   | { ok: false; error: string; detail?: string[]; count?: number };
 
 /**
- * How a list the task leaves once done (Übersicht, Was fehlt, Benachrichtigungen) calls a status change:
+ * How a list the task leaves once done (Übersicht, Was fehlt) calls a status change:
  * `refresh: false` keeps the page as it is, so the ticked row stays visible, crossed out with an inline
  * "Rückgängig" (UX-D1); the list refreshes itself once that window has passed (`JustDoneProvider`).
  */

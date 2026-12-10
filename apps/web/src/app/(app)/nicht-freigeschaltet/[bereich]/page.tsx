@@ -29,7 +29,7 @@ export async function generateMetadata({
 
 /**
  * Every route of a hidden module lands here (rewritten in `next.config.ts`, the address stays as typed):
- * `/finanzen/…`, `/team/…`, `/wissen`, `/einstellungen/rechtliches`, `/aussteller/…`. Decision UX-D7.
+ * `/finanzen/…`, `/team/…`, `/wissen`, `/einstellungen/rechtliches`, `/aussteller/…` (`LOCKED_AREAS`). Decision UX-D7.
  */
 export default async function NotUnlockedPage({
   params,
