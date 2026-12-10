@@ -27,10 +27,12 @@ export function CollapsiblePanel({
   const generated = useId();
   const headingId = titleId ?? `collapsible-${generated}`;
   const bodyId = `${headingId}-body`;
+  const labelId = `${headingId}-label`;
 
   return (
-    <section aria-labelledby={headingId} className="min-w-0 rounded-xl border bg-card">
-      <h2 id={headingId} className="m-0 font-semibold text-[15px]">
+    <section aria-labelledby={labelId} className="min-w-0 rounded-xl border bg-card">
+      {/* Named by the title alone: the summary is extra detail on the button, not part of the heading. */}
+      <h2 id={headingId} aria-labelledby={labelId} className="m-0 font-semibold text-[15px]">
         <button
           type="button"
           aria-expanded={open}
@@ -48,7 +50,9 @@ export function CollapsiblePanel({
             )}
             aria-hidden
           />
-          <span className="shrink-0">{title}</span>
+          <span id={labelId} className="shrink-0">
+            {title}
+          </span>
           {!open && summary && (
             <span className="min-w-0 flex-1 truncate font-normal text-muted-foreground text-small">
               {summary}
