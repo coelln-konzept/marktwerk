@@ -38,6 +38,7 @@ export * from "./finance/files";
 export * from "./finance/installments";
 export * from "./finance/money";
 export * from "./mail/fence";
+export * from "./modules/hidden";
 export * from "./notifications/digest";
 export * from "./permits/coverage";
 export * from "./permits/date-list";

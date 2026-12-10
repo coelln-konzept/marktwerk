@@ -1,43 +1,33 @@
 import { businessDate, obligationDedupeKey, obligationReminderPlan } from "@marktwerk/core";
-import {
-  type Database,
-  escalationLog,
-  insertNotifications,
-  type NewNotification,
-  obligation,
-  staffMember,
-  user,
-  vehicle,
-} from "@marktwerk/db";
+import { type Database, escalationLog, obligation, vehicle } from "@marktwerk/db";
 import { and, eq, isNull } from "drizzle-orm";
-
-/** "2026-03-31" -> "31.03.2026". */
-const germanDate = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
+import { escalationRecipients } from "./shared";
 
 /**
- * Reminders for recurring obligations (Firma tab): `obligation_due` notifications to the responsible person
- * `lead_days` before the due date (and on the day) and once it is overdue; the manager (login role `manager`)
- * is told as well once it has stayed overdue (`obligationReminderPlan` in @marktwerk/core, "+1 day -> manager").
+ * Escalation record for recurring obligations (Firma tab): once an obligation has stayed overdue
+ * (`obligationReminderPlan` in @marktwerk/core, "+1 day -> manager"), an `escalation_log` row per escalation
+ * recipient (`escalationRecipients`: the managers, else the owners), except the responsible person.
  *
- * Idempotent: every notification carries a deterministic dedupe key per obligation, stage and due date/km, so
- * running it every 15 minutes or twice a day notifies once; moving the due date (or completing, which rolls it
- * forward) re-arms the reminders. The text is German, like the rest of the app; there is no per-person locale.
+ * No `notification` rows (SIM3): the bell and the notification center were retired on 2026-12-08, so nothing
+ * would show them. The responsible person sees due and overdue Pflichten on the Übersicht and in the daily
+ * digest (`daily-digest.ts`).
+ *
+ * Idempotent: every row carries a deterministic dedupe key per obligation, due date/km and recipient, so running
+ * it hourly or twice a day records once; moving the due date (or completing, which rolls it forward) re-arms it.
  */
 export async function obligationReminders(
   db: Database,
   now: Date = new Date(),
-): Promise<{ reminded: number; escalated: number }> {
+): Promise<{ escalated: number }> {
   const today = businessDate(now);
 
   const rows = await db
     .select({
       id: obligation.id,
-      title: obligation.title,
       nextDueOn: obligation.nextDueOn,
       nextDueKm: obligation.nextDueKm,
       leadDays: obligation.leadDays,
       responsibleId: obligation.responsibleStaffMemberId,
-      vehiclePlate: vehicle.plate,
       currentKm: vehicle.odometerKm,
     })
     .from(obligation)
@@ -45,18 +35,8 @@ export async function obligationReminders(
     // The vehicle join is optional (company/venue obligations), but a retired vehicle's duties stay quiet.
     .where(and(isNull(obligation.archivedAt), isNull(vehicle.archivedAt)));
 
-  const managers = await db
-    .select({ id: staffMember.id })
-    .from(staffMember)
-    .innerJoin(user, eq(user.id, staffMember.userId))
-    .where(
-      and(eq(user.role, "manager"), eq(staffMember.active, true), isNull(staffMember.archivedAt)),
-    );
-
-  const reminders: NewNotification[] = [];
-  const escalations: NewNotification[] = [];
+  let recipients: { id: string }[] | null = null;
   const logRows: (typeof escalationLog.$inferInsert)[] = [];
-
   for (const row of rows) {
     const plan = obligationReminderPlan({
       nextDueOn: row.nextDueOn,
@@ -65,54 +45,27 @@ export async function obligationReminders(
       today,
       currentKm: row.currentKm,
     });
-    if (!plan.stage) continue;
-
-    const subject = row.vehiclePlate ? `${row.title} · ${row.vehiclePlate}` : row.title;
-    const link = `/firma/pflichten/${row.id}`;
-    const when = row.nextDueOn
-      ? `fällig am ${germanDate(row.nextDueOn)}`
-      : "beim Kilometerstand erreicht";
-    const overdue = plan.stage === "overdue";
-    reminders.push({
-      recipientStaffMemberId: row.responsibleId,
-      reason: "obligation_due",
-      severity: overdue ? "warning" : "info",
-      subjectType: "obligation",
-      subjectId: row.id,
-      title: overdue ? `Überfällig: ${subject}` : `Bald fällig: ${subject}`,
-      body: overdue ? `Diese Pflicht war ${when}.` : `Diese Pflicht ist ${when}.`,
-      link,
-      dedupeKey: obligationDedupeKey(row.id, plan.stage, plan.dueKey),
-    });
-
-    if (!plan.escalate) continue;
+    if (!plan.stage || !plan.escalate) continue;
+    recipients ??= await escalationRecipients(db);
     const dedupeKey = obligationDedupeKey(row.id, "escalated", plan.dueKey);
-    for (const manager of managers) {
-      if (manager.id === row.responsibleId) continue; // already told as the responsible person
-      escalations.push({
-        recipientStaffMemberId: manager.id,
-        reason: "escalated",
-        severity: "critical",
-        subjectType: "obligation",
-        subjectId: row.id,
-        title: `Weiterhin überfällig: ${subject}`,
-        body: `Diese Pflicht war ${when} und ist noch nicht erledigt.`,
-        link,
-        dedupeKey,
-      });
+    for (const recipient of recipients) {
+      if (recipient.id === row.responsibleId) continue; // their own obligation: no escalation to themselves
       logRows.push({
         subjectType: "obligation",
         subjectId: row.id,
         level: 2,
-        escalatedToStaffMemberId: manager.id,
+        escalatedToStaffMemberId: recipient.id,
         reason: "overdue",
-        dedupeKey: `${dedupeKey}:${manager.id}`,
+        dedupeKey: `${dedupeKey}:${recipient.id}`,
       });
     }
   }
 
-  const reminded = await insertNotifications(db, reminders);
-  const escalated = await insertNotifications(db, escalations);
-  if (logRows.length > 0) await db.insert(escalationLog).values(logRows).onConflictDoNothing();
-  return { reminded, escalated };
+  if (logRows.length === 0) return { escalated: 0 };
+  const inserted = await db
+    .insert(escalationLog)
+    .values(logRows)
+    .onConflictDoNothing({ target: escalationLog.dedupeKey })
+    .returning({ id: escalationLog.id });
+  return { escalated: inserted.length };
 }

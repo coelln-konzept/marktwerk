@@ -1,3 +1,4 @@
+import { HIDDEN_MODULES } from "@marktwerk/core";
 import { notification, payrollPeriod, shift, staffMember, user } from "@marktwerk/db/schema";
 import { JOBS, payrollReminders } from "@marktwerk/jobs";
 import { eq } from "drizzle-orm";
@@ -39,6 +40,9 @@ afterAll(async () => {
   await db.$client.end();
 });
 
+/** The job with Team shown, so its rules can be tested while the module is hidden (SIM3). */
+const remind = (now: Date) => payrollReminders(db, now, { team: false });
+
 const reminders = () =>
   db.select().from(notification).where(eq(notification.reason, "payroll_close"));
 const missing = () =>
@@ -69,15 +73,22 @@ describe("payroll-reminders job", () => {
     expect(JOBS["payroll-reminders"].cron).toMatch(/^\d+ 7 \* \* \*$/);
   });
 
+  it.runIf(HIDDEN_MODULES.team)("does nothing while Team is hidden", async () => {
+    await octoberWork();
+    expect(await payrollReminders(db, at("2026-11-12"))).toEqual({ created: 0 });
+    expect(await JOBS["payroll-reminders"].run(db)).toEqual({ created: 0 });
+    expect(await db.select().from(notification)).toHaveLength(0);
+  });
+
   it("does nothing before the 12th", async () => {
     await octoberWork();
-    expect(await payrollReminders(db, at("2026-11-11"))).toEqual({ created: 0 });
+    expect(await remind(at("2026-11-11"))).toEqual({ created: 0 });
     expect(await reminders()).toHaveLength(0);
   });
 
   it("reminds the office on the 12th, once, and only people who manage hours", async () => {
     await octoberWork();
-    const first = await payrollReminders(db, at("2026-11-12"));
+    const first = await remind(at("2026-11-12"));
     expect(first.created).toBe(2);
     const rows = await reminders();
     expect(rows.map((r) => r.recipientStaffMemberId).sort()).toEqual(
@@ -92,17 +103,17 @@ describe("payroll-reminders job", () => {
     expect(rows[0]?.title).toContain("Oktober 2026");
 
     // Running again the same day, or on the 13th and 14th, adds nothing.
-    expect(await payrollReminders(db, at("2026-11-12"))).toEqual({ created: 0 });
-    expect(await payrollReminders(db, at("2026-11-14"))).toEqual({ created: 0 });
+    expect(await remind(at("2026-11-12"))).toEqual({ created: 0 });
+    expect(await remind(at("2026-11-14"))).toEqual({ created: 0 });
     expect(await reminders()).toHaveLength(2);
   });
 
   it("escalates on the deadline and after it", async () => {
     await octoberWork();
-    await payrollReminders(db, at("2026-11-12"));
-    await payrollReminders(db, at("2026-11-15"));
-    await payrollReminders(db, at("2026-11-16"));
-    await payrollReminders(db, at("2026-11-17"));
+    await remind(at("2026-11-12"));
+    await remind(at("2026-11-15"));
+    await remind(at("2026-11-16"));
+    await remind(at("2026-11-17"));
     const keys = (await reminders()).map((r) => r.dedupeKey).sort();
     expect(keys.filter((k) => k?.endsWith(":due"))).toHaveLength(2);
     expect(keys.filter((k) => k?.endsWith(":overdue"))).toHaveLength(2);
@@ -112,7 +123,7 @@ describe("payroll-reminders job", () => {
 
   it("starts with the stage of the day when it first runs late", async () => {
     await octoberWork();
-    await payrollReminders(db, at("2026-11-20"));
+    await remind(at("2026-11-20"));
     expect((await reminders()).map((r) => r.dedupeKey)).toEqual([
       "payroll_close:2026-10:overdue",
       "payroll_close:2026-10:overdue",
@@ -120,7 +131,7 @@ describe("payroll-reminders job", () => {
   });
 
   it("stops once the month is exported and when there is nothing to close", async () => {
-    expect(await payrollReminders(db, at("2026-11-12"))).toEqual({ created: 0 });
+    expect(await remind(at("2026-11-12"))).toEqual({ created: 0 });
     await octoberWork();
     // Entering the shift created the (open) period row.
     await db
@@ -132,7 +143,7 @@ describe("payroll-reminders job", () => {
         exportedAt: new Date(),
       })
       .where(eq(payrollPeriod.month, "2026-10-01"));
-    expect(await payrollReminders(db, at("2026-11-12"))).toEqual({ created: 0 });
+    expect(await remind(at("2026-11-12"))).toEqual({ created: 0 });
   });
 
   it("warns on day 5 and day 7 about shifts without times, grouped per day", async () => {
@@ -156,8 +167,8 @@ describe("payroll-reminders job", () => {
     await planned(cat.staff.anna.id);
     await planned(cat.staff.ben.id);
 
-    expect(await payrollReminders(db, at("2026-11-06"))).toEqual({ created: 0 });
-    await payrollReminders(db, at("2026-11-07"));
+    expect(await remind(at("2026-11-06"))).toEqual({ created: 0 });
+    await remind(at("2026-11-07"));
     let rows = await missing();
     // One notification per office person for the whole day (2 shifts), not per shift.
     expect(rows).toHaveLength(2);
@@ -167,17 +178,17 @@ describe("payroll-reminders job", () => {
     });
     expect(rows[0]?.title).toContain("(2)");
 
-    await payrollReminders(db, at("2026-11-08"));
+    await remind(at("2026-11-08"));
     expect(await missing()).toHaveLength(2);
-    await payrollReminders(db, at("2026-11-09"));
+    await remind(at("2026-11-09"));
     rows = await missing();
     expect(rows.filter((r) => r.severity === "critical")).toHaveLength(2);
     expect(rows.find((r) => r.severity === "critical")?.dedupeKey).toBe(
       "hours_missing:office:2026-11-02:deadline",
     );
-    await payrollReminders(db, at("2026-11-10"));
+    await remind(at("2026-11-10"));
     expect(await missing()).toHaveLength(6);
-    await payrollReminders(db, at("2026-11-10"));
+    await remind(at("2026-11-10"));
     expect(await missing()).toHaveLength(6);
   });
 
@@ -202,6 +213,6 @@ describe("payroll-reminders job", () => {
       .update(shift)
       .set({ actualStart: "08:00", actualEnd: "14:00", status: "worked" })
       .where(eq(shift.id, id));
-    expect(await payrollReminders(db, at("2026-11-07"))).toEqual({ created: 0 });
+    expect(await remind(at("2026-11-07"))).toEqual({ created: 0 });
   });
 });

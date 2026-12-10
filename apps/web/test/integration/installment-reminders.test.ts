@@ -1,3 +1,4 @@
+import { HIDDEN_MODULES } from "@marktwerk/core";
 import { escalationLog, installment, notification, staffMember, user } from "@marktwerk/db/schema";
 import { installmentReminders, JOBS } from "@marktwerk/jobs";
 import { eq } from "drizzle-orm";
@@ -58,6 +59,9 @@ const mk = (
     [{ dueOn, amountCents }],
   );
 
+/** The job with Finanzen shown, so its rules can be tested while the module is hidden (SIM3). */
+const remind = (now: Date) => installmentReminders(db, now, { finance: false });
+
 const notes = () => db.select().from(notification);
 const byTitle = async (needle: string) => (await notes()).filter((n) => n.title.includes(needle));
 
@@ -65,6 +69,14 @@ describe("installment reminders", () => {
   it("is registered as a scheduled job", () => {
     expect(JOBS["installment-reminders"].cron).toBeTruthy();
     expect(typeof JOBS["installment-reminders"].run).toBe("function");
+  });
+
+  it.runIf(HIDDEN_MODULES.finance)("does nothing while Finanzen is hidden", async () => {
+    await mk("Gestern", "2026-10-20", { critical: true });
+    expect(await installmentReminders(db, NOW)).toEqual({ created: 0, escalated: 0 });
+    expect(await JOBS["installment-reminders"].run(db)).toEqual({ created: 0, escalated: 0 });
+    expect(await notes()).toHaveLength(0);
+    expect(await db.select().from(escalationLog)).toHaveLength(0);
   });
 
   it("notifies the office at 14 days, 3 days, on the due day and when overdue", async () => {
@@ -75,7 +87,7 @@ describe("installment reminders", () => {
     await mk("Gestern", "2026-10-20");
     await mk("Fern", "2026-11-05"); // 15 days: nothing yet
 
-    const result = await installmentReminders(db, NOW);
+    const result = await remind(NOW);
     // owner and manager have finance:read; staff and field don't.
     expect(result).toEqual({ created: 10, escalated: 0 });
     const all = await notes();
@@ -108,9 +120,9 @@ describe("installment reminders", () => {
 
   it("is idempotent: a second sweep adds nothing", async () => {
     await mk("Drei", "2026-10-24");
-    expect((await installmentReminders(db, NOW)).created).toBe(2);
-    expect(await installmentReminders(db, NOW)).toEqual({ created: 0, escalated: 0 });
-    expect(await installmentReminders(db, new Date("2026-10-21T20:00:00Z"))).toEqual({
+    expect((await remind(NOW)).created).toBe(2);
+    expect(await remind(NOW)).toEqual({ created: 0, escalated: 0 });
+    expect(await remind(new Date("2026-10-21T20:00:00Z"))).toEqual({
       created: 0,
       escalated: 0,
     });
@@ -119,13 +131,13 @@ describe("installment reminders", () => {
 
   it("sends the next stage on a later day, once per stage", async () => {
     await mk("Rate", "2026-10-24");
-    await installmentReminders(db, NOW); // d3
+    await remind(NOW); // d3
     // The day before: still the 3-day stage, nothing new.
-    expect((await installmentReminders(db, new Date("2026-10-23T08:00:00Z"))).created).toBe(0);
+    expect((await remind(new Date("2026-10-23T08:00:00Z"))).created).toBe(0);
     // Due day, then overdue.
-    expect((await installmentReminders(db, new Date("2026-10-24T08:00:00Z"))).created).toBe(2);
-    expect((await installmentReminders(db, new Date("2026-10-25T08:00:00Z"))).created).toBe(2);
-    expect((await installmentReminders(db, new Date("2026-10-26T08:00:00Z"))).created).toBe(0);
+    expect((await remind(new Date("2026-10-24T08:00:00Z"))).created).toBe(2);
+    expect((await remind(new Date("2026-10-25T08:00:00Z"))).created).toBe(2);
+    expect((await remind(new Date("2026-10-26T08:00:00Z"))).created).toBe(0);
     const stages = (await notes()).map((n) => n.dedupeKey?.split(":")[2]);
     expect(stages.filter((s) => s === "d3")).toHaveLength(2);
     expect(stages.filter((s) => s === "due")).toHaveLength(2);
@@ -134,9 +146,9 @@ describe("installment reminders", () => {
 
   it("re-arms when the due date moves", async () => {
     const { id } = await mk("Verschoben", "2026-10-24");
-    await installmentReminders(db, NOW);
+    await remind(NOW);
     await db.update(installment).set({ dueOn: "2026-10-23" }).where(eq(installment.payableId, id));
-    expect((await installmentReminders(db, NOW)).created).toBe(2);
+    expect((await remind(NOW)).created).toBe(2);
   });
 
   it("skips paid and cancelled rates, and reminds about what is still open of a part payment", async () => {
@@ -168,7 +180,7 @@ describe("installment reminders", () => {
       .set({ status: "cancelled" })
       .where(eq(installment.id, paidRate.id));
 
-    await installmentReminders(db, NOW);
+    await remind(NOW);
     expect(await byTitle("Bezahlt")).toHaveLength(0);
     const partly = await byTitle("Teilweise");
     expect(partly).toHaveLength(2);
@@ -178,7 +190,7 @@ describe("installment reminders", () => {
   it("escalates a critical overdue payable to the manager only", async () => {
     await mk("Kritisch", "2026-10-15", { critical: true });
     await mk("Normal", "2026-10-15");
-    const result = await installmentReminders(db, NOW);
+    const result = await remind(NOW);
     expect(result).toEqual({ created: 4, escalated: 1 });
 
     const escalated = (await notes()).filter((n) => n.reason === "escalated");
@@ -198,11 +210,11 @@ describe("installment reminders", () => {
     });
 
     // Nothing more on the next run.
-    expect(await installmentReminders(db, NOW)).toEqual({ created: 0, escalated: 0 });
+    expect(await remind(NOW)).toEqual({ created: 0, escalated: 0 });
     expect(await db.select().from(escalationLog)).toHaveLength(1);
     // The critical flag raises a due-soon reminder to critical, the normal one stays at its level.
     const soon = await mk("KritischBald", "2026-10-22", { critical: true });
-    await installmentReminders(db, NOW);
+    await remind(NOW);
     expect((await byTitle("KritischBald"))[0]?.severity).toBe("critical");
     expect(soon.id).toBeTruthy();
   });
@@ -214,14 +226,14 @@ describe("installment reminders", () => {
       .update(staffMember)
       .set({ active: false })
       .where(eq(staffMember.id, people.manager as string));
-    expect(await installmentReminders(db, NOW)).toEqual({ created: 0, escalated: 0 });
+    expect(await remind(NOW)).toEqual({ created: 0, escalated: 0 });
     expect(await notes()).toHaveLength(0);
   });
 
   it("writes English text for English users", async () => {
     await mk("Rent", "2026-10-21");
     await db.update(user).set({ locale: "en" }).where(eq(user.role, "manager"));
-    await installmentReminders(db, NOW);
+    await remind(NOW);
     const forManager = (await notes()).find((n) => n.recipientStaffMemberId === people.manager);
     const forOwner = (await notes()).find((n) => n.recipientStaffMemberId === people.owner);
     expect(forManager?.title).toBe("Instalment due today: Rent");

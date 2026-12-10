@@ -2,9 +2,11 @@ import {
   addDays,
   businessDate,
   can,
+  HIDDEN_MODULES,
   type InstallmentReminderStage,
   installmentReminderKey,
   isRole,
+  type ModuleHide,
   openAmountCents,
   reminderStage,
 } from "@marktwerk/core";
@@ -86,7 +88,10 @@ export type InstallmentReminderResult = {
 export async function installmentReminders(
   db: Database,
   now: Date = new Date(),
+  hide: ModuleHide = HIDDEN_MODULES,
 ): Promise<InstallmentReminderResult> {
+  // Paused while Finanzen is hidden (SIM3): nobody could open the rates these reminders point to.
+  if (hide.finance) return { created: 0, escalated: 0 };
   const today = businessDate(now);
 
   // Everyone with a login who may work with money (owner and manager today), with their language.

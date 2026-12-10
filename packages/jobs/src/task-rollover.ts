@@ -1,55 +1,39 @@
 import {
   businessDate,
-  escalatedText,
   escalationDedupeKey,
-  isOwnWorkItem,
   isRolloverNoticeSuppressed,
   ROLLOVER_STATUSES,
   resolveRelativeDue,
-  rolledOverText,
-  rolloverDedupeKey,
   shouldEscalate,
-  shouldNotifyRollover,
-  taskLink,
 } from "@marktwerk/core";
-import {
-  type Database,
-  escalationLog,
-  event,
-  insertNotifications,
-  parentIsOpen,
-  staffMember,
-  task,
-  user,
-} from "@marktwerk/db";
+import { type Database, escalationLog, event, parentIsOpen, task } from "@marktwerk/db";
 import { and, eq, inArray, isNull, lt, notExists, or, type SQL, sql } from "drizzle-orm";
-
-/** Open statuses that are not carried over (waiting for somebody else): only their column override lapses. */
+import { escalationRecipients } from "./shared";
 
 /**
  * Carry-over ("Übertrag"), nightly at 00:05 Europe/Berlin (data model "Carry-over"): every unfinished
  * task (todo, in progress, blocked) whose due day has passed gets `rollover_count + 1` and `last_rolled_at`.
  * A task waiting for somebody else (`waiting_external`) is not counted (decision 2026-12-01, Fahrplan AU16).
  *
- * Notices (decision 2026-12-01): the assignee is told once, on the first carry-over (`rolled_over`, count 1),
- * and the managers once, when the count reaches 3 (`escalated`, recipients: login role `manager`, plus an
- * `escalation_log` row). No nightly repeats. Both use the deadline sweep's filters
- * (`isRolloverNoticeSuppressed`): nothing while the task is snoozed, for leftovers of a market that is over,
- * or once the task is more than 30 days overdue. Such a task is still counted, and a notice it missed is
- * not sent later.
+ * Escalation record: when a top-level task's count reaches 3, one `escalation_log` row per escalation recipient
+ * (`escalationRecipients`: the managers, else the owners). Not while the task is snoozed, for leftovers of a
+ * market that is over, or once it is more than 30 days overdue (the deadline sweep's filters,
+ * `isRolloverNoticeSuppressed`); such a task is still counted, and a missed escalation is not recorded later.
+ * Subtasks (ADR 0021) roll over too while their parent is open, but never escalate (that goes through the parent).
+ *
+ * No `notification` rows (SIM3): the bell and the notification center were retired on 2026-12-08, so nothing
+ * would show a "carried over" or "escalated" notice. The carry-over count itself shows on the task.
  *
  * Idempotent: a task is counted at most once per Berlin calendar day (the UPDATE only matches tasks
- * not yet rolled today), and notifications carry a dedupe key per task and count, so a second run the
- * same day, or a late one, changes nothing. Tasks of cancelled or archived events are left alone.
- * Subtasks (ADR 0021) roll over too while their parent is open, but only somebody's own items notify: a subtask
- * tells its assignee only when the parent is somebody else's, and never escalates (that goes through the parent).
- * The rules themselves (`ROLLOVER_STATUSES`, `shouldNotifyRollover`, `shouldEscalate`,
- * `isRolloverNoticeSuppressed`) are in @marktwerk/core.
+ * not yet rolled today), and escalation rows carry a dedupe key per task, count and recipient, so a second
+ * run the same day, or a late one, changes nothing. Tasks of cancelled or archived events are left alone.
+ * The rules themselves (`ROLLOVER_STATUSES`, `shouldEscalate`, `isRolloverNoticeSuppressed`) are in
+ * @marktwerk/core.
  */
 export async function taskRollover(
   db: Database,
   now: Date = new Date(),
-): Promise<{ rolled: number; notified: number; escalated: number }> {
+): Promise<{ rolled: number; escalated: number }> {
   const today = businessDate(now);
   const todayStart = resolveRelativeDue(today, 0, "00:00");
 
@@ -86,62 +70,21 @@ export async function taskRollover(
       )
       .returning({
         id: task.id,
-        title: task.title,
         eventId: task.eventId,
-        assigneeId: task.assigneeId,
         count: task.rolloverCount,
         parentTaskId: task.parentTaskId,
         dueAt: task.dueAt,
         snoozedUntil: task.snoozedUntil,
       });
-    if (rolled.length === 0) return { rolled: 0, notified: 0, escalated: 0 };
-
-    // Whose subtask: a subtask counts as its assignee's own item only when the parent is somebody else's.
-    const parentIds = [...new Set(rolled.flatMap((r) => (r.parentTaskId ? [r.parentTaskId] : [])))];
-    const parentAssignee = new Map(
-      (parentIds.length
-        ? await tx
-            .select({ id: task.id, assigneeId: task.assigneeId })
-            .from(task)
-            .where(inArray(task.id, parentIds))
-        : []
-      ).map((p) => [p.id, p.assigneeId]),
-    );
-    const ownItem = (r: (typeof rolled)[number]) =>
-      isOwnWorkItem({
-        parentTaskId: r.parentTaskId,
-        assigneeId: r.assigneeId,
-        parentAssigneeId: r.parentTaskId ? (parentAssignee.get(r.parentTaskId) ?? null) : null,
-      });
+    if (rolled.length === 0) return { rolled: 0, escalated: 0 };
 
     const eventIds = [...new Set(rolled.flatMap((r) => (r.eventId ? [r.eventId] : [])))];
-    const people = [...new Set(rolled.flatMap((r) => (r.assigneeId ? [r.assigneeId] : [])))];
-    const [events, staff, managers] = await Promise.all([
-      eventIds.length
-        ? tx
-            .select({ id: event.id, name: event.name, endsOn: event.endsOn })
-            .from(event)
-            .where(inArray(event.id, eventIds))
-        : [],
-      people.length
-        ? tx
-            .select({ id: staffMember.id, name: staffMember.displayName })
-            .from(staffMember)
-            .where(inArray(staffMember.id, people))
-        : [],
-      tx
-        .select({ id: staffMember.id })
-        .from(staffMember)
-        .innerJoin(user, eq(user.id, staffMember.userId))
-        .where(
-          and(
-            eq(user.role, "manager"),
-            eq(staffMember.active, true),
-            isNull(staffMember.archivedAt),
-          ),
-        ),
-    ]);
-    const eventName = new Map(events.map((e) => [e.id, e.name]));
+    const events = eventIds.length
+      ? await tx
+          .select({ id: event.id, endsOn: event.endsOn })
+          .from(event)
+          .where(inArray(event.id, eventIds))
+      : [];
     const eventEndsOn = new Map(events.map((e) => [e.id, e.endsOn]));
     // The deadline sweep's filters: snoozed, leftover of a past market, more than 30 days overdue.
     const quiet = (r: (typeof rolled)[number]) =>
@@ -154,79 +97,35 @@ export async function taskRollover(
         },
         today,
       );
-    const staffName = new Map(staff.map((s) => [s.id, s.name]));
-    const subject = (r: (typeof rolled)[number]) => ({
-      title: r.title,
-      eventName: r.eventId ? (eventName.get(r.eventId) ?? null) : null,
-    });
-
-    const notified = await insertNotifications(
-      tx,
-      rolled.flatMap((r) => {
-        // Once per task: on its first carry-over only.
-        if (!r.assigneeId || !ownItem(r) || !shouldNotifyRollover(r.count) || quiet(r)) return [];
-        const text = rolledOverText(subject(r), r.count);
-        return [
-          {
-            recipientStaffMemberId: r.assigneeId,
-            reason: "rolled_over" as const,
-            severity: "info" as const,
-            subjectType: "task",
-            subjectId: r.id,
-            title: text.title,
-            body: text.body,
-            link: taskLink(r.id, r.eventId),
-            dedupeKey: rolloverDedupeKey(r.id, r.count),
-          },
-        ];
-      }),
-    );
 
     const escalating = rolled.filter(
       (r) => r.parentTaskId === null && shouldEscalate(r.count) && !quiet(r),
     );
     let escalated = 0;
-    if (escalating.length > 0 && managers.length > 0) {
-      escalated = await insertNotifications(
-        tx,
-        escalating.flatMap((r) => {
-          const text = escalatedText(
-            subject(r),
-            r.count,
-            r.assigneeId ? (staffName.get(r.assigneeId) ?? null) : null,
-          );
-          return managers.map((m) => ({
-            recipientStaffMemberId: m.id,
-            reason: "escalated" as const,
-            severity: "warning" as const,
-            subjectType: "task",
-            subjectId: r.id,
-            title: text.title,
-            body: text.body,
-            link: taskLink(r.id, r.eventId),
-            dedupeKey: escalationDedupeKey(r.id, r.count),
-          }));
-        }),
+    if (escalating.length > 0) {
+      const recipients = await escalationRecipients(tx);
+      const logRows = escalating.flatMap((r) =>
+        recipients.map((m) => ({
+          subjectType: "task",
+          subjectId: r.id,
+          level: 2,
+          escalatedToStaffMemberId: m.id,
+          reason: `rollover:${r.count}`,
+          dedupeKey: `${escalationDedupeKey(r.id, r.count)}:${m.id}`,
+        })),
       );
-      await tx
-        .insert(escalationLog)
-        .values(
-          escalating.flatMap((r) =>
-            managers.map((m) => ({
-              subjectType: "task",
-              subjectId: r.id,
-              level: 2,
-              escalatedToStaffMemberId: m.id,
-              reason: `rollover:${r.count}`,
-              dedupeKey: `${escalationDedupeKey(r.id, r.count)}:${m.id}`,
-            })),
-          ),
-        )
-        .onConflictDoNothing({ target: escalationLog.dedupeKey });
+      if (logRows.length > 0) {
+        const inserted = await tx
+          .insert(escalationLog)
+          .values(logRows)
+          .onConflictDoNothing({ target: escalationLog.dedupeKey })
+          .returning({ id: escalationLog.id });
+        escalated = inserted.length;
+      }
     }
     console.log(
-      `[task-rollover] ${today}: ${rolled.length} carried over, ${notified} assignees and ${escalated} managers notified`,
+      `[task-rollover] ${today}: ${rolled.length} carried over, ${escalated} escalations recorded`,
     );
-    return { rolled: rolled.length, notified, escalated };
+    return { rolled: rolled.length, escalated };
   });
 }
