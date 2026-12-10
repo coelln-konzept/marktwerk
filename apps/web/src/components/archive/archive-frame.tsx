@@ -4,8 +4,8 @@ import { Page, PageHeader } from "@/components/shell/page";
 import { SegmentedLinks } from "@/components/ui/segmented-links";
 import { getActor } from "@/server/actor";
 
-/** The tabs. Aktivität lives under Einstellungen (2026-12-09). */
-export const ARCHIVE_SECTIONS = ["documents", "events", "permits"] as const;
+/** The tabs. Aktivität lives under Einstellungen (2026-12-09); Märkte und Vorlagen since 2026-12-10. */
+export const ARCHIVE_SECTIONS = ["documents", "events", "permits", "templates"] as const;
 export type ArchiveSection = (typeof ARCHIVE_SECTIONS)[number];
 
 /**
@@ -16,6 +16,7 @@ const SECTION_ALLOWED: Record<ArchiveSection, (role: Parameters<typeof can>[0]) 
   documents: () => true,
   events: (role) => can(role, "event", "read"),
   permits: (role) => can(role, "permit", "read"),
+  templates: (role) => can(role, "template", "read"),
 };
 
 /** Each section has its own URL under `/archiv` (classic screens, ADR 0019). */
@@ -23,6 +24,7 @@ export const ARCHIVE_PATHS: Record<ArchiveSection, string> = {
   events: "/archiv/veranstaltungen",
   documents: "/archiv/dokumente",
   permits: "/archiv/genehmigungen",
+  templates: "/archiv/maerkte-vorlagen",
 };
 
 /**

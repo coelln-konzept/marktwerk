@@ -6,7 +6,8 @@
       "label": "Archivbereich",
       "events": "Vergangene Veranstaltungen",
       "documents": "Dokumente",
-      "permits": "Alte Genehmigungen"
+      "permits": "Alte Genehmigungen",
+      "templates": "Märkte und Vorlagen"
     },
     "events": {
       "count": "{count, plural, =0 {Keine vergangenen Veranstaltungen} one {# vergangene Veranstaltung} other {# vergangene Veranstaltungen}}",
@@ -273,6 +274,40 @@
       "seasonOption": "Saison {season}",
       "category": "Art",
       "categoryAll": "Alle"
+    },
+    "templates": {
+      "intro": "Gelöschte Märkte und Vorlagen bleiben hier und lassen sich wiederherstellen. Ein Markt kommt mit seiner eigenen Vorlage zurück; vergangene Veranstaltungen waren nie betroffen.",
+      "marketsTitle": "Gelöschte Märkte ({count})",
+      "marketsCaption": "Gelöschte Märkte, zuletzt gelöschte zuerst",
+      "marketsEmpty": "Keine gelöschten Märkte.",
+      "templatesTitle": "Gelöschte Vorlagen ({count})",
+      "templatesCaption": "Gelöschte Vorlagen, zuletzt gelöschte zuerst",
+      "templatesEmpty": "Keine gelöschten Vorlagen.",
+      "cols": {
+        "market": "Markt",
+        "type": "Art",
+        "venue": "Ort",
+        "template": "Vorlage",
+        "kind": "Vorlagenart",
+        "deleted": "Gelöscht am",
+        "actions": "Aktion"
+      },
+      "kind": {
+        "type": "Typvorlage · {type}",
+        "market": "Markt-Vorlage · {market}",
+        "permit": "Genehmigungsvorlage",
+        "library": "Ablaufvorlage"
+      },
+      "restore": "Wiederherstellen",
+      "restoreFor": "„{name}“ wiederherstellen",
+      "restored": "„{name}“ wiederhergestellt",
+      "undo": "Rückgängig",
+      "deletedAgain": "„{name}“ wieder gelöscht",
+      "errors": {
+        "failed": "„{name}“ ließ sich nicht wiederherstellen.",
+        "short_code_taken": "Das Kürzel von „{name}“ hat inzwischen ein anderer Markt. Gib dem anderen Markt ein neues Kürzel, dann klappt es.",
+        "type_template_exists": "Für diese Art gibt es schon eine Typvorlage. Lösche oder ändere sie zuerst, dann lässt sich „{name}“ wiederherstellen."
+      }
     }
   },
   "pager": {

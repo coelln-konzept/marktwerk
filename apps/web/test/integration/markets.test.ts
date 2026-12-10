@@ -14,7 +14,12 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
 import { getMarketColorChoices, listMarketColorUsage } from "@/server/queries/market-colors";
 import { createEventsFromPreset } from "@/server/services/events";
-import { createMarket, type MarketInput } from "@/server/services/presets";
+import {
+  archivePreset,
+  createMarket,
+  type MarketInput,
+  restorePreset,
+} from "@/server/services/presets";
 import {
   addTemplateItem,
   createDraft,
@@ -332,5 +337,52 @@ describe("createMarket from a past event (Archiv: Als Vorlage speichern)", () =>
     await expect(
       createMarket(owner, market(), { fromEventId: "00000000-0000-4000-8000-000000000000" }),
     ).rejects.toMatchObject({ code: "event_not_found" });
+  });
+});
+
+describe("restorePreset (Archiv: Märkte und Vorlagen)", () => {
+  const archivedAt = async (id: string) =>
+    (
+      await db
+        .select({ archivedAt: checklistTemplate.archivedAt })
+        .from(checklistTemplate)
+        .where(eq(checklistTemplate.id, id))
+    )[0]?.archivedAt;
+
+  it("brings back the market's own template, but not one deleted on its own before", async () => {
+    await seedMaster();
+    const created = await createMarket(owner, market());
+    const own = created.template?.templateId as string;
+    const extra = await createMarket(owner, market({ name: "Nachtmarkt" }));
+    const extraTemplate = extra.template?.templateId as string;
+
+    // Nachtmarkt's template is deleted on its own first, then both markets go.
+    await setTemplateArchived(owner, extraTemplate, true);
+    await archivePreset(owner, created.id);
+    await archivePreset(owner, extra.id);
+
+    await restorePreset(owner, created.id);
+    await restorePreset(owner, extra.id);
+
+    expect(await archivedAt(own)).toBeNull();
+    expect(await archivedAt(extraTemplate)).not.toBeNull();
+    const [row] = await db.select().from(eventPreset).where(eq(eventPreset.id, extra.id));
+    expect(row?.archivedAt).toBeNull();
+  });
+
+  it("refuses when another active market took the Kürzel meanwhile", async () => {
+    const setCode = (id: string) =>
+      db.update(eventPreset).set({ shortCode: "ALT" }).where(eq(eventPreset.id, id));
+    const first = await createMarket(owner, market());
+    await setCode(first.id);
+    await archivePreset(owner, first.id);
+    const second = await createMarket(owner, market({ name: "Altstadt neu" }));
+    await setCode(second.id);
+
+    await expect(restorePreset(owner, first.id)).rejects.toMatchObject({
+      code: "short_code_taken",
+    });
+    const [row] = await db.select().from(eventPreset).where(eq(eventPreset.id, first.id));
+    expect(row?.archivedAt).not.toBeNull();
   });
 });
