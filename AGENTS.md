@@ -13,7 +13,8 @@ and `docs/architecture/data-model.md` before building a feature.
 Read the **Fahrplan** in [`docs/fahrplan.md`](docs/fahrplan.md) (its *How to use it*, *Focus* and *Last sessions*)
 and tell the product owner the next step and where the last session stopped. It is the single tracker for all tools.
 Tick a step in the same PR that does the work; split a stalled step into 23a, 23b … with checks; add new bugs and
-findings as steps in the right section. Add a line to *Last sessions* before ending. Finished steps move to
+findings as steps in the right section; every step starts with an *In short* line that explains it in plain,
+non-technical words. Add a line to *Last sessions* before ending. Finished steps move to
 `docs/fahrplan-done.md`.
 
 ## Ask before deciding
