@@ -186,7 +186,7 @@ export default async function ObligationsPage({ searchParams }: PageProps<"/firm
       {!archived && (
         <nav
           aria-label={to("filterStatus")}
-          className="flex max-w-full items-center gap-1 overflow-x-auto border-b"
+          className="flex max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden pb-px shadow-[inset_0_-1px_0_var(--color-border)]"
         >
           <FilterChip
             href={hrefWith(PATH, sp, { status: undefined })}

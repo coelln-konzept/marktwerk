@@ -197,6 +197,7 @@ export type PermitListItem = {
   eventName: string | null;
   eventStartsOn: string | null;
   authorityName: string | null;
+  authorityEmail: string | null;
   applyBy: string | null;
   appliedAt: string | null;
   expectedDecisionOn: string | null;
@@ -310,6 +311,7 @@ export async function listPermitsHub(
       presetId: permit.presetId,
       eventId: permit.eventId,
       authorityName: contact.name,
+      authorityEmail: contact.email,
       applyBy: permit.applyBy,
       appliedAt: permit.appliedAt,
       expectedDecisionOn: permit.expectedDecisionOn,
@@ -438,6 +440,7 @@ export async function listPermitsHub(
       eventName: r.eventName,
       eventStartsOn: r.eventStartsOn,
       authorityName: r.authorityName,
+      authorityEmail: r.authorityEmail,
       applyBy: r.applyBy,
       appliedAt: r.appliedAt,
       expectedDecisionOn: r.expectedDecisionOn,

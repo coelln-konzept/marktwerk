@@ -89,7 +89,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finanzen
   const tabs = (
     <nav
       aria-label={t("viewsLabel")}
-      className="-mx-4 overflow-x-auto border-b px-4 lg:-mx-7 lg:px-7"
+      className="-mx-4 overflow-x-auto px-4 shadow-[inset_0_-1px_0_var(--color-border)] lg:-mx-7 lg:px-7"
     >
       <ul className="flex min-w-max gap-1">
         {VIEWS.map((v) => (
@@ -97,7 +97,7 @@ export default async function FinancePage({ searchParams }: PageProps<"/finanzen
             <Link
               href={(v === "posten" ? PATH : `${PATH}?ansicht=${v}`) as never}
               aria-current={v === view ? "page" : undefined}
-              className={`-mb-px flex min-h-10 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-body hover:text-foreground focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${
+              className={`flex min-h-10 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-body hover:text-foreground focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${
                 v === view
                   ? "border-primary font-semibold text-foreground"
                   : "border-transparent text-foreground-2"
@@ -318,7 +318,7 @@ async function PayablesView({
       <div className="flex flex-wrap items-end justify-between gap-x-4 gap-y-2 border-b">
         {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of links, not form controls */}
         <div
-          className="flex max-w-full items-center gap-1 overflow-x-auto"
+          className="-mb-px flex max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden pb-px"
           role="group"
           aria-label={t("statusLabel")}
         >

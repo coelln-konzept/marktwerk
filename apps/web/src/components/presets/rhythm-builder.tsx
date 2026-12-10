@@ -93,7 +93,7 @@ export function RhythmBuilder({
     on ? [...new Set([...list, value])] : list.filter((v) => v !== value);
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-3">
       <Check
         id="preset-rhythm-none"
         label={t("none")}
@@ -101,54 +101,59 @@ export function RhythmBuilder({
         onChange={(none) => onChange({ ...rhythm, none })}
       />
 
-      <div className="flex flex-col gap-4">
-        <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-          <legend className="mb-2 p-0 font-medium text-small">{t("weekdays")}</legend>
-          <div className="flex flex-wrap gap-2">
-            {WEEKDAY_ORDER.map((day, index) => (
-              <Check
-                key={day}
-                id={index === 0 ? "preset-rrule" : `preset-rrule-day-${day}`}
-                label={names.weekday(day)}
-                checked={rhythm.weekdays.includes(day)}
-                disabled={rhythm.none}
-                invalid={Boolean(error)}
-                describedBy={error ? "preset-rrule-error" : undefined}
-                onChange={(on) =>
-                  onChange({ ...rhythm, weekdays: toggle(rhythm.weekdays, day, on) })
-                }
-              />
-            ))}
-          </div>
-        </fieldset>
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+          <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
+            <legend className="mb-1.5 p-0 font-medium text-small">{t("weekdays")}</legend>
+            <div className="flex flex-wrap gap-2">
+              {WEEKDAY_ORDER.map((day, index) => (
+                <Check
+                  key={day}
+                  id={index === 0 ? "preset-rrule" : `preset-rrule-day-${day}`}
+                  label={names.weekday(day)}
+                  checked={rhythm.weekdays.includes(day)}
+                  disabled={rhythm.none}
+                  invalid={Boolean(error)}
+                  describedBy={error ? "preset-rrule-error" : undefined}
+                  onChange={(on) =>
+                    onChange({ ...rhythm, weekdays: toggle(rhythm.weekdays, day, on) })
+                  }
+                />
+              ))}
+            </div>
+          </fieldset>
 
-        <div className="flex max-w-60 flex-col gap-1.5">
-          <label htmlFor="preset-rrule-pos" className="font-medium text-small">
-            {t("position")}
-          </label>
-          <select
-            id="preset-rrule-pos"
-            className={SELECT_CLASS}
-            disabled={rhythm.none}
-            value={rhythm.setPos === null ? "" : String(rhythm.setPos)}
-            onChange={(e) =>
-              onChange({ ...rhythm, setPos: e.target.value === "" ? null : Number(e.target.value) })
-            }
-          >
-            {SET_POSITIONS.map((pos) => (
-              <option key={String(pos)} value={pos === null ? "" : String(pos)}>
-                {pos === null ? t("everyOne") : pos === -1 ? t("last") : t("nth", { n: pos })}
-              </option>
-            ))}
-          </select>
+          <div className="flex w-52 flex-col gap-1.5">
+            <label htmlFor="preset-rrule-pos" className="font-medium text-small">
+              {t("position")}
+            </label>
+            <select
+              id="preset-rrule-pos"
+              className={SELECT_CLASS}
+              disabled={rhythm.none}
+              value={rhythm.setPos === null ? "" : String(rhythm.setPos)}
+              onChange={(e) =>
+                onChange({
+                  ...rhythm,
+                  setPos: e.target.value === "" ? null : Number(e.target.value),
+                })
+              }
+            >
+              {SET_POSITIONS.map((pos) => (
+                <option key={String(pos)} value={pos === null ? "" : String(pos)}>
+                  {pos === null ? t("everyOne") : pos === -1 ? t("last") : t("nth", { n: pos })}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <fieldset className="m-0 flex min-w-0 flex-col gap-2 border-0 p-0">
-          <legend className="mb-2 flex gap-2 p-0 font-medium text-small">
+          <legend className="mb-1.5 flex gap-2 p-0 font-medium text-small">
             {t("months")}
             <OptionalMark />
           </legend>
-          <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+          <div className="flex flex-wrap gap-2">
             {Array.from({ length: 12 }, (_, i) => i + 1).map((month) => (
               <Check
                 key={month}

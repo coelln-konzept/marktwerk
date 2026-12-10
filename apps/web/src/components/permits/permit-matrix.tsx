@@ -14,7 +14,7 @@ import {
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import { useEffect, useId, useMemo, useRef, useState, useTransition } from "react";
 import {
   batchMarkPermitDatesNotifiedAction,
   batchRestorePermitStatusAction,
@@ -453,6 +453,9 @@ export function PermitMatrix({
   const { showToast } = useShell();
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [pending, startTransition] = useTransition();
+  // null = default (open when there's nothing upcoming or the drawer shows a past permit).
+  const [showPast, setShowPast] = useState<boolean | null>(null);
+  const pastTableId = useId();
 
   const { upcomingRows, pastRows, columns, hasOther } = useMemo(() => {
     const rowMap = new Map<string, TerminRow>();
@@ -591,12 +594,33 @@ export function PermitMatrix({
         ? tHub("perEventAllGranted")
         : null;
   const pastContainsSelected = pastRows.some((r) => r.items.some((p) => p.id === drawerId));
+  const pastOpen = showPast ?? (pastContainsSelected || upcomingRows.length === 0);
 
   return (
     <div className={cn(hasSeasonAbove && "border-t")}>
       <div className="flex flex-wrap items-center justify-between gap-2 bg-surface-2/40 px-4 py-2 text-tiny">
-        <span className="font-semibold text-foreground-2">
-          {tHub("perEventSubheading", { count: permits.length })}
+        <span className="inline-flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="font-semibold text-foreground-2">
+            {tHub("perEventSubheading", { count: permits.length })}
+          </span>
+          {pastRows.length > 0 && (
+            <button
+              type="button"
+              aria-expanded={pastOpen}
+              aria-controls={pastTableId}
+              onClick={() => setShowPast(!pastOpen)}
+              className="inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 font-medium text-muted-foreground transition-colors hover:bg-hover hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
+            >
+              <ChevronDown
+                className={cn(
+                  "size-3.5 transition-transform duration-150",
+                  pastOpen && "rotate-180",
+                )}
+                aria-hidden
+              />
+              {tHub("matrixPastToggle", { count: pastRows.length })}
+            </button>
+          )}
         </span>
         <span className="tabular text-muted-foreground">
           {upcomingRows.length > 0 && (
@@ -688,7 +712,7 @@ export function PermitMatrix({
         </section>
       )}
 
-      {upcomingRows.length > 0 ? (
+      {upcomingRows.length > 0 && (
         <MatrixTable
           rows={upcomingRows}
           columns={columns}
@@ -702,26 +726,10 @@ export function PermitMatrix({
           selectedIds={activeSelected}
           onToggleIds={toggleIds}
         />
-      ) : (
-        <p className="m-0 border-t px-4 py-3 text-muted-foreground text-small">
-          {tHub("matrixNoUpcoming")}
-        </p>
       )}
 
-      {pastRows.length > 0 && (
-        <details
-          open={pastContainsSelected || upcomingRows.length === 0}
-          className="group border-t"
-        >
-          <summary className="flex cursor-pointer list-none items-center justify-between gap-2 bg-surface-2/30 px-4 py-2 text-muted-foreground text-tiny transition-colors hover:bg-hover [&::-webkit-details-marker]:hidden">
-            <span className="inline-flex items-center gap-1.5 font-medium">
-              <ChevronDown
-                className="size-3.5 transition-transform duration-150 group-open:rotate-180"
-                aria-hidden
-              />
-              {tHub("matrixPastToggle", { count: pastRows.length })}
-            </span>
-          </summary>
+      {pastRows.length > 0 && pastOpen && (
+        <div id={pastTableId} className="border-t">
           <MatrixTable
             rows={pastRows}
             columns={columns}
@@ -736,7 +744,7 @@ export function PermitMatrix({
             onToggleIds={toggleIds}
             muted
           />
-        </details>
+        </div>
       )}
     </div>
   );

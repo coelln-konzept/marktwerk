@@ -158,6 +158,13 @@
         "leave": "Your changes to this market are not saved yet.",
         "discard": "Discard",
         "keepEditing": "Keep editing"
+      },
+      "summary": {
+        "none": "Nothing entered",
+        "scheduleRows": "{count, plural, one {# entry} other {# entries}}",
+        "fee": "Fee {fee}",
+        "noRule": "No rhythm",
+        "noTeam": "No team"
       }
     },
     "archive": {

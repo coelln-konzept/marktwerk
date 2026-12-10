@@ -10,7 +10,10 @@ export type SettingsTab = { key: string; href: string; label: string };
 export function SettingsTabs({ tabs, label }: { tabs: SettingsTab[]; label: string }) {
   const pathname = usePathname();
   return (
-    <nav aria-label={label} className="-mx-4 overflow-x-auto border-b px-4 lg:-mx-7 lg:px-7">
+    <nav
+      aria-label={label}
+      className="-mx-4 overflow-x-auto px-4 shadow-[inset_0_-1px_0_var(--color-border)] lg:-mx-7 lg:px-7"
+    >
       <ul className="m-0 flex min-w-max list-none gap-1 p-0">
         {tabs.map((tab) => {
           const active = pathname === tab.href || pathname.startsWith(`${tab.href}/`);
@@ -20,7 +23,7 @@ export function SettingsTabs({ tabs, label }: { tabs: SettingsTab[]; label: stri
                 href={tab.href as never}
                 aria-current={active ? "page" : undefined}
                 className={cn(
-                  "-mb-px flex min-h-10 items-center whitespace-nowrap border-b-2 px-3 text-body hover:text-foreground focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
+                  "flex min-h-10 items-center whitespace-nowrap border-b-2 px-3 text-body hover:text-foreground focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
                   active
                     ? "border-primary font-semibold text-foreground"
                     : "border-transparent text-foreground-2",

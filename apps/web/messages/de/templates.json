@@ -158,6 +158,13 @@
         "leave": "Deine Änderungen an diesem Markt sind noch nicht gespeichert.",
         "discard": "Verwerfen",
         "keepEditing": "Weiter bearbeiten"
+      },
+      "summary": {
+        "none": "Keine Angaben",
+        "scheduleRows": "{count, plural, one {# Eintrag} other {# Einträge}}",
+        "fee": "Gebühr {fee}",
+        "noRule": "Kein Rhythmus",
+        "noTeam": "Kein Team"
       }
     },
     "archive": {

@@ -73,6 +73,14 @@ export function PermitStatusFlow({
 
   const { primary, secondary, menu } = splitPermitTransitions(status);
   const currentIdx = PERMIT_FLOW_STEPS.indexOf(status as (typeof PERMIT_FLOW_STEPS)[number]);
+  const allowedTargets = new Set<PermitStatus>([
+    ...(primary ? [primary] : []),
+    ...secondary,
+    ...menu,
+  ]);
+  // Targets outside the 3 steps (e.g. "Nicht nötig") stay as quiet buttons below the steps.
+  const isFlowStep = (s: PermitStatus) => (PERMIT_FLOW_STEPS as readonly string[]).includes(s);
+  const offFlow = menu.filter((s) => !isFlowStep(s));
 
   function runTransition(
     to: PermitStatus,
@@ -181,40 +189,49 @@ export function PermitStatusFlow({
         </div>
       )}
 
-      {/* 3-step visual progress bar */}
+      {/* The 3 steps double as the status switch: click a step to move there (forward or back). */}
       <ol className="m-0 grid list-none grid-cols-3 gap-1.5 p-0">
         {PERMIT_FLOW_STEPS.map((step, idx) => {
           const done = currentIdx >= 0 && idx < currentIdx;
           const active = status === step;
-          return (
-            <li
-              key={step}
-              className={cn(
-                "flex items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-center font-medium text-tiny",
-                active && "border-primary bg-accent-soft text-accent-soft-foreground",
-                done && "border-ok-border bg-ok-soft text-ok-soft-foreground",
-                !active && !done && "border-border-subtle bg-surface-2 text-muted-foreground",
-              )}
-            >
+          const label = tStatus(permitStatusKey(step, category));
+          const tile = cn(
+            "flex w-full items-center justify-center gap-1.5 rounded-md border px-2 py-1.5 text-center font-medium text-tiny",
+            active && "border-primary bg-accent-soft text-accent-soft-foreground",
+            done && "border-ok-border bg-ok-soft text-ok-soft-foreground",
+            !active && !done && "border-border-subtle bg-surface-2 text-muted-foreground",
+          );
+          const content = (
+            <>
               {done && <Check className="size-3 shrink-0" aria-hidden />}
-              <span>{tStatus(permitStatusKey(step, category))}</span>
+              <span>{label}</span>
+            </>
+          );
+          return (
+            <li key={step} aria-current={active ? "step" : undefined}>
+              {canWrite && allowedTargets.has(step) ? (
+                <button
+                  type="button"
+                  disabled={pending}
+                  onClick={() => handleStepClick(step)}
+                  title={t(`action.${permitStatusKey(step, category)}`)}
+                  className={cn(
+                    tile,
+                    "cursor-pointer transition-colors hover:border-primary hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-wait disabled:opacity-60",
+                  )}
+                >
+                  {content}
+                </button>
+              ) : (
+                <div className={tile}>{content}</div>
+              )}
             </li>
           );
         })}
       </ol>
 
-      {canWrite && (
+      {canWrite && (primary === "applied" || primary === "granted" || offFlow.length > 0) && (
         <div className="flex flex-wrap items-center gap-2">
-          {primary && (
-            <Button
-              type="button"
-              size="sm"
-              disabled={pending}
-              onClick={() => handleStepClick(primary)}
-            >
-              {t(`action.${permitStatusKey(primary, category)}`)}
-            </Button>
-          )}
           {(primary === "applied" || primary === "granted") && (
             <Button
               type="button"
@@ -223,22 +240,10 @@ export function PermitStatusFlow({
               disabled={pending}
               onClick={() => openStepDetails(primary)}
             >
-              {t("withDetails")}
+              {t("withDetailsFor", { step: tStatus(permitStatusKey(primary, category)) })}
             </Button>
           )}
-          {secondary.map((step) => (
-            <Button
-              key={step}
-              type="button"
-              size="sm"
-              variant="outline"
-              disabled={pending}
-              onClick={() => handleStepClick(step)}
-            >
-              {t(`action.${permitStatusKey(step, category)}`)}
-            </Button>
-          ))}
-          {menu.map((step) => (
+          {offFlow.map((step) => (
             <Button
               key={step}
               type="button"
