@@ -6,6 +6,7 @@ import {
   type PermitStatus,
 } from "@marktwerk/core";
 import {
+  CalendarRange,
   Check,
   CircleAlert,
   CircleDot,
@@ -28,6 +29,7 @@ import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { buttonVariants } from "@/components/ui/button";
 import { FilterChip } from "@/components/ui/chip";
 import { DueBadge } from "@/components/ui/due-badge";
+import { TAB_SCROLL_ROW } from "@/components/ui/filter-bar";
 import { Panel, PanelBody } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge, type Tone } from "@/components/ui/status-badge";
@@ -53,6 +55,8 @@ export async function generateMetadata(): Promise<Metadata> {
 
 const PATH = "/genehmigungen";
 const OTHER_KEY = "sonstige";
+/** Rail key for the cross-market season bookings (pinned above the markets). */
+const BUNDLES_KEY = "saison-buchungen";
 
 const isStatus = (v: string | undefined): v is PermitStatus =>
   Boolean(v && (PERMIT_STATUSES as readonly string[]).includes(v));
@@ -74,20 +78,8 @@ function PermitRow({
   tHub: Awaited<ReturnType<typeof getTranslations<"logbook">>>;
   canOpenEvents?: boolean;
 }) {
-  const secondary =
-    item.scope === "season_bundle"
-      ? [
-          item.bundleMarkets.length > 0
-            ? tHub("bundleSummary", {
-                markets: item.bundleMarkets.length,
-                dates: item.coveredEventCount,
-              })
-            : null,
-          item.authorityName,
-        ]
-          .filter(Boolean)
-          .join(" · ")
-      : item.authorityName;
+  // Season bookings: the title says enough; provider and covered markets live in the drawer.
+  const secondary = item.scope === "season_bundle" ? null : item.authorityName;
 
   return (
     <li
@@ -331,9 +323,12 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
     : undefined;
   const drawerInUnassigned =
     Boolean(drawerId) && hub.unassignedEventPermits.some((p) => p.id === drawerId);
+  const drawerInBundles = Boolean(drawerId) && hub.bundles.some((p) => p.id === drawerId);
 
   let selectedKey: string | null = null;
-  if (marketParam === OTHER_KEY && hub.unassignedEventPermits.length > 0) {
+  if (marketParam === BUNDLES_KEY && hub.bundles.length > 0) {
+    selectedKey = BUNDLES_KEY;
+  } else if (marketParam === OTHER_KEY && hub.unassignedEventPermits.length > 0) {
     selectedKey = OTHER_KEY;
   } else if (
     selectedPresetParam &&
@@ -344,18 +339,23 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
     selectedKey = drawerMarketId;
   } else if (drawerInUnassigned) {
     selectedKey = OTHER_KEY;
+  } else if (drawerInBundles) {
+    selectedKey = BUNDLES_KEY;
   } else if (hub.marketGroups[0]) {
     selectedKey = hub.marketGroups[0].presetId;
+  } else if (hub.bundles.length > 0) {
+    selectedKey = BUNDLES_KEY;
   } else if (hub.unassignedEventPermits.length > 0) {
     selectedKey = OTHER_KEY;
   }
 
   const selectedGroup: PermitMarketGroup | null =
-    selectedKey && selectedKey !== OTHER_KEY
+    selectedKey && selectedKey !== OTHER_KEY && selectedKey !== BUNDLES_KEY
       ? (hub.marketGroups.find((g) => g.presetId === selectedKey) ?? null)
       : null;
 
-  const hasSplitContent = hub.marketGroups.length > 0 || hub.unassignedEventPermits.length > 0;
+  const hasSplitContent =
+    hub.bundles.length > 0 || hub.marketGroups.length > 0 || hub.unassignedEventPermits.length > 0;
 
   return (
     <Page crumbs={[{ label: t("title") }]}>
@@ -385,69 +385,69 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
         }
       />
 
-      {/* Option A Toolbar: Status/Focus underline tabs on the left, Season & Category selects on the right */}
-      <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3 border-b">
-        <nav
-          aria-label={t("focusLabel")}
-          className="flex max-w-full items-center gap-1 overflow-x-auto"
-        >
-          <FilterChip
-            href={hrefWith(PATH, sp, { fokus: undefined, status: undefined })}
-            active={!focus && !status}
-            count={hub.counts.total}
-          >
-            {t("focusAll")}
-          </FilterChip>
-          <FilterChip
-            href={hrefWith(PATH, sp, { fokus: "actionable", status: undefined })}
-            active={focus === "actionable"}
-            count={hub.counts.actionable}
-          >
-            {t("focusActionable")}
-          </FilterChip>
-          {hub.counts.datesChanged > 0 && (
+      {/* Toolbar: status/focus tabs on their own row, season/category/sort below. Fixed rows, so the
+          layout doesn't jump when a season shows more or fewer tabs (e.g. "Termine geändert"). */}
+      <div className="flex flex-col gap-3">
+        <div className="border-b">
+          <nav aria-label={t("focusLabel")} className={TAB_SCROLL_ROW}>
             <FilterChip
-              href={hrefWith(PATH, sp, { fokus: "dates_changed", status: undefined })}
-              active={focus === "dates_changed"}
-              count={hub.counts.datesChanged}
+              href={hrefWith(PATH, sp, { fokus: undefined, status: undefined })}
+              active={!focus && !status}
+              count={hub.counts.total}
             >
-              <TriangleAlert className="size-3.5 text-warn-foreground" aria-hidden />
-              {tStatus("datesChanged")}
+              {t("focusAll")}
             </FilterChip>
-          )}
-          <FilterChip
-            href={hrefWith(PATH, sp, { status: "open", fokus: undefined })}
-            active={status === "open"}
-            count={hub.counts.open}
-          >
-            {t("statusOpen")}
-          </FilterChip>
-          <FilterChip
-            href={hrefWith(PATH, sp, { status: "applied", fokus: undefined })}
-            active={status === "applied"}
-            count={hub.counts.applied}
-          >
-            {tStatus("applied")}
-          </FilterChip>
-          <FilterChip
-            href={hrefWith(PATH, sp, { status: "granted", fokus: undefined })}
-            active={status === "granted"}
-            count={hub.counts.granted}
-          >
-            {tStatus("granted")}
-          </FilterChip>
-          {hub.counts.notRequired > 0 && (
             <FilterChip
-              href={hrefWith(PATH, sp, { status: "not_required", fokus: undefined })}
-              active={status === "not_required"}
-              count={hub.counts.notRequired}
+              href={hrefWith(PATH, sp, { fokus: "actionable", status: undefined })}
+              active={focus === "actionable"}
+              count={hub.counts.actionable}
             >
-              {t("statusNotRequired")}
+              {t("focusActionable")}
             </FilterChip>
-          )}
-        </nav>
+            {hub.counts.datesChanged > 0 && (
+              <FilterChip
+                href={hrefWith(PATH, sp, { fokus: "dates_changed", status: undefined })}
+                active={focus === "dates_changed"}
+                count={hub.counts.datesChanged}
+              >
+                <TriangleAlert className="size-3.5 text-warn-foreground" aria-hidden />
+                {tStatus("datesChanged")}
+              </FilterChip>
+            )}
+            <FilterChip
+              href={hrefWith(PATH, sp, { status: "open", fokus: undefined })}
+              active={status === "open"}
+              count={hub.counts.open}
+            >
+              {t("statusOpen")}
+            </FilterChip>
+            <FilterChip
+              href={hrefWith(PATH, sp, { status: "applied", fokus: undefined })}
+              active={status === "applied"}
+              count={hub.counts.applied}
+            >
+              {tStatus("applied")}
+            </FilterChip>
+            <FilterChip
+              href={hrefWith(PATH, sp, { status: "granted", fokus: undefined })}
+              active={status === "granted"}
+              count={hub.counts.granted}
+            >
+              {tStatus("granted")}
+            </FilterChip>
+            {hub.counts.notRequired > 0 && (
+              <FilterChip
+                href={hrefWith(PATH, sp, { status: "not_required", fokus: undefined })}
+                active={status === "not_required"}
+                count={hub.counts.notRequired}
+              >
+                {t("statusNotRequired")}
+              </FilterChip>
+            )}
+          </nav>
+        </div>
 
-        <form method="get" action={PATH} className="flex flex-wrap items-center gap-2 pb-2">
+        <form method="get" action={PATH} className="flex flex-wrap items-center gap-x-4 gap-y-2">
           {focus && <input type="hidden" name="fokus" value={focus} />}
           {status && <input type="hidden" name="status" value={status} />}
           {marketParam && <input type="hidden" name="markt" value={marketParam} />}
@@ -508,30 +508,7 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
         </Panel>
       ) : (
         <div className="flex flex-col gap-5">
-          {/* Block 1: Cross-market Season Bundles (e.g. Toiletten) */}
-          {hub.bundles.length > 0 && (
-            <Panel
-              title={t("bundlesTitle")}
-              titleId="season-bundles-title"
-              cardClassName="overflow-hidden"
-            >
-              <ul className="m-0 list-none divide-y p-0">
-                {hub.bundles.map((item) => (
-                  <PermitRow
-                    key={item.id}
-                    item={item}
-                    href={hrefWith(PATH, sp, { genehmigung: item.id })}
-                    selected={drawerId === item.id}
-                    today={today}
-                    locale={locale}
-                    tHub={t}
-                  />
-                ))}
-              </ul>
-            </Panel>
-          )}
-
-          {/* Block 2: Master–Detail Split View for Markets */}
+          {/* Master–detail: season bookings (pinned) and markets on the left, selection on the right */}
           {hasSplitContent && (
             <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-[276px_minmax(0,1fr)]">
               {/* Left Rail: Markets */}
@@ -545,6 +522,49 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
                     {t("marketsCount", { count: hub.marketGroups.length })}
                   </span>
                 </div>
+                {hub.bundles.length > 0 && (
+                  <div className="shrink-0 border-b-4 border-b-surface-2/60">
+                    <Link
+                      href={
+                        hrefWith(PATH, sp, {
+                          markt: BUNDLES_KEY,
+                          genehmigung: undefined,
+                        }) as never
+                      }
+                      scroll={false}
+                      aria-current={selectedKey === BUNDLES_KEY ? "page" : undefined}
+                      className={cn(
+                        "flex items-start gap-2 px-3.5 py-2.5 transition-colors hover:bg-hover",
+                        selectedKey === BUNDLES_KEY && "bg-accent-soft/65",
+                      )}
+                    >
+                      {/* -mx-0.5: the 14px icon takes the 10px slot of the market dots, so names align */}
+                      <CalendarRange
+                        className="-mx-0.5 mt-0.5 size-3.5 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                      <div className="min-w-0 flex-1">
+                        <div
+                          className={cn(
+                            "text-small leading-snug",
+                            selectedKey === BUNDLES_KEY
+                              ? "font-semibold text-foreground"
+                              : "font-medium",
+                          )}
+                        >
+                          {t("bundlesTitle")}
+                        </div>
+                        <div className="mt-0.5 flex flex-wrap items-center gap-x-1.5 text-muted-foreground text-tiny">
+                          <span className="tabular">
+                            {t("bundlesCount", { count: hub.bundles.length })}
+                          </span>
+                          <span aria-hidden>·</span>
+                          <MarketHealthInline items={hub.bundles} today={today} tHub={t} />
+                        </div>
+                      </div>
+                    </Link>
+                  </div>
+                )}
                 <ul className="m-0 max-h-60 list-none divide-y overflow-y-auto p-0 lg:max-h-none lg:flex-1">
                   {hub.marketGroups.map((group) => {
                     const active = selectedKey === group.presetId;
@@ -641,7 +661,44 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
               </nav>
 
               {/* Right Detail Pane: Selected Market (or Unassigned Single Dates) */}
-              {selectedGroup ? (
+              {selectedKey === BUNDLES_KEY ? (
+                <section
+                  aria-labelledby="selected-bundles-heading"
+                  className="min-w-0 overflow-hidden rounded-xl border bg-card"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-3 border-b px-4 py-3">
+                    <div className="flex min-w-0 items-center gap-2.5">
+                      <CalendarRange
+                        className="size-4 shrink-0 text-muted-foreground"
+                        aria-hidden
+                      />
+                      <h2
+                        id="selected-bundles-heading"
+                        className="m-0 truncate font-semibold text-[16px] leading-tight"
+                      >
+                        {t("bundlesTitle")}
+                      </h2>
+                    </div>
+                    <MarketHealthBadge items={hub.bundles} today={today} tHub={t} />
+                  </div>
+                  <div className="border-b bg-surface-2/40 px-4 py-2 font-semibold text-foreground-2 text-tiny">
+                    {t("bundlesSectionHeading", { count: hub.bundles.length })}
+                  </div>
+                  <ul className="m-0 list-none divide-y p-0">
+                    {hub.bundles.map((item) => (
+                      <PermitRow
+                        key={item.id}
+                        item={item}
+                        href={hrefWith(PATH, sp, { markt: BUNDLES_KEY, genehmigung: item.id })}
+                        selected={drawerId === item.id}
+                        today={today}
+                        locale={locale}
+                        tHub={t}
+                      />
+                    ))}
+                  </ul>
+                </section>
+              ) : selectedGroup ? (
                 <section
                   aria-labelledby="selected-market-heading"
                   className="min-w-0 overflow-hidden rounded-xl border bg-card"

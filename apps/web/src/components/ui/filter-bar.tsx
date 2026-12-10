@@ -121,19 +121,25 @@ export function FilterChips({
   variant?: "tabs" | "toggles";
   className?: string;
 }) {
+  if (variant === "toggles") {
+    return <div className={cn("flex flex-wrap items-center gap-2", className)}>{children}</div>;
+  }
+  // The border sits on the outer box: the tabs pull their underline 1px onto it (-mb-px), which inside a
+  // scroll container would overflow vertically and show a stray vertical scrollbar.
   return (
-    <div
-      className={cn(
-        variant === "toggles"
-          ? "flex flex-wrap items-center gap-2"
-          : "flex max-w-full items-center gap-1 overflow-x-auto border-b",
-        className,
-      )}
-    >
-      {children}
+    <div className={cn("max-w-full border-b", className)}>
+      <div className={TAB_SCROLL_ROW}>{children}</div>
     </div>
   );
 }
+
+/**
+ * Inner row for underline tabs that scrolls sideways when the tabs don't fit. Put it inside a `border-b`
+ * box: `pb-px` keeps the tabs' 1px underline overlap inside the scroll box (no vertical overflow), and
+ * `-mb-px` lays the active underline over the parent's border.
+ */
+export const TAB_SCROLL_ROW =
+  "-mb-px flex items-center gap-1 overflow-x-auto overflow-y-hidden pb-px";
 
 export type { SegmentItem };
 export { FilterChip, Segments };
