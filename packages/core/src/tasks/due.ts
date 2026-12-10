@@ -123,6 +123,44 @@ export function wallClockTime(instant: Date, timeZone: string = DEFAULT_TIME_ZON
 }
 
 /**
+ * Whether a task's due instant carries a time of its own (Fahrplan R26a): its wall-clock time in the company time
+ * zone is not the company default (`settings.default_due_time`). Only such a time is worth showing ("bis 08:00");
+ * the default one is implied. Known limit: a real "bis 9 Uhr" looks like the default and is not shown.
+ */
+export function hasOwnDueTime(
+  dueAt: Date,
+  defaultDueTime: string,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): boolean {
+  return wallClockTime(dueAt, timeZone) !== (clockTime(defaultDueTime) ?? "09:00");
+}
+
+/** The task's own due time ("HH:mm", see {@link hasOwnDueTime}), or null for no due date or the default time. */
+export function ownDueTime(
+  dueAt: Date | null,
+  defaultDueTime: string,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): string | null {
+  if (!dueAt || !hasOwnDueTime(dueAt, defaultDueTime, timeZone)) return null;
+  return wallClockTime(dueAt, timeZone);
+}
+
+/**
+ * The due instant with its time of day changed and its day kept (company time zone): `dueTime` "HH:mm", or null
+ * for the company default. Throws on anything that is not a clock time.
+ */
+export function withDueTime(
+  dueAt: Date,
+  dueTime: string | null,
+  defaultDueTime: string,
+  timeZone: string = DEFAULT_TIME_ZONE,
+): Date {
+  if (dueTime !== null && clockTime(dueTime) === null)
+    throw new Error(`Not a clock time: ${dueTime}`);
+  return dueInstantFor(businessDate(dueAt, timeZone), dueTime, defaultDueTime, timeZone);
+}
+
+/**
  * UX-D17 (decided 2026-12-01): a task that a template version brings to an existing date ("Auf Veranstaltungen
  * anwenden…", "auch auf kommende Termine anwenden") and whose due date has already passed is created **due
  * today** instead of overdue. "Passed" = its due day (company time zone) is before `today`; a due time earlier

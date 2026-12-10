@@ -4,6 +4,7 @@ import {
   businessDate,
   can,
   checkNotifySetting,
+  clockTime,
   dueAtForDate,
   isIsoDate,
   NOTIFY_CHANNELS,
@@ -11,7 +12,9 @@ import {
   type NotifyChannel,
   type NotifyTiming,
   nestingProblem,
+  ownDueTime,
   taskLink,
+  withDueTime,
 } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { insertNotifications } from "@marktwerk/db";
@@ -20,6 +23,7 @@ import { and, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { db } from "../db";
+import { loadDueDefaults } from "./task-instantiation";
 import { type ParentRow, visibleParent } from "./task-subtasks";
 import {
   activeStaff,
@@ -126,6 +130,12 @@ export type TaskPatch = {
   requiresAttachment?: boolean;
   /** `YYYY-MM-DD`, or null to clear. Editing it pins the date against anchor shifts. */
   dueOn?: string | null;
+  /**
+   * Own due time "HH:mm" (Fahrplan R26a), or null for none (the company default time). Optional and rarely used
+   * (decision 2026-12-10): it keeps the day and does not pin the date, so the task still follows the event date
+   * and keeps this time when it does. Needs a due date (applied after a `dueOn` change in the same patch).
+   */
+  dueTime?: string | null;
   /** "Benachrichtigung senden an": channels and when. No channels clears the timing. */
   notify?: NotifyInput;
   /**
@@ -222,6 +232,27 @@ export async function updateTask(
         after.dueOn = patch.dueOn;
         // What the undo of this edit puts back (read from this entry, AU11).
         flags = { dueOverridden: row.dueOverridden, customized: row.customized };
+      }
+    }
+    if (patch.dueTime !== undefined) {
+      const time = patch.dueTime === null ? null : clockTime(patch.dueTime);
+      if (patch.dueTime !== null && time === null) throw new TaskInputError("invalid_input");
+      const current = set.dueAt !== undefined ? set.dueAt : row.dueAt;
+      if (current === null) {
+        // No date, no time: clearing is a no-op, setting one is refused.
+        if (time !== null) throw new TaskInputError("invalid_input");
+      } else {
+        const defaults = await loadDueDefaults(tx);
+        const next = withDueTime(current, time, defaults.defaultDueTime, defaults.timeZone);
+        const was = row.dueAt
+          ? ownDueTime(row.dueAt, defaults.defaultDueTime, defaults.timeZone)
+          : null;
+        const now = ownDueTime(next, defaults.defaultDueTime, defaults.timeZone);
+        if (next.getTime() !== current.getTime()) set.dueAt = next;
+        if (now !== was) {
+          before.dueTime = was;
+          after.dueTime = now;
+        }
       }
     }
     if (patch.notify !== undefined) {

@@ -28,6 +28,8 @@ export type DueItem = {
   title: string;
   /** `YYYY-MM-DD` */
   dueOn: string;
+  /** Tasks only: own due time "HH:mm" (R26a), shown as "bis 08:00"; absent/null = none (most tasks). */
+  dueTime?: string | null;
   /** `soon` = within the next 7 days; `upcoming` = permits beyond that (see DUE_URGENCIES). */
   urgency: DueUrgency;
   href: string;

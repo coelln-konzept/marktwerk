@@ -125,7 +125,8 @@
       "notify": "Notification",
       "requiresPhoto": "Photo evidence",
       "requiresAttachment": "Attachment evidence",
-      "contactId": "Contact"
+      "contactId": "Contact",
+      "dueTime": "Time"
     },
     "source": {
       "template": "From timeline template",
@@ -150,6 +151,14 @@
       "invalid": "Please enter a date between 2000 and 2099."
     },
     "dueRequiredByNotify": "The notification is timed from this date. Please change the notification first.",
+    "dueTime": {
+      "add": "Time",
+      "addHint": "Add a time (rarely needed: without one the day counts)",
+      "label": "Time",
+      "edit": "Change time",
+      "remove": "Remove the time of “{title}”",
+      "cleared": "Time of “{title}” removed"
+    },
     "deleted": {
       "badge": "Deleted",
       "restore": "Restore",

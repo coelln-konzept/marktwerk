@@ -55,7 +55,7 @@ import type { StaffOption, SubtaskRow, TaskDetail } from "@/server/queries/tasks
 import type { NotifyInput } from "@/server/services/task-edit";
 import { CarryForwardCheckbox, useCarryForward } from "./carry-forward";
 import { keptSubtasks, notifyNeedsDue, pendingSubtasks, type QueuedSubtask } from "./drawer-logic";
-import { DueDateInput } from "./due-input";
+import { DueDateInput, DueTimeInput } from "./due-input";
 import type { NotifyRecipient } from "./notify-fields";
 import { NotifySection } from "./notify-section";
 import { SnoozeDialog, useSnoozePresets } from "./snooze";
@@ -220,6 +220,7 @@ function TaskDrawerBody({
   const [snoozeDate, setSnoozeDate] = useState(false);
   const presets = useSnoozePresets(today);
   const tSnooze = useTranslations("tasks.snooze");
+  const tDue = useTranslations("due");
   const tNotify = useTranslations("board.notify");
   const [newItem, setNewItem] = useState("");
   const [titleError, setTitleError] = useState(false);
@@ -250,7 +251,11 @@ function TaskDrawerBody({
     // Every toast names the task it is about (UX-031); a renamed task by its new title.
     const named = patch.title?.trim() || target.title;
     const message =
-      patch.dueOn === null ? t("dueCleared", { title: named }) : t("savedTitle", { title: named });
+      patch.dueOn === null
+        ? t("dueCleared", { title: named })
+        : patch.dueTime === null
+          ? t("dueTime.cleared", { title: named })
+          : t("savedTitle", { title: named });
     // Resolves to whether it was saved, so a field can show the saved value again after a refusal.
     return new Promise((resolve) =>
       startTransition(async () => {
@@ -798,6 +803,23 @@ function TaskDrawerBody({
                 {task.dueOn ? formatDate(task.dueOn, locale) : t("due.none")}
               </span>
             )}
+            {/* The optional time (R26a): hidden behind "+ Uhrzeit" unless the task has one. */}
+            {task.dueOn &&
+              !deleted &&
+              (writable ? (
+                <DueTimeInput
+                  value={task.dueTime}
+                  pending={pending}
+                  title={task.title}
+                  onCommit={(value) => save({ dueTime: value }, { dueTime: task.dueTime }, task)}
+                />
+              ) : (
+                task.dueTime && (
+                  <span className="tabular text-small">
+                    {tDue("until", { time: task.dueTime })}
+                  </span>
+                )
+              ))}
             {!deleted && (
               <DueLine dueOn={task.dueOn} today={today} status={task.status} completedOn={null} />
             )}

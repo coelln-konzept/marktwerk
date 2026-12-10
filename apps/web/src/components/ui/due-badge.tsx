@@ -72,16 +72,19 @@ export function useDueText() {
 
 /**
  * The due badge. Overdue, today and waiting are pills; a future date is quiet text with the calendar
- * icon.
+ * icon. `dueTime` is a task's own due time (R26a, rare): today and later it reads "Heute · bis 08:00" in the
+ * same badge (no extra row); a task without one looks as before. Overdue days stay day-based (Q6).
  */
 export function DueBadge({
   dueOn,
+  dueTime = null,
   today,
   waiting = false,
   withDate = false,
   className,
 }: {
   dueOn: string;
+  dueTime?: string | null;
   today: string;
   waiting?: boolean;
   withDate?: boolean;
@@ -96,11 +99,13 @@ export function DueBadge({
   // Beyond two weeks a date says more than "In 5 Wochen".
   const far = state === "future" && dueOn > addDays(today, DISTANCE_DAYS_MAX);
   const label = far ? formatDateShortYear(dueOn, locale, today) : words;
-  const shown =
+  const dated =
     withDate && !far
       ? t("withDate", { date: formatDateShortYear(dueOn, locale, today), relative: label })
       : label;
-  const title = `${formatDateWithWeekday(dueOn, locale)} · ${words}`;
+  const timed = dueTime && (state === "today" || state === "future");
+  const shown = timed ? t("withTime", { text: dated, time: dueTime }) : dated;
+  const title = `${formatDateWithWeekday(dueOn, locale)}${dueTime ? ` · ${t("until", { time: dueTime })}` : ""} · ${words}`;
   if (state === "future") {
     const Icon = icon;
     return (

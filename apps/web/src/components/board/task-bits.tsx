@@ -44,11 +44,14 @@ export function TaskStatusBadge({
  */
 export function DueLine({
   dueOn,
+  dueTime = null,
   today,
   status,
   completedOn,
 }: {
   dueOn: string | null;
+  /** Own due time (R26a): "Heute · bis 08:00". */
+  dueTime?: string | null;
   today: string;
   status: TaskStatusKey;
   completedOn?: string | null;
@@ -64,7 +67,14 @@ export function DueLine({
   }
   if (dueOn === null) return <span className="text-faint-foreground text-tiny">{t("none")}</span>;
   // A wait for somebody else is neutral, never the red "überfällig".
-  return <DueBadge dueOn={dueOn} today={today} waiting={status === "waiting_external"} />;
+  return (
+    <DueBadge
+      dueOn={dueOn}
+      dueTime={dueTime}
+      today={today}
+      waiting={status === "waiting_external"}
+    />
+  );
 }
 
 /**

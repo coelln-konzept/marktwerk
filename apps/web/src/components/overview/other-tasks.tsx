@@ -101,7 +101,7 @@ function OtherTaskRow({
           </StatusBadge>
         )}
         {task.dueOn ? (
-          <DueBadge dueOn={task.dueOn} today={today} withDate />
+          <DueBadge dueOn={task.dueOn} dueTime={task.dueTime} today={today} withDate />
         ) : (
           <span className="text-muted-foreground text-tiny">{t("other.noDate")}</span>
         )}

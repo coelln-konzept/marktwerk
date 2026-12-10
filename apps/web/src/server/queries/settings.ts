@@ -1,8 +1,22 @@
 import "server-only";
-import { PERMIT_HORIZON_DEFAULT_DAYS } from "@marktwerk/core";
+import { ownDueTime, PERMIT_HORIZON_DEFAULT_DAYS } from "@marktwerk/core";
 import { legalParameter, session, settings, staffMember, user } from "@marktwerk/db/schema";
+import { loadDueDefaults } from "@marktwerk/jobs/task-instantiation";
 import { asc, eq, isNull, max, sql } from "drizzle-orm";
+import { cache } from "react";
 import { db } from "../db";
+
+/** The company default due time and time zone, read once per request. */
+export const dueDefaults = cache(() => loadDueDefaults(db));
+
+/**
+ * Reads a task's own due time (Fahrplan R26a): "HH:mm" when its due instant is not at the company default time,
+ * else null. Lists show "bis 08:00" only for those; most tasks have none.
+ */
+export async function ownDueTimeReader(): Promise<(dueAt: Date | null) => string | null> {
+  const d = await dueDefaults();
+  return (dueAt) => ownDueTime(dueAt, d.defaultDueTime, d.timeZone);
+}
 
 export type CompanySettings = {
   companyName: string;

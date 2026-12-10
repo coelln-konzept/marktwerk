@@ -1,3 +1,5 @@
+import { auditLog } from "@marktwerk/db/schema";
+import { and, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import {
   createdTaskHref,
@@ -9,7 +11,8 @@ import {
 } from "@/components/task/drawer-logic";
 import type { Actor } from "@/server/actor";
 import { db } from "@/server/db";
-import { getTaskDetail } from "@/server/queries/tasks";
+import { getEventOverview } from "@/server/queries/event-overview";
+import { dueItems, getTaskDetail } from "@/server/queries/tasks";
 import { changeEventStatus } from "@/server/services/event-lifecycle";
 import { updateTask } from "@/server/services/task-edit";
 import { deleteTask, restoreTask } from "@/server/services/task-undo";
@@ -140,6 +143,69 @@ describe("task drawer services", () => {
     // The day comes back (the time of day of a cleared date is gone; due dates are days).
     expect(row.dueAt?.toISOString().slice(0, 10)).toBe("2026-11-10");
     expect(row).toMatchObject({ dueOverridden: false, customized: false });
+  });
+
+  it("sets, undoes and removes the optional due time; the day stays and the date keeps it (R26a)", async () => {
+    // 10.11.2026 09:00 Berlin = the company default: no time of its own.
+    const t = await insertTask({
+      title: "Schilder",
+      eventId,
+      dueAt: new Date("2026-11-10T08:00:00Z"),
+    });
+    expect(await getTaskDetail(owner, t.id, "2026-11-01")).toMatchObject({
+      dueTime: null,
+      defaultDueTime: "09:00",
+    });
+
+    expect((await updateTask(owner, t.id, { dueTime: "08:00" })).fields).toEqual(["dueTime"]);
+    let row = await getTask(t.id);
+    expect(row.dueAt?.toISOString()).toBe("2026-11-10T07:00:00.000Z");
+    // A time does not pin the date: the task still follows the event date.
+    expect(row.dueOverridden).toBe(false);
+    expect((await getTaskDetail(owner, t.id, "2026-11-01"))?.dueTime).toBe("08:00");
+    // The lists get it too: Übersicht (due items) and the event's Überblick ("Was fehlt").
+    expect((await dueItems(owner, "2026-11-09")).find((i) => i.id === t.id)?.dueTime).toBe("08:00");
+    const overview = await getEventOverview(
+      owner,
+      { id: eventId, startsOn: "2026-11-14", endsOn: "2026-11-14" },
+      "2026-11-09",
+    );
+    expect(overview.tasks?.missing.find((m) => m.id === t.id)?.dueTime).toBe("08:00");
+    const [entry] = await db
+      .select()
+      .from(auditLog)
+      .where(and(eq(auditLog.entityId, t.id), eq(auditLog.action, "task.update")));
+    expect(entry?.diff).toMatchObject({ before: { dueTime: null }, after: { dueTime: "08:00" } });
+
+    // The undo toast sends the time before: none.
+    await updateTask(owner, t.id, { dueTime: null });
+    expect((await getTask(t.id)).dueAt?.toISOString()).toBe("2026-11-10T08:00:00.000Z");
+    expect((await updateTask(owner, t.id, { dueTime: null })).changed).toBe(false);
+
+    // A new date keeps the time.
+    await updateTask(owner, t.id, { dueTime: "17:30" });
+    await updateTask(owner, t.id, { dueOn: "2026-11-12" });
+    row = await getTask(t.id);
+    expect(row.dueAt?.toISOString()).toBe("2026-11-12T16:30:00.000Z");
+    expect((await getTaskDetail(owner, t.id, "2026-11-01"))?.dueTime).toBe("17:30");
+  });
+
+  it("refuses a due time without a date or that is not a clock time", async () => {
+    const undated = await insertTask({ title: "Ohne Datum", eventId });
+    const code = (p: Promise<unknown>) =>
+      p.then(
+        () => null,
+        (error: unknown) => (error instanceof TaskInputError ? error.code : error),
+      );
+    expect(await code(updateTask(owner, undated.id, { dueTime: "08:00" }))).toBe("invalid_input");
+    // Removing a time a task without date does not have is fine (nothing to do).
+    expect((await updateTask(owner, undated.id, { dueTime: null })).changed).toBe(false);
+    const dated = await insertTask({
+      title: "Mit Datum",
+      eventId,
+      dueAt: new Date("2026-11-10T08:00:00Z"),
+    });
+    expect(await code(updateTask(owner, dated.id, { dueTime: "25:00" }))).toBe("invalid_input");
   });
 
   it("refuses to clear a due date a relative notification is timed from (why the field blocks it)", async () => {

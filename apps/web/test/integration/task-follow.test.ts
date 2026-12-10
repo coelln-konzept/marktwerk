@@ -2,6 +2,7 @@ import { auditLog, notification, task } from "@marktwerk/db/schema";
 import { and, asc, eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { db } from "@/server/db";
+import { getTaskDetail } from "@/server/queries/tasks";
 import {
   moveEvent,
   previewEventMove,
@@ -10,6 +11,7 @@ import {
 } from "@/server/services/event-details";
 import { setEventDuty } from "@/server/services/event-duties";
 import { createEventsFromPreset } from "@/server/services/events";
+import { updateTask } from "@/server/services/task-edit";
 import { createActor, resetDatabase, seedCatalogue } from "../helpers/fixtures";
 import { flohmarktItems, seedPublishedTemplate } from "../helpers/templates";
 
@@ -93,6 +95,17 @@ describe("anchor change → tasks follow", () => {
     expect(await dueOf("abrechnung")).toBe(handSet.toISOString());
     // No one to tell.
     expect(await db.select().from(notification)).toHaveLength(0);
+  });
+
+  it("a due time set in the drawer survives a move across the DST change (R26a) and keeps the date following", async () => {
+    const aufbau = await taskByKey("aufbau");
+    await updateTask(owner, aufbau.id, { dueTime: "07:00" });
+    expect(await dueOf("aufbau")).toBe("2027-03-13T06:00:00.000Z"); // 07:00 CET
+    expect((await taskByKey("aufbau")).dueOverridden).toBe(false);
+    // 13.03. (winter time) → 03.04. (summer time, after 28.03.).
+    await moveEvent(owner, eventId, "2027-04-03", "2027-03-13");
+    expect(await dueOf("aufbau")).toBe("2027-04-03T05:00:00.000Z"); // still 07:00, now CEST
+    expect((await getTaskDetail(owner, aufbau.id, "2027-03-01"))?.dueTime).toBe("07:00");
   });
 
   it("a task that is open but customised in other ways still follows (only the hand-set date stops it)", async () => {

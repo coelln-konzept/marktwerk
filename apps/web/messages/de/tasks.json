@@ -125,7 +125,8 @@
       "notify": "Benachrichtigung",
       "requiresPhoto": "Foto als Nachweis",
       "requiresAttachment": "Anhang als Nachweis",
-      "contactId": "Kontakt"
+      "contactId": "Kontakt",
+      "dueTime": "Uhrzeit"
     },
     "source": {
       "template": "Aus Ablaufvorlage",
@@ -150,6 +151,14 @@
       "invalid": "Bitte ein Datum zwischen 2000 und 2099 angeben."
     },
     "dueRequiredByNotify": "Die Benachrichtigung richtet sich nach diesem Datum. Bitte zuerst die Benachrichtigung ändern.",
+    "dueTime": {
+      "add": "Uhrzeit",
+      "addHint": "Uhrzeit hinzufügen (selten nötig: ohne Uhrzeit zählt der Tag)",
+      "label": "Uhrzeit",
+      "edit": "Uhrzeit ändern",
+      "remove": "Uhrzeit von „{title}“ entfernen",
+      "cleared": "Uhrzeit von „{title}“ entfernt"
+    },
     "deleted": {
       "badge": "Gelöscht",
       "restore": "Wiederherstellen",
