@@ -75,9 +75,10 @@ repo visibility); timeline workshop & real data collection with Jerome (`75`, `8
 
 ### UX-D10 · Events, permits and Orte accept office formats
 - **In short:** Today you can only attach PDFs and photos. After this step you can also attach Word, Excel, text and e-mail files and ZIP folders to a market date, a permit or a venue. Receipts for the tax advisor stay PDF and photo only.
-- status: todo · who: agent · kind: build
+- status: done · who: agent · kind: build
 - check: upload a `.docx` to a permit and an Ort and download it; finance receipts still refuse it; tests
 - detail: decided 2026-12-01. Widen `sniffDocumentType` / `DOCUMENT_ACCEPT` (`packages/core/src/finance/files.ts`, `server/services/documents.ts`, `api/documents/route.ts`) by link kind (event, permit, venue, location agreement, task) to allow Word/Excel/ODT (via ZIP structure), CSV/TXT/EML, and ZIP, always served as attachment (`api/documents/[id]/route.ts`). Finance links stay strict.
+- note: PR #172: office set (docx, xlsx, odt, ods, legacy doc/xls only with a Word/Excel stream, csv, txt, eml, zip) on event, permit, venue, location agreement and task links; finance and all other links strict; checked by content, always downloaded.
 
 ### R26a · Due time visible and editable on tasks
 - **In short:** Tasks only have a due day today. Some tasks need a time too, e.g. "set up the no-parking signs by 08:00". This step lets you set and see that time ("bis 08:00") on a task, and the time stays when the market date moves.

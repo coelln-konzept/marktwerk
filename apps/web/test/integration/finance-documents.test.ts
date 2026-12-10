@@ -360,6 +360,66 @@ describe("uploading documents", () => {
     }
     expect(isForbidden(error)).toBe(true);
   });
+
+  it("takes office files on permits and Orte, never on receipts or payables (UX-D10)", async () => {
+    const { venue, permit } = await import("@marktwerk/db/schema");
+    const [place] = await db
+      .insert(venue)
+      .values({ name: "Platz", kind: "municipal", city: "Köln" })
+      .returning();
+    const [toilets] = await db
+      .insert(permit)
+      .values({ scope: "season_bundle", season: 2027, category: "external", title: "Toiletten" })
+      .returning();
+    if (!place || !toilets) throw new Error("seed");
+    const docx = new Uint8Array(
+      await zipBuffer([
+        { name: "[Content_Types].xml", read: () => bytes("<Types/>") },
+        { name: "word/document.xml", read: () => bytes("<w:document/>"), compress: true },
+      ]),
+    );
+    const docxMime = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
+
+    for (const link of [{ permitId: toilets.id }, { venueId: place.id }]) {
+      const created = await createDocument(owner, { fileName: "Auflagen.docx", bytes: docx, link });
+      expect(created.mime).toBe(docxMime);
+      const { row, bytes: stored } = await readDocument(owner, created.id);
+      expect(row.mimeType).toBe(docxMime);
+      expect(Buffer.from(stored).equals(Buffer.from(docx))).toBe(true);
+      // Renaming keeps the content's extension; changing the kind works (no e-invoice).
+      expect((await updateDocument(owner, created.id, { fileName: "Auflagen neu" })).fileName).toBe(
+        "Auflagen neu.docx",
+      );
+      await updateDocument(owner, created.id, { kind: "contract" });
+    }
+    const csv = await createDocument(owner, {
+      fileName: "standliste.csv",
+      bytes: bytes("Name;Meter\nMeier;3\n"),
+      link: { venueId: place.id },
+    });
+    expect(csv.mime).toBe("text/csv");
+    // HTML renamed .txt is no text file.
+    expect(
+      await code(
+        createDocument(owner, {
+          fileName: "x.txt",
+          bytes: bytes("<html><script>1</script></html>"),
+          link: { permitId: toilets.id },
+        }),
+      ),
+    ).toBe("unsupported_type");
+
+    const { paid, payableId } = await seedPayments();
+    for (const link of [
+      { installmentId: paid },
+      { payableId },
+      // A finance link among others keeps the strict set.
+      { payableId, venueId: place.id },
+    ])
+      expect(
+        await code(createDocument(owner, { fileName: "Rechnung.docx", bytes: docx, link })),
+      ).toBe("unsupported_type");
+  });
 });
 
 describe("removing documents (soft delete)", () => {

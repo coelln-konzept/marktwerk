@@ -4,8 +4,9 @@ import { DocumentInputError, readDocument } from "@/server/services/documents";
 import { StorageNotFoundError } from "@/server/storage";
 
 /**
- * Download of one document. PDF, JPEG and PNG open in the browser; everything else (HEIC, XML) is a
- * download. `?download=1` forces a download. Never served as anything but the stored type.
+ * Download of one document. PDF, JPEG and PNG open in the browser; everything else (HEIC, XML and every
+ * office format: Word, Excel, OpenDocument, CSV, TXT, EML, ZIP) is always a download. `?download=1` forces a
+ * download. Never served as anything but the stored type.
  */
 export async function GET(request: Request, { params }: RouteContext<"/api/documents/[id]">) {
   const actor = await apiActor();
