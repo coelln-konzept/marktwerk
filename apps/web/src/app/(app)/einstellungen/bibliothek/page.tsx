@@ -447,7 +447,7 @@ export default async function LibraryPage({
                       scroll={false}
                       aria-current={activeTab === key ? "page" : undefined}
                       className={cn(
-                        "-mb-px whitespace-nowrap border-b-2 px-3 py-2.5 font-medium text-small transition-colors",
+                        "whitespace-nowrap border-b-2 px-3 py-2.5 font-medium text-small transition-colors",
                         activeTab === key
                           ? "border-primary text-foreground"
                           : "border-transparent text-muted-foreground hover:text-foreground",

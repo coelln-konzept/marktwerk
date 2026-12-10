@@ -261,6 +261,9 @@
   }
   html {
     hyphens: auto;
+    /* Keep the scrollbar's space reserved, so pages don't shift sideways when switching between
+       long and short lists (e.g. the permit status tabs). */
+    scrollbar-gutter: stable;
   }
   body {
     @apply bg-background font-sans text-foreground antialiased;

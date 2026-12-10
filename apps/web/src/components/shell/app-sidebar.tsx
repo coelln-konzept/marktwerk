@@ -64,7 +64,8 @@ export async function AppSidebar({
       visible: can(r, "event", "read"),
     },
     {
-      href: needsAction > 0 ? "/genehmigungen?fokus=actionable" : "/genehmigungen",
+      // Always opens on "Alle" (product owner, 2026-12-10); the badge still counts what needs action.
+      href: "/genehmigungen",
       label: t("permits"),
       icon: <FileCheck2 />,
       badge: needsAction,

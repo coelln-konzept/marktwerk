@@ -149,7 +149,7 @@ export default async function IssuesPage({ searchParams }: PageProps<"/firma/mae
 
       <nav
         aria-label={ti("filterLabel")}
-        className="flex max-w-full items-center gap-1 overflow-x-auto border-b"
+        className="flex max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden pb-px shadow-[inset_0_-1px_0_var(--color-border)]"
       >
         {FILTERS.map((f) => (
           <FilterChip

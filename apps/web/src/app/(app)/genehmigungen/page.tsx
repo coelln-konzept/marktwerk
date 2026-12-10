@@ -6,6 +6,7 @@ import {
   type PermitStatus,
 } from "@marktwerk/core";
 import {
+  ArrowRight,
   CalendarRange,
   Check,
   CircleAlert,
@@ -20,10 +21,12 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getLocale, getTranslations } from "next-intl/server";
+import { ExpandablePermitRow } from "@/components/permits/expandable-permit-row";
 import { NewPermitDialog } from "@/components/permits/new-permit-dialog";
 import { PermitDrawer } from "@/components/permits/permit-drawer";
 import { PermitMatrix } from "@/components/permits/permit-matrix";
 import { DatesChangedBadge, PermitStateBadge } from "@/components/permits/permit-state-badge";
+import { PermitStatusFlow } from "@/components/permits/permit-status-flow";
 import { Page, PageHeader } from "@/components/shell/page";
 import { AutoSubmitSelect } from "@/components/ui/auto-submit";
 import { buttonVariants } from "@/components/ui/button";
@@ -68,6 +71,8 @@ function PermitRow({
   today,
   locale,
   tHub,
+  tDrawer,
+  canWrite,
   canOpenEvents,
 }: {
   item: PermitListItem;
@@ -76,79 +81,197 @@ function PermitRow({
   today: string;
   locale: string;
   tHub: Awaited<ReturnType<typeof getTranslations<"logbook">>>;
+  tDrawer: DrawerT;
+  canWrite: boolean;
   canOpenEvents?: boolean;
 }) {
   // Season bookings: the title says enough; provider and covered markets live in the drawer.
   const secondary = item.scope === "season_bundle" ? null : item.authorityName;
+  // The drawer link names the market (`markt`); without `genehmigung` it pins the rail selection.
+  const pinUrl = new URL(href, "http://local");
+  pinUrl.searchParams.delete("genehmigung");
 
   return (
-    <li
-      className={cn(
-        "flex items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5 transition-colors hover:bg-hover",
-        selected && "bg-accent-soft/60",
-      )}
-    >
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-          <Link
-            href={href as never}
-            scroll={false}
-            className="truncate font-medium hover:underline"
-          >
-            {item.title}
-          </Link>
-          {item.scope === "event" &&
-            item.eventStartsOn &&
-            (canOpenEvents && item.eventId ? (
+    <ExpandablePermitRow
+      selected={selected}
+      pinHref={pinUrl.pathname + pinUrl.search}
+      expandLabel={tHub("rowExpand", { title: item.title })}
+      collapseLabel={tHub("rowCollapse", { title: item.title })}
+      details={
+        <PermitRowDetails
+          item={item}
+          href={href}
+          today={today}
+          locale={locale}
+          tHub={tHub}
+          tDrawer={tDrawer}
+          canWrite={canWrite}
+        />
+      }
+      summary={
+        <div className="flex min-w-0 flex-1 items-center justify-between gap-x-4 gap-y-1">
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
               <Link
-                href={`/veranstaltungen/${item.eventId}` as never}
-                className="shrink-0 tabular text-muted-foreground text-tiny transition-colors hover:text-primary hover:underline"
+                href={href as never}
+                scroll={false}
+                className="truncate font-medium hover:underline"
               >
-                {formatDateShortYear(item.eventStartsOn, locale, today)}
+                {item.title}
               </Link>
-            ) : (
-              <span className="shrink-0 tabular text-muted-foreground text-tiny">
-                {formatDateShortYear(item.eventStartsOn, locale, today)}
-              </span>
-            ))}
-          {secondary && (
-            <span className="truncate text-muted-foreground text-tiny">{secondary}</span>
-          )}
-        </div>
-      </div>
+              {item.scope === "event" &&
+                item.eventStartsOn &&
+                (canOpenEvents && item.eventId ? (
+                  <Link
+                    href={`/veranstaltungen/${item.eventId}` as never}
+                    className="shrink-0 tabular text-muted-foreground text-tiny transition-colors hover:text-primary hover:underline"
+                  >
+                    {formatDateShortYear(item.eventStartsOn, locale, today)}
+                  </Link>
+                ) : (
+                  <span className="shrink-0 tabular text-muted-foreground text-tiny">
+                    {formatDateShortYear(item.eventStartsOn, locale, today)}
+                  </span>
+                ))}
+              {secondary && (
+                <span className="truncate text-muted-foreground text-tiny">{secondary}</span>
+              )}
+            </div>
+          </div>
 
-      <div className="flex shrink-0 flex-wrap items-center gap-2">
-        {item.datesChangedAt && <DatesChangedBadge />}
-        {item.status === "open" && item.applyBy && (
-          <DueBadge dueOn={item.applyBy} today={today} withDate />
-        )}
-        {item.status === "applied" && item.expectedDecisionOn && (
-          <span
-            className={cn(
-              "tabular text-tiny",
-              item.answerOverdue ? "font-medium text-warn-foreground" : "text-muted-foreground",
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
+            {item.datesChangedAt && <DatesChangedBadge />}
+            {item.status === "open" && item.applyBy && (
+              <DueBadge dueOn={item.applyBy} today={today} withDate />
             )}
-          >
-            {tHub("expectedBy", {
-              date: formatDateShortYear(item.expectedDecisionOn, locale, today),
-            })}
-          </span>
-        )}
-        {item.status === "granted" && item.validUntil && (item.expired || item.expiring) && (
-          <span
-            className={cn(
-              "tabular text-tiny",
-              item.expired
-                ? "font-medium text-critical-foreground"
-                : "font-medium text-warn-foreground",
+            {item.status === "applied" && item.expectedDecisionOn && (
+              <span
+                className={cn(
+                  "tabular text-tiny",
+                  item.answerOverdue ? "font-medium text-warn-foreground" : "text-muted-foreground",
+                )}
+              >
+                {tHub("expectedBy", {
+                  date: formatDateShortYear(item.expectedDecisionOn, locale, today),
+                })}
+              </span>
             )}
-          >
-            {tHub("validUntil", { date: formatDateShortYear(item.validUntil, locale, today) })}
-          </span>
-        )}
-        <PermitStateBadge status={item.status} category={item.category} />
+            {item.status === "granted" && item.validUntil && (item.expired || item.expiring) && (
+              <span
+                className={cn(
+                  "tabular text-tiny",
+                  item.expired
+                    ? "font-medium text-critical-foreground"
+                    : "font-medium text-warn-foreground",
+                )}
+              >
+                {tHub("validUntil", { date: formatDateShortYear(item.validUntil, locale, today) })}
+              </span>
+            )}
+            <PermitStateBadge status={item.status} category={item.category} />
+          </div>
+        </div>
+      }
+    />
+  );
+}
+
+type DrawerT = Awaited<ReturnType<typeof getTranslations<"permitDrawer">>>;
+
+/** Folded-open part of a permit row: the key facts, the status steps and a way into the drawer. */
+function PermitRowDetails({
+  item,
+  href,
+  today,
+  locale,
+  tHub,
+  tDrawer,
+  canWrite,
+}: {
+  item: PermitListItem;
+  href: string;
+  today: string;
+  locale: string;
+  tHub: HubT;
+  tDrawer: DrawerT;
+  canWrite: boolean;
+}) {
+  const date = (d: string | null) => (d ? formatDateShortYear(d, locale, today) : null);
+  // Dates of a later stage survive a step back (so a step forward again restores them); show only
+  // the ones that belong to the stage the permit is at now.
+  const applied = item.status === "applied" || item.status === "granted";
+  const granted = item.status === "granted";
+  const validity =
+    granted && (item.validFrom || item.validUntil)
+      ? [date(item.validFrom), date(item.validUntil)].filter(Boolean).join(" – ")
+      : null;
+  const facts: { label: string; value: React.ReactNode }[] = [
+    { label: tDrawer("fields.applyBy"), value: item.status === "open" ? date(item.applyBy) : null },
+    { label: tDrawer("fields.appliedAt"), value: applied ? date(item.appliedAt) : null },
+    {
+      label: tDrawer("fields.expectedDecisionOn"),
+      value: item.status === "applied" ? date(item.expectedDecisionOn) : null,
+    },
+    { label: tDrawer("fields.grantedAt"), value: granted ? date(item.grantedAt) : null },
+    { label: tDrawer("fields.validity"), value: validity },
+    { label: tDrawer("fields.referenceNo"), value: item.referenceNo },
+    {
+      label: tDrawer("fields.contact"),
+      value: item.authorityName ? (
+        <span className="flex flex-wrap gap-x-2">
+          <span>{item.authorityName}</span>
+          {item.authorityEmail && (
+            <a href={`mailto:${item.authorityEmail}`} className="text-primary hover:underline">
+              {item.authorityEmail}
+            </a>
+          )}
+        </span>
+      ) : null,
+    },
+  ].filter((f) => f.value);
+
+  return (
+    <div className="flex flex-col gap-3">
+      {facts.length > 0 && (
+        <dl className="m-0 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-small sm:grid-cols-[auto_minmax(0,1fr)_auto_minmax(0,1fr)]">
+          {facts.map((f) => (
+            <div key={f.label} className="contents">
+              <dt className="text-muted-foreground">{f.label}</dt>
+              <dd className="m-0 min-w-0 tabular">{f.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+      <PermitStatusFlow
+        permitId={item.id}
+        status={item.status}
+        category={item.category}
+        canWrite={canWrite}
+        today={today}
+        datesChangedAt={item.datesChangedAt}
+        eventId={item.eventId}
+        authorityEmail={item.authorityEmail}
+        authorityName={item.authorityName}
+        dates={{
+          appliedAt: item.appliedAt,
+          expectedDecisionOn: item.expectedDecisionOn,
+          grantedAt: item.grantedAt,
+          validFrom: item.validFrom,
+          validUntil: item.validUntil,
+          referenceNo: item.referenceNo,
+        }}
+      />
+      <div>
+        <Link
+          href={href as never}
+          scroll={false}
+          className={buttonVariants({ variant: "outline", size: "sm" })}
+        >
+          {tHub("rowAllDetails")}
+          <ArrowRight className="size-3.5" aria-hidden />
+        </Link>
       </div>
-    </li>
+    </div>
   );
 }
 
@@ -257,6 +380,7 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
   const t = await getTranslations("logbook");
   const tCat = await getTranslations("permitCategories");
   const tStatus = await getTranslations("permitStatus");
+  const tDrawer = await getTranslations("permitDrawer");
   const locale = await getLocale();
   const today = businessDate();
   const canWrite = can(actor.role, "permit", "write");
@@ -694,6 +818,8 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
                         today={today}
                         locale={locale}
                         tHub={t}
+                        tDrawer={tDrawer}
+                        canWrite={canWrite}
                       />
                     ))}
                   </ul>
@@ -767,6 +893,8 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
                             today={today}
                             locale={locale}
                             tHub={t}
+                            tDrawer={tDrawer}
+                            canWrite={canWrite}
                           />
                         ))}
                       </ul>
@@ -821,6 +949,8 @@ export default async function PermitsPage({ searchParams }: PageProps<"/genehmig
                         today={today}
                         locale={locale}
                         tHub={t}
+                        tDrawer={tDrawer}
+                        canWrite={canWrite}
                         canOpenEvents={canOpenEvents}
                       />
                     ))}

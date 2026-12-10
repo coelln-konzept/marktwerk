@@ -114,7 +114,7 @@ export default async function VenuesPage({ searchParams }: PageProps<"/orte">) {
 
       {/* biome-ignore lint/a11y/useSemanticElements: a labelled group of links, not form controls */}
       <div
-        className="flex max-w-full items-center gap-1 overflow-x-auto border-b"
+        className="flex max-w-full items-center gap-1 overflow-x-auto overflow-y-hidden pb-px shadow-[inset_0_-1px_0_var(--color-border)]"
         role="group"
         aria-label={t("kindsLabel")}
       >

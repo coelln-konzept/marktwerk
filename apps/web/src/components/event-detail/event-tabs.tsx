@@ -31,7 +31,7 @@ export type EventTab = {
 const tabClass = (active: boolean) =>
   cn(
     // 44 px touch targets on phones, the compact 40 px from sm on.
-    "-mb-px flex min-h-11 cursor-pointer sm:min-h-10 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-body hover:text-foreground focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
+    "flex min-h-11 cursor-pointer sm:min-h-10 items-center gap-2 whitespace-nowrap border-b-2 px-3 text-body hover:text-foreground focus-visible:rounded-md focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2",
     active
       ? "border-primary font-semibold text-foreground"
       : "border-transparent text-foreground-2",
@@ -146,7 +146,11 @@ export function EventTabs({
           className="pointer-events-none absolute inset-y-0 right-0 z-10 w-8 bg-gradient-to-l from-background to-transparent"
         />
       )}
-      <nav ref={nav} aria-label={label} className="overflow-x-auto border-b px-4 lg:px-7">
+      <nav
+        ref={nav}
+        aria-label={label}
+        className="overflow-x-auto px-4 shadow-[inset_0_-1px_0_var(--color-border)] lg:px-7"
+      >
         <ul className="flex min-w-max gap-1">
           {tabs.map((tab) => {
             const active = tab.key === activeKey;

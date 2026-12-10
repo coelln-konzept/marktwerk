@@ -22,12 +22,15 @@ import {
 import { UnsavedBar, useUnsavedGuard } from "@/components/settings/unsaved-guard";
 import { useShell } from "@/components/shell/shell-context";
 import { Button } from "@/components/ui/button";
+import { CollapsiblePanel } from "@/components/ui/collapsible-panel";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { MarketColorPicker } from "@/components/ui/market-color-picker";
 import { SELECT_CLASS } from "@/components/ui/native-select";
-import { Panel, PanelBody } from "@/components/ui/panel";
+import { PanelBody } from "@/components/ui/panel";
 import { callAction, NETWORK_ERROR } from "@/lib/call-action";
+import { formatMoney } from "@/lib/format";
+import { rruleText } from "@/lib/rrule-text";
 import type { PresetFormOptions } from "@/server/queries/presets";
 import type { PresetInput } from "@/server/services/presets";
 import { NO_RHYTHM, type Rhythm, rhythmFromRule, rhythmToRule } from "./rhythm";
@@ -54,6 +57,20 @@ const FIELD_ORDER = [
   "fee",
   "rrule",
 ];
+
+/** The form's sections, top to bottom. */
+const SECTIONS = ["basics", "public", "schedule", "prices", "rhythm", "team"] as const;
+type Section = (typeof SECTIONS)[number];
+
+/** The section a field (or error key) lives in. */
+function sectionOf(field: string): Section {
+  if (field === "publicTitle" || field === "publicText") return "public";
+  if (field === "schedule") return "schedule";
+  if (field === "price" || field === "fee") return "prices";
+  if (field === "rrule") return "rhythm";
+  if (field.startsWith("duty.")) return "team";
+  return "basics";
+}
 
 /** The preset as the page loaded it (plain values, so the page can pass them to this client form). */
 export type PresetFormValues = PresetInput;
@@ -104,6 +121,7 @@ function PresetFormFields({
   onDiscard,
 }: PresetFormProps & { onDiscard: () => void }) {
   const t = useTranslations("templates.form");
+  const tTemplates = useTranslations("templates");
   const tErrors = useTranslations("errors");
   const locale = useLocale();
   const router = useRouter();
@@ -128,6 +146,24 @@ function PresetFormFields({
   const [color, setColor] = useState<string | null>(initial.color ?? null);
   const [shortCode, setShortCode] = useState(initial.shortCode ?? "");
   const [errors, setErrors] = useState<Errors>({});
+  /** Editing opens with Grunddaten open and the rest shut (summaries only); a new market opens them all. */
+  const [openSections, setOpenSections] = useState<ReadonlySet<Section>>(
+    () => new Set(editing ? ["basics"] : SECTIONS),
+  );
+  const sectionProps = (section: Section) => ({
+    open: openSections.has(section),
+    onOpenChange: (open: boolean) =>
+      setOpenSections((prev) => {
+        const next = new Set(prev);
+        if (open) next.add(section);
+        else next.delete(section);
+        return next;
+      }),
+  });
+  /** Opens the sections holding these fields (errors), so nothing invalid stays folded away. */
+  function openSectionsOf(fields: string[]) {
+    setOpenSections((prev) => new Set([...prev, ...fields.map(sectionOf)]));
+  }
   const [formError, setFormError] = useState<string | null>(null);
   const [conflict, setConflict] = useState(false);
   /** Prices follow the event type's defaults on a new preset until somebody types one. */
@@ -241,7 +277,9 @@ function PresetFormFields({
       : first === "schedule"
         ? scheduleFocusId()
         : `preset-${first}`;
-    document.getElementById(id)?.focus();
+    openSectionsOf(fields);
+    // The section may have been shut: focus once it is rendered open.
+    requestAnimationFrame(() => document.getElementById(id)?.focus());
   }
 
   /** The first Zeitplan row with an issue, or "Zeile hinzufügen" when a row is missing. */
@@ -258,6 +296,7 @@ function PresetFormFields({
     if ("errors" in built) {
       setErrors(built.errors);
       setConflict(false);
+      openSectionsOf(Object.keys(built.errors));
       focusFirst(Object.keys(built.errors));
       return;
     }
@@ -310,15 +349,50 @@ function PresetFormFields({
     ) : null;
 
   const errorCount = Object.keys(errors).length;
+
   const roleName = (role: { nameDe: string; nameEn: string }) =>
     locale === "en" ? role.nameEn : role.nameDe;
   const typeName = (type: { nameDe: string; nameEn: string }) =>
     locale === "en" ? type.nameEn : type.nameDe;
 
+  // One-line summaries for shut sections.
+  const chosenType = options.types.find((x) => x.id === typeId);
+  const chosenVenue = options.venues.find((x) => x.id === venueId);
+  const days = /^\d{1,2}$/.test(duration.trim()) ? Number(duration) : null;
+  const priceCents = parseMoneyCents(price, MAX_PRICE_CENTS);
+  const feeCents = parseMoneyCents(fee, MAX_PRICE_CENTS);
+  const rule = rhythmToRule(rhythm, initial.rrule);
+  const scheduleCount = fromScheduleDraft(schedule).length;
+  const team = options.roles.flatMap((role) => {
+    const person = options.staff.find((s) => s.id === duties[role.key]);
+    return person ? [`${roleName(role)}: ${person.name}`] : [];
+  });
+  const summaries: Record<Section, string> = {
+    basics: [
+      chosenType ? typeName(chosenType) : null,
+      chosenVenue?.name,
+      days !== null ? tTemplates("duration", { days }) : null,
+      shortCode || derivedCode || null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+    public: publicTitle.trim() || publicText.trim() || t("summary.none"),
+    schedule:
+      scheduleCount > 0 ? t("summary.scheduleRows", { count: scheduleCount }) : t("summary.none"),
+    prices: [
+      priceCents !== null
+        ? tTemplates("perMeter", { price: formatMoney(priceCents, locale) })
+        : price,
+      t("summary.fee", { fee: feeCents !== null ? formatMoney(feeCents, locale) : fee }),
+    ].join(" · "),
+    rhythm: rule ? rruleText(rule, locale) : t("summary.noRule"),
+    team: team.length > 0 ? team.join(" · ") : t("summary.noTeam"),
+  };
+
   return (
     <form
       noValidate
-      className="flex flex-col gap-6"
+      className="flex flex-col gap-3"
       onSubmit={(e) => {
         e.preventDefault();
         submit(false);
@@ -330,9 +404,14 @@ function PresetFormFields({
         </p>
       )}
 
-      <Panel title={t("basics.title")} titleId="preset-basics-title">
-        <PanelBody className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5 sm:col-span-2">
+      <CollapsiblePanel
+        title={t("basics.title")}
+        titleId="preset-basics-title"
+        summary={summaries.basics}
+        {...sectionProps("basics")}
+      >
+        <PanelBody className="grid gap-x-4 gap-y-3 sm:grid-cols-12">
+          <div className="flex flex-col gap-1.5 sm:col-span-7">
             <Label htmlFor="preset-name">{t("basics.name")}</Label>
             <Input
               id="preset-name"
@@ -345,7 +424,7 @@ function PresetFormFields({
             />
             {fieldError("name")}
           </div>
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 sm:col-span-5">
             <Label htmlFor="preset-type">{t("basics.type")}</Label>
             <select
               id="preset-type"
@@ -365,7 +444,7 @@ function PresetFormFields({
             </select>
             {fieldError("type")}
           </div>
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 sm:col-span-7">
             <Label htmlFor="preset-venue">{t("basics.venue")}</Label>
             <select
               id="preset-venue"
@@ -385,7 +464,7 @@ function PresetFormFields({
             </select>
             {fieldError("venue")}
           </div>
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 sm:col-span-2">
             <Label htmlFor="preset-duration">{t("basics.duration")}</Label>
             <Input
               id="preset-duration"
@@ -395,12 +474,12 @@ function PresetFormFields({
               required
               value={duration}
               onChange={(e) => setDuration(e.target.value)}
-              className="tabular max-w-24"
+              className="tabular"
               {...fieldProps("duration")}
             />
             {fieldError("duration")}
           </div>
-          <div className="flex flex-col gap-1.5">
+          <div className="flex flex-col gap-1.5 sm:col-span-3">
             <Label htmlFor="preset-shortCode" optional>
               {t("basics.shortCode")}
             </Label>
@@ -421,7 +500,7 @@ function PresetFormFields({
                   : "preset-shortCode-hint"
               }
               aria-invalid={errors.shortCode ? true : undefined}
-              className="max-w-24 font-semibold tracking-wide"
+              className="font-semibold tracking-wide"
             />
             <p id="preset-shortCode-hint" className="text-faint-foreground text-small">
               {shortCode === ""
@@ -430,14 +509,16 @@ function PresetFormFields({
             </p>
             {fieldError("shortCode")}
           </div>
-          <MarketColorPicker
-            name="preset-color"
-            value={color}
-            onChange={setColor}
-            usage={colorUsage}
-            error={fieldError("color")}
-          />
-          <div className="flex flex-col justify-end gap-1.5">
+          <div className="sm:col-span-5">
+            <MarketColorPicker
+              name="preset-color"
+              value={color}
+              onChange={setColor}
+              usage={colorUsage}
+              error={fieldError("color")}
+            />
+          </div>
+          <div className="flex flex-col justify-end gap-1.5 sm:col-span-7">
             <label
               htmlFor="preset-active"
               className="flex min-h-(--control-h) cursor-pointer items-center gap-2 text-small"
@@ -451,16 +532,21 @@ function PresetFormFields({
                 className="size-4 shrink-0 accent-primary"
               />
               <span className="font-medium">{t("basics.active")}</span>
+              <span id="preset-active-hint" className="text-faint-foreground">
+                {t("basics.activeHint")}
+              </span>
             </label>
-            <p id="preset-active-hint" className="text-faint-foreground text-small">
-              {t("basics.activeHint")}
-            </p>
           </div>
         </PanelBody>
-      </Panel>
+      </CollapsiblePanel>
 
-      <Panel title={t("public.title")} titleId="preset-public-title-heading">
-        <PanelBody className="flex flex-col gap-4">
+      <CollapsiblePanel
+        title={t("public.title")}
+        titleId="preset-public-title-heading"
+        summary={summaries.public}
+        {...sectionProps("public")}
+      >
+        <PanelBody className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="preset-publicTitle" optional>
               {t("public.publicTitle")}
@@ -480,7 +566,7 @@ function PresetFormFields({
             </Label>
             <textarea
               id="preset-publicText"
-              rows={5}
+              rows={3}
               value={publicText}
               onChange={(e) => setPublicText(e.target.value)}
               className={TEXTAREA_CLASS}
@@ -489,9 +575,14 @@ function PresetFormFields({
             {fieldError("publicText")}
           </div>
         </PanelBody>
-      </Panel>
+      </CollapsiblePanel>
 
-      <Panel title={t("schedule.title")} titleId="preset-schedule-title">
+      <CollapsiblePanel
+        title={t("schedule.title")}
+        titleId="preset-schedule-title"
+        summary={summaries.schedule}
+        {...sectionProps("schedule")}
+      >
         <PanelBody className="flex flex-col gap-3">
           <ScheduleEditor
             value={schedule}
@@ -502,11 +593,16 @@ function PresetFormFields({
           />
           {fieldError("schedule")}
         </PanelBody>
-      </Panel>
+      </CollapsiblePanel>
 
-      <Panel title={t("prices.title")} titleId="preset-prices-title">
-        <PanelBody className="grid gap-4 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
+      <CollapsiblePanel
+        title={t("prices.title")}
+        titleId="preset-prices-title"
+        summary={summaries.prices}
+        {...sectionProps("prices")}
+      >
+        <PanelBody className="flex flex-wrap gap-x-4 gap-y-3">
+          <div className="flex w-44 flex-col gap-1.5">
             <Label htmlFor="preset-price">{t("prices.price")}</Label>
             <div className="relative">
               <Input
@@ -527,7 +623,7 @@ function PresetFormFields({
             </div>
             {fieldError("price")}
           </div>
-          <div className="flex flex-col gap-1.5">
+          <div className="flex w-36 flex-col gap-1.5">
             <Label htmlFor="preset-fee">{t("prices.fee")}</Label>
             <div className="relative">
               <Input
@@ -549,12 +645,17 @@ function PresetFormFields({
             {fieldError("fee")}
           </div>
           {!editing && (
-            <p className="text-faint-foreground text-small sm:col-span-2">{t("prices.hint")}</p>
+            <p className="basis-full text-faint-foreground text-small">{t("prices.hint")}</p>
           )}
         </PanelBody>
-      </Panel>
+      </CollapsiblePanel>
 
-      <Panel title={t("rhythm.title")} titleId="preset-rhythm-title">
+      <CollapsiblePanel
+        title={t("rhythm.title")}
+        titleId="preset-rhythm-title"
+        summary={summaries.rhythm}
+        {...sectionProps("rhythm")}
+      >
         <PanelBody>
           <RhythmBuilder
             rhythm={rhythm}
@@ -564,15 +665,20 @@ function PresetFormFields({
             error={errors.rrule ? message(errors.rrule) : undefined}
           />
         </PanelBody>
-      </Panel>
+      </CollapsiblePanel>
 
-      <Panel title={t("team.title")} titleId="preset-team-title">
-        <PanelBody className="flex flex-col gap-4">
+      <CollapsiblePanel
+        title={t("team.title")}
+        titleId="preset-team-title"
+        summary={summaries.team}
+        {...sectionProps("team")}
+      >
+        <PanelBody className="flex flex-col gap-3">
           <p className="text-faint-foreground text-small">{t("team.hint")}</p>
           {options.roles.length === 0 ? (
             <p className="text-muted-foreground text-small">{t("team.noRoles")}</p>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-x-4 gap-y-3 sm:grid-cols-2">
               {options.roles.map((role) => (
                 <div key={role.key} className="flex flex-col gap-1.5">
                   <Label htmlFor={`preset-duty-${role.key}`} optional>
@@ -599,7 +705,7 @@ function PresetFormFields({
             </div>
           )}
         </PanelBody>
-      </Panel>
+      </CollapsiblePanel>
 
       {formError && (
         <p role="alert" className="text-small text-status-critical">
