@@ -701,7 +701,11 @@ export async function archivePreset(
   });
 }
 
-/** Restore a soft-archived market and its own checklist template (Undo of archive). */
+/**
+ * Restore a soft-archived market (Undo toast, Archiv › Märkte und Vorlagen). Brings back only the checklist
+ * templates its archive switched off (same `archivedAt` instant), not those archived on their own before.
+ * A Kürzel another active market took in the meantime blocks the restore (`short_code_taken`).
+ */
 export async function restorePreset(
   actor: Actor,
   id: string,
@@ -710,16 +714,32 @@ export async function restorePreset(
   if (typeof id !== "string" || !isUuid(id)) throw new PresetInputError("not_found");
   return db.transaction(async (tx) => {
     const [row] = await tx
-      .select({ id: eventPreset.id, name: eventPreset.name })
+      .select({
+        id: eventPreset.id,
+        name: eventPreset.name,
+        shortCode: eventPreset.shortCode,
+        active: eventPreset.active,
+        archivedAt: eventPreset.archivedAt,
+      })
       .from(eventPreset)
       .where(and(eq(eventPreset.id, id), isNotNull(eventPreset.archivedAt)))
       .for("update");
-    if (!row) throw new PresetInputError("not_found");
-    await tx.update(eventPreset).set({ archivedAt: null }).where(eq(eventPreset.id, id));
+    if (!row?.archivedAt) throw new PresetInputError("not_found");
+    await checkShortCodeFree(tx, row.shortCode, row.active, id);
+    await tx
+      .update(eventPreset)
+      .set({ archivedAt: null })
+      .where(eq(eventPreset.id, id))
+      .catch(rethrowShortCodeTaken);
     await tx
       .update(checklistTemplate)
       .set({ archivedAt: null })
-      .where(and(eq(checklistTemplate.ownerPresetId, id), isNotNull(checklistTemplate.archivedAt)));
+      .where(
+        and(
+          eq(checklistTemplate.ownerPresetId, id),
+          eq(checklistTemplate.archivedAt, row.archivedAt),
+        ),
+      );
     await audit(tx, actor.id, [
       {
         action: "preset.restore",

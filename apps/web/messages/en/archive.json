@@ -6,7 +6,8 @@
       "label": "Archive section",
       "events": "Past events",
       "documents": "Documents",
-      "permits": "Old permits"
+      "permits": "Old permits",
+      "templates": "Markets and templates"
     },
     "events": {
       "count": "{count, plural, =0 {No past events} one {# past event} other {# past events}}",
@@ -273,6 +274,40 @@
       "seasonOption": "Season {season}",
       "category": "Type",
       "categoryAll": "All"
+    },
+    "templates": {
+      "intro": "Deleted markets and templates stay here and can be restored. A market comes back with its own template; past events were never affected.",
+      "marketsTitle": "Deleted markets ({count})",
+      "marketsCaption": "Deleted markets, most recently deleted first",
+      "marketsEmpty": "No deleted markets.",
+      "templatesTitle": "Deleted templates ({count})",
+      "templatesCaption": "Deleted templates, most recently deleted first",
+      "templatesEmpty": "No deleted templates.",
+      "cols": {
+        "market": "Market",
+        "type": "Type",
+        "venue": "Venue",
+        "template": "Template",
+        "kind": "Template kind",
+        "deleted": "Deleted on",
+        "actions": "Action"
+      },
+      "kind": {
+        "type": "Type template · {type}",
+        "market": "Market template · {market}",
+        "permit": "Permit template",
+        "library": "Process template"
+      },
+      "restore": "Restore",
+      "restoreFor": "Restore “{name}”",
+      "restored": "“{name}” restored",
+      "undo": "Undo",
+      "deletedAgain": "“{name}” deleted again",
+      "errors": {
+        "failed": "Couldn't restore “{name}”.",
+        "short_code_taken": "Another market now has the short code of “{name}”. Give that market a new short code, then try again.",
+        "type_template_exists": "This type already has a type template. Delete or change it first, then “{name}” can be restored."
+      }
     }
   },
   "pager": {
