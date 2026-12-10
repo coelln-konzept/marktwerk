@@ -1,6 +1,11 @@
 "use client";
 
-import { DOCUMENT_ACCEPT, DOCUMENT_MAX_BYTES } from "@marktwerk/core";
+import {
+  DOCUMENT_ACCEPT,
+  DOCUMENT_ACCEPT_OFFICE,
+  DOCUMENT_MAX_BYTES,
+  documentFormatsFor,
+} from "@marktwerk/core";
 import { Camera, CircleAlert, Paperclip, Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslations } from "next-intl";
@@ -158,7 +163,14 @@ export function DocumentUpload({
   const sentKind = kinds ? pickedKind : kind;
   const busy = progress !== null;
 
-  const errorText = (code: string, existing?: string) => documentErrorText(t, code, existing);
+  // Events, permits, Orte, location agreements and tasks also take office files; finance stays strict.
+  const office = documentFormatsFor(Object.keys(link)) === "office";
+  const errorText = (code: string, existing?: string) =>
+    documentErrorText(
+      t,
+      office && code === "unsupported_type" ? "unsupported_type_office" : code,
+      existing,
+    );
 
   async function send(files: File[]) {
     if (files.length === 0 || busy) return;
@@ -241,7 +253,7 @@ export function DocumentUpload({
         id={`${uid}-file`}
         type="file"
         aria-label={pickLabel}
-        accept={DOCUMENT_ACCEPT}
+        accept={office ? DOCUMENT_ACCEPT_OFFICE : DOCUMENT_ACCEPT}
         multiple={!compact}
         className="sr-only"
         tabIndex={-1}
@@ -438,7 +450,7 @@ export function DocumentUpload({
         )}
       </div>
       {progressView}
-      <p className="text-muted-foreground text-small">{t("hint")}</p>
+      <p className="text-muted-foreground text-small">{t(office ? "hintOffice" : "hint")}</p>
       <p aria-live="polite" className="sr-only">
         {busy ? t("saving") : ""}
       </p>

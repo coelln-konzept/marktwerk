@@ -376,6 +376,7 @@
     "saving": "Saving …",
     "photo": "Take photo",
     "hint": "PDF, JPEG, PNG or HEIC up to 15 MB. You can also drop files here.",
+    "hintOffice": "PDF, images (JPEG, PNG, HEIC), Word, Excel, OpenDocument, CSV, TXT, e-mails (EML) or ZIP up to 15 MB. You can also drop files here.",
     "stored": "{count, plural, one {# file} other {# files}} saved.",
     "remove": "Remove: {name}",
     "kinds": {
@@ -393,6 +394,7 @@
       "network": "No connection. Please try again.",
       "too_large": "The file is larger than 15 MB.",
       "unsupported_type": "Only PDF, JPEG, PNG and HEIC (e-invoices as XML) are allowed.",
+      "unsupported_type_office": "This file format is not allowed here. Allowed are PDF, images, Word, Excel, OpenDocument, CSV, TXT, e-mails (EML) and ZIP.",
       "empty_file": "The file is empty.",
       "duplicate": "This file is already attached here.",
       "not_found": "The document no longer exists.",

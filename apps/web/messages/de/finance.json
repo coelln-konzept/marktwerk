@@ -376,6 +376,7 @@
     "saving": "Wird gespeichert …",
     "photo": "Foto aufnehmen",
     "hint": "PDF, JPEG, PNG oder HEIC bis 15 MB. Du kannst Dateien auch hierher ziehen.",
+    "hintOffice": "PDF, Bilder (JPEG, PNG, HEIC), Word, Excel, OpenDocument, CSV, TXT, E-Mails (EML) oder ZIP bis 15 MB. Du kannst Dateien auch hierher ziehen.",
     "stored": "{count, plural, one {# Datei} other {# Dateien}} gespeichert.",
     "remove": "Entfernen: {name}",
     "kinds": {
@@ -393,6 +394,7 @@
       "network": "Keine Verbindung. Bitte noch einmal versuchen.",
       "too_large": "Die Datei ist größer als 15 MB.",
       "unsupported_type": "Nur PDF, JPEG, PNG und HEIC (E-Rechnungen als XML) sind erlaubt.",
+      "unsupported_type_office": "Dieses Dateiformat ist hier nicht erlaubt. Möglich sind PDF, Bilder, Word, Excel, OpenDocument, CSV, TXT, E-Mails (EML) und ZIP.",
       "empty_file": "Die Datei ist leer.",
       "duplicate": "Diese Datei hängt hier schon.",
       "not_found": "Das Dokument gibt es nicht mehr.",

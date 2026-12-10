@@ -2,9 +2,12 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import {
   type Action,
+  allowedDocumentExts,
   can,
   DOCUMENT_MAX_BYTES,
   type DocumentFileType,
+  documentFormatsFor,
+  extensionsForMime,
   type Resource,
   safeFileName,
   sniffDocumentType,
@@ -179,9 +182,11 @@ export type UploadInput = {
 };
 
 /**
- * Stores a file and creates its `document` row. The bytes are checked (size, magic numbers: PDF, JPEG,
- * PNG, HEIC; XML only as `e_invoice_xml`), hashed and written to the storage driver as they are; they
- * never change afterwards. Audited as `document.upload`. Needs the write grant of every linked record.
+ * Stores a file and creates its `document` row. The bytes are checked (size; content by `sniffDocumentType`,
+ * allowed per link by `documentFormatsFor`: PDF, JPEG, PNG, HEIC everywhere, office files on events, permits,
+ * Orte, location agreements and tasks; XML only as `e_invoice_xml`), hashed and written to the storage driver
+ * as they are; they never change afterwards. Audited as `document.upload`. Needs the write grant of every
+ * linked record.
  */
 export async function createDocument(
   actor: Actor,
@@ -191,8 +196,9 @@ export async function createDocument(
   if (!(await mayAccess(actor, link, "write"))) forbidden();
   if (input.bytes.length === 0) throw new DocumentInputError("empty_file");
   if (input.bytes.length > DOCUMENT_MAX_BYTES) throw new DocumentInputError("too_large");
-  const type: DocumentFileType | null = sniffDocumentType(input.bytes);
-  if (!type) throw new DocumentInputError("unsupported_type");
+  const type: DocumentFileType | null = sniffDocumentType(input.bytes, input.fileName);
+  if (!type || !allowedDocumentExts(documentFormatsFor(Object.keys(link))).includes(type.ext))
+    throw new DocumentInputError("unsupported_type");
   const kind = (input.kind ?? "").trim() === "" ? defaultKind(link) : (input.kind as string);
   if (!(DOCUMENT_KINDS as readonly string[]).includes(kind))
     throw new DocumentInputError("invalid_kind");
@@ -309,19 +315,11 @@ export type DocumentUpdate = { fileName?: string; caption?: string | null; kind?
  * name ends in.
  */
 function extensionsOf(row: DocumentRow): string[] {
-  const known = MIME_EXTENSIONS[row.mimeType];
+  const known = extensionsForMime(row.mimeType);
   if (known) return known;
   const current = /\.([a-z0-9]{1,5})$/i.exec(row.fileName)?.[1];
   return current ? [current.toLowerCase()] : [];
 }
-
-const MIME_EXTENSIONS: Record<string, string[]> = {
-  "application/pdf": ["pdf"],
-  "image/jpeg": ["jpg", "jpeg"],
-  "image/png": ["png"],
-  "image/heic": ["heic", "heif"],
-  "application/xml": ["xml"],
-};
 
 /**
  * Renames a document, sets its description or changes its kind (the bytes never change). The file extension
@@ -363,7 +361,8 @@ export async function updateDocument(
     if (input.kind !== undefined && input.kind !== row.kind) {
       if (!(DOCUMENT_KINDS as readonly string[]).includes(input.kind))
         throw new DocumentInputError("invalid_kind");
-      if (row.mimeType.includes("xml") || input.kind === "e_invoice_xml")
+      // `application/xml` only: Word/Excel MIME types contain "openxml" but are no e-invoice.
+      if (row.mimeType === "application/xml" || input.kind === "e_invoice_xml")
         throw new DocumentInputError("invalid_kind");
       next.kind = input.kind as DocumentKind;
     }
