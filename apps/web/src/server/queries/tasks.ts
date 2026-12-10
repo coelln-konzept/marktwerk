@@ -23,6 +23,7 @@ import {
   type NotifyChannel,
   type NotifyTiming,
   OPEN_STATUSES,
+  ownDueTime,
   pastEventCutoff,
   resolveRelativeDue,
   type TaskStatusKey,
@@ -67,6 +68,7 @@ import { db } from "../db";
 import { deadlineScope, notOfPastEvent, visibleTasks } from "../task-scope";
 import { type DocumentRow, listLinkedDocuments } from "./documents";
 import type { CalendarItem, DueItem } from "./due";
+import { dueDefaults, ownDueTimeReader } from "./settings";
 import { type TaskContactInfo, taskContactInfo } from "./task-contact";
 
 const OPEN = [...OPEN_STATUSES];
@@ -99,6 +101,8 @@ export type BoardTask = {
   /** The parent task when this is a subtask (ADR 0021; only in `BoardData.subtasks`), else null. */
   parentId: string | null;
   dueOn: string | null;
+  /** Own due time "HH:mm" (R26a), null = none (the company default time; most tasks). */
+  dueTime: string | null;
   estimateMinutes: number;
   assigneeId: string | null;
   assigneeName: string | null;
@@ -201,7 +205,11 @@ function selectBoardRows(today: string) {
 
 type BoardRow = Awaited<ReturnType<typeof selectBoardRows>>[number];
 
-function toBoardTask(r: BoardRow, today: string): BoardTask {
+function toBoardTask(
+  r: BoardRow,
+  today: string,
+  timeOf: (dueAt: Date | null) => string | null,
+): BoardTask {
   return {
     id: r.id,
     title: r.title,
@@ -216,6 +224,7 @@ function toBoardTask(r: BoardRow, today: string): BoardTask {
     isKey: r.isKey,
     parentId: r.parentId,
     dueOn: r.dueAt ? businessDate(r.dueAt) : null,
+    dueTime: timeOf(r.dueAt),
     estimateMinutes: r.estimateMinutes,
     assigneeId: r.assigneeId,
     assigneeName: r.assigneeName,
@@ -288,7 +297,8 @@ export async function listBoardTasks(
   const truncated = rows.length > BOARD_LIMIT;
   const kept = rows.slice(0, BOARD_LIMIT);
   kept.sort(compareCards);
-  const tasks = kept.map((r) => toBoardTask(r, today));
+  const timeOf = await ownDueTimeReader();
+  const tasks = kept.map((r) => toBoardTask(r, today, timeOf));
 
   const subtasks =
     scope.eventId && tasks.length > 0
@@ -310,7 +320,7 @@ export async function listBoardTasks(
               asc(task.createdAt),
               asc(task.id),
             )
-        ).map((r) => toBoardTask(r, today))
+        ).map((r) => toBoardTask(r, today, timeOf))
       : [];
   return { tasks, subtasks, truncated };
 }
@@ -842,6 +852,10 @@ export type TaskDetail = {
   carryForward: { market: string; linked: boolean } | null;
   isKey: boolean;
   dueOn: string | null;
+  /** Own due time "HH:mm" (R26a, optional and rare), null = none (the company default time). */
+  dueTime: string | null;
+  /** The company default due time "HH:mm" (what "no time" means). */
+  defaultDueTime: string;
   dueOverridden: boolean;
   /** Hand-edited at all (carried so an undo can restore it together with `dueOverridden`). */
   customized: boolean;
@@ -969,7 +983,7 @@ export async function getTaskDetail(
     .leftJoin(dutyRole, eq(dutyRole.id, task.dutyRoleId))
     .where(and(eq(task.id, taskId), visibleTasks(actor)));
   if (!row) return null;
-  const notifySelf = await getNotifySelf(actor);
+  const [notifySelf, defaults] = await Promise.all([getNotifySelf(actor), dueDefaults()]);
   const t = row.t;
 
   const [subtasks, parent, activity, completedBy, documents, contactInfo] = await Promise.all([
@@ -1039,6 +1053,8 @@ export async function getTaskDetail(
         : null,
     isKey: t.isKey,
     dueOn: t.dueAt ? businessDate(t.dueAt) : null,
+    dueTime: ownDueTime(t.dueAt, defaults.defaultDueTime, defaults.timeZone),
+    defaultDueTime: defaults.defaultDueTime,
     dueOverridden: t.dueOverridden,
     customized: t.customized,
     estimateMinutes: t.estimateMinutes,
@@ -1254,6 +1270,7 @@ export async function dueItems(actor: Actor, today: string): Promise<DueItem[]> 
     )
     .orderBy(asc(task.dueAt), asc(task.title))
     .limit(DUE_LIMIT);
+  const timeOf = await ownDueTimeReader();
   return rows.map((r) => {
     const overdueSubtask = r.subtasksOverdue > 0;
     const dueOn = businessDate(
@@ -1264,6 +1281,8 @@ export async function dueItems(actor: Actor, today: string): Promise<DueItem[]> 
       id: r.id,
       title: r.title,
       dueOn,
+      // Only the task's own date has a time; a date taken from an overdue subtask shows none.
+      dueTime: timeOf(r.dueAt),
       urgency: overdueSubtask
         ? ("overdue" as const)
         : isWaitingPastDue({ status: r.status, dueOn }, today)

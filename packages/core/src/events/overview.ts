@@ -27,6 +27,8 @@ export type OverviewTask = {
   status: TaskStatusKey;
   /** Berlin day the task is due, null = no due date. */
   dueOn: string | null;
+  /** Own due time "HH:mm" (R26a, see `hasOwnDueTime`); absent/null = none. Display only. */
+  dueTime?: string | null;
   isKey: boolean;
   snoozedUntil: string | null;
   /** Position in the template (`board_sort`): breaks ties on the same day so Aufbau comes before Abbau. */

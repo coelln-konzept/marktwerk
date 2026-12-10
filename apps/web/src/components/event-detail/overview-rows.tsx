@@ -131,7 +131,12 @@ export function MissingTaskRow({
         </StatusBadge>
       ) : (
         task.dueOn && (
-          <DueBadge dueOn={task.dueOn} today={today} waiting={task.reason === "waiting"} />
+          <DueBadge
+            dueOn={task.dueOn}
+            dueTime={task.dueTime}
+            today={today}
+            waiting={task.reason === "waiting"}
+          />
         )
       )}
       {date && <span className="tabular text-muted-foreground text-small">{date}</span>}
@@ -254,7 +259,12 @@ export function KeyTaskItem({
         </StatusBadge>
       ) : row.dueOn ? (
         <>
-          <DueBadge dueOn={row.dueOn} today={today} waiting={state === "waiting"} />
+          <DueBadge
+            dueOn={row.dueOn}
+            dueTime={row.dueTime}
+            today={today}
+            waiting={state === "waiting"}
+          />
           {date && (
             <span className="tabular hidden whitespace-nowrap text-muted-foreground text-small sm:inline">
               {date}

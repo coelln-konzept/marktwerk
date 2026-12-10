@@ -291,6 +291,8 @@
     "compactWeeks": "{count} Wo.",
     "compactMonths": "{count} Mon.",
     "withDate": "{date} · {relative}",
+    "withTime": "{text} · bis {time}",
+    "until": "bis {time}",
     "none": "Kein Datum"
   },
   "form": {

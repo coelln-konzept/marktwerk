@@ -261,6 +261,7 @@ function DueRow({
         )}
         <DueBadge
           dueOn={item.dueOn}
+          dueTime={item.dueTime}
           today={today}
           waiting={item.urgency === "waiting"}
           // What the week needs reads by day: "Sa 31.10. · In 2 Tagen". A Pflicht always names its due date

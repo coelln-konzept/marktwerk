@@ -1,10 +1,115 @@
 "use client";
 
-import { CircleAlert } from "lucide-react";
+import { CircleAlert, Plus, X } from "lucide-react";
+import { useTranslations } from "next-intl";
 import { useState } from "react";
+import { Button } from "@/components/ui/button";
 import { DateField } from "@/components/ui/date-field";
+import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 import { DUE_MAX, DUE_MIN } from "./drawer-logic";
+
+/**
+ * The optional due time of a task (Fahrplan R26a). Most tasks have none and never need one (product decision
+ * 2026-12-10), so nothing shows but a quiet "+ Uhrzeit" until it is clicked; then a time field opens and saves
+ * when left or on Enter (Escape closes it unsaved; emptied, it removes the time). A task with a time shows
+ * "bis 08:00" (click to change) and an "×" that removes it. The caller saves with an undo toast.
+ */
+export function DueTimeInput({
+  id,
+  value,
+  pending,
+  onCommit,
+  title,
+}: {
+  id?: string;
+  /** Own time "HH:mm", or null = none. */
+  value: string | null;
+  pending: boolean;
+  /** The new time, or null to remove it. Resolves to whether it was saved. */
+  onCommit: (value: string | null) => Promise<boolean>;
+  /** The task, for the labels of the buttons. */
+  title: string;
+}) {
+  const t = useTranslations("tasks.dueTime");
+  const tDue = useTranslations("due");
+  const [open, setOpen] = useState(false);
+
+  function commit(raw: string) {
+    setOpen(false);
+    const next = raw === "" ? null : raw;
+    // An emptied field removes the time (nothing happens when there was none).
+    if (next === value || pending) return;
+    void onCommit(next);
+  }
+
+  if (open) {
+    return (
+      <Input
+        id={id}
+        type="time"
+        // Opened on purpose by "+ Uhrzeit": the focus belongs here.
+        autoFocus
+        defaultValue={value ?? ""}
+        aria-label={t("label")}
+        onBlur={(e) => commit(e.currentTarget.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            commit(e.currentTarget.value);
+          } else if (e.key === "Escape") {
+            e.preventDefault();
+            e.stopPropagation();
+            setOpen(false);
+          }
+        }}
+        className="tabular w-28"
+      />
+    );
+  }
+  if (value === null) {
+    return (
+      <Button
+        id={id}
+        variant="ghost"
+        size="sm"
+        disabled={pending}
+        title={t("addHint")}
+        onClick={() => setOpen(true)}
+        className="text-muted-foreground"
+      >
+        <Plus aria-hidden />
+        {t("add")}
+      </Button>
+    );
+  }
+  return (
+    <span className="inline-flex items-center">
+      <Button
+        id={id}
+        variant="ghost"
+        size="sm"
+        disabled={pending}
+        title={t("edit")}
+        onClick={() => setOpen(true)}
+        className="tabular"
+      >
+        {tDue("until", { time: value })}
+      </Button>
+      <Button
+        variant="ghost"
+        size="icon-sm"
+        disabled={pending}
+        aria-label={t("remove", { title })}
+        title={t("remove", { title })}
+        onClick={() => void onCommit(null)}
+        className="text-muted-foreground"
+      >
+        <X aria-hidden />
+      </Button>
+    </span>
+  );
+}
 
 type DueDateInputProps = {
   id?: string;

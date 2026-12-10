@@ -23,6 +23,7 @@ import { type EventRow, listEvents } from "./events";
 import * as finance from "./finance";
 import * as hours from "./hours";
 import * as permits from "./permits";
+import { ownDueTimeReader } from "./settings";
 import type { ChecklistProgress } from "./tasks";
 import * as tasks from "./tasks";
 
@@ -68,6 +69,8 @@ export type OtherTask = {
   title: string;
   /** `YYYY-MM-DD`; null = no due date. */
   dueOn: string | null;
+  /** Own due time "HH:mm" (R26a), null = none. */
+  dueTime: string | null;
   isKey: boolean;
   assigneeName: string | null;
   /** Status "Wartet": what the task waits for. */
@@ -280,10 +283,12 @@ export async function listOtherTasks(
     )
     .orderBy(sql`${task.dueAt} asc nulls last`, sql`${task.createdAt} desc`, asc(task.title))
     .limit(OTHER_TASKS_MAX);
+  const timeOf = await ownDueTimeReader();
   return rows.map((r) => ({
     id: r.id,
     title: r.title,
     dueOn: r.dueAt ? businessDate(r.dueAt) : null,
+    dueTime: timeOf(r.dueAt),
     isKey: hide.keyTasks ? false : r.isKey,
     assigneeName: r.assigneeName,
     waiting: r.status === "waiting_external" ? { reason: r.waitingReason?.trim() || null } : null,

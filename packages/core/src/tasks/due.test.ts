@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { businessDate } from "../dates/business-date";
 import { holidaysBetween } from "../dates/holidays";
 import {
   catchUpDue,
@@ -6,11 +7,14 @@ import {
   dueDateFor,
   dueDateForNrw,
   dueInstantFor,
+  hasOwnDueTime,
   holidayWindow,
   isBusinessDay,
   isCaughtUpDue,
+  ownDueTime,
   taskDueInstant,
   wallClockTime,
+  withDueTime,
 } from "./due";
 
 const nrw = (from: string, to: string) => holidaysBetween(from, to);
@@ -223,5 +227,65 @@ describe("catchUpDue (UX-D17: passed due dates become due today)", () => {
     expect(isCaughtUpDue(at("2026-12-02T09:00:00Z"), "2026-12-02", item)).toBe(false);
     expect(isCaughtUpDue(item, "2026-11-15", item)).toBe(false);
     expect(isCaughtUpDue(null, "2026-12-02", item)).toBe(false);
+  });
+});
+
+describe("own due time (R26a)", () => {
+  it("hasOwnDueTime is false for the company default and true otherwise", () => {
+    const nine = dueInstantFor("2026-12-01", null, "09:00");
+    const eight = dueInstantFor("2026-12-01", "08:00", "09:00");
+    expect(hasOwnDueTime(nine, "09:00")).toBe(false);
+    expect(hasOwnDueTime(nine, "09:00:00")).toBe(false);
+    expect(hasOwnDueTime(eight, "09:00")).toBe(true);
+    // Another company default: 09:00 is then a time of its own, 08:00 is not.
+    expect(hasOwnDueTime(nine, "08:00")).toBe(true);
+    expect(hasOwnDueTime(eight, "08:00:00")).toBe(false);
+    // An unusable default counts as 09:00.
+    expect(hasOwnDueTime(nine, "")).toBe(false);
+  });
+
+  it("reads the Berlin wall clock in summer, winter and on the DST days", () => {
+    for (const day of ["2026-03-28", "2026-03-29", "2026-07-01", "2026-10-25", "2026-12-01"]) {
+      expect(ownDueTime(dueInstantFor(day, "08:00", "09:00"), "09:00")).toBe("08:00");
+      expect(ownDueTime(dueInstantFor(day, null, "09:00"), "09:00")).toBeNull();
+    }
+    // 07:00 UTC is 09:00 in summer (the default) but 08:00 in winter.
+    expect(ownDueTime(new Date("2026-07-01T07:00:00.000Z"), "09:00")).toBeNull();
+    expect(ownDueTime(new Date("2026-12-01T07:00:00.000Z"), "09:00")).toBe("08:00");
+    expect(ownDueTime(null, "09:00")).toBeNull();
+  });
+
+  it("withDueTime changes the time and keeps the Berlin day", () => {
+    const due = dueInstantFor("2026-12-01", null, "09:00");
+    expect(withDueTime(due, "08:00", "09:00").toISOString()).toBe("2026-12-01T07:00:00.000Z");
+    expect(withDueTime(due, "23:30", "09:00").toISOString()).toBe("2026-12-01T22:30:00.000Z");
+    expect(withDueTime(due, "00:15", "09:00").toISOString()).toBe("2026-11-30T23:15:00.000Z");
+    // null = back to the company default.
+    const early = dueInstantFor("2026-12-01", "07:00", "09:00");
+    expect(withDueTime(early, null, "09:00").toISOString()).toBe(due.toISOString());
+    // A due instant just after midnight Berlin (still the day before in UTC) keeps its Berlin day.
+    expect(withDueTime(new Date("2026-11-30T23:30:00.000Z"), "08:00", "09:00").toISOString()).toBe(
+      "2026-12-01T07:00:00.000Z",
+    );
+    expect(() => withDueTime(due, "25:00", "09:00")).toThrow();
+  });
+
+  it("withDueTime keeps the local time on the days the clocks change", () => {
+    const spring = dueInstantFor("2026-03-29", null, "09:00");
+    expect(withDueTime(spring, "08:00", "09:00").toISOString()).toBe("2026-03-29T06:00:00.000Z");
+    expect(withDueTime(spring, "01:30", "09:00").toISOString()).toBe("2026-03-29T00:30:00.000Z");
+    const autumn = dueInstantFor("2026-10-25", null, "09:00");
+    expect(withDueTime(autumn, "08:00", "09:00").toISOString()).toBe("2026-10-25T07:00:00.000Z");
+    expect(withDueTime(autumn, "04:00", "09:00").toISOString()).toBe("2026-10-25T03:00:00.000Z");
+    // The skipped hour (02:30 does not exist on 29 March) still lands on that day.
+    const gap = withDueTime(spring, "02:30", "09:00");
+    expect(businessDate(gap)).toBe("2026-03-29");
+  });
+
+  it("an own time survives a date move across a DST change (wall clock read, put on the new day)", () => {
+    const before = dueInstantFor("2026-03-27", "08:00", "09:00"); // winter time
+    const moved = dueInstantFor("2026-04-03", wallClockTime(before), "09:00"); // summer time
+    expect(ownDueTime(moved, "09:00")).toBe("08:00");
+    expect(moved.toISOString()).toBe("2026-04-03T06:00:00.000Z");
   });
 });

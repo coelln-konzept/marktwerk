@@ -83,9 +83,10 @@ repo visibility); timeline workshop & real data collection with Jerome (`75`, `8
 
 ### R26a · Due time visible and editable on tasks
 - **In short:** Tasks only have a due day today. Some tasks need a time too, e.g. "set up the no-parking signs by 08:00". This step lets you set and see that time ("bis 08:00") on a task, and the time stays when the market date moves.
-- status: todo · who: agent · kind: build
+- status: done · who: agent · kind: build
 - check: core tests (`hasOwnDueTime`, DST); `"bis 08:00"` appears on seeded timed tasks (`packages/synthetic/src/dictionaries/checklist-items.ts:142–301`) in Übersicht, event Überblick ("Was fehlt", `components/event-detail/overview-panels.tsx`) and Checkliste; drawer time field saves with undo; moving the date keeps the time
 - detail: sole kept gap from R26 (`ui/due-badge.tsx` and `task/due-input.tsx` currently have no time).
+- note: PR #176. No migration (`task.due_at` holds the time; "no time" = company default 09:00, core `hasOwnDueTime`). Optional and hidden behind "+ Uhrzeit" (decision 2026-12-10); lists show "bis 08:00" only for timed tasks; a time does not pin the date.
 
 ### UX2 · Lightweight pre-pilot manual UX smoke pass
 - **In short:** Before real users start, we click through every main screen once on a computer and on a phone, as an office person would, and fix anything that blocks normal work.

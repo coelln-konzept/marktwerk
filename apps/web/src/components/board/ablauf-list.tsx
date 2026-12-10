@@ -360,6 +360,7 @@ function AblaufRow({
 }) {
   const tTasks = useTranslations("tasks");
   const tNest = useTranslations("board.nest");
+  const tDue = useTranslations("due");
   const locale = useLocale();
   const { actions, canWrite, nestable, today } = useBoard();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -372,8 +373,17 @@ function AblaufRow({
   const showDue =
     finished || dueKind === "overdue" || dueKind === "today" || dueKind === "waiting_since";
   const due = showDue ? (
-    <DueLine dueOn={task.dueOn} today={today} status={task.status} completedOn={task.completedOn} />
+    <DueLine
+      dueOn={task.dueOn}
+      dueTime={task.dueTime}
+      today={today}
+      status={task.status}
+      completedOn={task.completedOn}
+    />
   ) : null;
+  // A later task with its own due time (R26a, rare) says "bis 08:00" quietly where the due-ness would stand.
+  const timeNote =
+    !showDue && task.dueOn && task.dueTime ? tDue("until", { time: task.dueTime }) : null;
 
   function onKeyDown(event: React.KeyboardEvent<HTMLLIElement>) {
     if (event.target !== event.currentTarget) return;
@@ -504,6 +514,7 @@ function AblaufRow({
           {!showDue && task.dueOn && (
             <span className="tabular text-muted-foreground text-tiny sm:hidden">
               {formatDateShort(task.dueOn, locale)}
+              {timeNote && ` · ${timeNote}`}
             </span>
           )}
         </span>
@@ -513,7 +524,14 @@ function AblaufRow({
       <span className="hidden truncate text-muted-foreground text-small sm:block">
         {parent ? "" : tTasks(`categories.${task.category}` as never)}
       </span>
-      <span className="hidden sm:block">{due}</span>
+      <span className="hidden sm:block">
+        {due ??
+          (timeNote && (
+            <span className="tabular whitespace-nowrap text-muted-foreground text-small">
+              {timeNote}
+            </span>
+          ))}
+      </span>
       <span className="tabular hidden text-right text-muted-foreground text-small sm:block">
         {task.dueOn ? formatDateShort(task.dueOn, locale) : ""}
       </span>

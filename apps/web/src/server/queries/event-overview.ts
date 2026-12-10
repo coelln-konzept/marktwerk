@@ -25,6 +25,7 @@ import type { Actor } from "../actor";
 import { db } from "../db";
 import { visibleTasks } from "../task-scope";
 import { permitHorizonDays, permitsForEvents } from "./permits";
+import { ownDueTimeReader } from "./settings";
 
 export type EventOverview = {
   countdown: EventCountdown;
@@ -70,7 +71,7 @@ export async function getEventOverview(
   },
   today: string,
 ): Promise<EventOverview> {
-  const [taskRows, permitMap, horizonDays] = await Promise.all([
+  const [taskRows, permitMap, horizonDays, timeOf] = await Promise.all([
     can(actor.role, "task", "read")
       ? db
           .select({
@@ -96,6 +97,7 @@ export async function getEventOverview(
       : null,
     can(actor.role, "permit", "read") ? permitsForEvents([event], today) : null,
     permitHorizonDays(),
+    ownDueTimeReader(),
   ]);
   const permitRows = permitMap ? (permitMap.get(event.id) ?? []) : null;
 
@@ -105,6 +107,7 @@ export async function getEventOverview(
       title: r.title,
       status: r.status,
       dueOn: r.dueAt ? businessDate(r.dueAt) : null,
+      dueTime: timeOf(r.dueAt),
       isKey: r.isKey,
       snoozedUntil: r.snoozedUntil,
       boardSort: r.boardSort,
