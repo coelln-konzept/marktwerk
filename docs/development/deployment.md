@@ -117,6 +117,11 @@ is loaded by the manual workflow `.github/workflows/seed-dev.yml`.
 
 1. Repository secret **`DATABASE_MIGRATION_URL`**: the Supabase *session* pooler URL (port 5432) of the role that owns
    schema `app`. The seed script prefers it over `DATABASE_URL`.
+   Repository **variable** **`DB_SCRIPT_ALLOWED_HOSTS`**: the same database as `user@host`, i.e. the part between
+   `://user:password@` and the port without the password, e.g. `postgres.<project-ref>@aws-0-eu-central-1.pooler.supabase.com`
+   (`gh variable set DB_SCRIPT_ALLOWED_HOSTS --body '<user>@<host>'`). Wipe and seed refuse every remote database not
+   on that list before connecting (safety lock, Fahrplan AU33, see `setup.md`), and the workflow stops at its first
+   step without it. Because secret and variable must agree, a secret later pointed at another database is refused.
 2. Optional secrets `SEED_OWNER_EMAIL`, `SEED_OWNER_PASSWORD` and `SEED_STAFF_PASSWORD` (manager/staff logins of the
    synthetic team). The development password in this repo is public, so the seed uses it **only for a local
    database**; against Supabase it creates no new login without the matching secret (existing users are never
@@ -136,7 +141,8 @@ is loaded by the manual workflow `.github/workflows/seed-dev.yml`.
    Vercel build*), so deploy `main` first when the schema changed.
 
 Locally the same thing is `pnpm db:seed` (reads the root `.env` if there is one; in CI the variables come from the
-environment); `pnpm db:wipe -- --yes` empties the app data first (logins kept).
+environment); `pnpm db:wipe -- --yes` empties the app data first (logins kept). Against a remote database both need
+`DB_SCRIPT_ALLOWED_HOSTS` naming it, and neither ever runs with `APP_ENV=production`.
 
 ## Branch environments on Neon (manual for now)
 A branch under test gets its own deployment and database next to `main` ([ADR 0023](../architecture/adr/0023-test-environments.md)).
@@ -187,7 +193,8 @@ branch migration.
 ### up `<env>` (from a worktree of the branch)
 1. `neonctl branches create --project-id <id> --name seed/<env> --parent main`
 2. Build the two URLs for `marktwerk_app` from `neonctl connection-string seed/<env> --role-name neon_admin`
-   (swap user and password; pooled host = endpoint id + `-pooler`) into `.env.neon-seed-<env>`.
+   (swap user and password; pooled host = endpoint id + `-pooler`) into `.env.neon-seed-<env>`. Add
+   `DB_SCRIPT_ALLOWED_HOSTS='marktwerk_app@<direct host>'` there too, or the seed refuses the remote database.
 3. Migrate and seed with the branch's code (the exported variables win over the root `.env`):
    ```bash
    set -a; . ./.env.neon-seed-<env>; set +a

@@ -40,6 +40,7 @@ export * from "./finance/money";
 export * from "./mail/fence";
 export * from "./modules/hidden";
 export * from "./notifications/digest";
+export * from "./ops/db-script-guard";
 export * from "./permits/coverage";
 export * from "./permits/date-list";
 export * from "./permits/status";
