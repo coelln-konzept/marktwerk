@@ -10,7 +10,7 @@ consequences. Statuses: *proposed*, *accepted*, *superseded by NNNN*, *open* (a 
 | [0003](0003-auth-better-auth.md) | Better Auth with fixed permission roles + duty roles | accepted |
 | [0004](0004-no-cache-components-cookie-locale.md) | Cache Components off; locale from user profile, not URL | accepted |
 | [0005](0005-jobs-pg-boss.md) | Background jobs with pg-boss in a separate worker | accepted |
-| [0006](0006-hosting.md) | Production hosting: Scalingo (EU-owned managed PaaS) as candidate | deferred (see 0017) |
+| [0006](0006-hosting.md) | Production hosting: Scalingo (EU-owned managed PaaS) as candidate | superseded by 0027 |
 | [0007](0007-tooling-versions.md) | Tooling: TypeScript 6, pnpm 10, Biome | accepted |
 | [0008](0008-m365-graph.md) | Microsoft 365 via Graph application permissions | proposed |
 | [0009](0009-field-cash-handling.md) | Cash handling on market day (KassenSichV) | open |
@@ -31,3 +31,4 @@ consequences. Statuses: *proposed*, *accepted*, *superseded by NNNN*, *open* (a 
 | [0024](0024-recurring-work-three-levels.md) | Recurring work on three levels (per date, per season from the Ort, per year as Pflichten); no Saison record | partially superseded by 0026 (permits & toilets) |
 | [0025](0025-template-chain-and-carry-forward.md) | Template chain Grundvorlage → Typvorlage → Markt; opt-in carry-forward from a date to the market's later dates | accepted |
 | [0026](0026-market-owned-permits-and-season-bundles.md) | Market-owned permits, season bundles (Toiletten), date-change flags, no auto-tasks or auto-confirm | accepted |
+| [0027](0027-pilot-hosting-vercel-neon-scaleway.md) | Pilot hosting: Vercel Pro (fra1) + Neon (Frankfurt) + Scaleway bucket; one live environment from `main` | accepted |
