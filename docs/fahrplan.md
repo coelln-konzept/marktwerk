@@ -129,7 +129,7 @@ with a tested restore, and baseline security/GDPR.
 ### 66 · Security pass: headers, login rate limit, session length
 - **In short:** A security check-up: the browser gets the standard protective settings, repeated wrong passwords get slowed down, and we confirm how long someone stays signed in.
 - status: doing · who: agent · kind: fix
-- note: PR #179 adds the headers (next.config.ts `headers()`), the login throttle in Postgres (`app.rate_limit`, migration 0036, 10 sign-ins per IP then a minute's wait) and tests; session length left at 30 days sliding pending Arda's decision (options in the PR). Left: Arda's session answer, then `curl -I` on the deployed production app (step 51).
+- note: PR #179 adds the headers (next.config.ts `headers()`), the login throttle in Postgres (`app.rate_limit`, migration 0036, 10 sign-ins per IP then a minute's wait) and tests; session length stays 30 days sliding (decided 2026-12-11). Left: `curl -I` on the deployed production app (step 51).
 - check: `curl -I` on the deployed app shows `frame-ancestors`/`X-Frame-Options`, `nosniff`, `Referrer-Policy`, and HSTS; 20 wrong passwords in a row from one IP are throttled (holds on serverless); session length confirmed; e2e green
 - detail: `next.config.ts` currently has no `headers()`; `server/auth.ts` has no `rateLimit` block (default is per-instance in-memory); session `expiresIn` is 30 days, `updateAge` 1 day.
 
