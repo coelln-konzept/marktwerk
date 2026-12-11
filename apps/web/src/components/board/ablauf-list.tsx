@@ -50,9 +50,10 @@ const BEFORE_RANGE: Partial<Record<AblaufPhase, [number, number | null]>> = {
  *
  * Subtasks (ADR 0021, D2-12) sit right under their parent, indented, whatever their own date; the parent shows
  * "3/5" and flags an overdue subtask, and the phase counts count parents only. Drag a row onto another row to
- * nest it there, drag a subtask anywhere else in the list to lift it out. Without a pointer the row's "⋯" menu
- * (CardMenu) does both: "Unteraufgabe von …" opens the parent picker (ParentDialog, via `askParent`) and
- * "Aus Hauptaufgabe lösen" lifts a subtask out, through the same `actions.setParent` and undo toast as the drop.
+ * nest it there, drag a subtask anywhere else in the list to lift it out (`actions.setParent`, undo toast).
+ * Nesting is **drag-only by decision** (product owner 2026-12-11): a deliberate exception to "every drag has a
+ * menu/keyboard alternative", because nesting is rare; the row's "⋯" menu has no nesting items (decided
+ * 2026-12-09). New subtasks are added in the task drawer.
  */
 export function AblaufList({
   tasks,

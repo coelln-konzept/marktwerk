@@ -6,9 +6,9 @@ import { useCallback } from "react";
 import type { BoardTask } from "@/server/queries/tasks";
 
 /*
- * Nesting a task under another one on the board (ADR 0021, UT2-14): the client side of `setTaskParent`. The
- * board checks the same pure rule (`nestingProblem`) before it calls the server, so a refused drop or menu
- * pick says why at once and changes nothing; the server checks again and has the last word.
+ * Nesting a task under another one on the board (ADR 0021, UT2-14; drag-only, decided 2026-12-11): the client side
+ * of `setTaskParent`. The board checks the same pure rule (`nestingProblem`) before it calls the server, so a
+ * refused drop says why at once and changes nothing; the server checks again and has the last word.
  */
 
 type NestTask = Pick<BoardTask, "id" | "eventId" | "parentId" | "status">;
@@ -31,28 +31,6 @@ export function nestProblemOf(
       status: parent.status,
     },
   });
-}
-
-type CandidateTask = NestTask & Pick<BoardTask, "title" | "dueOn">;
-
-/**
- * The tasks "Unteraufgabe von …" (row menu → ParentDialog) offers for `task`: the board's top-level tasks the rules
- * accept, without its current parent, soonest due first (undated last), then by title. Empty when `task` has
- * subtasks of its own (one level only).
- */
-export function parentCandidates<T extends CandidateTask>(
-  task: CandidateTask,
-  tasks: readonly T[],
-  hasSubtasks: boolean,
-): T[] {
-  if (hasSubtasks) return [];
-  return tasks
-    .filter((p) => p.id !== task.parentId && nestProblemOf(task, p, false) === null)
-    .sort(
-      (a, b) =>
-        (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") ||
-        a.title.localeCompare(b.title, "de"),
-    );
 }
 
 const PROBLEMS = [

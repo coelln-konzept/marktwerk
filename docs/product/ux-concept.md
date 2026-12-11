@@ -34,7 +34,8 @@ win**; the prototype is historical reference only.
 6. **Status is colour + icon + text.** Never colour alone. One vocabulary across all modules.
 7. **Warn while typing, not after saving.** Minijob limits, §17 deadlines, double-booked locations show inline.
 8. **Every drag has a click path.** Should a drag come back (the Kanban and its drag-and-drop were retired on
-   2026-12-08), it always also works via menu and keyboard (WCAG 2.2 · 2.5.7).
+   2026-12-08), it always also works via menu and keyboard (WCAG 2.2 · 2.5.7). One deliberate exception: nesting a
+   task in the Checkliste is drag-only (decided 2026-12-11, see §6).
 9. **German-first layout.** Labels are ~30% longer (short labels up to 2×). No fixed-width buttons or tabs;
    hyphenation on; test every screen in German first.
 
@@ -292,7 +293,7 @@ with `template:write` (owner, manager) see any of it, field users and staff neve
 ### Checkliste (an event's tasks)
 > The global Board (`/board`) with its Bereitschaft, Matrix, Spalten and people-rail views was **retired** on
 > 2026-12-08: the route redirects to the Übersicht and `@dnd-kit` is gone. The event's **Checkliste** stays, with
-> keyboard navigation and subtasks through the "⋯" menu.
+> keyboard navigation, the row's "⋯" menu, and subtasks nested by drag (see below).
 
 **Checkliste** (the event's Checkliste tab, component `AblaufList`; decisions 2026-10-26, 2026-11-03 and
 2026-12-08): every task of the event in one list, one line per task with aligned columns (tick · title with status
@@ -308,12 +309,10 @@ off or unticks, A opens the row's "⋯" menu. On phones category and date move u
 
 **Row "⋯" menu** (`CardMenu`, the same choices as the drawer where they overlap): Öffnen · Zuweisen an … (with Team) ·
 **Wartet …** (asks for the reason; "Wartet nicht mehr" while waiting; no other status, as in the drawer) ·
-Zurückstellen › · **Unteraufgabe von …** (opens the parent picker: the open top-level tasks of the event, searchable
-when there are more than 8; the ones the nesting rules refuse are left out) · **Aus Hauptaufgabe lösen** (subtasks
-only) · Erledigt / Wieder öffnen · Löschen. **Subtasks by drag** (ADR 0021): drop a row on another row to nest it,
-drag a subtask onto the "Aus „…“ lösen" bar or a phase header to lift it out; the menu items are the non-drag path
-for both (WCAG 2.5.7), through the same `setParent` action, with the undo toast ("„…“ ist jetzt Unteraufgabe von
-„…“" / "„…“ aus „…“ gelöst" · Rückgängig).
+Zurückstellen › · Erledigt / Wieder öffnen · Löschen; no nesting items (decided 2026-12-09). **Subtasks by drag**
+(ADR 0021): drop a row on another row to nest it, drag a subtask onto the "Aus „…“ lösen" bar or a phase header to
+lift it out, with the undo toast ("„…“ ist jetzt Unteraufgabe von „…“" / "„…“ aus „…“ gelöst" · Rückgängig). New
+subtasks are added in the task drawer.
 
 **Toolbar (2026-12-10, kept simple on purpose):** one line with the search ("Aufgaben durchsuchen …"), the sort toggle
 **Ablauf-Phase | Fälligkeit**, "+ Aufgabe" and "…" (Aufgaben importieren). **No status and no category filters**: a
@@ -524,8 +523,9 @@ Esc close Vorschau/drawer · `C` create ("+ Neu"; in a Checkliste: new task) · 
 Checkliste · Im Kalender). Ctrl/⌘+click (new browser tab) is never overridden.
 
 **Drag and drop only to nest** since the Kanban was retired (2026-12-08): the one drag left is nesting a task in
-the Checkliste, and the row's "⋯" menu (Wartet, Unteraufgabe von …, Aus Hauptaufgabe lösen, …) and keyboard
-shortcuts cover everything without a pointer.
+the Checkliste; the row's "⋯" menu (Wartet, Zurückstellen, Erledigt, …) and keyboard shortcuts cover everything
+else without a pointer. **Nesting is drag-only by decision** (product owner 2026-12-11): a deliberate exception to
+principle 8 ("every drag has a menu/keyboard alternative"), because nesting is rare.
 
 ## 7. Status vocabulary (fixed, everywhere)
 

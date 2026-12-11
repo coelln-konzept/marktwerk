@@ -195,16 +195,6 @@
       }
     },
     "nest": {
-      "menuNest": "Unteraufgabe von …",
-      "menuUnnest": "Aus Hauptaufgabe lösen",
-      "dialogTitle": "Unteraufgabe von …",
-      "dialogDescription": "Unter welche Aufgabe soll „{title}“?",
-      "search": "Aufgabe suchen",
-      "searchPlaceholder": "Titel eingeben …",
-      "candidates": "Aufgaben dieser Veranstaltung",
-      "noMatch": "Keine Aufgabe passt zur Suche.",
-      "noCandidates": "In dieser Veranstaltung gibt es keine offene Aufgabe, unter die „{title}“ passt.",
-      "cancel": "Abbrechen",
       "dropInto": "Als Unteraufgabe von „{parent}“",
       "dropOut": "Aus „{parent}“ lösen",
       "refused": "„{title}“ kann hier keine Unteraufgabe werden: {reason}.",

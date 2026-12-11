@@ -20,14 +20,12 @@ export type BoardContextValue = {
   askReason: (task: BoardTask, status: TaskStatusKey) => void;
   /** "Zurückstellen › Datum wählen …" opens a small date dialog. */
   askSnoozeDate: (task: BoardTask) => void;
-  /** Subtasks show under their parent and can be nested via the row menu (ADR 0021). */
+  /** Subtasks show under their parent and can be nested by drag only (ADR 0021, decided 2026-12-11). */
   nestable: boolean;
   /** The subtasks of a task shown on this checklist, in their order. */
   subtasksOf: (parentId: string) => BoardTask[];
   /** Any task of this checklist by id (top-level or subtask). */
   taskById: (id: string) => BoardTask | undefined;
-  /** "Unteraufgabe von …" opens a dialog to pick the parent. */
-  askParent: (task: BoardTask) => void;
 };
 
 const BoardContext = createContext<BoardContextValue | null>(null);

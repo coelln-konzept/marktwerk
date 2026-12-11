@@ -208,6 +208,7 @@
 | 2026-12-11 (product owner) | How long a sign-in lasts (step 66) | **30 days, renewed while in use** (Better Auth `expiresIn` 30 d, `updateAge` 1 d), unchanged: field staff on phones don't get locked out; deactivating a login ends its sessions at once |
 | 2026-12-11 (product owner) | Go-live host and file storage (step 44) | **Vercel Pro (Frankfurt) + Neon (Frankfurt) + Scaleway Object Storage (Paris)**, about €26–48/month. US providers are fine when data stays in the EU under the standard contract clauses; EU-owned is no longer a must ([ADR 0027](architecture/adr/0027-pilot-hosting-vercel-neon-scaleway.md), supersedes 0006; comparison in [research 15](research/15-go-live-options.md)) |
 | 2026-12-11 (product owner) | Live environments in Phase 1 | **One:** production deploys from `main` on every merge; no staging, and the experimental track gets no live deployment for now, to keep costs down (ADR 0027) |
+| 2026-12-11 (product owner) | Non-drag way to make a sub-task | **Drag only, deliberate exception** to the "every drag has a menu/keyboard alternative" rule: nesting is rare, the row menu stays as decided 2026-12-09 |
 
 ## Open: product owner
 1. **Backup copy target (post-pilot, Fahrplan `69`):** what is the company's own server (NAS model, reachable from the internet/VPN?), for the

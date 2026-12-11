@@ -69,67 +69,29 @@ test("Event Checkliste: every task by phase, one line each; ticked rows stay cro
   await expect(page).toHaveURL(/aufgabe=/);
 });
 
-test('Checkliste row menu: "Unteraufgabe von …" nests without dragging, "Aus Hauptaufgabe lösen" lifts out, both undoable (SIM5)', async ({
+test("Checkliste row menu: the drawer's status choices (Wartet, Erledigt), no status submenu, no nesting items (SIM5)", async ({
   page,
 }) => {
   await page.goto("/veranstaltungen");
   const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
-  // Two throwaway tasks of the same event (no date, so they sit together under "Ohne Datum").
-  const stamp = Date.now();
-  const parent = `E2E Haupt ${stamp}`;
-  const child = `E2E Unter ${stamp}`;
-  for (const title of [parent, child]) {
-    await page.goto(`${href}/board`);
-    await page.waitForLoadState("networkidle");
-    await page.getByRole("button", { name: /^Aufgabe(\s*C)?$/ }).click();
-    const create = page.getByRole("dialog", { name: "Neue Aufgabe" });
-    await create.getByLabel("Titel").fill(title);
-    await create.getByRole("button", { name: "Aufgabe anlegen" }).click();
-    await expect(page).toHaveURL(/[?&]aufgabe=/);
-  }
   await page.goto(`${href}/board`);
   await page.waitForLoadState("networkidle");
-  const toasts = page.getByRole("region", { name: "Hinweise" });
-  const row = (title: string) =>
-    page
-      .locator("li[data-row]")
-      .filter({ has: page.getByRole("link", { name: title, exact: true }) });
-  const openMenu = async (title: string) => {
-    await row(title)
-      .getByRole("button", { name: `Aktionen für „${title}“` })
-      .click();
-    return page.getByRole("menu");
-  };
-
-  // The row menu has the drawer's status choices (Wartet, Erledigt), no status submenu.
-  let menu = await openMenu(child);
-  await expect(menu.getByRole("menuitem", { name: "Wartet …" })).toBeVisible();
+  // An open row (its tick not pressed): read its menu, change nothing.
+  const row = page
+    .locator("li[data-row]")
+    .filter({ has: page.locator('button[aria-pressed="false"]') })
+    .first();
+  await row.getByRole("button", { name: /^Aktionen für / }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: /^Wartet( …| nicht mehr)$/ })).toBeVisible();
+  // "Erledigt" may carry the key hint "E" in its name.
+  await expect(menu.getByRole("menuitem", { name: /^Erledigt/ })).toBeVisible();
   await expect(menu.getByRole("menuitem", { name: /^Status/ })).toHaveCount(0);
-  await expect(menu.getByRole("menuitem", { name: "Aus Hauptaufgabe lösen" })).toHaveCount(0);
-
-  // Unteraufgabe von … → pick the parent: nested, with the undo toast.
-  await menu.getByRole("menuitem", { name: "Unteraufgabe von …" }).click();
-  const picker = page.getByRole("dialog", { name: "Unteraufgabe von …" });
-  await picker.getByRole("button", { name: parent, exact: true }).click();
-  await expect(toasts.getByText(`„${child}“ ist jetzt Unteraufgabe von „${parent}“`)).toBeVisible();
-  await expect(row(child)).toHaveAttribute("data-subtask-of", /.+/);
-
-  // Aus Hauptaufgabe lösen: on top again; Rückgängig nests it back.
-  menu = await openMenu(child);
-  await menu.getByRole("menuitem", { name: "Aus Hauptaufgabe lösen" }).click();
-  const lifted = toasts.locator("div.pointer-events-auto", {
-    hasText: `„${child}“ aus „${parent}“ gelöst`,
-  });
-  await expect(lifted).toBeVisible();
-  await expect(row(child)).not.toHaveAttribute("data-subtask-of", /.+/);
-  await lifted.getByRole("button", { name: "Rückgängig" }).click();
-  await expect(row(child)).toHaveAttribute("data-subtask-of", /.+/);
-
-  // Clean up: deleting the parent deletes its open subtask with it.
-  await row(parent).getByRole("link", { name: parent, exact: true }).click();
-  const drawer = page.getByRole("dialog", { name: parent });
-  await drawer.getByRole("button", { name: `„${parent}“ löschen` }).click();
-  await expect(drawer).toBeHidden();
+  // Nesting stays drag-only (product owner, 2026-12-11).
+  await expect(
+    menu.getByRole("menuitem", { name: /Unteraufgabe von|Aus Hauptaufgabe/ }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
 });
 
 test("Task drawer: Erledigt is a toggle, pressed while done; a second click reopens", async ({

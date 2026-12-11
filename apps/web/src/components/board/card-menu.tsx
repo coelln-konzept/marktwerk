@@ -6,8 +6,6 @@ import {
   CalendarSearch,
   Check,
   ChevronRight,
-  CornerDownRight,
-  CornerLeftUp,
   Ellipsis,
   ExternalLink,
   Trash2,
@@ -33,11 +31,10 @@ const subTrigger = cn(item, "justify-between data-[popup-open]:bg-hover");
 const WaitingIcon = TASK_STATUS_UI.waiting_external.icon;
 
 /**
- * The "⋯" menu of a Checkliste row: *Öffnen*, *Zuweisen an…*, *Wartet …*, *Zurückstellen*, *Unteraufgabe von …* /
- * *Aus Hauptaufgabe lösen*, *Erledigt* and *Löschen* (UX concept §5). The status choices are the drawer's:
- * Erledigt and Wartet only (decided 2026-12-09). Every row action is reachable from here, so the list never
- * depends on a pointer: nesting by drag has its menu path here (WCAG 2.5.7), through the same `setParent`
- * action and undo toast as the drop.
+ * The "⋯" menu of a Checkliste row: *Öffnen*, *Zuweisen an…*, *Wartet …*, *Zurückstellen*, *Erledigt* and
+ * *Löschen* (UX concept §5). The status choices are the drawer's: Erledigt and Wartet only (decided 2026-12-09).
+ * Every row action is reachable from here without a pointer, except nesting: that is drag-only, a deliberate
+ * exception (decided 2026-12-11, see AblaufList).
  */
 export function CardMenu({
   task,
@@ -49,27 +46,15 @@ export function CardMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("board");
-  const tNest = useTranslations("board.nest");
   const router = useRouter();
-  const {
-    staff,
-    canWrite,
-    canAssign,
-    canDelete,
-    actions,
-    askReason,
-    askSnoozeDate,
-    askParent,
-    taskById,
-    today,
-  } = useBoard();
+  const { staff, canWrite, canAssign, canDelete, actions, askReason, askSnoozeDate, today } =
+    useBoard();
   const tSnooze = useTranslations("tasks.snooze");
   // The A and E hints are single keys on the card: not shown while those are off (UX-054).
   const { singleKeys } = useShell();
   const presets = useSnoozePresets(today);
   const finished = task.status === "done" || task.status === "skipped";
   const waiting = task.status === "waiting_external";
-  const parent = task.parentId ? (taskById(task.parentId) ?? null) : null;
 
   return (
     <Menu.Root open={open} onOpenChange={onOpenChange}>
@@ -195,23 +180,6 @@ export function CardMenu({
                   </Menu.Positioner>
                 </Menu.Portal>
               </Menu.SubmenuRoot>
-            )}
-
-            {canWrite && (
-              <>
-                <Menu.Separator className="my-1 h-px bg-border" />
-                {/* The non-drag way to nest (ADR 0021): pick the parent in a dialog, or lift a subtask out. */}
-                <Menu.Item className={item} onClick={() => askParent(task)}>
-                  <CornerDownRight aria-hidden className="size-4 text-muted-foreground" />
-                  {tNest("menuNest")}
-                </Menu.Item>
-                {task.parentId && (
-                  <Menu.Item className={item} onClick={() => actions.setParent(task, null, parent)}>
-                    <CornerLeftUp aria-hidden className="size-4 text-muted-foreground" />
-                    {tNest("menuUnnest")}
-                  </Menu.Item>
-                )}
-              </>
             )}
 
             {canWrite && (
