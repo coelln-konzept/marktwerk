@@ -104,9 +104,10 @@
     "users": {
       "title": "Benutzer & Rollen",
       "subtitle": "{count, plural, one {# Benutzer} other {# Benutzer}} · Rollen bestimmen, was jemand sehen und ändern darf.",
-      "readOnly": "Nur die Geschäftsführung kann Rollen ändern und Benutzer deaktivieren.",
-      "inviteTitle": "Neuen Benutzer anlegen",
-      "inviteHow": "Neue Zugänge legt derzeit euer marktwerk-Betreuer an (Name, E-Mail, Rolle). Rolle und Person stellst du danach hier ein.",
+      "readOnly": "Nur die Geschäftsführung kann Benutzer anlegen, Rollen ändern und Benutzer deaktivieren.",
+      "new": "Benutzer anlegen",
+      "setPassword": "Passwort setzen",
+      "setPasswordFor": "Passwort setzen für {name}",
       "caption": "Benutzer mit Rolle, verknüpfter Person und Status",
       "empty": "Noch keine Benutzer vorhanden.",
       "cols": {
@@ -156,7 +157,46 @@
         "last_owner": "Es muss mindestens eine aktive Geschäftsführung bleiben.",
         "staff_not_found": "Diese Person gibt es nicht mehr.",
         "staff_taken": "Diese Person gehört schon zu einem anderen Benutzer.",
+        "invalid_name": "Bitte einen Namen angeben (höchstens 120 Zeichen).",
+        "invalid_email": "Das ist keine gültige E-Mail-Adresse.",
+        "email_taken": "Mit dieser E-Mail-Adresse gibt es schon einen Benutzer.",
+        "password_too_short": "Das Passwort braucht mindestens {min} Zeichen.",
+        "password_too_long": "Das Passwort darf höchstens {max} Zeichen haben.",
         "generic": "Das hat nicht geklappt. Bitte noch einmal versuchen."
+      },
+      "form": {
+        "password": "Startpasswort",
+        "newPassword": "Neues Passwort",
+        "passwordHint": "Mindestens {min} Zeichen. Gib es persönlich weiter, nicht per E-Mail oder Chat.",
+        "generate": "Erzeugen",
+        "generateLabel": "Zufälliges Passwort erzeugen",
+        "generated": "Passwort erzeugt. Notier es oder gib es jetzt weiter: nach dem Speichern wird es nicht mehr angezeigt.",
+        "cancel": "Abbrechen",
+        "unsaved": "Ungespeicherte Änderungen",
+        "discard": "Verwerfen",
+        "keepEditing": "Weiter bearbeiten"
+      },
+      "create": {
+        "title": "Neuer Benutzer",
+        "subtitle": "Die Person meldet sich mit dieser E-Mail-Adresse und dem Startpasswort an und landet in der Übersicht. Aufgaben kannst du ihr gleich danach zuweisen.",
+        "name": "Name",
+        "email": "E-Mail",
+        "role": "Rolle",
+        "staff": "Verknüpfte Person",
+        "staffHint": "Nur Personen ohne eigenen Zugang. Ohne Auswahl wird die Person mit derselben E-Mail-Adresse verknüpft oder neu angelegt.",
+        "newStaff": "Neue Person anlegen",
+        "submit": "Benutzer anlegen",
+        "created": "{name} kann sich jetzt anmelden. Gib das Passwort persönlich weiter."
+      },
+      "password": {
+        "title": "Neues Passwort setzen",
+        "subtitle": "Für {name} ({email}).",
+        "effect": "{name} wird auf allen Geräten abgemeldet und meldet sich danach mit dem neuen Passwort an.",
+        "effectSelf": "Deine anderen Geräte werden abgemeldet, hier bleibst du angemeldet.",
+        "deactivated": "{name} ist deaktiviert: das Passwort gilt erst nach dem Reaktivieren.",
+        "submit": "Passwort setzen",
+        "saved": "Neues Passwort für {name} ist gesetzt. Gib es persönlich weiter.",
+        "savedSelf": "Dein neues Passwort ist gesetzt."
       },
       "confirmOwn": {
         "title": "Deine eigene Rolle ändern?",

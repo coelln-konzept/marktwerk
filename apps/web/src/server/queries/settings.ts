@@ -120,6 +120,17 @@ export async function listUsers(): Promise<UserRow[]> {
   }));
 }
 
+/** One login by id (for "Passwort setzen"), or null. */
+export async function getLogin(
+  id: string,
+): Promise<{ id: string; name: string; email: string; banned: boolean } | null> {
+  const [row] = await db
+    .select({ id: user.id, name: user.name, email: user.email, banned: user.banned })
+    .from(user)
+    .where(eq(user.id, id));
+  return row ? { ...row, banned: row.banned === true } : null;
+}
+
 export type LinkableStaff = { id: string; displayName: string; userId: string | null };
 
 /** Staff members that can be linked to a login (not archived), with who they belong to now. */

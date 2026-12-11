@@ -209,6 +209,7 @@
 | 2026-12-11 (product owner) | Go-live host and file storage (step 44) | **Vercel Pro (Frankfurt) + Neon (Frankfurt) + Scaleway Object Storage (Paris)**, about €26–48/month. US providers are fine when data stays in the EU under the standard contract clauses; EU-owned is no longer a must ([ADR 0027](architecture/adr/0027-pilot-hosting-vercel-neon-scaleway.md), supersedes 0006; comparison in [research 15](research/15-go-live-options.md)) |
 | 2026-12-11 (product owner) | Live environments in Phase 1 | **One:** production deploys from `main` on every merge; no staging, and the experimental track gets no live deployment for now, to keep costs down (ADR 0027) |
 | 2026-12-11 (product owner) | Non-drag way to make a sub-task | **Drag only, deliberate exception** to the "every drag has a menu/keyboard alternative" rule: nesting is rare, the row menu stays as decided 2026-12-09 |
+| 2026-12-11 (product owner) | Logins and staff entries | **Creating a login also creates (or links) its staff entry**, so every office login can be assigned tasks, also while Team is hidden |
 | 2026-12-11 (product owner) | Desktop vs. phone | **Desktop first.** The office uses marktwerk mostly on desktop; the phone layout must not break, but it is not the priority. Field staff get dedicated companion apps later (roadmap), not a phone-optimised version of this app |
 
 ## Open: product owner

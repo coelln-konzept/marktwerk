@@ -37,6 +37,12 @@ const trustedOrigins = [
 ];
 
 /**
+ * Password length for every login: Better Auth checks it on its own endpoints, `services/users.ts` when the
+ * owner sets a password. The maximum is Better Auth's default, stated so both use the same numbers.
+ */
+export const PASSWORD_LENGTH = { min: 10, max: 128 } as const;
+
+/**
  * Sign-in throttle: at most 10 attempts per client IP; after that the IP waits until a minute has passed since its
  * last allowed attempt (Better Auth answers 429, the login form shows `login.errorRateLimit`). Counted per IP, so a
  * shared office connection shares the budget: 10 leaves room for a team signing in at the same time.
@@ -69,9 +75,10 @@ export const auth = betterAuth({
   },
   emailAndPassword: {
     enabled: true,
-    // No self-signup: the owner creates staff accounts.
+    // No self-signup: the owner creates logins in Einstellungen → Benutzer (services/users.ts).
     disableSignUp: true,
-    minPasswordLength: 10,
+    minPasswordLength: PASSWORD_LENGTH.min,
+    maxPasswordLength: PASSWORD_LENGTH.max,
   },
   user: {
     additionalFields: {

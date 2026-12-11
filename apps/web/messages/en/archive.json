@@ -182,6 +182,8 @@
         "user_unban": "User reactivated",
         "user_role": "User role changed",
         "user_link_staff": "User linked to a staff member",
+        "user_create": "User added",
+        "user_set_password": "A user's password was set",
         "contract_update": "Contract changed",
         "shift_record": "Hours recorded",
         "payroll_approve": "Payroll approved",

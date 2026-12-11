@@ -11,12 +11,15 @@ import {
 } from "@/server/services/settings";
 import {
   banUser,
+  type CreateLoginInput,
   changeUserRole,
+  createLogin,
   linkStaffMember,
+  setLoginPassword,
   UserInputError,
   unbanUser,
 } from "@/server/services/users";
-import { requirePermission } from "@/server/session";
+import { getCurrentSessionId, requirePermission } from "@/server/session";
 
 export type ActionResult<T> =
   | { ok: true; data: T }
@@ -76,4 +79,22 @@ export async function setUserStaffLink(userId: string, staffMemberId: string | n
   await requirePermission("user", "manage");
   const actor = await getActor();
   return run(() => linkStaffMember(actor, userId, staffMemberId));
+}
+
+/** A new login with an initial password (owner only). The password is never logged or audited. */
+export async function createUserLogin(input: CreateLoginInput) {
+  await requirePermission("user", "manage");
+  const actor = await getActor();
+  return run(() => createLogin(actor, input));
+}
+
+/**
+ * A new password for a login. Ends that login's sessions; your own current session stays when you set
+ * your own password.
+ */
+export async function setUserPassword(userId: string, password: string) {
+  await requirePermission("user", "manage");
+  const actor = await getActor();
+  const keepSessionId = await getCurrentSessionId();
+  return run(() => setLoginPassword(actor, userId, password, { keepSessionId }));
 }
