@@ -4,10 +4,21 @@ Finished and dropped steps of the [Fahrplan](fahrplan.md), one line each, newest
 claude.ai artifact on 2026-12-10. The full check and detail texts of these steps are in the PRs named and in git
 history.
 
+## Done 2026-12-11
+
+- **SIM3** hidden-module jobs (installment, payroll reminders) pause while Finanzen/Team are hidden; obligation reminders and task rollover write no unread notifications, escalations go to managers, else owners: #174
+- **SIM4** docs, comments, `.env.example` and turbo `build.env` match the simplified app; unused notification/board message keys removed: #173
+- **UX-D10** events, permits, Orte, agreements and tasks accept Word, Excel, ODF, CSV, TXT, EML and ZIP (checked by content, always downloaded); finance stays PDF/images: #172
+- **R26a** optional due time behind "+ Uhrzeit", shown as "bis 08:00" only on timed tasks; survives event moves: #176
+- **UX2** smoke pass at 1366/390 px; event pages no longer wider than a phone (tab bar), drawer date field fits; desktop first: #182
+- **SIM5** nesting stays drag-only by decision (ADR 0021 amended); row menu Erledigt/Wartet like the drawer; shortcuts dialog and ux-concept wording: #178
+- **AU33** `db:wipe`, `db:seed`, `seed-today` refuse production and hosts not on `DB_SCRIPT_ALLOWED_HOSTS` (repo variable needed for the seed workflow): #177
+- **64** owner creates logins and sets passwords in Einstellungen → Benutzer; every login gets (or links) a staff entry so it can be assigned tasks: #181
+
 ## Done 2026-12-10
 
 - **SIM1** Strg+K, search and its fallback lists leave out Aussteller while booking is hidden; `/aussteller` shows
-  the "noch nicht freigeschaltet" page; palette placeholder no longer names Aussteller or Zahlung: PR (this one)
+  the "noch nicht freigeschaltet" page; palette placeholder no longer names Aussteller or Zahlung: #170
 
 ## Dropped & consolidated in the Fahrplan alignment (2026-12-10)
 
@@ -118,6 +129,10 @@ history.
 - **AU35, AU38, AU39** merged into 58 and 66 (2026-11-27)
 
 ## Older session log
+
+- 2026-12-09 (exp track): main up to 0035 merged into `exp/stand-allocation` via #157; Neon exp seed rebuilt.
+- 2026-12-09: the simplified :3007 version became main (#155 permit redesign ADR 0026, Board and notifications
+  retired; #156 simplified UX). #162 website market data.
 
 - 2026-12-09 (exp track): #154 shift allocator merged into `exp/stand-allocation`.
 - 2026-12-09: the :3007 version is main; #155 and #156 merged.

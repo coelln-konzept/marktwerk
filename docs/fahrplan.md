@@ -31,17 +31,17 @@ scope decisions).
 
 ## Focus
 
-Finish the remaining simplification cleanups and due-time support (section 1), set up a lean production environment for
-the Phase 1 pilot (section 2), load real templates, markets and permits with Jerome (section 3), and run the 3-week
+Set up a lean production environment for the Phase 1 pilot (section 2: OPS2, 58, 51, 67, the rest of 44 and 66), load real templates, markets and permits with Jerome (section 3), and run the 3-week
 pilot to decide Phase 2 (section 4). Team, Finanzen, Booking, estimates, calendar tasks, key tasks, notifications and
 the knowledge base stay hidden (`HIDDEN_MODULES` in `apps/web/src/lib/modules.ts`). Outbound SMTP/digest and NAS
 backups wait post-pilot (section 5); hidden-module pre-unhide fixes wait in section 6.
 
-**Open for Arda:** go-live infrastructure decisions (step `44`: host, S3 bucket,
-repo visibility); timeline workshop & real data collection with Jerome (`75`, `81`).
+**Open for Arda:** repo visibility and the account/budget/domain questions of step `44` (research 15; host and bucket are
+decided, ADR 0027), the repository variable `DB_SCRIPT_ALLOWED_HOSTS` for the seed workflow (AU33); timeline workshop & real data collection with Jerome (`75`, `81`).
 
 ## Last sessions
 
+- 2026-12-11: SIM3, SIM4, UX-D10, R26a, UX2, SIM5, AU33 and 64 done and merged (#172–#182); 66 merged as `doing` (headers, login throttle; `curl -I` on production left for 51); step 44 mostly decided (ADR 0027: Vercel Pro + Neon + Scaleway, one live environment from `main`; research 15, #180), repo visibility still open; new step OPS2. Local Postgres cleaned (1.3 M files from leftover test databases).
 - 2026-12-10: SIM1 done (Aussteller out of Strg+K, search and fallbacks while booking is hidden; `/aussteller`
   locked like the other hidden areas). #169 Checkliste toolbar (one line, no filters, no bulk selection) opened.
 - 2026-12-10 (Fahrplan alignment): simplified `docs/fahrplan.md` down from 58 to 25 steps aligned with the simplified
@@ -53,54 +53,12 @@ repo visibility); timeline workshop & real data collection with Jerome (`75`, `8
   from the Archiv) merged.
 - 2026-12-09 (audit pass): #161 merged (squash 8a876c7) after green CI with Arda's OK. Sticky headers, permits search
   removed, Aktivität moved to Einstellungen. Lesson: update e2e specs with UI changes in the same commit.
-- 2026-12-09 (exp track): main up to 0035 merged into `exp/stand-allocation` via #157; Neon exp seed rebuilt.
-- 2026-12-09: the simplified :3007 version became main (#155 permit redesign ADR 0026, Board and notifications
-  retired; #156 simplified UX). #162 website market data.
 
 ---
 
 ## 1. Now: finish the simplified app
 
-### SIM3 · Pause hidden-module jobs and stop writing unread notifications
-- **In short:** Some background jobs still run for parts of the app that are switched off (payments, staff hours) and keep writing reminder messages that nobody ever sees. This step makes those jobs pause while their part is off and stops the invisible messages, so the database stays clean.
-- status: done · who: agent · kind: fix
-- check: `installment-reminders` and `payroll-reminders` no-op while Finanzen/Team are hidden; `obligation-reminders` and `task-rollover` stop writing unread `notification` rows (and use `escalationRecipients` where needed); `daily-digest.ts` doc comments match ADR 0026 (all office logins receive open/applied/"Termine geändert" permits); `cron-route.test.ts` matches `JOBS` and `cron.yml`
-- detail: consolidates old `SIM2`, `SIM3`, and `AU37`. With the bell and notification center retired, writing `notification` rows nobody reads adds dead DB noise. Keep `daily-digest` simple for when SMTP is enabled post-pilot (`62`).
-- note: PR #174 · `HIDDEN_MODULES` now lives in `@marktwerk/core` (web re-exports it); installment/payroll reminders no-op while hidden; rollover/obligation jobs write only `escalation_log` (to `escalationRecipients`), no notifications.
-
-### SIM4 · Docs, comments and env lists match the simplified app
-- **In short:** Tidying up the written explanations. Some documents and code notes still describe features we removed (the task board, the notification bell), and the list of settings the app needs to run is incomplete. This step makes the text match what the app really does.
-- status: done · who: agent · kind: docs
-- check: no active doc or code comment claims a retired feature; every `process.env` name read in code is in `.env.example` and turbo `build.env` matches `server/env.ts`; orphan message keys removed or used
-- detail: consolidates old `SIM4` and `AU40`. Fix `docs/architecture/overview.md:102` (CSP/GDPR deletion claims), notification-center comments (`server/queries/overview.ts:100`, `shell/topbar.tsx:219`, `shell/app-sidebar.tsx:32`, not-unlocked page comment), `hints.emailEnabled` ("In-App-Hinweise laufen weiter"), `seed-dev.yml` host comment, and `.env.example` / `turbo.json` drift.
-- note: PR #173. Removed the unused `notifications` message area and retired `board` groups; S3_* commented in `.env.example` until step 58, dropped from turbo. Left: `seed-dev.yml` (Supabase dev is correct), roadmap (already fixed), `docs/ux-audit/frameworks/*` mentions, other heuristically unused keys (not verified, mostly dynamic).
-
-### UX-D10 · Events, permits and Orte accept office formats
-- **In short:** Today you can only attach PDFs and photos. After this step you can also attach Word, Excel, text and e-mail files and ZIP folders to a market date, a permit or a venue. Receipts for the tax advisor stay PDF and photo only.
-- status: done · who: agent · kind: build
-- check: upload a `.docx` to a permit and an Ort and download it; finance receipts still refuse it; tests
-- detail: decided 2026-12-01. Widen `sniffDocumentType` / `DOCUMENT_ACCEPT` (`packages/core/src/finance/files.ts`, `server/services/documents.ts`, `api/documents/route.ts`) by link kind (event, permit, venue, location agreement, task) to allow Word/Excel/ODT (via ZIP structure), CSV/TXT/EML, and ZIP, always served as attachment (`api/documents/[id]/route.ts`). Finance links stay strict.
-- note: PR #172: office set (docx, xlsx, odt, ods, legacy doc/xls only with a Word/Excel stream, csv, txt, eml, zip) on event, permit, venue, location agreement and task links; finance and all other links strict; checked by content, always downloaded.
-
-### R26a · Due time visible and editable on tasks
-- **In short:** Tasks only have a due day today. Some tasks need a time too, e.g. "set up the no-parking signs by 08:00". This step lets you set and see that time ("bis 08:00") on a task, and the time stays when the market date moves.
-- status: done · who: agent · kind: build
-- check: core tests (`hasOwnDueTime`, DST); `"bis 08:00"` appears on seeded timed tasks (`packages/synthetic/src/dictionaries/checklist-items.ts:142–301`) in Übersicht, event Überblick ("Was fehlt", `components/event-detail/overview-panels.tsx`) and Checkliste; drawer time field saves with undo; moving the date keeps the time
-- detail: sole kept gap from R26 (`ui/due-badge.tsx` and `task/due-input.tsx` currently have no time).
-- note: PR #176. No migration (`task.due_at` holds the time; "no time" = company default 09:00, core `hasOwnDueTime`). Optional and hidden behind "+ Uhrzeit" (decision 2026-12-10); lists show "bis 08:00" only for timed tasks; a time does not pin the date.
-
-### UX2 · Lightweight pre-pilot manual UX smoke pass
-- **In short:** Before real users start, we click through every main screen once on a computer and on a phone, as an office person would, and fix anything that blocks normal work.
-- status: done · who: both · kind: test
-- check: core flows walked through on desktop and 390 px phone (Übersicht, Kalender, Markt planen, Saison planen, event Überblick & Checkliste, Genehmigungen & Saison-Buchungen, Orte, Kontakte, Fuhrpark & Pflichten, Archiv); any blockers logged as fixes and resolved
-- detail: replaces the formal F1–F3 audit framework rewrite. Real feedback from Jerome during the pilot handles deeper UX polish.
-- note: 2026-12-11 agent pass on main a75c320 (local dev data): all main screens and event tabs at 1366 px and 390 px checked for overflow, cut-off and untranslated text; Checkliste, task drawer (incl. "bis 08:00" / time field), Genehmigungen, Kalender, Märkte & Vorlagen, Fuhrpark & Pflichten looked at on the phone. Fixed in PR #182: every event page was 33 px wider than a phone screen (a hidden screen-reader label in the tab bar), which cut off the task drawer (Löschen, category, sub-task +); the drawer date field cut the year. No other blockers. Desktop is the priority (decided 2026-12-11); the phone only has to not break. Arda can still click through with the v2 checklists (`docs/ux-audit/`).
-
-### SIM5 · Sub-task without dragging & leftover wording
-- **In short:** In an event's Checkliste a task can only be put under another task by dragging it with the mouse. We checked whether that needs a second way, and the product owner decided it stays drag-only on purpose, because it is rarely needed. Alongside, the "…" menu of each row now offers the same status choices as the task window (Erledigt, Wartet), and a few old texts that still said "Board" or described removed features were corrected.
-- status: done · who: agent · kind: fix
-- check: nesting stays drag-only, logged as Decided 2026-12-11 in `open-questions.md` and noted in `ux-concept.md` (principle 8, §6) and the `ablauf-list.tsx` comment; the unused parent picker (`ParentDialog`, `askParent`, `parentCandidates`) and its message keys are removed; lifting out by drag toasts "„…“ aus „…“ gelöst"; row menu has Wartet … / Erledigt, no status submenu (e2e in `04-tasks-board.spec.ts`); shortcuts dialog group "In der Checkliste" lists E and A; `ux-concept.md` §4–§6, drawer/topbar comments and the `deadline-sweep.ts` permit-recipient comment match the code; `pnpm check` green
-- note: PR #178 · the menu items added in the first commit were taken out again by the product owner's decision of 2026-12-11; the e2e spec was not run locally
+All done (2026-12-11, see `fahrplan-done.md`). New findings in the simplified app go here.
 
 ---
 
@@ -116,13 +74,6 @@ with a tested restore, and baseline security/GDPR.
 - detail: consolidates old `44`, `57`, `VIS1`, and `OPS1`.
 - note: 2026-12-11 host, database and bucket decided (ADR 0027: Vercel Pro + Neon + Scaleway; one live environment from `main`), comparison in research 15 (PR #180). Still open: repo visibility (research 15 recommends private before real data) and the account-owner, budget and domain questions in research 15.
 
-### AU33 · `db:wipe` and `db:seed` refuse production and unknown hosts
-- **In short:** A safety lock. The commands that wipe the database or fill it with test data must refuse to run against the real live database, so nobody can delete real data by accident.
-- status: done · who: agent · kind: fix
-- check: with a non-local `DATABASE_(MIGRATION_)URL` not on an allowlist, or `APP_ENV=production`, `pnpm db:wipe -- --yes` and `pnpm db:seed` exit non-zero before connecting; test
-- detail: one shared guard across `scripts/wipe.ts`, `scripts/seed.ts`, and `seed-today.ts`. Do before creating the production database.
-- note: PR #177. Guard `checkDbScriptTarget` (`packages/core/src/ops/db-script-guard.ts`) is called through `apps/web/scripts/db-script-guard.ts`. Remote hosts are allowed only through `DB_SCRIPT_ALLOWED_HOSTS` (`host` or `user@host`, see `docs/development/setup.md`). The seed-dev workflow reads it from the repo **variable** `DB_SCRIPT_ALLOWED_HOSTS`, which Arda must set once (`user@host` of the dev DB) before the next run.
-
 ### OPS2 · First start of production without test data
 - **In short:** The live app starts empty. Today the only way to create the first owner login, the company record and the basic lists (legal numbers, permit starter list, Grundvorlage) is the test-data seed, which is now blocked on the live database. This step adds a safe one-time "set up production" command that creates only those basics.
 - status: todo · who: agent · kind: build
@@ -134,13 +85,6 @@ with a tested restore, and baseline security/GDPR.
 - status: todo · who: agent · kind: build
 - check: `STORAGE_DRIVER=s3` uploads/reads against local MinIO in an integration test and fails fast on missing config; `api/documents/[id]` no longer caches downloads for an hour after removal; deployed dev app runs on S3
 - detail: consolidates old `58` and `60`. `server/storage.ts` `createS3Storage` is currently a stub. If step `44` stays on Vercel and large phone photos (>4.5 MB) are needed during the pilot, add presigned uploads here too (old step `59`).
-
-### 64 · Admin user creation & password reset in Einstellungen → Benutzer
-- **In short:** Lets the owner create logins for the office team and reset a forgotten password, right in the settings, without needing e-mail to be set up first.
-- status: done · who: agent · kind: build
-- check: owner (`user:manage`) can create a login (name, email, role, initial password) and set a new password for an existing user in `einstellungen/benutzer`, audited; new user signs in and lands on Übersicht; orphan `settings.users.inviteTitle` / `inviteHow` keys cleaned up; integration test
-- detail: lean pilot flow without SMTP dependency. Self-service e-mail invitations and "Passwort vergessen" wait for post-pilot SMTP (`62`).
-- note: PR #181: "Benutzer anlegen" (`einstellungen/benutzer/neu`) and "Passwort setzen" per row (`…/[id]/passwort`, ends that login's sessions); `services/users.ts` `createLogin` / `setLoginPassword` hash with Better Auth's hasher in one transaction with the audit entry (never the password); `user-logins.test.ts`. A new login also gets its staff member (linked by email if one exists, else created; decision 2026-12-11), so it can be assigned tasks at once. Open for Arda: no forced change of the initial password.
 
 ### 66 · Security pass: headers, login rate limit, session length
 - **In short:** A security check-up: the browser gets the standard protective settings, repeated wrong passwords get slowed down, and we confirm how long someone stays signed in.
