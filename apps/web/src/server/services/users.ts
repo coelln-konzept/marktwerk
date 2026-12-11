@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { can, isRole, type Role } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
 import { account, session, staffMember, user } from "@marktwerk/db/schema";
-import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
 import { auth, PASSWORD_LENGTH } from "../auth";
@@ -116,10 +116,16 @@ export type CreateLoginInput = {
   staffMemberId?: string | null;
 };
 
+/** How `createLogin` found the login's staff member (audited). */
+export type LoginStaff = "chosen" | "matched_email" | "created";
+
 /**
- * Creates a login (Better Auth `user` + `credential` account) with an initial password, optionally linked
- * to a staff member. The email is stored lower-case like Better Auth does and must not belong to another
- * login. Audit "user.create" {userId, name, email, role, staffMemberId}: never the password.
+ * Creates a login (Better Auth `user` + `credential` account) with an initial password and its staff member
+ * (decision 2026-12-11: every office login can be assigned tasks, also while Team is hidden). The staff
+ * member is, in this order: the one chosen in the form ("Verknüpfte Person"); else an active, not archived
+ * staff member without a login whose email is the same (no duplicate person); else a new, active one with
+ * the login's name and email. The email is stored lower-case like Better Auth does and must not belong to
+ * another login. Audit "user.create" {userId, name, email, role, staffMemberId, staff}: never the password.
  */
 export async function createLogin(actor: Actor, input: CreateLoginInput) {
   if (!can(actor.role, "user", "manage")) forbidden();
@@ -130,7 +136,7 @@ export async function createLogin(actor: Actor, input: CreateLoginInput) {
   if (!isRole(input.role)) throw new UserInputError("invalid_role");
   const role: Role = input.role;
   checkPassword(input.password);
-  const staffMemberId = input.staffMemberId || null;
+  const chosenStaffId = input.staffMemberId || null;
   // Hash before the transaction: it takes a moment and needs no lock.
   const passwordHash = await hashPassword(input.password);
 
@@ -141,7 +147,7 @@ export async function createLogin(actor: Actor, input: CreateLoginInput) {
       .from(user)
       .where(eq(sql`lower(${user.email})`, email));
     if (taken) throw new UserInputError("email_taken");
-    if (staffMemberId !== null) await assertLinkableStaff(tx, staffMemberId, userId);
+    if (chosenStaffId !== null) await assertLinkableStaff(tx, chosenStaffId, userId);
 
     await tx.insert(user).values({ id: userId, name, email, role });
     await tx.insert(account).values({
@@ -151,18 +157,61 @@ export async function createLogin(actor: Actor, input: CreateLoginInput) {
       userId,
       password: passwordHash,
     });
-    if (staffMemberId !== null) {
+
+    let staffMemberId: string;
+    let staff: LoginStaff;
+    if (chosenStaffId !== null) {
+      staffMemberId = chosenStaffId;
+      staff = "chosen";
       await tx.update(staffMember).set({ userId }).where(eq(staffMember.id, staffMemberId));
+    } else {
+      const [match] = await tx
+        .select({ id: staffMember.id })
+        .from(staffMember)
+        .where(
+          and(
+            eq(sql`lower(btrim(${staffMember.email}))`, email),
+            isNull(staffMember.userId),
+            isNull(staffMember.archivedAt),
+            eq(staffMember.active, true),
+          ),
+        )
+        .orderBy(asc(staffMember.createdAt))
+        .limit(1)
+        .for("update");
+      if (match) {
+        staffMemberId = match.id;
+        staff = "matched_email";
+        await tx.update(staffMember).set({ userId }).where(eq(staffMember.id, staffMemberId));
+      } else {
+        // Same split as the greeting in `getActor()`: first word, then the rest.
+        const [firstName = name, ...rest] = name.split(" ");
+        const [created] = await tx
+          .insert(staffMember)
+          .values({
+            displayName: name,
+            firstName,
+            lastName: rest.join(" "),
+            email,
+            userId,
+            active: true,
+          })
+          .returning({ id: staffMember.id });
+        if (!created) throw new Error("staff member insert returned no row");
+        staffMemberId = created.id;
+        staff = "created";
+      }
     }
+
     await audit(tx, actor.id, [
       {
         action: "user.create",
         entityType: "user",
         entityId: userId,
-        diff: { userId, name, email, role, staffMemberId },
+        diff: { userId, name, email, role, staffMemberId, staff },
       },
     ]);
-    return { id: userId, name };
+    return { id: userId, name, staffMemberId, staff };
   });
   // Two owners creating the same email at once: the unique index answers for the slower one.
   return create.catch((error: unknown) => {

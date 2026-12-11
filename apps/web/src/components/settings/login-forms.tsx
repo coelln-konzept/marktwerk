@@ -181,7 +181,8 @@ export type StaffChoice = { id: string; displayName: string };
 
 /**
  * "Neuer Benutzer": name, e-mail, role, optional linked person (only while Team is shown, like the
- * table) and the initial password. Afterwards back to the list with a toast; there is nothing to undo
+ * table; without a choice the server links the person with the same e-mail or adds a new one) and the
+ * initial password. Afterwards back to the list with a toast; there is nothing to undo
  * (a login is never deleted, only deactivated).
  */
 export function NewLoginForm({
@@ -303,7 +304,7 @@ export function NewLoginForm({
                 className={SELECT_CLASS}
                 {...invalid("staff", f("staff-hint"))}
               >
-                <option value="">{t("noStaff")}</option>
+                <option value="">{t("create.newStaff")}</option>
                 {staffOptions.map((o) => (
                   <option key={o.id} value={o.id}>
                     {o.displayName}

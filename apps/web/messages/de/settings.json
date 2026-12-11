@@ -178,12 +178,13 @@
       },
       "create": {
         "title": "Neuer Benutzer",
-        "subtitle": "Die Person meldet sich mit dieser E-Mail-Adresse und dem Startpasswort an und landet in der Übersicht.",
+        "subtitle": "Die Person meldet sich mit dieser E-Mail-Adresse und dem Startpasswort an und landet in der Übersicht. Aufgaben kannst du ihr gleich danach zuweisen.",
         "name": "Name",
         "email": "E-Mail",
         "role": "Rolle",
         "staff": "Verknüpfte Person",
-        "staffHint": "Nur Personen ohne eigenen Zugang.",
+        "staffHint": "Nur Personen ohne eigenen Zugang. Ohne Auswahl wird die Person mit derselben E-Mail-Adresse verknüpft oder neu angelegt.",
+        "newStaff": "Neue Person anlegen",
         "submit": "Benutzer anlegen",
         "created": "{name} kann sich jetzt anmelden. Gib das Passwort persönlich weiter."
       },

@@ -178,12 +178,13 @@
       },
       "create": {
         "title": "New login",
-        "subtitle": "The person signs in with this email address and the initial password and lands on the overview.",
+        "subtitle": "The person signs in with this email address and the initial password and lands on the overview. You can assign tasks to them right away.",
         "name": "Name",
         "email": "Email",
         "role": "Role",
         "staff": "Linked person",
-        "staffHint": "Only people without a login of their own.",
+        "staffHint": "Only people without a login of their own. Without a choice, the person with the same email address is linked or a new one is added.",
+        "newStaff": "Add a new person",
         "submit": "Add login",
         "created": "{name} can sign in now. Hand over the password in person."
       },

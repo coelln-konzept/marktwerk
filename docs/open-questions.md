@@ -205,6 +205,7 @@
 | 2026-12-10 (product owner) | Lean Phase 1 pilot bar | Pilot launches with **admin-created logins** in Einstellungen → Benutzer (no SMTP/invitations/password-reset/daily-digest dependency yet), S3 storage, host daily backups with a tested restore, security headers/rate-limit, and basic GDPR readiness. Outbound SMTP (reset links, invites, digest) and nightly encrypted NAS backup copies move to **post-pilot hardening** |
 | 2026-12-10 (product owner) | Hidden modules in the Fahrplan | Future-phase work (M7 WhatsApp/magic links/shifts, M9 vendor import, Team/Finanzen retention) lives in `roadmap.md`, not the Fahrplan; `docs/fahrplan.md` keeps only a compact **"Before unhiding"** gate (`102`, `AU45–47`) |
 | 2026-12-10 (product owner) | Due time on tasks | Optional, rarely used: hidden behind '+ Uhrzeit', never required; shown only on tasks that have one |
+| 2026-12-11 (product owner) | Logins and staff entries | **Creating a login also creates (or links) its staff entry**, so every office login can be assigned tasks, also while Team is hidden |
 
 ## Open: product owner
 1. **Backup copy target (post-pilot, Fahrplan `69`):** what is the company's own server (NAS model, reachable from the internet/VPN?), for the

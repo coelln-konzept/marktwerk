@@ -2,9 +2,12 @@ import { randomUUID } from "node:crypto";
 import { account, auditLog, session, staffMember, user } from "@marktwerk/db/schema";
 import { eq } from "drizzle-orm";
 import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { HIDDEN_MODULES } from "@/lib/modules";
 import { auth } from "@/server/auth";
 import { db } from "@/server/db";
 import { getLogin } from "@/server/queries/settings";
+import { listStaffOptions } from "@/server/queries/tasks";
+import { assignTask } from "@/server/services/task-board";
 import {
   type CreateLoginInput,
   createLogin,
@@ -12,6 +15,7 @@ import {
   UserInputError,
 } from "@/server/services/users";
 import { createActor, resetDatabase } from "../helpers/fixtures";
+import { getTask, insertTask } from "../helpers/tasks";
 
 /** Fahrplan 64: the owner creates logins and sets passwords in Einstellungen → Benutzer (no SMTP). */
 
@@ -58,7 +62,12 @@ async function makeStaff(name: string, over: Partial<typeof staffMember.$inferIn
 describe("createLogin", () => {
   it("creates the login with a credential account; it signs in with Better Auth and gets a session", async () => {
     const created = await createLogin(owner, input({ role: "manager" }));
-    expect(created).toEqual({ id: expect.any(String), name: "Mia Büro" });
+    expect(created).toEqual({
+      id: expect.any(String),
+      name: "Mia Büro",
+      staffMemberId: expect.any(String),
+      staff: "created",
+    });
 
     const row = await userByEmail("mia@test.local");
     expect(row).toMatchObject({ id: created.id, name: "Mia Büro", role: "manager", banned: false });
@@ -92,11 +101,89 @@ describe("createLogin", () => {
         email: "mia@test.local",
         role: "staff",
         staffMemberId: anna.id,
+        staff: "chosen",
       },
     });
     expect(JSON.stringify(entry)).not.toContain(PASSWORD);
     const [linked] = await db.select().from(staffMember).where(eq(staffMember.id, anna.id));
     expect(linked?.userId).toBe(created.id);
+    // The chosen person is the login's staff member: no second one is added.
+    expect(await db.select().from(staffMember)).toHaveLength(1);
+  });
+
+  describe("its staff member (decision 2026-12-11)", () => {
+    it("without a choice, adds an active staff member with the login's name and email", async () => {
+      const created = await createLogin(owner, input({ name: "Mia Sophie Büro" }));
+      const rows = await db.select().from(staffMember);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({
+        id: created.staffMemberId,
+        displayName: "Mia Sophie Büro",
+        firstName: "Mia",
+        lastName: "Sophie Büro",
+        email: "mia@test.local",
+        userId: created.id,
+        active: true,
+        archivedAt: null,
+      });
+      const [entry] = await audits("user.create");
+      expect(entry?.diff).toMatchObject({ staffMemberId: created.staffMemberId, staff: "created" });
+    });
+
+    it("a one-word name gets an empty last name", async () => {
+      const created = await createLogin(owner, input({ name: "Mia" }));
+      const [row] = await db
+        .select()
+        .from(staffMember)
+        .where(eq(staffMember.id, created.staffMemberId));
+      expect(row).toMatchObject({ displayName: "Mia", firstName: "Mia", lastName: "" });
+    });
+
+    it("links the active staff member without a login that has the same email (any case) instead of a duplicate", async () => {
+      const mia = await makeStaff("Mia B.", { email: " MIA@test.local " });
+      const created = await createLogin(owner, input());
+      expect(created).toMatchObject({ staffMemberId: mia.id, staff: "matched_email" });
+      const rows = await db.select().from(staffMember);
+      expect(rows).toHaveLength(1);
+      // The person's own record stays as it was, only the login is linked.
+      expect(rows[0]).toMatchObject({ id: mia.id, displayName: "Mia B.", userId: created.id });
+      const [entry] = await audits("user.create");
+      expect(entry?.diff).toMatchObject({ staffMemberId: mia.id, staff: "matched_email" });
+    });
+
+    it("does not match a person who has a login, is archived or inactive: adds a new one", async () => {
+      await makeStaff("Hat Zugang", { email: "mia@test.local", userId: owner.id });
+      await makeStaff("Archiviert", { email: "mia@test.local", archivedAt: new Date() });
+      await makeStaff("Inaktiv", { email: "mia@test.local", active: false });
+      const created = await createLogin(owner, input());
+      expect(created.staff).toBe("created");
+      expect(await db.select().from(staffMember)).toHaveLength(4);
+    });
+
+    it("the new person is offered as assignee and a task can be assigned to them (Team hidden)", async () => {
+      expect(HIDDEN_MODULES.team).toBe(true);
+      const created = await createLogin(owner, input());
+      const options = await listStaffOptions();
+      expect(options.map((o) => o.id)).toContain(created.staffMemberId);
+
+      const t = await insertTask({ title: "Schilder bestellen" });
+      const result = await assignTask(owner, t.id, created.staffMemberId);
+      expect(result).toMatchObject({
+        changed: true,
+        to: created.staffMemberId,
+        toName: "Mia Büro",
+      });
+      expect((await getTask(t.id)).assigneeId).toBe(created.staffMemberId);
+    });
+
+    it("a failed create adds no staff member", async () => {
+      await createLogin(owner, input());
+      await createLogin(owner, input({ email: "mia@test.local" })).catch(() => null);
+      await createLogin(owner, input({ email: "x@test.local", password: "kurz" })).catch(
+        () => null,
+      );
+      expect(await db.select().from(staffMember)).toHaveLength(1);
+    });
   });
 
   it("trims the name and stores the email lower-case, so sign-in with any case works", async () => {
@@ -129,6 +216,7 @@ describe("createLogin", () => {
     expect(codeOf(await createLogin(owner, input(over)).catch((e) => e))).toBe(code);
     expect(await db.select().from(user)).toHaveLength(1); // only the owner
     expect(await db.select().from(account)).toHaveLength(0);
+    expect(await db.select().from(staffMember)).toHaveLength(0);
     expect(await audits("user.create")).toHaveLength(0);
   });
 
