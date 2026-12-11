@@ -79,9 +79,9 @@ function leadFor(pathname: string, eventId: string | undefined): "event" | Creat
  * "+ Neu": what can be created from here, only what the person may create: events (from a template, or
  * a single one, pre-filled with the venue on a venue page), task, payment, permit, shift, defect. The
  * dialogs open on their page via `?neu=1`; on an event page the new task belongs to that event (it opens
- * on the event's board, whose dialog has the event fixed). The entry that fits the current page comes
- * first. Opens with the key C (not while typing, while a dialog is open, or on a board, where C creates
- * a task).
+ * on the event's Checkliste, whose dialog has the event fixed). The entry that fits the current page comes
+ * first. Opens with the key C (not while typing, while a dialog is open, or in a Checkliste, where C
+ * creates a task).
  */
 function NewMenu() {
   const t = useTranslations("topbar");

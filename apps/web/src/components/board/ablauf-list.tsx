@@ -45,13 +45,15 @@ const BEFORE_RANGE: Partial<Record<AblaufPhase, [number, number | null]>> = {
  * relative to the market day with sticky headers. Finished tasks stay in place and must read as done at a
  * glance: filled green tick, tinted row, struck-through dimmed title. Open ones keep an empty circle and
  * full-contrast text. Click a row (or Enter / Space) for the drawer, J/K move, E ticks off or unticks, A opens
- * the "⋯" menu; the list is one tab stop (KeyboardRows) and the footer's "Tastatur" lists these keys. All changes
- * go through the board's task actions (undo toasts).
+ * the "⋯" menu; the list is one tab stop (KeyboardRows) and the shortcuts overview ("?", group "In der
+ * Checkliste") lists these keys. All changes go through the board's task actions (undo toasts).
  *
  * Subtasks (ADR 0021, D2-12) sit right under their parent, indented, whatever their own date; the parent shows
  * "3/5" and flags an overdue subtask, and the phase counts count parents only. Drag a row onto another row to
- * nest it there, drag a subtask anywhere else in the list to lift it out; the row's "⋯" menu does both
- * ("Unteraufgabe von …", "Aus Hauptaufgabe lösen").
+ * nest it there, drag a subtask anywhere else in the list to lift it out (`actions.setParent`, undo toast).
+ * Nesting is **drag-only by decision** (product owner 2026-12-11): a deliberate exception to "every drag has a
+ * menu/keyboard alternative", because nesting is rare; the row's "⋯" menu has no nesting items (decided
+ * 2026-12-09). New subtasks are added in the task drawer.
  */
 export function AblaufList({
   tasks,
@@ -103,7 +105,7 @@ export function AblaufList({
   function handleUnnestDrop(e: React.DragEvent) {
     e.preventDefault();
     if (draggedTask?.parentId) {
-      actions.setParent(draggedTask, null);
+      actions.setParent(draggedTask, null, draggedParent ?? null);
     }
     clearDrag();
   }

@@ -6,9 +6,9 @@ import { useCallback } from "react";
 import type { BoardTask } from "@/server/queries/tasks";
 
 /*
- * Nesting a task under another one on the board (ADR 0021, UT2-14): the client side of `setTaskParent`. The
- * board checks the same pure rule (`nestingProblem`) before it calls the server, so a refused drop or menu
- * pick says why at once and changes nothing; the server checks again and has the last word.
+ * Nesting a task under another one on the board (ADR 0021, UT2-14; drag-only, decided 2026-12-11): the client side
+ * of `setTaskParent`. The board checks the same pure rule (`nestingProblem`) before it calls the server, so a
+ * refused drop says why at once and changes nothing; the server checks again and has the last word.
  */
 
 type NestTask = Pick<BoardTask, "id" | "eventId" | "parentId" | "status">;

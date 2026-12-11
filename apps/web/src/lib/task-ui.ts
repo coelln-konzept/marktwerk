@@ -22,17 +22,10 @@ export const TASK_STATUS_UI: Record<TaskStatusKey, { tone: Tone; icon: LucideIco
   cancelled: { tone: "neutral", icon: X },
 };
 
-/** Statuses a person can set by hand (cancelled is not offered). */
-export const SETTABLE_STATUSES = [
-  "todo",
-  "in_progress",
-  "waiting_external",
-  "blocked",
-  "done",
-  "skipped",
-] as const satisfies readonly TaskStatusKey[];
-
-/** Statuses that ask for a reason first (skipped needs one, the others take one). */
+/**
+ * Statuses that ask for a reason first (skipped needs one, the others take one). The screens set only Erledigt
+ * and Wartet by hand (decided 2026-12-09); the others still exist in the data.
+ */
 export const REASON_STATUSES = ["waiting_external", "blocked", "skipped"] as const;
 
 export const TASK_CATEGORIES = [

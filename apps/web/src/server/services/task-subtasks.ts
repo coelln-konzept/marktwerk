@@ -89,7 +89,7 @@ export async function visibleParent(tx: Tx, actor: Actor, parentId: string): Pro
 }
 
 /**
- * "Unteraufgabe von…" / "Aus Hauptaufgabe lösen" and the drag in the Checkliste (ADR 0021): the one path that
+ * Nesting by drag in the Checkliste (ADR 0021; drag-only, decided 2026-12-11) and its undo: the one path that
  * nests a task under another (`parentId`) or lifts it out (`null`). One level only, inside one event, never under
  * a deleted or finished parent while the task is open (`nestingProblem`; `invalid_parent` with the problem as
  * detail). The parent must be visible to the actor too. Audited as `task.parent`, undoable.
