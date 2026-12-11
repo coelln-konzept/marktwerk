@@ -193,12 +193,12 @@
     "groups": {
       "everywhere": "Everywhere",
       "lists": "In lists",
-      "board": "On the board",
+      "checklist": "In the checklist",
       "calendar": "In the calendar"
     },
     "what": {
       "search": "Search and commands",
-      "create": "Create new (menu “+ New”, on a board: create task)",
+      "create": "Create new (menu “+ New”, in the checklist: create task)",
       "overview": "This overview",
       "undo": "Undo the last action",
       "close": "Close a preview, window or side panel",
@@ -206,8 +206,7 @@
       "peek": "Open the preview",
       "open": "Open the record",
       "filterFocus": "Jump to the list search field",
-      "done": "Mark task as done",
-      "assign": "Assign task",
+      "done": "Mark the focused task as done or reopen it",
       "taskMenu": "Open menu of the focused task",
       "today": "Jump to today",
       "month": "Month view",

@@ -35,8 +35,12 @@ const GROUPS = [
     ],
   },
   {
-    id: "board",
-    rows: [{ keys: ["A"], what: "taskMenu" }],
+    // The event's Checkliste rows (AblaufList).
+    id: "checklist",
+    rows: [
+      { keys: ["E"], what: "done" },
+      { keys: ["A"], what: "taskMenu" },
+    ],
   },
   {
     id: "calendar",

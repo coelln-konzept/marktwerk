@@ -72,7 +72,8 @@
       "assignTo": "Assign to",
       "current": "Current",
       "unassign": "Assign to nobody",
-      "status": "Status",
+      "waiting": "Waiting …",
+      "stopWaiting": "No longer waiting",
       "reopen": "Reopen",
       "done": "Done",
       "delete": "Delete"

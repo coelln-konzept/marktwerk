@@ -33,6 +33,28 @@ export function nestProblemOf(
   });
 }
 
+type CandidateTask = NestTask & Pick<BoardTask, "title" | "dueOn">;
+
+/**
+ * The tasks "Unteraufgabe von …" (row menu → ParentDialog) offers for `task`: the board's top-level tasks the rules
+ * accept, without its current parent, soonest due first (undated last), then by title. Empty when `task` has
+ * subtasks of its own (one level only).
+ */
+export function parentCandidates<T extends CandidateTask>(
+  task: CandidateTask,
+  tasks: readonly T[],
+  hasSubtasks: boolean,
+): T[] {
+  if (hasSubtasks) return [];
+  return tasks
+    .filter((p) => p.id !== task.parentId && nestProblemOf(task, p, false) === null)
+    .sort(
+      (a, b) =>
+        (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") ||
+        a.title.localeCompare(b.title, "de"),
+    );
+}
+
 const PROBLEMS = [
   "self",
   "parent_is_subtask",

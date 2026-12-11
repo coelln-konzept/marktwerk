@@ -72,7 +72,8 @@
       "assignTo": "Zuweisen an",
       "current": "Aktuell",
       "unassign": "Niemandem zuweisen",
-      "status": "Status",
+      "waiting": "Wartet …",
+      "stopWaiting": "Wartet nicht mehr",
       "reopen": "Wieder öffnen",
       "done": "Erledigt",
       "delete": "Löschen"

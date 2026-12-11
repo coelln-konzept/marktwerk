@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
 import { formatDateShort } from "@/lib/format";
 import type { BoardTask } from "@/server/queries/tasks";
-import { nestProblemOf, useNestProblemText } from "./nesting";
+import { parentCandidates, useNestProblemText } from "./nesting";
 
 /** More candidates than this get a search field. */
 const SEARCH_FROM = 8;
@@ -20,9 +20,10 @@ const fold = (text: string) =>
     .replace(/\p{Diacritic}/gu, "");
 
 /**
- * "Unteraufgabe von …" (card and row menu; the keyboard and pointer-free way to nest, ADR 0021): the tasks of
- * the same event the task can go under, searchable when the list is long. Tasks the rules refuse
- * (`nestingProblem`) are not offered; when none is left the dialog says why.
+ * "Unteraufgabe von …" (the Checkliste row's "⋯" menu, opened through `askParent`; the keyboard and pointer-free
+ * way to nest, ADR 0021): the tasks of the same event the task can go under (`parentCandidates`), searchable
+ * when the list is long. Tasks the rules refuse (`nestingProblem`) are not offered; when none is left the
+ * dialog says why.
  */
 export function ParentDialog({
   task,
@@ -48,16 +49,10 @@ export function ParentDialog({
   }, [task]);
 
   const own = task ? hasSubtasks(task.id) : false;
-  const candidates = useMemo(() => {
-    if (!task || own) return [];
-    return tasks
-      .filter((p) => p.id !== task.parentId && nestProblemOf(task, p, false) === null)
-      .sort(
-        (a, b) =>
-          (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999") ||
-          a.title.localeCompare(b.title, "de"),
-      );
-  }, [task, tasks, own]);
+  const candidates = useMemo(
+    () => (task ? parentCandidates(task, tasks, own) : []),
+    [task, tasks, own],
+  );
   const needle = fold(query.trim());
   const shown = needle ? candidates.filter((p) => fold(p.title).includes(needle)) : candidates;
 
