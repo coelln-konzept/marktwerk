@@ -110,9 +110,10 @@ with a tested restore, and baseline security/GDPR.
 
 ### AU33 · `db:wipe` and `db:seed` refuse production and unknown hosts
 - **In short:** A safety lock. The commands that wipe the database or fill it with test data must refuse to run against the real live database, so nobody can delete real data by accident.
-- status: todo · who: agent · kind: fix
+- status: done · who: agent · kind: fix
 - check: with a non-local `DATABASE_(MIGRATION_)URL` not on an allowlist, or `APP_ENV=production`, `pnpm db:wipe -- --yes` and `pnpm db:seed` exit non-zero before connecting; test
 - detail: one shared guard across `scripts/wipe.ts`, `scripts/seed.ts`, and `seed-today.ts`. Do before creating the production database.
+- note: PR #177. Guard `checkDbScriptTarget` (`packages/core/src/ops/db-script-guard.ts`) is called through `apps/web/scripts/db-script-guard.ts`. Remote hosts are allowed only through `DB_SCRIPT_ALLOWED_HOSTS` (`host` or `user@host`, see `docs/development/setup.md`). The seed-dev workflow reads it from the repo **variable** `DB_SCRIPT_ALLOWED_HOSTS`, which Arda must set once (`user@host` of the dev DB) before the next run.
 
 ### 58 · S3 file storage driver (+ switch deployed dev app)
 - **In short:** Uploaded files are currently kept in a place that disappears whenever the app restarts on its host. This step stores them in proper cloud storage (in the EU) so they are kept for good.
