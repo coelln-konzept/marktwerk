@@ -104,9 +104,10 @@
     "users": {
       "title": "Users & roles",
       "subtitle": "{count, plural, one {# login} other {# logins}} · Roles decide what someone can see and change.",
-      "readOnly": "Only the owner can change roles and deactivate logins.",
-      "inviteTitle": "Add a new user",
-      "inviteHow": "New accounts are currently created by your marktwerk admin (name, email, role). Assign role and staff member here afterwards.",
+      "readOnly": "Only the owner can add logins, change roles and deactivate logins.",
+      "new": "Add login",
+      "setPassword": "Set password",
+      "setPasswordFor": "Set password for {name}",
       "caption": "Logins with role, linked person and status",
       "empty": "No logins yet.",
       "cols": {
@@ -156,7 +157,45 @@
         "last_owner": "At least one active owner has to remain.",
         "staff_not_found": "This person no longer exists.",
         "staff_taken": "This person already belongs to another login.",
+        "invalid_name": "Please enter a name (at most 120 characters).",
+        "invalid_email": "That is not a valid email address.",
+        "email_taken": "There already is a login with this email address.",
+        "password_too_short": "The password needs at least {min} characters.",
+        "password_too_long": "The password may have at most {max} characters.",
         "generic": "That didn't work. Please try again."
+      },
+      "form": {
+        "password": "Initial password",
+        "newPassword": "New password",
+        "passwordHint": "At least {min} characters. Hand it over in person, not by email or chat.",
+        "generate": "Generate",
+        "generateLabel": "Generate a random password",
+        "generated": "Password generated. Write it down or hand it over now: it is not shown again after saving.",
+        "cancel": "Cancel",
+        "unsaved": "Unsaved changes",
+        "discard": "Discard",
+        "keepEditing": "Keep editing"
+      },
+      "create": {
+        "title": "New login",
+        "subtitle": "The person signs in with this email address and the initial password and lands on the overview.",
+        "name": "Name",
+        "email": "Email",
+        "role": "Role",
+        "staff": "Linked person",
+        "staffHint": "Only people without a login of their own.",
+        "submit": "Add login",
+        "created": "{name} can sign in now. Hand over the password in person."
+      },
+      "password": {
+        "title": "Set a new password",
+        "subtitle": "For {name} ({email}).",
+        "effect": "{name} is signed out on every device and signs in with the new password from then on.",
+        "effectSelf": "Your other devices are signed out; you stay signed in here.",
+        "deactivated": "{name} is deactivated: the password only works after reactivating.",
+        "submit": "Set password",
+        "saved": "New password for {name} is set. Hand it over in person.",
+        "savedSelf": "Your new password is set."
       },
       "confirmOwn": {
         "title": "Change your own role?",

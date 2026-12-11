@@ -1,12 +1,23 @@
 import { can, ROLES } from "@marktwerk/core";
-import { ChevronRight, CircleCheck, CircleOff, Lock, TriangleAlert, Users } from "lucide-react";
+import {
+  ChevronRight,
+  CircleCheck,
+  CircleOff,
+  KeyRound,
+  Lock,
+  Plus,
+  TriangleAlert,
+  Users,
+} from "lucide-react";
 import type { Metadata } from "next";
+import Link from "next/link";
 import { getLocale, getTranslations } from "next-intl/server";
 import { formatInstant } from "@/components/event-detail/format-instant";
 import { SettingsHeader } from "@/components/settings/settings-header";
 import { ActiveToggle, RoleSelect, StaffLinkSelect } from "@/components/settings/user-controls";
 import { Page } from "@/components/shell/page";
 import { Avatar } from "@/components/ui/avatar";
+import { buttonVariants } from "@/components/ui/button";
 import { Panel } from "@/components/ui/panel";
 import { EmptyState } from "@/components/ui/states";
 import { StatusBadge } from "@/components/ui/status-badge";
@@ -65,7 +76,19 @@ export default async function UsersSettingsPage() {
         { label: t("tabs.users") },
       ]}
     >
-      <SettingsHeader />
+      <SettingsHeader
+        actions={
+          canManage ? (
+            <Link
+              href={"/einstellungen/benutzer/neu" as never}
+              className={buttonVariants({ variant: "default" })}
+            >
+              <Plus aria-hidden />
+              {t("users.new")}
+            </Link>
+          ) : undefined
+        }
+      />
 
       <div className="flex flex-wrap items-center justify-between gap-2 text-small">
         <p className="m-0 text-muted-foreground">
@@ -96,7 +119,9 @@ export default async function UsersSettingsPage() {
         ) : (
           // Below 640 px every row becomes a card: name and status, then role, person, last sign-in and the
           // action, each with its label (UX-003: the role select and Deaktivieren were cut off on phones).
-          <Table className="max-sm:block">
+          // scrollX: between 640 px and ~1200 px (sidebar open) the table is wider than the page, and a
+          // clipping wrapper would hide the actions column; the list is short, so a sticky header is not needed.
+          <Table className="max-sm:block" scrollX>
             <caption className="sr-only">{t("users.caption")}</caption>
             <THead className="max-sm:sr-only">
               <tr>
@@ -221,13 +246,25 @@ export default async function UsersSettingsPage() {
                       <TD
                         className={cn(CARD_CELL, "text-right max-sm:col-span-2 max-sm:text-left")}
                       >
-                        <ActiveToggle
-                          userId={u.id}
-                          name={u.name}
-                          banned={u.banned}
-                          locked={locked}
-                          describedBy={locked ? lockId : undefined}
-                        />
+                        <div className="inline-flex flex-wrap items-center gap-2">
+                          <Link
+                            href={
+                              `/einstellungen/benutzer/${encodeURIComponent(u.id)}/passwort` as never
+                            }
+                            aria-label={t("users.setPasswordFor", { name: u.name })}
+                            className={buttonVariants({ size: "sm" })}
+                          >
+                            <KeyRound aria-hidden />
+                            {t("users.setPassword")}
+                          </Link>
+                          <ActiveToggle
+                            userId={u.id}
+                            name={u.name}
+                            banned={u.banned}
+                            locked={locked}
+                            describedBy={locked ? lockId : undefined}
+                          />
+                        </div>
                       </TD>
                     )}
                   </TR>

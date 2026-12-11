@@ -1,10 +1,12 @@
 import "server-only";
+import { randomUUID } from "node:crypto";
 import { can, isRole, type Role } from "@marktwerk/core";
 import { isUuid } from "@marktwerk/core/text/uuid";
-import { session, staffMember, user } from "@marktwerk/db/schema";
-import { and, eq, isNull, or } from "drizzle-orm";
+import { account, session, staffMember, user } from "@marktwerk/db/schema";
+import { and, eq, isNull, ne, or, sql } from "drizzle-orm";
 import { forbidden } from "next/navigation";
 import type { Actor } from "../actor";
+import { auth, PASSWORD_LENGTH } from "../auth";
 import { db } from "../db";
 import { audit } from "./audit";
 
@@ -12,15 +14,18 @@ import { audit } from "./audit";
  * User administration (Einstellungen → Benutzer & Rollen). Owner only (`user:manage`).
  * Logins are never deleted, only deactivated (banned) and reactivated.
  *
- * Why direct table updates instead of `auth.api.setRole / banUser / unbanUser`: those endpoints run
- * on Better Auth's own database handle and cannot join our transaction, so the change and its audit
- * entry could diverge (a role changed without an audit row, or the reverse). We therefore write the
- * same columns the admin plugin writes (`user.role`, `banned`, `ban_reason`, `ban_expires`) and, like
- * `banUser`, delete the user's sessions, all in one transaction with the audit entry. The plugin
- * stays configured for the sign-in checks (banned users cannot sign in) and `getCurrentUser()`
- * reads role and ban state from the database on every request, so changes take effect at once.
- * `audit_log.entity_id` is a uuid but Better Auth ids are free-form text, so the user id is
- * always also in the diff and used as entity id only when it is a uuid.
+ * Why direct table updates instead of `auth.api.setRole / banUser / unbanUser / createUser /
+ * setUserPassword`: those endpoints run on Better Auth's own database handle and cannot join our
+ * transaction, so the change and its audit entry could diverge (a role changed without an audit row,
+ * or the reverse). We therefore write the same rows the admin plugin writes (`user.role`, `banned`,
+ * `ban_reason`, `ban_expires`; a new `user` with its `credential` account) and, like `banUser`,
+ * delete the user's sessions, all in one transaction with the audit entry. Passwords are hashed with
+ * Better Auth's own configured hasher (`auth.$context` → `password.hash`), so sign-in verifies them
+ * exactly like its own endpoints would. The plugin stays configured for the sign-in checks (banned
+ * users cannot sign in) and `getCurrentUser()` reads role and ban state from the database on every
+ * request, so changes take effect at once. `audit_log.entity_id` is a uuid but Better Auth ids are
+ * free-form text, so the user id is always also in the diff and used as entity id only when it is a
+ * uuid. Passwords never reach the audit log or any log line.
  */
 
 export type UserError =
@@ -28,7 +33,12 @@ export type UserError =
   | "invalid_role"
   | "last_owner"
   | "staff_not_found"
-  | "staff_taken";
+  | "staff_taken"
+  | "invalid_name"
+  | "invalid_email"
+  | "email_taken"
+  | "password_too_short"
+  | "password_too_long";
 
 export class UserInputError extends Error {
   constructor(readonly code: UserError) {
@@ -64,6 +74,161 @@ async function assertAnotherActiveOwner(tx: Tx, targetId: string) {
 }
 
 const isActiveOwner = (u: { role: string; banned: boolean }) => u.role === "owner" && !u.banned;
+
+/**
+ * Locks the staff member and refuses one that is unknown or archived ("staff_not_found") or that
+ * belongs to a login other than `userId` ("staff_taken").
+ */
+async function assertLinkableStaff(tx: Tx, staffMemberId: string, userId: string) {
+  if (!isUuid(staffMemberId)) throw new UserInputError("staff_not_found");
+  const [target] = await tx
+    .select({ userId: staffMember.userId, archivedAt: staffMember.archivedAt })
+    .from(staffMember)
+    .where(eq(staffMember.id, staffMemberId))
+    .for("update");
+  if (!target || target.archivedAt) throw new UserInputError("staff_not_found");
+  if (target.userId && target.userId !== userId) throw new UserInputError("staff_taken");
+}
+
+/** Better Auth's length rules (`server/auth.ts`); checked before hashing. */
+function checkPassword(password: string) {
+  if (password.length < PASSWORD_LENGTH.min) throw new UserInputError("password_too_short");
+  if (password.length > PASSWORD_LENGTH.max) throw new UserInputError("password_too_long");
+}
+
+/** Hashes with the hasher Better Auth is configured with, so its sign-in can verify the password. */
+async function hashPassword(password: string) {
+  return (await auth.$context).password.hash(password);
+}
+
+/** Same shape check as Better Auth's admin `createUser` (one @, no spaces, a dot in the domain). */
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const NAME_MAX = 120;
+const EMAIL_MAX = 254;
+
+export type CreateLoginInput = {
+  name: string;
+  email: string;
+  role: string;
+  /** The initial password the owner hands over in person. Never stored in plain text or logged. */
+  password: string;
+  /** Optional link to an existing staff member (ADR 0012). */
+  staffMemberId?: string | null;
+};
+
+/**
+ * Creates a login (Better Auth `user` + `credential` account) with an initial password, optionally linked
+ * to a staff member. The email is stored lower-case like Better Auth does and must not belong to another
+ * login. Audit "user.create" {userId, name, email, role, staffMemberId}: never the password.
+ */
+export async function createLogin(actor: Actor, input: CreateLoginInput) {
+  if (!can(actor.role, "user", "manage")) forbidden();
+  const name = input.name.trim().replace(/\s+/g, " ");
+  if (name === "" || name.length > NAME_MAX) throw new UserInputError("invalid_name");
+  const email = input.email.trim().toLowerCase();
+  if (email.length > EMAIL_MAX || !EMAIL.test(email)) throw new UserInputError("invalid_email");
+  if (!isRole(input.role)) throw new UserInputError("invalid_role");
+  const role: Role = input.role;
+  checkPassword(input.password);
+  const staffMemberId = input.staffMemberId || null;
+  // Hash before the transaction: it takes a moment and needs no lock.
+  const passwordHash = await hashPassword(input.password);
+
+  const userId = randomUUID();
+  const create = db.transaction(async (tx) => {
+    const [taken] = await tx
+      .select({ id: user.id })
+      .from(user)
+      .where(eq(sql`lower(${user.email})`, email));
+    if (taken) throw new UserInputError("email_taken");
+    if (staffMemberId !== null) await assertLinkableStaff(tx, staffMemberId, userId);
+
+    await tx.insert(user).values({ id: userId, name, email, role });
+    await tx.insert(account).values({
+      id: randomUUID(),
+      accountId: userId,
+      providerId: "credential",
+      userId,
+      password: passwordHash,
+    });
+    if (staffMemberId !== null) {
+      await tx.update(staffMember).set({ userId }).where(eq(staffMember.id, staffMemberId));
+    }
+    await audit(tx, actor.id, [
+      {
+        action: "user.create",
+        entityType: "user",
+        entityId: userId,
+        diff: { userId, name, email, role, staffMemberId },
+      },
+    ]);
+    return { id: userId, name };
+  });
+  // Two owners creating the same email at once: the unique index answers for the slower one.
+  return create.catch((error: unknown) => {
+    if (isUniqueViolation(error)) throw new UserInputError("email_taken");
+    throw error;
+  });
+}
+
+/** Postgres unique_violation, also when wrapped by Drizzle (`cause`). */
+function isUniqueViolation(error: unknown): boolean {
+  for (let e = error; e && typeof e === "object"; e = (e as { cause?: unknown }).cause) {
+    if ((e as { code?: unknown }).code === "23505") return true;
+  }
+  return false;
+}
+
+/**
+ * Sets a new password for a login (the owner resets a forgotten one and hands it over in person). Creates
+ * the credential account when the login has none. Ends every session of that login, so whoever still has
+ * the old password is signed out; when owners set their own password, `keepSessionId` (the session they
+ * are using) stays. Audit "user.set_password" {userId, sessionsEnded}: never the password.
+ */
+export async function setLoginPassword(
+  actor: Actor,
+  userId: string,
+  password: string,
+  options: { keepSessionId?: string | null } = {},
+) {
+  if (!can(actor.role, "user", "manage")) forbidden();
+  checkPassword(password);
+  const passwordHash = await hashPassword(password);
+
+  return db.transaction(async (tx) => {
+    await lockUser(tx, userId);
+    const updated = await tx
+      .update(account)
+      .set({ password: passwordHash })
+      .where(and(eq(account.userId, userId), eq(account.providerId, "credential")))
+      .returning({ id: account.id });
+    if (updated.length === 0) {
+      await tx.insert(account).values({
+        id: randomUUID(),
+        accountId: userId,
+        providerId: "credential",
+        userId,
+        password: passwordHash,
+      });
+    }
+    const keep = userId === actor.id ? (options.keepSessionId ?? null) : null;
+    const ended = await tx
+      .delete(session)
+      .where(
+        keep ? and(eq(session.userId, userId), ne(session.id, keep)) : eq(session.userId, userId),
+      )
+      .returning({ id: session.id });
+    await audit(tx, actor.id, [
+      {
+        action: "user.set_password",
+        entityType: "user",
+        entityId: entityIdOf(userId),
+        diff: { userId, sessionsEnded: ended.length },
+      },
+    ]);
+    return { sessionsEnded: ended.length };
+  });
+}
 
 /** Changes the permission role. Audit "user.role" {userId, from, to}. No-op when unchanged. */
 export async function changeUserRole(actor: Actor, userId: string, role: string) {
@@ -155,20 +320,7 @@ export async function linkStaffMember(actor: Actor, userId: string, staffMemberI
     const from = linked?.id ?? null;
     if (from === staffMemberId) return { changed: false as const, from, to: staffMemberId };
 
-    if (staffMemberId !== null) {
-      if (!isUuid(staffMemberId)) throw new UserInputError("staff_not_found");
-      const [target] = await tx
-        .select({
-          id: staffMember.id,
-          userId: staffMember.userId,
-          archivedAt: staffMember.archivedAt,
-        })
-        .from(staffMember)
-        .where(eq(staffMember.id, staffMemberId))
-        .for("update");
-      if (!target || target.archivedAt) throw new UserInputError("staff_not_found");
-      if (target.userId && target.userId !== userId) throw new UserInputError("staff_taken");
-    }
+    if (staffMemberId !== null) await assertLinkableStaff(tx, staffMemberId, userId);
 
     // Free the old link first: staff_member.user_id is unique.
     if (from) {

@@ -36,6 +36,12 @@ const trustedOrigins = [
     .map((host) => `https://${host}`),
 ];
 
+/**
+ * Password length for every login: Better Auth checks it on its own endpoints, `services/users.ts` when the
+ * owner sets a password. The maximum is Better Auth's default, stated so both use the same numbers.
+ */
+export const PASSWORD_LENGTH = { min: 10, max: 128 } as const;
+
 export const auth = betterAuth({
   appName: "marktwerk",
   baseURL: env.BETTER_AUTH_URL,
@@ -47,9 +53,10 @@ export const auth = betterAuth({
   }),
   emailAndPassword: {
     enabled: true,
-    // No self-signup: the owner creates staff accounts.
+    // No self-signup: the owner creates logins in Einstellungen → Benutzer (services/users.ts).
     disableSignUp: true,
-    minPasswordLength: 10,
+    minPasswordLength: PASSWORD_LENGTH.min,
+    maxPasswordLength: PASSWORD_LENGTH.max,
   },
   user: {
     additionalFields: {

@@ -13,13 +13,22 @@ export type CurrentUser = {
   locale: string;
 };
 
+/** Better Auth's session for this request, or null. Deduplicated per request. */
+const getAuthSession = cache(async () => auth.api.getSession({ headers: await headers() }));
+
 /** The signed-in user, or null. Deduplicated per request. */
 export const getCurrentUser = cache(async (): Promise<CurrentUser | null> => {
-  const result = await auth.api.getSession({ headers: await headers() });
+  const result = await getAuthSession();
   if (!result || result.user.banned) return null;
   const { id, name, email, role, locale } = result.user;
   return { id, name, email, role: isRole(role) ? role : "staff", locale: locale ?? "de" };
 });
+
+/** Id of the signed-in user's current session (so setting your own password keeps you signed in), or null. */
+export async function getCurrentSessionId(): Promise<string | null> {
+  const result = await getAuthSession();
+  return result && !result.user.banned ? result.session.id : null;
+}
 
 /** Use at the top of every protected page, server action and route handler. */
 export async function requireUser(): Promise<CurrentUser> {
