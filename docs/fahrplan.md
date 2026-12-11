@@ -104,15 +104,23 @@ with a tested restore, and baseline security/GDPR.
 
 ### 44 · Go-live infrastructure decisions
 - **In short:** Three choices only Arda can make before going live: where the live app runs (and what it costs), which European provider stores uploaded files, and whether the code stays publicly visible once real data goes in.
-- status: todo · who: both · kind: decide
+- status: doing · who: both · kind: decide
 - check: ADR 0006 and `open-questions.md` record: (1) production host (Scalingo vs Vercel + Supabase/Neon paid, plus whether Vercel Ignored Build Step / presigned uploads apply), (2) EU S3 bucket provider, (3) repo visibility (`coelln-konzept/marktwerk`) before real data goes in
 - detail: consolidates old `44`, `57`, `VIS1`, and `OPS1`.
+- note: 2026-12-11 host, database and bucket decided (ADR 0027: Vercel Pro + Neon + Scaleway; one live environment from `main`), comparison in research 15 (PR #180). Still open: repo visibility (research 15 recommends private before real data) and the account-owner, budget and domain questions in research 15.
 
 ### AU33 · `db:wipe` and `db:seed` refuse production and unknown hosts
 - **In short:** A safety lock. The commands that wipe the database or fill it with test data must refuse to run against the real live database, so nobody can delete real data by accident.
-- status: todo · who: agent · kind: fix
+- status: done · who: agent · kind: fix
 - check: with a non-local `DATABASE_(MIGRATION_)URL` not on an allowlist, or `APP_ENV=production`, `pnpm db:wipe -- --yes` and `pnpm db:seed` exit non-zero before connecting; test
 - detail: one shared guard across `scripts/wipe.ts`, `scripts/seed.ts`, and `seed-today.ts`. Do before creating the production database.
+- note: PR #177. Guard `checkDbScriptTarget` (`packages/core/src/ops/db-script-guard.ts`) is called through `apps/web/scripts/db-script-guard.ts`. Remote hosts are allowed only through `DB_SCRIPT_ALLOWED_HOSTS` (`host` or `user@host`, see `docs/development/setup.md`). The seed-dev workflow reads it from the repo **variable** `DB_SCRIPT_ALLOWED_HOSTS`, which Arda must set once (`user@host` of the dev DB) before the next run.
+
+### OPS2 · First start of production without test data
+- **In short:** The live app starts empty. Today the only way to create the first owner login, the company record and the basic lists (legal numbers, permit starter list, Grundvorlage) is the test-data seed, which is now blocked on the live database. This step adds a safe one-time "set up production" command that creates only those basics.
+- status: todo · who: agent · kind: build
+- check: on an empty database with `APP_ENV=production`, one documented command creates the owner login (password typed in, never stored in the repo), the company record, `legal_parameter` rows and the reference data the app needs; running it twice changes nothing; no synthetic data; test
+- detail: found by research 15 (step 44). AU33 blocks `db:seed` on production by design. Do before step 51 goes live.
 
 ### 58 · S3 file storage driver (+ switch deployed dev app)
 - **In short:** Uploaded files are currently kept in a place that disappears whenever the app restarts on its host. This step stores them in proper cloud storage (in the EU) so they are kept for good.
@@ -129,7 +137,8 @@ with a tested restore, and baseline security/GDPR.
 
 ### 66 · Security pass: headers, login rate limit, session length
 - **In short:** A security check-up: the browser gets the standard protective settings, repeated wrong passwords get slowed down, and we confirm how long someone stays signed in.
-- status: todo · who: agent · kind: fix
+- status: doing · who: agent · kind: fix
+- note: PR #179 adds the headers (next.config.ts `headers()`), the login throttle in Postgres (`app.rate_limit`, migration 0036, 10 sign-ins per IP then a minute's wait) and tests; session length stays 30 days sliding (decided 2026-12-11). Left: `curl -I` on the deployed production app (step 51).
 - check: `curl -I` on the deployed app shows `frame-ancestors`/`X-Frame-Options`, `nosniff`, `Referrer-Policy`, and HSTS; 20 wrong passwords in a row from one IP are throttled (holds on serverless); session length confirmed; e2e green
 - detail: `next.config.ts` currently has no `headers()`; `server/auth.ts` has no `rateLimit` block (default is per-instance in-memory); session `expiresIn` is 30 days, `updateAge` 1 day.
 

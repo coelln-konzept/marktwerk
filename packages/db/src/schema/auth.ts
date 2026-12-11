@@ -1,4 +1,4 @@
-import { boolean, index, text, timestamp } from "drizzle-orm/pg-core";
+import { bigint, boolean, index, integer, text, timestamp } from "drizzle-orm/pg-core";
 import { app } from "./_schema";
 
 /**
@@ -88,3 +88,15 @@ export const verification = app.table(
   },
   (t) => [index().on(t.identifier)],
 );
+
+/**
+ * Better Auth's rate limiter (`rateLimit.storage: "database"`): one row per client IP and auth path, so the login
+ * throttle holds across serverless instances (Fahrplan step 66). `lastRequest` is epoch milliseconds, not a
+ * timestamptz, because Better Auth compares it as a number. Better Auth prunes expired rows itself.
+ */
+export const rateLimit = app.table("rate_limit", {
+  id: text().primaryKey(),
+  key: text().notNull().unique(),
+  count: integer().notNull(),
+  lastRequest: bigint({ mode: "number" }).notNull(),
+});

@@ -3,6 +3,9 @@ import { apiActor, forbiddenResponse, isForbiddenError } from "@/server/api";
 import { DocumentInputError, readDocument } from "@/server/services/documents";
 import { StorageNotFoundError } from "@/server/storage";
 
+const DOCUMENT_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; sandbox; frame-ancestors 'none'";
+
 /**
  * Download of one document. PDF, JPEG and PNG open in the browser; everything else (HEIC, XML and every
  * office format: Word, Excel, OpenDocument, CSV, TXT, EML, ZIP) is always a download. `?download=1` forces a
@@ -23,7 +26,8 @@ export async function GET(request: Request, { params }: RouteContext<"/api/docum
         "Content-Length": String(bytes.length),
         "Content-Disposition": `${inline ? "inline" : "attachment"}; filename="${encodeURIComponent(name)}"; filename*=UTF-8''${encodeURIComponent(name)}`,
         "X-Content-Type-Options": "nosniff",
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+        // Own policy (the app-wide one in next.config.ts skips this route); frame-ancestors isn't covered by default-src.
+        "Content-Security-Policy": DOCUMENT_CSP,
         "Cache-Control": "private, max-age=3600, immutable",
       },
     });

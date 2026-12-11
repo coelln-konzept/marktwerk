@@ -1,6 +1,6 @@
 # 0006: Hosting on Scalingo (EU-owned managed PaaS)
 
-**Status:** deferred (2026-10-21). Chosen as the production candidate, but for development the product owner chose
+**Status:** superseded by [ADR 0027](0027-pilot-hosting-vercel-neon-scaleway.md) (2026-12-11): Vercel Pro + Neon + Scaleway for the pilot. Was: deferred (2026-10-21).
 free tiers first (ADR 0017); revisit before the pilot with real data.
 
 ## Context

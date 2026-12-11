@@ -29,6 +29,22 @@ pnpm db:migrate && pnpm db:seed
 To seed "as of" a fixed day instead (e.g. to add rows to a database first seeded that day):
 `SYNTHETIC_REFERENCE_DATE=2026-10-21 pnpm db:seed`.
 
+**Safety lock of wipe and seed** (Fahrplan AU33). `pnpm db:wipe` and `pnpm db:seed` check the database they would
+use (`DATABASE_MIGRATION_URL`, else `DATABASE_URL`) before they connect, and stop with exit code 1 when:
+- `APP_ENV=production` (always, even for a local database), or
+- the host is not this machine (`localhost`, `127.0.0.1`, `::1`, a Unix socket) and not listed in
+  `DB_SCRIPT_ALLOWED_HOSTS`. A `?host=` parameter in the URL counts as the host, as it does for node-postgres.
+
+`DB_SCRIPT_ALLOWED_HOSTS` is a comma-separated list of `host` or `user@host` entries (no scheme, no port; host
+case-insensitive, user exact). Set it only for a dev or preview database, and only for that run or in that
+environment's own env file, never in a production environment. Prefer `user@host`: a pooler host such as Supabase's
+`aws-0-eu-central-1.pooler.supabase.com` serves many databases, and only the user (`postgres.<project-ref>`) says
+which. The refusal message prints the exact `user@host` to allow (never the password). Example for a Neon branch
+environment (`docs/development/deployment.md`): add
+`DB_SCRIPT_ALLOWED_HOSTS='marktwerk_app@ep-….eu-central-1.aws.neon.tech'` to `.env.neon-seed-<env>`. The rules
+live in `packages/core/src/ops/db-script-guard.ts` (tests next to it); the scripts call them through
+`apps/web/scripts/db-script-guard.ts`.
+
 To skip the login page locally, set `DEV_AUTO_LOGIN_EMAIL` and `DEV_AUTO_LOGIN_PASSWORD` in `.env` (see
 `.env.example`): an unauthenticated visit then signs that account in. It only works with `pnpm dev` on localhost;
 signing out pauses it until the browser closes, so other logins can still be tried.

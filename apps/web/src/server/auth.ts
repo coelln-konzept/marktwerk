@@ -1,6 +1,6 @@
 import "server-only";
 import { ROLES, type Role } from "@marktwerk/core";
-import { account, session, user, verification } from "@marktwerk/db/schema";
+import { account, rateLimit, session, user, verification } from "@marktwerk/db/schema";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { nextCookies } from "better-auth/next-js";
@@ -42,6 +42,13 @@ const trustedOrigins = [
  */
 export const PASSWORD_LENGTH = { min: 10, max: 128 } as const;
 
+/**
+ * Sign-in throttle: at most 10 attempts per client IP; after that the IP waits until a minute has passed since its
+ * last allowed attempt (Better Auth answers 429, the login form shows `login.errorRateLimit`). Counted per IP, so a
+ * shared office connection shares the budget: 10 leaves room for a team signing in at the same time.
+ */
+export const SIGN_IN_RATE_LIMIT = { window: 60, max: 10 } as const;
+
 export const auth = betterAuth({
   appName: "marktwerk",
   baseURL: env.BETTER_AUTH_URL,
@@ -49,8 +56,23 @@ export const auth = betterAuth({
   secret: env.BETTER_AUTH_SECRET,
   database: drizzleAdapter(db, {
     provider: "pg",
-    schema: { user, session, account, verification },
+    schema: { user, session, account, verification, rateLimit },
   }),
+  rateLimit: {
+    enabled: env.AUTH_RATE_LIMIT ? env.AUTH_RATE_LIMIT === "on" : env.NODE_ENV === "production",
+    // In Postgres, not in memory: every serverless instance sees the same counters.
+    storage: "database",
+    // Every other auth path keeps Better Auth's defaults (100 per 10 s; change-password 3 per 10 s).
+    customRules: { "/sign-in/email": SIGN_IN_RATE_LIMIT },
+  },
+  advanced: {
+    ipAddress: {
+      // Vercel overwrites x-forwarded-for with the one client IP, so it can't be spoofed there. Behind a proxy
+      // that appends to the header instead, Better Auth can't tell the client apart and every request shares
+      // one bucket (it logs a warning); set `trustedProxies` for that host then.
+      ipAddressHeaders: ["x-forwarded-for"],
+    },
+  },
   emailAndPassword: {
     enabled: true,
     // No self-signup: the owner creates logins in Einstellungen → Benutzer (services/users.ts).
@@ -65,6 +87,8 @@ export const auth = betterAuth({
     },
   },
   session: {
+    // 30 days, renewed at most once a day while in use (sliding): someone who opens the app once a month stays
+    // signed in. Deactivating a login (Einstellungen → Benutzer) ends its sessions at once.
     expiresIn: 60 * 60 * 24 * 30,
     updateAge: 60 * 60 * 24,
   },

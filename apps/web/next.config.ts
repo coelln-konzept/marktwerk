@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 import { lockedAreaRewrites } from "./src/lib/modules";
+import { securityHeaders } from "./src/lib/security-headers";
 
 // The monorepo keeps one .env at the root; Next.js only loads env files from apps/web.
 // In production the platform provides real environment variables instead.
@@ -26,6 +27,12 @@ const nextConfig: NextConfig = {
   experimental: {
     // enables forbidden()/unauthorized() used by requirePermission()
     authInterrupts: true,
+  },
+  // No `X-Powered-By: Next.js`.
+  poweredByHeader: false,
+  // Clickjacking, sniffing, referrer, HSTS and permissions headers on every route (src/lib/security-headers.ts).
+  async headers() {
+    return securityHeaders();
   },
   // Old German route name for vendors; keep bookmarks working.
   async redirects() {
