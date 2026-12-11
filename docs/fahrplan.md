@@ -122,9 +122,10 @@ with a tested restore, and baseline security/GDPR.
 
 ### 64 · Admin user creation & password reset in Einstellungen → Benutzer
 - **In short:** Lets the owner create logins for the office team and reset a forgotten password, right in the settings, without needing e-mail to be set up first.
-- status: todo · who: agent · kind: build
+- status: done · who: agent · kind: build
 - check: owner (`user:manage`) can create a login (name, email, role, initial password) and set a new password for an existing user in `einstellungen/benutzer`, audited; new user signs in and lands on Übersicht; orphan `settings.users.inviteTitle` / `inviteHow` keys cleaned up; integration test
 - detail: lean pilot flow without SMTP dependency. Self-service e-mail invitations and "Passwort vergessen" wait for post-pilot SMTP (`62`).
+- note: PR #181: "Benutzer anlegen" (`einstellungen/benutzer/neu`) and "Passwort setzen" per row (`…/[id]/passwort`, ends that login's sessions); `services/users.ts` `createLogin` / `setLoginPassword` hash with Better Auth's hasher in one transaction with the audit entry (never the password); `user-logins.test.ts`. Open for Arda: no forced change of the initial password; new logins get no staff member while Team is hidden.
 
 ### 66 · Security pass: headers, login rate limit, session length
 - **In short:** A security check-up: the browser gets the standard protective settings, repeated wrong passwords get slowed down, and we confirm how long someone stays signed in.
