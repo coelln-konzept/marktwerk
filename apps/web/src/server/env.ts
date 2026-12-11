@@ -13,6 +13,11 @@ const schema = z.object({
   BETTER_AUTH_SECRET: z.string().min(32, "BETTER_AUTH_SECRET must be at least 32 characters"),
   /** Optional on Vercel: falls back to the deployment URL (preview deployments). */
   BETTER_AUTH_URL: z.url().optional(),
+  /**
+   * Better Auth's rate limit (login throttle, Fahrplan step 66). Unset: on in production builds (`next start`,
+   * Vercel), off in `next dev` and tests. `off` is an escape hatch, e.g. for a long local e2e loop.
+   */
+  AUTH_RATE_LIMIT: z.enum(["on", "off"]).optional(),
   /** Bearer token the external scheduler sends to /api/cron/* (ADR 0017). */
   CRON_SECRET: z.string().min(32).optional(),
   /** Vercel system variables (hostnames without scheme): this deployment, its branch alias, production. */
