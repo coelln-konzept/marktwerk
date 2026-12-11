@@ -30,6 +30,9 @@ nested and un-nested by dragging. Check items can't be assigned or dated; depend
 - **Nesting UI:** drag a task onto another task to nest it, drag it out to lift it out (dnd-kit, [ADR 0020](0020-board-drag-and-drop.md)),
   with the menu alternative "Unteraufgabe von…" / "Aus Hauptaufgabe lösen" (ADR 0019: every drag has a menu
   alternative). One service path: `setTaskParent(actor, taskId, parentId | null)`, audited `task.parent`.
+  *Amended 2026-12-11:* nesting is **drag-only** by product-owner decision, with no menu alternative ("Unteraufgabe
+  von …" and "Aus Hauptaufgabe lösen" were removed); see [open-questions.md](../../open-questions.md), Decided
+  2026-12-11 "Non-drag way to make a sub-task".
 
 ## Consequences
 - Every query that lists or counts tasks needs a top-level filter and subtask aggregates (about 20 queries plus the

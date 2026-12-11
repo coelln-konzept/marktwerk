@@ -417,7 +417,7 @@ export function useTaskActions({
   );
 
   /**
-   * "Unteraufgabe von…" (`parent`) / "Aus Hauptaufgabe lösen" (null) and the drag in the Checkliste (ADR 0021):
+   * Nest (`parent`) or lift out (null) by drag in the Checkliste (ADR 0021; drag-only, decided 2026-12-11):
    * applied at once, the toast offers undo (through the `task.parent` audit entry). A refused nesting
    * (`invalid_parent`) is an error toast that says why; the optimistic change reverts with the transition.
    * `from`: the current parent, for the toast of a lift-out.

@@ -72,7 +72,8 @@
       "assignTo": "Assign to",
       "current": "Current",
       "unassign": "Assign to nobody",
-      "status": "Status",
+      "waiting": "Waiting …",
+      "stopWaiting": "No longer waiting",
       "reopen": "Reopen",
       "done": "Done",
       "delete": "Delete"
@@ -194,16 +195,6 @@
       }
     },
     "nest": {
-      "menuNest": "Subtask of …",
-      "menuUnnest": "Take out of main task",
-      "dialogTitle": "Subtask of …",
-      "dialogDescription": "Which task should “{title}” go under?",
-      "search": "Search tasks",
-      "searchPlaceholder": "Type a title …",
-      "candidates": "Tasks of this event",
-      "noMatch": "No task matches the search.",
-      "noCandidates": "This event has no open task that “{title}” can go under.",
-      "cancel": "Cancel",
       "dropInto": "As a subtask of “{parent}”",
       "dropOut": "Take out of “{parent}”",
       "refused": "“{title}” can't become a subtask here: {reason}.",

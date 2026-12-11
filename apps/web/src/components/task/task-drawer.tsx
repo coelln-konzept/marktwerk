@@ -530,7 +530,8 @@ function TaskDrawerBody({
     "inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-lg border px-3 font-medium text-small focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-60";
 
   // Erledigt is a toggle like the row ticks: pressed (green) while finished, a second click reopens. Open
-  // task: also the Wartet toggle. The status badge (colour + icon + text) opens a menu with every status.
+  // task: also the Wartet toggle. No other status is offered (decided 2026-12-09); readers without write see
+  // the status as a badge (colour + icon + text).
   // A deleted task (still reachable by a link or the search): no status controls, a "Gelöscht" status and
   // "Wiederherstellen" for those who may delete (UX-060).
   const deletedHeader = (

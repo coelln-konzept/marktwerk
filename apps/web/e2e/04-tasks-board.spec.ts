@@ -69,6 +69,31 @@ test("Event Checkliste: every task by phase, one line each; ticked rows stay cro
   await expect(page).toHaveURL(/aufgabe=/);
 });
 
+test("Checkliste row menu: the drawer's status choices (Wartet, Erledigt), no status submenu, no nesting items (SIM5)", async ({
+  page,
+}) => {
+  await page.goto("/veranstaltungen");
+  const href = await page.locator("tbody tr[data-href]").first().getAttribute("data-href");
+  await page.goto(`${href}/board`);
+  await page.waitForLoadState("networkidle");
+  // An open row (its tick not pressed): read its menu, change nothing.
+  const row = page
+    .locator("li[data-row]")
+    .filter({ has: page.locator('button[aria-pressed="false"]') })
+    .first();
+  await row.getByRole("button", { name: /^Aktionen für / }).click();
+  const menu = page.getByRole("menu");
+  await expect(menu.getByRole("menuitem", { name: /^Wartet( …| nicht mehr)$/ })).toBeVisible();
+  // "Erledigt" may carry the key hint "E" in its name.
+  await expect(menu.getByRole("menuitem", { name: /^Erledigt/ })).toBeVisible();
+  await expect(menu.getByRole("menuitem", { name: /^Status/ })).toHaveCount(0);
+  // Nesting stays drag-only (product owner, 2026-12-11).
+  await expect(
+    menu.getByRole("menuitem", { name: /Unteraufgabe von|Aus Hauptaufgabe/ }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+});
+
 test("Task drawer: Erledigt is a toggle, pressed while done; a second click reopens", async ({
   page,
 }) => {

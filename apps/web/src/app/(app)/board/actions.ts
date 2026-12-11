@@ -115,7 +115,7 @@ export async function newSubtask(parentId: string, title: string) {
   return run(() => createTask(actor, { title, parentId }));
 }
 
-/** "Unteraufgabe von…" / "Aus Hauptaufgabe lösen" (null), later the drag in the Checkliste (ADR 0021). */
+/** Nest under `parentId` or lift out (null) by drag in the Checkliste (ADR 0021; drag-only, decided 2026-12-11). */
 export async function setParent(taskId: string, parentId: string | null) {
   await requirePermission("task", "write");
   const actor = await getActor();

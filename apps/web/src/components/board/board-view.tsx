@@ -7,7 +7,6 @@ import { SnoozeDialog } from "@/components/task/snooze";
 import type { BoardTask, StaffOption } from "@/server/queries/tasks";
 import { AblaufList } from "./ablauf-list";
 import { BoardProvider } from "./board-context";
-import { ParentDialog } from "./parent-dialog";
 import { ReasonDialog } from "./reason-dialog";
 import { type OptimisticPatch, useTaskActions } from "./use-task-actions";
 
@@ -36,8 +35,9 @@ function applyPatch(state: BoardTask[], patch: OptimisticPatch, today: string): 
 }
 
 /**
- * Interactive event checklist (AblaufList) with optimistic updates, keyboard shortcuts,
- * and inline dialogs (Reason, Snooze, Parent). Kanban columns and drag-and-drop have been retired.
+ * Interactive event checklist (AblaufList) with optimistic updates, keyboard shortcuts and inline dialogs
+ * (Reason, Snooze). Kanban columns are retired; the only drag left is nesting a task (drag-only, decided
+ * 2026-12-11).
  */
 export function BoardView({
   tasks,
@@ -69,7 +69,6 @@ export function BoardView({
     null,
   );
   const [snoozeAsk, setSnoozeAsk] = useState<BoardTask | null>(null);
-  const [parentAsk, setParentAsk] = useState<BoardTask | null>(null);
 
   const initial = useMemo(() => [...tasks, ...subtasks], [tasks, subtasks]);
   const [live, apply] = useOptimistic(initial, (state: BoardTask[], patch: OptimisticPatch) =>
@@ -132,7 +131,6 @@ export function BoardView({
       nestable: canWrite,
       subtasksOf: (parentId: string) => subsByParent.get(parentId) ?? [],
       taskById: (id: string) => byId.get(id),
-      askParent: (task: BoardTask) => setParentAsk(task),
     }),
     [today, staff, canWrite, canAssign, canDelete, actions, subsByParent, byId],
   );
@@ -173,17 +171,6 @@ export function BoardView({
           if (!snoozeAsk) return;
           actions.snooze(snoozeAsk, until);
           setSnoozeAsk(null);
-        }}
-      />
-      <ParentDialog
-        task={parentAsk}
-        tasks={topLevel}
-        hasSubtasks={(id) => (subsByParent.get(id)?.length ?? 0) > 0}
-        onCancel={() => setParentAsk(null)}
-        onPick={(parentId) => {
-          if (!parentAsk) return;
-          actions.setParent(parentAsk, parentId);
-          setParentAsk(null);
         }}
       />
     </BoardProvider>

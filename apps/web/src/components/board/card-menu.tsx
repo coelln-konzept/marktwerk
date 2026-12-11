@@ -1,7 +1,6 @@
 "use client";
 
 import { Menu } from "@base-ui/react/menu";
-import type { TaskStatusKey } from "@marktwerk/core";
 import {
   AlarmClockOff,
   CalendarSearch,
@@ -18,7 +17,7 @@ import { useShell } from "@/components/shell/shell-context";
 import { useSnoozePresets } from "@/components/task/snooze";
 import { Avatar } from "@/components/ui/avatar";
 import { Kbd } from "@/components/ui/kbd";
-import { REASON_STATUSES, SETTABLE_STATUSES, TASK_STATUS_UI } from "@/lib/task-ui";
+import { TASK_STATUS_UI } from "@/lib/task-ui";
 import { cn } from "@/lib/utils";
 import type { BoardTask } from "@/server/queries/tasks";
 import { useBoard } from "./board-context";
@@ -29,9 +28,13 @@ const item =
   "flex min-h-8 cursor-pointer items-center gap-2 rounded-md px-2 py-1 text-small outline-hidden data-[disabled]:cursor-default data-[disabled]:opacity-50 data-[highlighted]:bg-hover";
 const subTrigger = cn(item, "justify-between data-[popup-open]:bg-hover");
 
+const WaitingIcon = TASK_STATUS_UI.waiting_external.icon;
+
 /**
- * The "⋯" menu of a Checkliste row: *Öffnen*, *Zuweisen an…*, *Status*, *Zurückstellen* and more (UX concept §6).
- * Every row action is reachable from here, so the list never depends on a pointer.
+ * The "⋯" menu of a Checkliste row: *Öffnen*, *Zuweisen an…*, *Wartet …*, *Zurückstellen*, *Erledigt* and
+ * *Löschen* (UX concept §5). The status choices are the drawer's: Erledigt and Wartet only (decided 2026-12-09).
+ * Every row action is reachable from here without a pointer, except nesting: that is drag-only, a deliberate
+ * exception (decided 2026-12-11, see AblaufList).
  */
 export function CardMenu({
   task,
@@ -43,7 +46,6 @@ export function CardMenu({
   onOpenChange: (open: boolean) => void;
 }) {
   const t = useTranslations("board");
-  const tTasks = useTranslations("tasks");
   const router = useRouter();
   const { staff, canWrite, canAssign, canDelete, actions, askReason, askSnoozeDate, today } =
     useBoard();
@@ -52,11 +54,7 @@ export function CardMenu({
   const { singleKeys } = useShell();
   const presets = useSnoozePresets(today);
   const finished = task.status === "done" || task.status === "skipped";
-
-  function pickStatus(status: TaskStatusKey) {
-    if ((REASON_STATUSES as readonly string[]).includes(status)) askReason(task, status);
-    else actions.setStatus(task, status);
-  }
+  const waiting = task.status === "waiting_external";
 
   return (
     <Menu.Root open={open} onOpenChange={onOpenChange}>
@@ -126,41 +124,17 @@ export function CardMenu({
               </Menu.SubmenuRoot>
             )}
 
-            {canWrite && (
-              <Menu.SubmenuRoot>
-                <Menu.SubmenuTrigger className={subTrigger}>
-                  <span>{t("menu.status")}</span>
-                  <span className="flex items-center gap-1 text-muted-foreground text-tiny">
-                    {tTasks(`status.${task.status}`)}
-                    <ChevronRight aria-hidden className="size-4" />
-                  </span>
-                </Menu.SubmenuTrigger>
-                <Menu.Portal>
-                  <Menu.Positioner sideOffset={4} className="z-50">
-                    <Menu.Popup className={popup}>
-                      {SETTABLE_STATUSES.filter((s) => s !== "done").map((status) => {
-                        const Icon = TASK_STATUS_UI[status].icon;
-                        return (
-                          <Menu.Item
-                            key={status}
-                            className={item}
-                            disabled={status === task.status}
-                            onClick={() => pickStatus(status)}
-                          >
-                            <Icon aria-hidden className="size-4 text-muted-foreground" />
-                            {tTasks(`status.${status}`)}
-                            {(REASON_STATUSES as readonly string[]).includes(status) && (
-                              <span aria-hidden className="text-muted-foreground">
-                                …
-                              </span>
-                            )}
-                          </Menu.Item>
-                        );
-                      })}
-                    </Menu.Popup>
-                  </Menu.Positioner>
-                </Menu.Portal>
-              </Menu.SubmenuRoot>
+            {canWrite && !finished && (
+              // Like the drawer's Wartet toggle: asks for the reason first; while waiting, ends the wait.
+              <Menu.Item
+                className={item}
+                onClick={() =>
+                  waiting ? actions.setStatus(task, "todo") : askReason(task, "waiting_external")
+                }
+              >
+                <WaitingIcon aria-hidden className="size-4 text-muted-foreground" />
+                {waiting ? t("menu.stopWaiting") : t("menu.waiting")}
+              </Menu.Item>
             )}
 
             {canWrite && !finished && (

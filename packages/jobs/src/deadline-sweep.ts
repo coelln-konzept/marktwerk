@@ -78,8 +78,9 @@ function taskLink(t: { id: string; eventId: string | null }): string {
  *   their own list). Subtasks never escalate on their own, only through their parent.
  * - Permits: `permit_apply_by` (30/14/7 days, overdue) while the application is not filed,
  *   `permit_decision_due` (7 days, overdue) while it waits for the authority, and the expiry of granted
- *   permits (60/30 days) that still cover an upcoming event. Recipient is the responsible person, else the
- *   manager.
+ *   permits (60/30 days before `valid_until`). Permits have no responsible person (ADR 0026): every reminder
+ *   goes to all active managers with a login, or to the owners when there is no manager
+ *   (`escalationRecipients`).
  * - Escalation (decision 2026-10-21): critical items (tasks with high priority, unfiled permits) that are
  *   still overdue one day after the deadline go to the manager only (`escalated` + `escalation_log`),
  *   with an immediate email. The assignee is not notified a second time.

@@ -193,12 +193,12 @@
     "groups": {
       "everywhere": "Überall",
       "lists": "In Listen",
-      "board": "Auf dem Board",
+      "checklist": "In der Checkliste",
       "calendar": "Im Kalender"
     },
     "what": {
       "search": "Suchen und Befehle",
-      "create": "Neu anlegen (Menü „+ Neu“, auf einem Board: Aufgabe anlegen)",
+      "create": "Neu anlegen (Menü „+ Neu“, in der Checkliste: Aufgabe anlegen)",
       "overview": "Diese Übersicht",
       "undo": "Letzte Aktion rückgängig machen",
       "close": "Vorschau, Fenster oder Seitenfenster schließen",
@@ -206,8 +206,7 @@
       "peek": "Vorschau öffnen",
       "open": "Eintrag öffnen",
       "filterFocus": "In das Suchfeld der Liste springen",
-      "done": "Aufgabe erledigen",
-      "assign": "Aufgabe zuweisen",
+      "done": "Gewählte Aufgabe erledigen oder wieder öffnen",
       "taskMenu": "Menü der gewählten Aufgabe öffnen",
       "today": "Zu heute springen",
       "month": "Monatsansicht",
