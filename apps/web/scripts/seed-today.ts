@@ -11,10 +11,12 @@
 import { businessDate } from "@marktwerk/core";
 import { createDb } from "@marktwerk/db";
 import { sql } from "drizzle-orm";
+import { requireDbScriptTarget } from "./db-script-guard";
+
+// Refuses production and unknown remote hosts before anything connects (Fahrplan AU33); seed.ts checks again.
+const { url } = requireDbScriptTarget("db:seed");
 
 if (!process.env.SYNTHETIC_REFERENCE_DATE) {
-  const url = process.env.DATABASE_MIGRATION_URL ?? process.env.DATABASE_URL;
-  if (!url) throw new Error("DATABASE_URL is not set");
   const db = createDb(url, { max: 1 });
   const result = await db.execute<{ seeded: boolean }>(
     sql`select exists (select 1 from app.event) as seeded`,

@@ -5,7 +5,9 @@ name: Seed dev database
 # data is only seeded again "as of" its original seed day (input reference_date); then the run is idempotent
 # (ON CONFLICT DO NOTHING). Without it the seed refuses a seeded database. Existing logins are never changed.
 # To replace the data with a new dataset, set input wipe = "wipe": all app data is emptied first (logins kept).
-# Needs the repository secret DATABASE_MIGRATION_URL (Supabase session pooler, port 5432).
+# Needs the repository secret DATABASE_MIGRATION_URL (Supabase session pooler, port 5432) and the repository variable
+# DB_SCRIPT_ALLOWED_HOSTS naming that same database as `user@host` (Fahrplan AU33): wipe and seed refuse every remote
+# database not on that list, before connecting. Both must agree, so a secret swapped to another database is refused.
 # Migrations are applied by the Vercel build, not here. See docs/development/deployment.md.
 
 on:
@@ -33,7 +35,16 @@ jobs:
     if: inputs.confirm == 'seed'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # The dev database, explicitly allowed for wipe and seed (apps/web/scripts/db-script-guard.ts). Not a secret:
+      # `user@host` without password, e.g. postgres.<project-ref>@aws-0-eu-central-1.pooler.supabase.com.
+      DB_SCRIPT_ALLOWED_HOSTS: ${{ vars.DB_SCRIPT_ALLOWED_HOSTS }}
     steps:
+      - name: Require the allowed dev database
+        if: env.DB_SCRIPT_ALLOWED_HOSTS == ''
+        run: |
+          echo "::error::Repository variable DB_SCRIPT_ALLOWED_HOSTS is not set (user@host of the dev database, see docs/development/deployment.md)."
+          exit 1
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
       - uses: actions/setup-node@v4

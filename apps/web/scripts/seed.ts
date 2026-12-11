@@ -15,6 +15,7 @@ import { createDb, schema } from "@marktwerk/db";
 import { generateDataset } from "@marktwerk/synthetic";
 import { hashPassword } from "better-auth/crypto";
 import { eq } from "drizzle-orm";
+import { requireDbScriptTarget } from "./db-script-guard";
 import { seedCompany } from "./seed/company";
 import { seedMoney } from "./seed/money";
 import { seedNextTimeNotes } from "./seed/notes";
@@ -24,8 +25,8 @@ import { seedStaff } from "./seed/staff";
 import { seedTasks } from "./seed/tasks";
 import { seedTemplates } from "./seed/templates";
 
-const url = process.env.DATABASE_MIGRATION_URL ?? process.env.DATABASE_URL;
-if (!url) throw new Error("DATABASE_URL is not set");
+// Refuses production and unknown remote hosts before connecting (Fahrplan AU33).
+const { url, local: isLocal } = requireDbScriptTarget("db:seed");
 
 const ownerEmail = process.env.SEED_OWNER_EMAIL || "owner@marktwerk.local";
 const ownerName = process.env.SEED_OWNER_NAME || "Owner";
@@ -34,7 +35,6 @@ const ownerName = process.env.SEED_OWNER_NAME || "Owner";
 // Anywhere else (Supabase dev, reachable from the internet) logins need passwords from secrets;
 // without them, no new login is created (existing users are only linked to their staff record).
 const DEV_PASSWORD = "marktwerk-dev-123";
-const isLocal = ["localhost", "127.0.0.1", "::1"].includes(new URL(url).hostname);
 const ownerPassword = process.env.SEED_OWNER_PASSWORD || (isLocal ? DEV_PASSWORD : null);
 const staffPassword = process.env.SEED_STAFF_PASSWORD || (isLocal ? DEV_PASSWORD : null);
 
