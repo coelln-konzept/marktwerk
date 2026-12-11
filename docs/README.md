@@ -22,6 +22,7 @@ prototype, wireframes, component inventory): [archive/](archive/README.md), not 
 - [07 Inventory & rentals, payables & receipts, event P&L, vehicles](research/07-inventory-finance-fleet.md)
 - [08 Booking intake, confirmations/invoices, payment checks, newsletter, marketing](research/08-bookings-comms-newsletter.md)
 - **[13 The client's own checklists and wall calendar (November 2026)](research/13-client-checklists-and-wall-calendar.md)**: source for the Vorlagen, market dates and the synthetic data
+- [15 Go-live options: production host, EU file bucket, repo visibility (December 2026)](research/15-go-live-options.md): input for Fahrplan step 44
 
 Archived research records ([archive/research/](archive/README.md)): 04 festival & event production tools, 09 UI/UX
 standards and references, 10 UX review (October 2026), 11 user test (November 2026, UT-xx), 12 user test 2
