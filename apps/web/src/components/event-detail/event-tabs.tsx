@@ -149,7 +149,7 @@ export function EventTabs({
       <nav
         ref={nav}
         aria-label={label}
-        className="overflow-x-auto px-4 shadow-[inset_0_-1px_0_var(--color-border)] lg:px-7"
+        className="relative overflow-x-auto px-4 shadow-[inset_0_-1px_0_var(--color-border)] lg:px-7"
       >
         <ul className="flex min-w-max gap-1">
           {tabs.map((tab) => {
