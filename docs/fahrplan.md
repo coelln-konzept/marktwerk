@@ -95,6 +95,12 @@ repo visibility); timeline workshop & real data collection with Jerome (`75`, `8
 - check: core flows walked through on desktop and 390 px phone (Übersicht, Kalender, Markt planen, Saison planen, event Überblick & Checkliste, Genehmigungen & Saison-Buchungen, Orte, Kontakte, Fuhrpark & Pflichten, Archiv); any blockers logged as fixes and resolved
 - detail: replaces the formal F1–F3 audit framework rewrite. Real feedback from Jerome during the pilot handles deeper UX polish.
 
+### SIM5 · Sub-task without dragging & leftover wording
+- **In short:** In an event's Checkliste a task could only be put under another task by dragging it with the mouse. Now the "…" menu of each row can do it too ("Unteraufgabe von …", and "Aus Hauptaufgabe lösen" to undo it), so it also works by keyboard and without a mouse. The same menu now offers the same status choices as the task window (Erledigt, Wartet), and a few old texts that still said "Board" or described removed features were corrected.
+- status: done · who: agent · kind: fix
+- check: row menu nests via the parent picker and lifts out through `actions.setParent` with the undo toast (unit test `nest-candidates.test.ts`, e2e in `04-tasks-board.spec.ts`, service path in `subtasks.test.ts`); row menu has Wartet … / Erledigt, no status submenu; shortcuts dialog group "In der Checkliste" lists E and A; `ux-concept.md` §4–§6, drawer/topbar/ablauf-list comments and the `deadline-sweep.ts` permit-recipient comment match the code; `pnpm check` green
+- note: PR #178 · re-adds the nesting menu that Decided 2026-12-09 had dropped (drag-only broke the "every drag has a menu path" rule): needs the product owner's OK; the new e2e spec was not run locally
+
 ---
 
 ## 2. Lean go-live prep (production + pilot safety)
