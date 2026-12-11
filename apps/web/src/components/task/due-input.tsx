@@ -180,7 +180,7 @@ export function DueDateInput({
         max={DUE_MAX}
         aria-label={ariaLabel}
         aria-invalid={blocked || undefined}
-        className={cn("w-48", className)}
+        className={cn("w-52", className)}
       />
       {blocked && clearBlocked && (
         <span role="alert" className="flex items-start gap-1.5 text-status-critical text-tiny">

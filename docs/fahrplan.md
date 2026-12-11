@@ -91,9 +91,10 @@ repo visibility); timeline workshop & real data collection with Jerome (`75`, `8
 
 ### UX2 · Lightweight pre-pilot manual UX smoke pass
 - **In short:** Before real users start, we click through every main screen once on a computer and on a phone, as an office person would, and fix anything that blocks normal work.
-- status: todo · who: both · kind: test
+- status: done · who: both · kind: test
 - check: core flows walked through on desktop and 390 px phone (Übersicht, Kalender, Markt planen, Saison planen, event Überblick & Checkliste, Genehmigungen & Saison-Buchungen, Orte, Kontakte, Fuhrpark & Pflichten, Archiv); any blockers logged as fixes and resolved
 - detail: replaces the formal F1–F3 audit framework rewrite. Real feedback from Jerome during the pilot handles deeper UX polish.
+- note: 2026-12-11 agent pass on main a75c320 (local dev data): all main screens and event tabs at 1366 px and 390 px checked for overflow, cut-off and untranslated text; Checkliste, task drawer (incl. "bis 08:00" / time field), Genehmigungen, Kalender, Märkte & Vorlagen, Fuhrpark & Pflichten looked at on the phone. Fixed in PR #<n>: every event page was 33 px wider than a phone screen (a hidden screen-reader label in the tab bar), which cut off the task drawer (Löschen, category, sub-task +); the drawer date field cut the year. No other blockers. Desktop is the priority (decided 2026-12-11); the phone only has to not break. Arda can still click through with the v2 checklists (`docs/ux-audit/`).
 
 ### SIM5 · Sub-task without dragging & leftover wording
 - **In short:** In an event's Checkliste a task can only be put under another task by dragging it with the mouse. We checked whether that needs a second way, and the product owner decided it stays drag-only on purpose, because it is rarely needed. Alongside, the "…" menu of each row now offers the same status choices as the task window (Erledigt, Wartet), and a few old texts that still said "Board" or described removed features were corrected.
